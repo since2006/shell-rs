@@ -847,6 +847,7 @@ mod tests {
             open: Some(OpenLink {
                 url: "ssh://token@10.0.0.9:2222".into(),
                 tab: Some("堡垒机".into()),
+                session: None,
             }),
         };
         let wire = serde_json::to_vec(&with_link).unwrap();

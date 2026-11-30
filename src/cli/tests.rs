@@ -462,6 +462,7 @@ fn opening_shellrs_with_links_hands_them_to_the_running_one_in_order() {
     let link = |url: &str, tab: Option<&str>| OpenLink {
         url: url.into(),
         tab: tab.map(str::to_string),
+        session: None,
     };
     let first = link("ssh://token:p%40ss@172.16.0.28:12024", Some("堡垒机"));
     let second = link("ssh://root@10.0.0.9", None);

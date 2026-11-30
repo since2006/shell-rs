@@ -14,7 +14,7 @@ use super::{AuthKind, HostDraft};
 use crate::i18n::t;
 
 /// The port when the link names none.
-const SSH_PORT: u16 = 22;
+pub(super) const SSH_PORT: u16 = 22;
 
 /// What a link opens, by its scheme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,13 +91,9 @@ impl SshLink {
             None => None,
         }
         .filter(|password| !password.is_empty());
-        let name = tab
-            .map(str::trim)
-            .filter(|tab| !tab.is_empty())
-            .map_or_else(|| address.clone(), str::to_string);
         Ok(Self {
             kind,
-            name,
+            name: tab_or_address(tab, &address),
             address,
             port,
             user,
@@ -130,6 +126,15 @@ impl fmt::Debug for SshLink {
             .field("password", &self.password.as_ref().map(|_| "***"))
             .finish()
     }
+}
+
+/// The name of a tab the caller called `tab`, without the spaces around
+/// it, or else `address`.
+pub(super) fn tab_or_address(tab: Option<&str>, address: &str) -> String {
+    tab.map(str::trim)
+        .filter(|tab| !tab.is_empty())
+        .unwrap_or(address)
+        .to_string()
 }
 
 /// What ends the user name and password for the URL standard.

@@ -86,6 +86,8 @@ async-channel = "2"
 # update has to be drawn.
 async-io = "2"
 base64 = "0.22"
+# Xshell session files (`.xsh`), in UTF-16 or a Chinese Windows' GBK.
+encoding_rs = "0.8"
 flate2 = "1"
 clap = { version = "4", features = ["derive"] }
 dirs = "6"

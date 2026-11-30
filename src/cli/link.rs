@@ -1,6 +1,7 @@
 //! The links ShellRS is opened with, the way bastion hosts open Xshell:
-//! `ShellRS ssh://user@host:port`, or `ShellRS -url ssh://… -newtab 名称`;
-//! and WinSCP: `ShellRS sftp://user@host:port`, or with
+//! `ShellRS ssh://user@host:port`, or `ShellRS -url ssh://… -newtab 名称`,
+//! or OSMS's `ShellRS -newtab 名称 C:\…\x.xsh` with a session file
+//! (issue #3); and WinSCP: `ShellRS sftp://user@host:port`, or with
 //! `/sessionname=名称` in front.
 //!
 //! Only told apart from the `shellrs` command's arguments here; the link
@@ -10,10 +11,11 @@
 
 use std::ffi::OsString;
 use std::fmt;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::host::standard_url;
+use crate::host::{SessionFile, standard_url};
 
 /// A link to connect to, as the caller wrote it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +26,11 @@ pub struct OpenLink {
     /// What to call the tab: Xshell's `-newtab`, WinSCP's `/sessionname`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab: Option<String>,
+    /// The Xshell session file named in place of a link, as OSMS bastion
+    /// hosts open Xshell (issue #3), read already; only without a link.
+    /// A ShellRS from before session files says there is no address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionFile>,
 }
 
 impl fmt::Debug for OpenLink {
@@ -31,6 +38,7 @@ impl fmt::Debug for OpenLink {
         f.debug_struct("OpenLink")
             .field("url", &without_password(&self.url))
             .field("tab", &self.tab)
+            .field("session", &self.session)
             .finish()
     }
 }
@@ -80,18 +88,31 @@ const SESSION_NAME: &str = "sessionname";
 /// The link `args` (without the program) open, or `None` when they are the
 /// `shellrs` command's. Only the first argument decides, so `shellrs exec
 /// web "curl http://x"` stays a command: a link launch starts with one of
-/// Xshell's options, one of WinSCP's switches or the link itself.
+/// Xshell's options, one of WinSCP's switches, the link itself or a
+/// session file. A session file is read here, without a link.
 pub fn link_arguments(args: &[OsString]) -> Option<OpenLink> {
+    link_arguments_reading(args, SessionFile::read)
+}
+
+fn link_arguments_reading(
+    args: &[OsString],
+    read: impl FnOnce(&str) -> SessionFile,
+) -> Option<OpenLink> {
     let args: Vec<String> = args
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let first = args.first()?;
-    if !is_option(first) && winscp_switch(first).is_none() && !looks_like_link(first) {
+    if !is_option(first)
+        && winscp_switch(first).is_none()
+        && !looks_like_link(first)
+        && !is_session_file(first)
+    {
         return None;
     }
     let mut given = None;
     let mut bare = None;
+    let mut session = None;
     let mut tab = None;
     let mut args = args.into_iter().peekable();
     while let Some(arg) = args.next() {
@@ -101,10 +122,9 @@ pub fn link_arguments(args: &[OsString]) -> Option<OpenLink> {
             given = given.or(url);
         } else if option == TAB_OPTION {
             // Its name, unless the next argument is something else.
-            if args
-                .peek()
-                .is_some_and(|next| !next.starts_with('-') && !looks_like_link(next))
-            {
+            if args.peek().is_some_and(|next| {
+                !next.starts_with('-') && !looks_like_link(next) && !is_session_file(next)
+            }) {
                 tab = tab_name(&args.next().unwrap_or_default()).or(tab);
             }
         } else if let Some((switch, value)) = winscp_switch(&arg) {
@@ -113,14 +133,15 @@ pub fn link_arguments(args: &[OsString]) -> Option<OpenLink> {
             }
         } else if option == WINDOW_OPTION || arg.starts_with('-') {
             // Ignored, like any option ShellRS does not know.
-        } else if bare.is_none() && looks_like_link(&arg) {
-            bare = Some(arg);
+        } else if looks_like_link(&arg) {
+            bare = bare.or(Some(arg));
+        } else if is_session_file(&arg) {
+            session = session.or(Some(arg));
         }
     }
-    Some(OpenLink {
-        url: given.or(bare).unwrap_or_default(),
-        tab,
-    })
+    let url = given.or(bare).unwrap_or_default();
+    let session = session.filter(|_| url.is_empty()).map(|path| read(&path));
+    Some(OpenLink { url, tab, session })
 }
 
 fn is_option(arg: &str) -> bool {
@@ -147,6 +168,15 @@ fn tab_name(given: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
+/// An Xshell session file, `名称.xsh`, by its extension in any case.
+fn is_session_file(arg: &str) -> bool {
+    !arg.starts_with('-')
+        && !looks_like_link(arg)
+        && Path::new(arg)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("xsh"))
+}
+
 /// `scheme://…`, whatever the scheme: the app says which ones it opens.
 fn looks_like_link(arg: &str) -> bool {
     let Some((scheme, _)) = arg.split_once("://") else {
@@ -163,15 +193,29 @@ fn looks_like_link(arg: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Without a disk: a session file holds its own path.
     fn link(args: &[&str]) -> Option<OpenLink> {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        link_arguments(&args)
+        link_arguments_reading(&args, session_file)
+    }
+
+    fn session_file(path: &str) -> SessionFile {
+        SessionFile::from_read(path, Ok(path.into()))
     }
 
     fn open(url: &str, tab: Option<&str>) -> Option<OpenLink> {
         Some(OpenLink {
             url: url.into(),
             tab: tab.map(str::to_string),
+            session: None,
+        })
+    }
+
+    fn open_session(path: &str, tab: Option<&str>) -> Option<OpenLink> {
+        Some(OpenLink {
+            url: String::new(),
+            tab: tab.map(str::to_string),
+            session: Some(session_file(path)),
         })
     }
 
@@ -236,6 +280,33 @@ mod tests {
     }
 
     #[test]
+    fn an_xshell_session_file_opens_as_osms_names_it() {
+        // How OSMSApploader 1.1.1 opens Xshell (issue #3).
+        let path = r"C:\Temp\nsfocus\Sessions\test.xsh";
+        assert_eq!(
+            link(&["-newtab", "测试会话", path]),
+            open_session(path, Some("测试会话"))
+        );
+        // On its own, in any case, and not taken for the tab's name.
+        assert_eq!(link(&["/tmp/A.XSH"]), open_session("/tmp/A.XSH", None));
+        assert_eq!(link(&["-newtab", path]), open_session(path, None));
+        assert_eq!(
+            link(&["-newwin", "a.xsh", "b.xsh", "-newtab", "名称"]),
+            open_session("a.xsh", Some("名称"))
+        );
+        // A link wins, and the file is not read.
+        let url = "ssh://root@10.0.0.9";
+        let args: Vec<OsString> = ["-newtab", "名称", path, "-url", url]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        assert_eq!(
+            link_arguments_reading(&args, |_| panic!("read")),
+            open(url, Some("名称"))
+        );
+    }
+
+    #[test]
     fn options_without_a_link_still_open_so_the_app_can_say_why() {
         assert_eq!(link(&["-newtab", "生产库"]), open("", Some("生产库")));
         assert_eq!(link(&["-url"]), open("", None));
@@ -255,6 +326,9 @@ mod tests {
             &["://nothing-before"],
             &["/tmp/sessionname"],
             &["/usr/bin/sftp://x"],
+            &["upload", "web", "./a.xsh", "/tmp/"],
+            &[".xsh"],
+            &["-.xsh"],
         ] {
             assert_eq!(link(args), None, "{args:?}");
         }
@@ -267,6 +341,7 @@ mod tests {
             OpenLink {
                 url: "ssh://deploy:hunter2@10.0.0.9".into(),
                 tab: None,
+                session: None,
             }
         );
         assert!(!shown.contains("hunter2"), "{shown}");
@@ -276,6 +351,7 @@ mod tests {
             OpenLink {
                 url: "ssh://deploy:hunter2@[bad".into(),
                 tab: None,
+                session: None,
             }
         );
         assert!(!unreadable.contains("hunter2"), "{unreadable}");
@@ -285,9 +361,24 @@ mod tests {
             OpenLink {
                 url: "ssh://ops@corp/10.20.0.9/root:hunter2@bastion:8013".into(),
                 tab: None,
+                session: None,
             }
         );
         assert!(!slashed.contains("hunter2"), "{slashed}");
         assert!(slashed.contains("bastion:8013"), "{slashed}");
+        // Nor the session file's.
+        let session = format!(
+            "{:?}",
+            OpenLink {
+                url: String::new(),
+                tab: None,
+                session: Some(SessionFile::from_read(
+                    "test.xsh",
+                    Ok(b"Password=aHVudGVyMg==".to_vec()),
+                )),
+            }
+        );
+        assert!(!session.contains("aHVudGVyMg"), "{session}");
+        assert!(session.contains("test.xsh"), "{session}");
     }
 }

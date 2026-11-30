@@ -941,6 +941,7 @@ async fn a_link_after_the_launch_opens_its_terminal_in_front(cx: &mut TestAppCon
         let link = shellrs::cli::OpenLink {
             url: "ssh://root@10.0.0.9".into(),
             tab: None,
+            session: None,
         };
         shellrs::workspace::open_link_once_open(&workspace, link, window, cx);
     })

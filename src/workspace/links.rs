@@ -1,7 +1,8 @@
 //! The workspace's share of the links ShellRS is opened with (外部连接):
-//! a bastion host runs `ShellRS ssh://user@host:port`, the way it runs
-//! Xshell, or `ShellRS sftp://…`, the way it runs WinSCP, and ShellRS
-//! connects without saving the host. The host goes with its last tab.
+//! a bastion host runs `ShellRS ssh://user@host:port`, or with an Xshell
+//! session file, the way it runs Xshell, or `ShellRS sftp://…`, the way it
+//! runs WinSCP, and ShellRS connects without saving the host. The host
+//! goes with its last tab.
 //! And the folders it is opened with on macOS, from Finder.
 
 use gpui_kit::component::{WindowExt as _, dock::DockPlacement, notification::Notification};
@@ -16,14 +17,19 @@ use super::workspace_view::Workspace;
 
 impl Workspace {
     /// Connect to what `link` names in a tab of its own across the window,
-    /// a terminal or an SFTP tab by the link's scheme, or say what is wrong
-    /// with it.
+    /// a terminal or an SFTP tab by the link's scheme, a terminal for a
+    /// session file, or say what is wrong with it.
     pub fn open_link(&mut self, link: OpenLink, window: &mut Window, cx: &mut Context<Self>) {
         if crate::app_lock::is_locked(cx) {
             self.locked_links.push(link);
             return;
         }
-        match SshLink::parse(&link.url, link.tab.as_deref()) {
+        let tab = link.tab.as_deref();
+        let read = match &link.session {
+            Some(session) => SshLink::from_session_file(session, tab),
+            None => SshLink::parse(&link.url, tab),
+        };
+        match read {
             Ok(link) => {
                 let kind = link.kind;
                 let host = self
@@ -39,10 +45,14 @@ impl Workspace {
                     self.toggle_sidebar(window, cx);
                 }
             }
-            Err(problem) => window.push_notification(
-                Notification::error(problem).title(t!("workspace.link.open_failed")),
-                cx,
-            ),
+            Err(problem) => {
+                let title = if link.session.is_some() {
+                    t!("workspace.link.open_session_failed")
+                } else {
+                    t!("workspace.link.open_failed")
+                };
+                window.push_notification(Notification::error(problem).title(title), cx);
+            }
         }
     }
 

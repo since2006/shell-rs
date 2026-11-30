@@ -18,7 +18,7 @@ use shellrs::cli::{
     AuthChoice, CliBackend, CliChange, CliError, CliServer, CliTarget, HostDetails, HostInfo,
     OpenLink, Reply, RouteDetails, TransferCounters, TransferSummary,
 };
-use shellrs::host::{AuthKind, HostDraft, HostStore};
+use shellrs::host::{AuthKind, HostDraft, HostStore, SessionFile};
 use shellrs::secrets::SecretRef;
 use shellrs::ssh::ExecStream;
 
@@ -315,16 +315,48 @@ fn shellrs_opened_with_a_link_hands_it_to_the_running_app() {
             OpenLink {
                 url: xshell.into(),
                 tab: Some("跳板机".into()),
+                session: None,
             },
             OpenLink {
                 url: token.into(),
                 tab: None,
+                session: None,
             },
             OpenLink {
                 url: winscp.into(),
                 tab: Some("文件".into()),
+                session: None,
             },
         ])
+    );
+}
+
+#[test]
+fn shellrs_opened_with_an_xshell_session_file_hands_over_what_it_holds() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let server = CliServer::start(
+        cli_endpoint(data_dir.path()),
+        Arc::new(FakeBackend::default()),
+    )
+    .unwrap();
+    // As OSMS opens Xshell (issue #3): the file is read by the ShellRS it
+    // opened, so the bastion host may delete it at once.
+    let session = data_dir.path().join("test.xsh");
+    let text = "[CONNECTION]\r\nHost=example.invalid\r\n";
+    std::fs::write(&session, text).unwrap();
+    let path = session.to_str().unwrap();
+    assert_eq!(
+        open_shellrs(data_dir.path(), &["-newtab", "测试会话", path]),
+        Some(0)
+    );
+    std::fs::remove_file(&session).unwrap();
+    assert_eq!(
+        server.take_activation(),
+        Some(vec![OpenLink {
+            url: String::new(),
+            tab: Some("测试会话".into()),
+            session: Some(SessionFile::from_read(path, Ok(text.into()))),
+        }])
     );
 }
 

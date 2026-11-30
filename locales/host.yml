@@ -654,6 +654,24 @@ host.link.no_user:
 host.link.unreadable:
   zh-CN: 链接里有无法识别的字符。
   en: The link has characters that can’t be read.
+host.session_file.missing:
+  zh-CN: 找不到会话文件 %{path}。
+  en: Couldn’t find the session file %{path}.
+host.session_file.unreadable:
+  zh-CN: 无法读取会话文件 %{path}：%{error}
+  en: "Couldn’t read the session file %{path}: %{error}"
+host.session_file.unsupported_protocol:
+  zh-CN: 会话文件 %{path} 的协议是 %{protocol}，只支持 SSH。
+  en: The session file %{path} uses %{protocol}. Only SSH is supported.
+host.session_file.no_address:
+  zh-CN: 会话文件 %{path} 里没有地址。
+  en: The session file %{path} has no address.
+host.session_file.invalid_port:
+  zh-CN: 会话文件 %{path} 里的端口无效。
+  en: The port in the session file %{path} isn’t valid.
+host.session_file.no_user:
+  zh-CN: 会话文件 %{path} 里没有用户名。
+  en: The session file %{path} has no username.
 
 # 本地数据库: a change that stands in memory but is not on disk.
 host.store.not_saved.new_host:

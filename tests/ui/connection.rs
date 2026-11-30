@@ -664,6 +664,7 @@ fn open_link(
     let link = shellrs::cli::OpenLink {
         url: url.into(),
         tab: tab.map(str::to_string),
+        session: None,
     };
     cx.update_window(handle.into(), |_, window, cx| {
         workspace.update(cx, |workspace, cx| workspace.open_link(link, window, cx));
@@ -986,6 +987,92 @@ async fn a_temporary_connection_has_every_feature_and_saves_nothing(cx: &mut Tes
     });
     let saved = HostStore::load(HostDatabase::open(&path).unwrap()).unwrap();
     assert!(saved.hosts().is_empty());
+}
+
+#[gpui_kit::test]
+async fn an_xshell_session_file_opens_a_terminal_as_a_link_does(cx: &mut TestAppContext) {
+    let remote = Arc::new(RecordingRemoteProvider::default());
+    let (handle, workspace) = open_workspace_with_credentials(
+        cx,
+        HostStore::empty(),
+        remote.clone(),
+        Arc::new(FakeConnectionTester::default()),
+    );
+    // What OSMSApploader writes (issue #3): the password in Base64, and
+    // a user name with `#` in it.
+    let text = "[CONNECTION]\r\nPort=50022\r\nProtocol=SSH\r\nHost=10.0.0.9\r\n\
+        [CONNECTION:AUTHENTICATION]\r\nPassword=dGVzdC1wYXNzd29yZA==\r\nMethod=2\r\n\
+        UserName=test-user#test-verification\r\n";
+    let link = shellrs::cli::OpenLink {
+        url: String::new(),
+        tab: Some("测试会话".into()),
+        session: Some(shellrs::host::SessionFile::from_read(
+            r"C:\Temp\nsfocus\Sessions\test.xsh",
+            Ok(text.into()),
+        )),
+    };
+    cx.update_window(handle.into(), |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.open_link(link, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.find("status-connection").label() == Some("已连接 测试会话")
+    })
+    .await;
+
+    let login = remote.logins().pop().expect("connected");
+    assert_eq!(
+        (login.host.as_str(), login.port, login.user.as_str()),
+        ("10.0.0.9", 50022, "test-user#test-verification")
+    );
+    assert_eq!(login.method, LoginMethod::Password);
+    assert!(login.shell_only);
+    let store = workspace.read_with(cx, |workspace, _| workspace.store().clone());
+    store.read_with(cx, |store, _| {
+        assert!(store.is_temporary(LINK_HOST));
+        assert!(store.hosts().is_empty());
+        assert_eq!(
+            store
+                .secrets()
+                .get(&SecretRef::temporary(LINK_HOST.0))
+                .unwrap()
+                .as_deref()
+                .map(String::as_str),
+            Some("test-password")
+        );
+    });
+}
+
+#[gpui_kit::test]
+async fn a_session_file_that_cannot_be_read_says_why_and_opens_nothing(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace_with_credentials(
+        cx,
+        HostStore::empty(),
+        Arc::new(RecordingRemoteProvider::default()),
+        Arc::new(FakeConnectionTester::default()),
+    );
+    let link = shellrs::cli::OpenLink {
+        url: String::new(),
+        tab: None,
+        session: Some(shellrs::host::SessionFile::from_read(
+            "gone.xsh",
+            Err(std::io::ErrorKind::NotFound.into()),
+        )),
+    };
+    cx.update_window(handle.into(), |_, window, cx| {
+        workspace.update(cx, |workspace, cx| workspace.open_link(link, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.notifications(cx).len(), 1);
+        assert!(window.try_find(("terminal", LINK_TERMINAL)).is_none());
+        assert_eq!(window.find("show-hosts").checked(), Some(true));
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]

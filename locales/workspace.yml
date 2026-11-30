@@ -184,6 +184,9 @@ workspace.recording.stopped:
 workspace.link.open_failed:
   zh-CN: 无法打开链接
   en: Couldn’t open the link
+workspace.link.open_session_failed:
+  zh-CN: 无法打开会话文件
+  en: Couldn’t open the session file
 
 # Questions while connecting.
 workspace.host_key.unknown_title:

@@ -14,6 +14,7 @@ mod secret_fields;
 mod ssh_link;
 mod state;
 mod store;
+mod xshell_session;
 
 pub use describe::{
     ErrorMessage, KindLabel, credential_summary, matches_credential_query, matches_forward_query,
@@ -33,3 +34,4 @@ pub use shellrs_hosts::*;
 pub use ssh_link::{LinkKind, SshLink, standard_url};
 pub use state::ConnectionState;
 pub use store::{HostStore, HostStoreEvent};
+pub use xshell_session::SessionFile;
