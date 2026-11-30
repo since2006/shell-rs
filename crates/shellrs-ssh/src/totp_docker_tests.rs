@@ -143,12 +143,16 @@ fn start() -> Server {
 }
 
 /// Some bits that differ between the containers of tests run at once.
+/// Apart for each container: the tests start theirs side by side, within
+/// the clock's step on macOS.
 fn rand_suffix() -> u32 {
+    static STARTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .subsec_nanos();
-    nanos.wrapping_mul(2_654_435_761)
+    let started = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    nanos.wrapping_add(started).wrapping_mul(2_654_435_761)
 }
 
 /// Secrets in memory, as the keychain would hold them.
