@@ -4,6 +4,16 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.22-beta.3]
+
+### 新增
+
+- 支持绿盟 OSMS 等堡垒机以 WinSCP 的方式拉起 ShellRS：地址不带 `sftp://`（`用户@地址:端口`），密码放在 `/rawsettings PasswordPlain=…` 里，ShellRS 打开 SFTP 标签连过去。([#3](https://github.com/since2006/shell-rs/issues/3))
+
+### 改进
+
+- 密码登录时，服务器同时支持键盘交互认证和密码认证的，先用键盘交互，同 OpenSSH、PuTTY。绿盟 OSMS 等只在键盘交互里认密码的堡垒机，以前用会话文件拉起时提示「已保存的密码被服务器拒绝」，输入正确的密码也登录不上，现在能直接登录。([#4](https://github.com/since2006/shell-rs/issues/4))
+
 ## [0.1.22-beta.2]
 
 ### 新增

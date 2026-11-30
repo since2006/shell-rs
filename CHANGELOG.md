@@ -4,6 +4,16 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.3]
+
+### Added
+
+- Bastion hosts such as NSFOCUS OSMS can launch ShellRS the way they launch WinSCP: an address without `sftp://` (`user@address:port`) and the password in `/rawsettings PasswordPlain=…`. ShellRS opens an SFTP tab to it. ([#3](https://github.com/since2006/shell-rs/issues/3))
+
+### Improved
+
+- Password logins use keyboard-interactive authentication first when the server supports it as well as password authentication, as OpenSSH and PuTTY do. Bastion hosts such as NSFOCUS OSMS take the password only that way: launched with a session file, ShellRS said the saved password was rejected, and even the right password typed in didn’t get in. Now it logs in directly. ([#4](https://github.com/since2006/shell-rs/issues/4))
+
 ## [0.1.22-beta.2]
 
 ### Added
