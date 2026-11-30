@@ -322,6 +322,12 @@ host.dialog.totp_secret_required:
 host.dialog.totp_secret_invalid:
   zh-CN: OTP 密钥不是有效的 Base32
   en: The OTP secret isn’t valid Base32
+host.dialog.legacy_algorithms:
+  zh-CN: 允许旧算法
+  en: Allow old algorithms
+host.dialog.legacy_algorithms_note:
+  zh-CN: 服务器只支持旧的加密或密钥交换算法（如 aes128-cbc、diffie-hellman-group1-sha1）时才需要；能用新算法的服务器照样用新算法。
+  en: Needed only when the server supports nothing but old ciphers or key exchanges, such as aes128-cbc or diffie-hellman-group1-sha1. A server with newer ones still uses them.
 host.dialog.login_commands:
   zh-CN: 登录后执行的命令
   en: Commands after login
@@ -749,6 +755,9 @@ host.store.not_saved.directory_follow:
 host.store.not_saved.sync_browsing:
   zh-CN: 主机的「同步浏览」开关未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s Sync browsing switch to the local database: %{error}"
+host.store.not_saved.legacy_server:
+  zh-CN: 这个地址「允许旧算法」未能保存到本地数据库，下次连接还要再允许一次：%{error}
+  en: "Couldn’t save “Allow old algorithms” for this address to the local database, so it’s needed again next time: %{error}"
 host.store.not_saved.new_snippet:
   zh-CN: 新建命令片段未能保存到本地数据库：%{error}
   en: "Couldn’t save the new snippet to the local database: %{error}"

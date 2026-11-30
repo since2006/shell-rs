@@ -377,7 +377,8 @@ mod tests {
                     | TerminalTransportEvent::HostOsDetected(_)
                     | TerminalTransportEvent::Latency(_)
                     | TerminalTransportEvent::WorkingDirectory(_)
-                    | TerminalTransportEvent::Replay(_),
+                    | TerminalTransportEvent::Replay(_)
+                    | TerminalTransportEvent::NeedsLegacyAlgorithms,
                 ) => {}
                 Err(async_channel::TryRecvError::Empty) => thread::sleep(Duration::from_millis(5)),
                 Err(async_channel::TryRecvError::Closed) => break,

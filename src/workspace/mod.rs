@@ -17,6 +17,7 @@ mod follow;
 mod forwards;
 mod front;
 mod imports;
+mod legacy;
 mod links;
 mod notices;
 mod projects;

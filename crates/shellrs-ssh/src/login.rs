@@ -53,6 +53,10 @@ pub struct HostLogin {
     /// The one-time codes the host fills in when the server asks for one.
     /// Boxed: few hosts have them, and logins are copied about.
     pub totp: Option<Box<TotpLogin>>,
+    /// Also offer the server the old ciphers and key exchanges OpenSSH has
+    /// dropped, last, for a server that has nothing newer (issue #4). One
+    /// that has still agrees on a newer one ([`crate::algorithms`]).
+    pub legacy_algorithms: bool,
 }
 
 /// A host that answers the server's one-time code questions itself, with
@@ -89,6 +93,7 @@ impl HostLogin {
             route: LoginRoute::Direct,
             shell_only: false,
             totp: None,
+            legacy_algorithms: false,
         }
     }
 

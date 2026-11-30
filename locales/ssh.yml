@@ -317,6 +317,12 @@ ssh.error.no_common.cipher:
 ssh.error.no_common.mac:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的消息校验（MAC）算法，服务器支持的是 %{theirs}
   en: "Couldn’t establish an SSH connection: no MAC algorithm in common with the server, which supports %{theirs}"
+ssh.error.legacy_only.kex:
+  zh-CN: 无法建立 SSH 连接：服务器只支持旧的密钥交换算法 %{theirs}，ShellRS 默认不用。可以为这台主机打开「允许旧算法」。
+  en: "Couldn’t establish an SSH connection: the server supports only old key exchange algorithms (%{theirs}), which ShellRS doesn’t use by default. You can turn on “Allow old algorithms” for this host."
+ssh.error.legacy_only.cipher:
+  zh-CN: 无法建立 SSH 连接：服务器只支持旧的加密算法 %{theirs}，ShellRS 默认不用。可以为这台主机打开「允许旧算法」。
+  en: "Couldn’t establish an SSH connection: the server supports only old ciphers (%{theirs}), which ShellRS doesn’t use by default. You can turn on “Allow old algorithms” for this host."
 ssh.error.no_common.compression:
   zh-CN: 无法建立 SSH 连接：和服务器没有共同的压缩算法，服务器支持的是 %{theirs}
   en: "Couldn’t establish an SSH connection: no compression algorithm in common with the server, which supports %{theirs}"

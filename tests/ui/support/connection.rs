@@ -74,6 +74,8 @@ pub struct FakeConnectionTester {
     pub telnet_tests: Mutex<Vec<TestedTelnet>>,
     /// The one-time codes each test was to fill in, with the secret typed.
     pub totps: Mutex<Vec<(Option<TotpLogin>, Option<String>)>>,
+    /// Whether each test offered the old algorithms.
+    pub legacy_algorithms: Mutex<Vec<bool>>,
 }
 
 impl Default for FakeConnectionTester {
@@ -87,6 +89,7 @@ impl Default for FakeConnectionTester {
             serial_lines: Mutex::default(),
             telnet_tests: Mutex::default(),
             totps: Mutex::default(),
+            legacy_algorithms: Mutex::default(),
         }
     }
 }
@@ -141,6 +144,13 @@ impl FakeConnectionTester {
             .clone()
     }
 
+    pub fn legacy_algorithms(&self) -> Vec<bool> {
+        self.legacy_algorithms
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
     pub fn telnet_tests(&self) -> Vec<TestedTelnet> {
         self.telnet_tests
             .lock()
@@ -174,6 +184,10 @@ impl ConnectionTester for FakeConnectionTester {
                 request.login().totp.as_deref().cloned(),
                 request.totp_secret().map(str::to_string),
             ));
+        self.legacy_algorithms
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(request.login().legacy_algorithms);
         if self.asks_trust {
             let ConnectionPromptKind::UnknownHost(prompt) = ConnectionPromptKind::unknown_host(
                 request.host(),

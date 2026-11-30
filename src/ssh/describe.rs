@@ -223,8 +223,18 @@ fn login_reason(causes: &[Cause<'_>]) -> String {
             // russh wraps the socket's own error rather than chaining it.
             Some(russh::Error::IO(io)) => return connect_error(io),
             Some(russh::Error::ConnectionTimeout) => return t!("ssh.error.timeout").into(),
-            Some(russh::Error::NoCommonAlgo { kind, theirs, .. }) => {
-                return no_common_algorithm(kind, &theirs.join(&*t!("common.list.separator")));
+            Some(error @ russh::Error::NoCommonAlgo { kind, theirs, .. }) => {
+                let theirs = theirs.join(&*t!("common.list.separator"));
+                return match kind {
+                    // Issue #4: what to turn on, said where it shows.
+                    _ if !crate::ssh::legacy_algorithms_would_help(error) => {
+                        no_common_algorithm(kind, &theirs)
+                    }
+                    russh::AlgorithmKind::Kex => {
+                        t!("ssh.error.legacy_only.kex", theirs = theirs).into()
+                    }
+                    _ => t!("ssh.error.legacy_only.cipher", theirs = theirs).into(),
+                };
             }
             _ => {}
         }
@@ -821,12 +831,12 @@ mod tests {
         let mac = anyhow::Error::from(russh::Error::NoCommonAlgo {
             kind: russh::AlgorithmKind::Mac,
             ours: vec!["hmac-sha2-256".into()],
-            theirs: vec!["hmac-sha1".into(), "hmac-md5".into()],
+            theirs: vec!["hmac-md5".into(), "umac-64@openssh.com".into()],
         });
         assert_eq!(
             reason(mac),
             "Couldn’t establish an SSH connection: no MAC algorithm in common with the \
-             server, which supports hmac-sha1, hmac-md5"
+             server, which supports hmac-md5, umac-64@openssh.com"
         );
     }
 
@@ -837,12 +847,46 @@ mod tests {
             russh::Error::NoCommonAlgo {
                 kind: russh::AlgorithmKind::Mac,
                 ours: vec!["hmac-sha2-256".into()],
-                theirs: vec!["hmac-sha1".into(), "hmac-md5".into()],
+                theirs: vec!["hmac-md5".into(), "umac-64@openssh.com".into()],
             },
         );
         assert_eq!(
             reason(mac),
-            "无法建立 SSH 连接：和服务器没有共同的消息校验（MAC）算法，服务器支持的是 hmac-sha1、hmac-md5"
+            "无法建立 SSH 连接：和服务器没有共同的消息校验（MAC）算法，服务器支持的是 hmac-md5、umac-64@openssh.com"
+        );
+    }
+
+    #[test]
+    fn a_server_of_old_algorithms_says_what_to_turn_on() {
+        let refused = |kind, theirs: &[&str]| {
+            wrap(
+                ConnectError::Handshake,
+                russh::Error::NoCommonAlgo {
+                    kind,
+                    ours: Vec::new(),
+                    theirs: theirs.iter().map(|name| name.to_string()).collect(),
+                },
+            )
+        };
+        // Issue #4.
+        assert_eq!(
+            reason(refused(russh::AlgorithmKind::Cipher, &["aes128-cbc"])),
+            "无法建立 SSH 连接：服务器只支持旧的加密算法 aes128-cbc，ShellRS 默认不用。\
+             可以为这台主机打开「允许旧算法」。"
+        );
+        assert_eq!(
+            reason(refused(
+                russh::AlgorithmKind::Kex,
+                &["diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1"]
+            )),
+            "无法建立 SSH 连接：服务器只支持旧的密钥交换算法 \
+             diffie-hellman-group1-sha1、diffie-hellman-group14-sha1，ShellRS 默认不用。\
+             可以为这台主机打开「允许旧算法」。"
+        );
+        // Nothing ShellRS has, old or new.
+        assert_eq!(
+            reason(refused(russh::AlgorithmKind::Cipher, &["arcfour"])),
+            "无法建立 SSH 连接：和服务器没有共同的加密算法，服务器支持的是 arcfour"
         );
     }
 

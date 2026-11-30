@@ -229,6 +229,10 @@ pub enum TerminalTransportEvent {
     /// the last event.
     Lost(String),
     Failed(String),
+    /// The server has nothing newer than the old algorithms the login did
+    /// not offer, which allowed would get past it (issue #4). Sent just
+    /// before the `Failed` that says so.
+    NeedsLegacyAlgorithms,
 }
 
 /// One running transport. Implementations may block because ShellRS always

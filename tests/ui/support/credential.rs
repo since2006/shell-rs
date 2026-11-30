@@ -8,7 +8,7 @@ use super::*;
 pub fn open_workspace_with_credentials(
     cx: &mut TestAppContext,
     store: HostStore,
-    remote: Arc<RecordingRemoteProvider>,
+    remote: Arc<dyn RemoteTerminalTransportProvider>,
     tester: Arc<FakeConnectionTester>,
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
     init_app(cx);

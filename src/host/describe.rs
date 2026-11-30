@@ -212,6 +212,7 @@ fn not_saved(change: Change, error: &str) -> SharedString {
         Change::SidebarTool => t!("host.store.not_saved.sidebar_tool", error = error),
         Change::DirectoryFollow => t!("host.store.not_saved.directory_follow", error = error),
         Change::SyncBrowsing => t!("host.store.not_saved.sync_browsing", error = error),
+        Change::LegacyServer => t!("host.store.not_saved.legacy_server", error = error),
         Change::NewSnippet => t!("host.store.not_saved.new_snippet", error = error),
         Change::SaveSnippet => t!("host.store.not_saved.save_snippet", error = error),
         Change::DeleteSnippet => t!("host.store.not_saved.delete_snippet", error = error),

@@ -296,6 +296,8 @@ pub struct HostForm {
     totp_prompt: Entity<InputState>,
     /// What an SSH host's terminal types once logged in, a line at a time.
     login_commands: Entity<TextareaState>,
+    /// 允许旧算法: an SSH host also offers the old algorithms (issue #4).
+    legacy_algorithms: bool,
     /// A Telnet host's 自动登录: whether it is on, where it takes the
     /// user name and password from, and the prompts it waits for.
     telnet_auto_login: bool,
@@ -789,12 +791,15 @@ impl HostForm {
             proxy_secret,
             proxy_command,
             notes,
-            advanced_open: draft.totp.is_some() || !draft.login_commands.is_empty(),
+            advanced_open: draft.totp.is_some()
+                || !draft.login_commands.is_empty()
+                || draft.legacy_algorithms,
             totp: draft.totp.is_some(),
             totp_secret,
             saved_totp,
             totp_prompt,
             login_commands,
+            legacy_algorithms: draft.legacy_algorithms,
             device,
             baud,
             data_bits,
@@ -1110,6 +1115,7 @@ impl HostForm {
                 let user = self.credential_login_user(credential, cx);
                 LoginTest::saved(HostLogin {
                     totp,
+                    legacy_algorithms: self.committed_legacy_algorithms(),
                     ..HostLogin::with_credential(host, port, user, credential)
                         .with_route(route_login)
                 })
@@ -1121,6 +1127,7 @@ impl HostForm {
                 }
                 let mut request = LoginTest::typed(HostLogin {
                     totp,
+                    legacy_algorithms: self.committed_legacy_algorithms(),
                     ..HostLogin::manual(host, port, user, auth).with_route(route_login)
                 });
                 // Only what the chosen way uses, which is also what the form
@@ -1137,6 +1144,12 @@ impl HostForm {
             Route::Proxy(_) => request.with_proxy_password(self.proxy_secret.read(cx).password(cx)),
             _ => request,
         })
+    }
+
+    /// Whether the form has an SSH host offer the old algorithms: never a
+    /// 临时连接's, which has no 高级设置.
+    fn committed_legacy_algorithms(&self) -> bool {
+        self.legacy_algorithms && !self.temporary && self.protocol == ProtocolKind::Ssh
     }
 
     /// The one-time codes the form has an SSH host fill in, `None` for
@@ -1516,7 +1529,8 @@ impl HostForm {
             .with_route(route)
             .with_notes(notes)
             .with_totp(totp)
-            .with_login_commands(&login_commands);
+            .with_login_commands(&login_commands)
+            .with_legacy_algorithms(self.committed_legacy_algorithms());
 
         let editing = self.editing;
         self.store.update(cx, |store, cx| {
@@ -2464,7 +2478,8 @@ impl HostForm {
     }
 
     /// What 「高级设置」 unfolds: 启用动态验证码 and, once on, the secret and
-    /// the question it answers; then what the terminal types once logged in.
+    /// the question it answers; what the terminal types once logged in; and
+    /// 允许旧算法.
     fn advanced_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let body = v_flex()
@@ -2521,6 +2536,22 @@ impl HostForm {
                     )
                     .description(t!("host.dialog.login_commands_note")),
             ),
+        )
+        .child(
+            Checkbox::new("host-legacy-algorithms")
+                .label(t!("host.dialog.legacy_algorithms"))
+                .checked(self.legacy_algorithms)
+                .small()
+                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                    this.legacy_algorithms = *checked;
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(t!("host.dialog.legacy_algorithms_note")),
+                ),
         )
     }
 

@@ -80,6 +80,15 @@ pub struct Seen {
 impl TestServer {
     /// Start on the current runtime, serving SFTP in `directory`.
     pub async fn start(directory: PathBuf) -> std::io::Result<Self> {
+        Self::start_offering(directory, russh::Preferred::default()).await
+    }
+
+    /// [`Self::start`], agreeing only on the algorithms `preferred` lists:
+    /// an old server's.
+    pub async fn start_offering(
+        directory: PathBuf,
+        preferred: russh::Preferred,
+    ) -> std::io::Result<Self> {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
         let seen = Arc::new(Mutex::new(Seen::default()));
@@ -90,6 +99,7 @@ impl TestServer {
             keys: vec![key],
             auth_rejection_time: Duration::ZERO,
             auth_rejection_time_initial: Some(Duration::ZERO),
+            preferred,
             ..Default::default()
         });
         let replies = Replies::default();

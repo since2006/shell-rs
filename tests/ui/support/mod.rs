@@ -11,13 +11,14 @@ pub use gpui_kit::{
 };
 pub use semver::Version;
 pub use shellrs::app::{
-    CenterTab, CheckForUpdates, ClearTerminal, CloseScope, CloseTabs, CollapseAllGroups,
-    ConnectGroup, ConnectHost, CopyCredentialPublicKey, CopyHostAddress, CopyHostId,
-    DeleteCredential, DeleteForward, DeleteGroup, DeleteHost, DisconnectTerminal, EditCredential,
-    EditForward, EditHost, ExpandAllGroups, FindInTerminal, FindNextInTerminal,
-    FindPreviousInTerminal, InstallCliCommand, NewHostInGroup, NewLocalTerminal, OpenExplorer,
-    OpenSettings, ReconnectTerminal, RemoveAgentSkill, RenameGroup, RenameTerminal, StartForward,
-    StopForward, ToggleHostPanel, ToggleToolSidebar,
+    AllowLegacyAlgorithms, AllowLegacyAlgorithmsInExplorer, CenterTab, CheckForUpdates,
+    ClearTerminal, CloseScope, CloseTabs, CollapseAllGroups, ConnectGroup, ConnectHost,
+    CopyCredentialPublicKey, CopyHostAddress, CopyHostId, DeleteCredential, DeleteForward,
+    DeleteGroup, DeleteHost, DisconnectTerminal, EditCredential, EditForward, EditHost,
+    ExpandAllGroups, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal, InstallCliCommand,
+    NewHostInGroup, NewLocalTerminal, OpenExplorer, OpenSettings, ReconnectTerminal,
+    RemoveAgentSkill, RenameGroup, RenameTerminal, StartForward, StopForward, ToggleHostPanel,
+    ToggleToolSidebar,
 };
 pub use shellrs::cli::{AgentKind, IntegrationPaths};
 pub use shellrs::connection::{

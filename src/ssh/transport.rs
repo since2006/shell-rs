@@ -3,9 +3,9 @@ use super::describe::{
 };
 use super::{
     ChannelError, ConnectError, HostOsProbe, LATENCY_INTERVAL, ProbeOutcome, PtySize,
-    SshConnectionConfig, SshConnector, SshHandle, SshPrompts, hang_up, open_exec, open_probe,
-    open_sftp_channel, open_shell, resize_pty, round_trip, run_exec, run_terminal_worker, why_lost,
-    write_shell,
+    SshConnectionConfig, SshConnector, SshHandle, SshPrompts, hang_up,
+    host_needs_legacy_algorithms, open_exec, open_probe, open_sftp_channel, open_shell, resize_pty,
+    round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
 };
 use crate::{
     connection::Latency,
@@ -95,11 +95,19 @@ impl SshTerminalTransport {
         events: Sender<TerminalTransportEvent>,
     ) -> Result<()> {
         // Said in the terminal: down to the cause, which says what to fix.
-        let (handle, fingerprint) = self
-            .connector
-            .connect(&self.config, broker.clone())
-            .await
-            .map_err(|error| anyhow!(describe_login_error(&error)))?;
+        let (handle, fingerprint) = match self.connector.connect(&self.config, broker.clone()).await
+        {
+            Ok(connected) => connected,
+            Err(error) => {
+                // The fix is a click away.
+                if host_needs_legacy_algorithms(&error) {
+                    let _ = events
+                        .send(TerminalTransportEvent::NeedsLegacyAlgorithms)
+                        .await;
+                }
+                bail!(describe_login_error(&error));
+            }
+        };
         let mut shutdown = broker.shutdown_receiver();
         let mut channel = tokio::select! {
             result = open_shell(&handle, "xterm-256color", pty_size(initial_size)) => {
@@ -1016,6 +1024,7 @@ mod tests {
                 TerminalTransportEvent::Failed(error) => panic!("SSH failed: {error}"),
                 TerminalTransportEvent::Lost(reason) => panic!("connection lost: {reason}"),
                 TerminalTransportEvent::Exited { .. } => panic!("unexpected early exit"),
+                TerminalTransportEvent::NeedsLegacyAlgorithms => panic!("old algorithms only"),
                 TerminalTransportEvent::HostOsDetected(_)
                 | TerminalTransportEvent::Latency(_)
                 | TerminalTransportEvent::WorkingDirectory(_)
@@ -1167,6 +1176,7 @@ mod tests {
                 TerminalTransportEvent::Failed(error) => panic!("SSH failed: {error}"),
                 TerminalTransportEvent::Lost(reason) => panic!("connection lost: {reason}"),
                 TerminalTransportEvent::Exited { .. } => panic!("unexpected early exit"),
+                TerminalTransportEvent::NeedsLegacyAlgorithms => panic!("old algorithms only"),
             }
         }
         assert!(started && ready);

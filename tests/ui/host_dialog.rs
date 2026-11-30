@@ -1407,6 +1407,57 @@ async fn only_an_ssh_host_has_one_time_codes(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn old_algorithms_are_allowed_under_advanced_tested_and_kept(cx: &mut TestAppContext) {
+    let tester = Arc::new(FakeConnectionTester::default());
+    let (handle, workspace) = open_workspace_with_tester(cx, HostStore::empty(), tester.clone());
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("host-legacy-algorithms").is_none());
+        window.click("host-address", cx);
+        window.input("10.0.0.9", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-legacy-algorithms").checked(), Some(false));
+        window.click("host-legacy-algorithms", cx);
+    });
+    // 测试连接 offers them as saving would.
+    in_frame(cx, handle, |window, cx| window.click("test-connection", cx));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        !tester.legacy_algorithms().is_empty()
+    })
+    .await;
+    assert_eq!(tester.legacy_algorithms(), [true]);
+    in_frame(cx, handle, |window, cx| window.click("commit", cx));
+    wait_for_dialog_to_close(cx, handle).await;
+    let allowed = |cx: &mut TestAppContext| {
+        cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].legacy_algorithms)
+    };
+    assert!(allowed(cx));
+
+    // A host that allows them opens with 「高级设置」 unfolded, ticked.
+    let id = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].id);
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", id.0), cx);
+        window.dispatch_action(Box::new(EditHost(id)), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-legacy-algorithms").checked(), Some(true));
+        window.click("host-legacy-algorithms", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    assert!(!allowed(cx));
+}
+
+#[gpui_kit::test]
 async fn login_commands_are_folded_under_advanced_and_come_back_when_edited(
     cx: &mut TestAppContext,
 ) {

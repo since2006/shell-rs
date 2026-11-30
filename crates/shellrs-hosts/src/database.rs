@@ -45,8 +45,10 @@ fn from_sql(id: i64) -> u64 {
 /// order, 22 目录跟随 per host, 23 the user a host logs in as with its
 /// credential, 24 the one-time codes an SSH host fills in, 25 what an SSH
 /// host types once logged in, 26 a host's `ProxyCommand`, 27 the AI
-/// assistant's model services.
-const SCHEMA_VERSION: i64 = 30;
+/// assistant's model services, 28 their lists of models, 29 同步浏览 per
+/// host, 30 a model service's context size, 31 whether an SSH host offers
+/// the old algorithms too.
+const SCHEMA_VERSION: i64 = 31;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -93,6 +95,8 @@ const SCHEMA_VERSION: i64 = 30;
 ///     keep any column that does out.
 ///   - `login_commands` is what an SSH host's terminal types once logged
 ///     in, a line at a time, `''` for nothing and for every other host.
+///   - `legacy_algorithms` is set for an SSH host that also offers its
+///     server the old ciphers and key exchanges (允许旧算法, issue #4).
 /// - **host_jumps** lists a host's jump hosts in order. A deleted jump
 ///   host leaves its row behind with no `jump_id`, so the host fails to
 ///   connect rather than skip the hop.
@@ -132,6 +136,9 @@ const SCHEMA_VERSION: i64 = 30;
 ///   service's id for sync and for its key in the keychain is its
 ///   `public_id`; the key is never here. The assistant's
 ///   conversations are not in this file: they have one of their own.
+/// - **legacy_servers** are the `address:port`s a temporary connection
+///   (临时连接, 外部连接) was allowed old algorithms for: every one there
+///   offers them from then on. This computer's own, as known hosts are.
 ///
 /// A column added later goes after the table's last column here and is
 /// added to existing files with `ALTER TABLE ADD COLUMN`, which puts it in
@@ -206,6 +213,8 @@ CREATE TABLE hosts (
     login_commands    TEXT NOT NULL DEFAULT '',
     proxy_command     TEXT CHECK (proxy_command <> ''),
     sync_browsing     INTEGER NOT NULL DEFAULT 0 CHECK (sync_browsing IN (0, 1)),
+    legacy_algorithms INTEGER NOT NULL DEFAULT 0 CHECK (legacy_algorithms IN (0, 1))
+        CHECK (protocol = 'ssh' OR legacy_algorithms = 0),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
@@ -325,7 +334,12 @@ CREATE TABLE ai_providers (
     sort_order INTEGER NOT NULL DEFAULT 0,
     edited_ms  INTEGER NOT NULL DEFAULT 0,
     context_window INTEGER CHECK (context_window > 0)
-) STRICT;";
+) STRICT;
+CREATE TABLE legacy_servers (
+    address TEXT NOT NULL CHECK (address <> ''),
+    port    INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    PRIMARY KEY (address, port)
+) STRICT, WITHOUT ROWID;";
 
 /// One step from a version to the next: one transaction that ends by
 /// recording the version it reached.
@@ -342,7 +356,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 17] = [
+const STEPS: [(i64, Step); 18] = [
     (
     13,
     // The command snippets.
@@ -571,6 +585,23 @@ COMMIT;",
             "BEGIN;
 ALTER TABLE ai_providers ADD COLUMN context_window INTEGER CHECK (context_window > 0);
 PRAGMA user_version = 30;
+COMMIT;",
+        ),
+    ),
+    (
+        30,
+        // 允许旧算法: no host offers the old algorithms so far, and no
+        // temporary connection's server has been allowed them.
+        Step::Sql(
+            "BEGIN;
+ALTER TABLE hosts ADD COLUMN legacy_algorithms INTEGER NOT NULL DEFAULT 0 CHECK (legacy_algorithms IN (0, 1))
+        CHECK (protocol = 'ssh' OR legacy_algorithms = 0);
+CREATE TABLE legacy_servers (
+    address TEXT NOT NULL CHECK (address <> ''),
+    port    INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    PRIMARY KEY (address, port)
+) STRICT, WITHOUT ROWID;
+PRAGMA user_version = 31;
 COMMIT;",
         ),
     ),
@@ -890,6 +921,8 @@ pub struct StoredData {
     pub sync_pending: Vec<(String, String)>,
     /// The AI assistant's model services in the order the list shows them.
     pub ai_providers: Vec<AiProvider>,
+    /// The `address:port`s temporary connections offer the old algorithms.
+    pub legacy_servers: Vec<(String, u16)>,
 }
 
 pub struct HostDatabase {
@@ -1042,7 +1075,7 @@ impl HostDatabase {
                  serial_stop_bits, serial_flow, telnet_user_prompt, telnet_pass_prompt, \
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
-                 sync_browsing \
+                 sync_browsing, legacy_algorithms \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1128,6 +1161,7 @@ impl HostDatabase {
                 });
                 host.login_commands = row.get::<_, String>(31)?.into();
                 host.sync_browsing = row.get(33)?;
+                host.legacy_algorithms = row.get(34)?;
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1360,6 +1394,12 @@ impl HostDatabase {
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
+        let legacy_servers = self
+            .connection
+            .prepare("SELECT address, port FROM legacy_servers ORDER BY address, port")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
         let ai_providers = self
             .connection
             .prepare(
@@ -1409,7 +1449,18 @@ impl HostDatabase {
             secret_edits,
             sync_pending,
             ai_providers,
+            legacy_servers,
         })
+    }
+
+    /// Remember that temporary connections to `address:port` offer the old
+    /// algorithms.
+    pub fn insert_legacy_server(&self, address: &str, port: u16) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "INSERT OR IGNORE INTO legacy_servers (address, port) VALUES (?1, ?2)",
+            params![address, port],
+        )?;
+        Ok(())
     }
 
     pub fn insert_ai_provider(&self, provider: &AiProvider) -> rusqlite::Result<()> {
@@ -1622,10 +1673,10 @@ impl HostDatabase {
              serial_parity, serial_stop_bits, serial_flow, telnet_user_prompt, \
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
-             proxy_command, sync_browsing) \
+             proxy_command, sync_browsing, legacy_algorithms) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34)",
+             ?34, ?35)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1661,6 +1712,7 @@ impl HostDatabase {
                 row.login_commands,
                 row.proxy_command,
                 host.sync_browsing,
+                row.legacy_algorithms,
             ],
         )?;
             write_jumps(connection, host)
@@ -1685,7 +1737,7 @@ impl HostDatabase {
              serial_stop_bits = ?19, serial_flow = ?20, telnet_user_prompt = ?21, \
              telnet_pass_prompt = ?22, protocol = ?23, edited_ms = ?24, \
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
-             login_commands = ?28, proxy_command = ?29 WHERE id = ?1",
+             login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1716,6 +1768,7 @@ impl HostDatabase {
                     row.one_time_code_prompt,
                     row.login_commands,
                     row.proxy_command,
+                    row.legacy_algorithms,
                 ],
             )?;
             write_jumps(connection, host)
@@ -2271,6 +2324,8 @@ struct HostRow<'a> {
     one_time_code_prompt: Option<&'a str>,
     /// What an SSH host types once logged in; `''` for every other host.
     login_commands: &'a str,
+    /// Whether an SSH host offers the old algorithms too; never another.
+    legacy_algorithms: bool,
     route: &'static str,
     proxy_kind: Option<&'static str>,
     proxy_host: Option<&'a str>,
@@ -2316,6 +2371,7 @@ impl<'a> HostRow<'a> {
             } else {
                 ""
             },
+            legacy_algorithms: host.legacy_algorithms && host.is_ssh(),
             route: match host.route {
                 Route::Direct => "direct",
                 Route::Jump(_) => "jump",
@@ -3550,12 +3606,106 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(db.load().unwrap().hosts[3].totp, None);
     }
 
-    /// The schema of version 29, as files of that version have it: today's
-    /// without a model service's 上下文大小.
+    /// The schema of version 30, as files of that version have it: today's
+    /// without 允许旧算法.
+    fn schema_30() -> String {
+        let column = "    legacy_algorithms INTEGER NOT NULL DEFAULT 0 \
+                      CHECK (legacy_algorithms IN (0, 1))\n        \
+                      CHECK (protocol = 'ssh' OR legacy_algorithms = 0),\n";
+        let table = SCHEMA.find("\nCREATE TABLE legacy_servers").unwrap();
+        let schema = SCHEMA[..table].to_string();
+        assert!(schema.contains(column));
+        schema.replace(column, "")
+    }
+
+    /// The schema of version 29: 30's without a model service's 上下文大小.
     fn schema_29() -> String {
         let column = ",\n    context_window INTEGER CHECK (context_window > 0)\n";
-        assert!(SCHEMA.contains(column));
-        SCHEMA.replace(column, "\n")
+        let schema = schema_30();
+        assert!(schema.contains(column));
+        schema.replace(column, "\n")
+    }
+
+    #[test]
+    fn a_version_30_file_gets_the_legacy_algorithms_column_and_keeps_its_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 30;\nCOMMIT;",
+                schema_30()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, sync_browsing, \
+                 edited_ms) VALUES (1, 'web', '10.0.0.1', 22, 'password', 'root', 1, 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v30.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        // Off until allowed; nothing else touched.
+        let data = db.load().unwrap();
+        let web = &data.hosts[0];
+        assert_eq!(
+            (web.legacy_algorithms, web.sync_browsing, web.edited_ms),
+            (false, true, 5)
+        );
+        assert!(data.legacy_servers.is_empty());
+    }
+
+    #[test]
+    fn the_servers_temporary_connections_allow_old_algorithms_are_kept() {
+        let db = HostDatabase::in_memory().unwrap();
+        db.insert_legacy_server("10.0.0.9", 2222).unwrap();
+        db.insert_legacy_server("bastion.example", 22).unwrap();
+        // Once each.
+        db.insert_legacy_server("10.0.0.9", 2222).unwrap();
+        assert_eq!(
+            db.load().unwrap().legacy_servers,
+            [
+                ("10.0.0.9".to_string(), 2222),
+                ("bastion.example".to_string(), 22)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_host_allowing_old_algorithms_keeps_it_and_only_ssh_can() {
+        let db = HostDatabase::in_memory().unwrap();
+        let mut web = host(1, "web", None);
+        web.legacy_algorithms = true;
+        db.insert_host(&web).unwrap();
+        db.insert_host(&host(2, "db", None)).unwrap();
+        let allowed = |db: &HostDatabase| -> Vec<bool> {
+            db.load()
+                .unwrap()
+                .hosts
+                .iter()
+                .map(|host| host.legacy_algorithms)
+                .collect()
+        };
+        assert_eq!(allowed(&db), [true, false]);
+
+        web.legacy_algorithms = false;
+        db.update_host(&web).unwrap();
+        assert_eq!(allowed(&db), [false, false]);
+        web.legacy_algorithms = true;
+        db.update_host(&web).unwrap();
+        assert_eq!(allowed(&db), [true, false]);
+
+        // Whatever reaches the database, a Telnet host stores none.
+        let mut telnet = Host::new(HostId(3), HostDraft::telnet("switch", "10.0.0.5", 23, None));
+        telnet.legacy_algorithms = true;
+        db.insert_host(&telnet).unwrap();
+        assert_eq!(allowed(&db), [true, false, false]);
+        let wrong = "UPDATE hosts SET legacy_algorithms = 1 WHERE id = 3";
+        assert!(db.connection.execute(wrong, []).is_err());
     }
 
     /// The schema of version 28: 29's without 同步浏览.

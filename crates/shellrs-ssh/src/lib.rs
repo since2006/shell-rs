@@ -9,6 +9,7 @@
 //! only when a server asks for one, so each app keeps them in its own
 //! keychain.
 
+pub mod algorithms;
 mod connection;
 mod ending;
 mod error;
@@ -28,6 +29,7 @@ pub mod sftp;
 pub mod testing;
 pub mod totp;
 
+pub use algorithms::{host_needs_legacy_algorithms, legacy_algorithms_would_help};
 pub use connection::{
     AgentLocation, ForwardedTcpip, SshConnectionConfig, SshConnector, SshHandle, SshPrompts,
     Tunnel, is_network_error, timeout_excluding_prompts,

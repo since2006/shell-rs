@@ -408,6 +408,9 @@ id_actions! {
     DuplicateTerminal(RemoteTerminalId);
     /// Hold a serial host's line in the break condition for a moment.
     SendBreak(RemoteTerminalId);
+    /// 允许旧算法 for a remote terminal's host, whose server has nothing
+    /// newer (issue #4), and connect the terminal again.
+    AllowLegacyAlgorithms(RemoteTerminalId);
 
     /// Close a local terminal tab and terminate its child process.
     CloseLocalTerminal(LocalTerminalId);
@@ -416,6 +419,9 @@ id_actions! {
 
     /// Close one SFTP tab.
     CloseExplorer(ExplorerId);
+    /// 允许旧算法 for an SFTP tab's host, whose server has nothing newer
+    /// (issue #4), and open the tab again in its place.
+    AllowLegacyAlgorithmsInExplorer(ExplorerId);
 
     /// Close one editor tab, asking first when it has unsaved changes.
     CloseEditor(EditorId);

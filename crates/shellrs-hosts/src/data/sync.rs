@@ -485,6 +485,7 @@ impl HostData {
                     } else {
                         String::new()
                     },
+                    legacy_algorithms: host.legacy_algorithms && host.is_ssh(),
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1189,6 +1190,7 @@ impl HostData {
                     });
                 if !draft.protocol.is_telnet() {
                     draft.login_commands = data.login_commands.as_str().into();
+                    draft.legacy_algorithms = data.legacy_algorithms;
                 }
                 let mut fresh = Host::new(host_id, draft);
                 fresh.user_from_credential = follows;
@@ -2059,6 +2061,38 @@ mod tests {
     }
 
     #[test]
+    fn a_host_allowing_old_algorithms_syncs() {
+        let (vault, keys) = vault();
+        let mut a = Device::new('a');
+        let mut b = Device::new('b');
+        let web = a.store.insert(
+            HostDraft::new("web", "10.0.0.1", 22, "root", AuthKind::Password, None)
+                .with_legacy_algorithms(true),
+        );
+        a.sync(&vault, &keys);
+        b.sync(&vault, &keys);
+        assert_eq!(b.held(), a.held());
+        let synced = &b.store.hosts()[0];
+        assert!(synced.legacy_algorithms);
+        let id = synced.id;
+        assert_eq!(a.sync(&vault, &keys), 0);
+        assert_eq!(b.sync(&vault, &keys), 0);
+
+        // Turned off on one, off on both.
+        let off = b
+            .store
+            .host(id)
+            .unwrap()
+            .draft()
+            .with_legacy_algorithms(false);
+        b.store.update(id, off);
+        b.sync(&vault, &keys);
+        a.sync(&vault, &keys);
+        assert!(!a.store.host(web).unwrap().legacy_algorithms);
+        assert_eq!(b.held(), a.held());
+    }
+
+    #[test]
     fn a_host_s_login_commands_sync() {
         let (vault, keys) = vault();
         let mut a = Device::new('a');
@@ -2316,6 +2350,7 @@ mod tests {
                 notes: String::new(),
                 totp: None,
                 login_commands: String::new(),
+                legacy_algorithms: false,
             }),
         };
         let export = store.sync_export();

@@ -74,6 +74,9 @@ pub struct HostData {
     temporary: Vec<Host>,
     /// The temporary hosts a link from outside opened (外部连接).
     external: HashSet<HostId>,
+    /// The `address:port`s whose temporary hosts offer the old algorithms:
+    /// a temporary host there was allowed them once.
+    legacy_servers: HashSet<(String, u16)>,
     next_host_id: u64,
     next_group_id: u64,
     /// A fixture's hosts whose terminals are open from the start: the
@@ -188,6 +191,8 @@ pub enum Change {
     SidebarTool,
     DirectoryFollow,
     SyncBrowsing,
+    /// A temporary connection's server allowed old algorithms.
+    LegacyServer,
     NewSnippet,
     SaveSnippet,
     DeleteSnippet,
@@ -366,6 +371,7 @@ impl HostData {
             hosts: Vec::new(),
             temporary: Vec::new(),
             external: HashSet::new(),
+            legacy_servers: HashSet::new(),
             next_host_id: 1,
             next_group_id: 1,
             starting_terminals: Vec::new(),
@@ -473,6 +479,7 @@ impl HostData {
             secret_edits,
             sync_pending,
             ai_providers,
+            legacy_servers,
         } = database.load()?;
         let sync_state = database.sync_state()?;
         recent.truncate(MAX_RECENT);
@@ -523,6 +530,7 @@ impl HostData {
             hosts,
             temporary: Vec::new(),
             external: HashSet::new(),
+            legacy_servers: legacy_servers.into_iter().collect(),
             starting_terminals: Vec::new(),
             recent,
             bookmarks,
@@ -707,7 +715,8 @@ impl HostData {
     /// Connect to `draft` without saving it (临时连接): a temporary host the
     /// tabs find by id, kept in memory until [`Self::remove_temporary`], with
     /// `password` in memory too. It may log in with a saved credential; its
-    /// group, route and notes are not looked at, it goes directly.
+    /// group, route and notes are not looked at, it goes directly. It offers
+    /// the old algorithms where a temporary host was allowed them before.
     pub fn insert_temporary(
         &mut self,
         draft: HostDraft,
@@ -726,6 +735,13 @@ impl HostData {
         let (mut draft, follows) = normalized(&self.credentials, draft);
         draft.group = None;
         draft.route = Route::Direct;
+        if draft.protocol.is_ssh()
+            && self
+                .legacy_servers
+                .contains(&(draft.address.to_string(), draft.port))
+        {
+            draft.legacy_algorithms = true;
+        }
         let id = HostId(self.next_host_id);
         self.next_host_id += 1;
         let mut host = Host::new(id, draft);
@@ -2053,6 +2069,37 @@ impl HostData {
             return false;
         }
         host.directory_follow = Some(follow);
+        true
+    }
+
+    /// 允许旧算法 for `id`, as the user chose when its server had nothing
+    /// newer to agree on (issue #4). A saved host keeps it, and syncs it,
+    /// as when ticked in its form; a temporary host has it while it lasts,
+    /// and every temporary host at its `address:port` from then on, on
+    /// this computer. Returns whether it changed: not for a host that
+    /// already allows them, or that is not SSH.
+    pub fn allow_legacy_algorithms(&mut self, id: HostId) -> bool {
+        let Some(host) = self
+            .host(id)
+            .filter(|host| host.is_ssh() && !host.legacy_algorithms)
+        else {
+            return false;
+        };
+        if !self.is_temporary(id) {
+            let draft = host.draft().with_legacy_algorithms(true);
+            return self.update(id, draft);
+        }
+        let server = (host.address.to_string(), host.port);
+        if let Some(host) = self.host_mut(id) {
+            host.legacy_algorithms = true;
+        }
+        if self.legacy_servers.insert(server.clone()) {
+            let (address, port) = server;
+            self.persist(Change::LegacyServer, |db| {
+                db.insert_legacy_server(&address, port)
+            });
+        }
+        self.changed();
         true
     }
 
@@ -3867,6 +3914,70 @@ mod tests {
         assert_eq!(store.remove_credential_unnotified(deploy), [with_key]);
         let host = store.host(with_key).unwrap();
         assert_eq!((host.credential, host.user.as_ref()), (None, "deploy"));
+    }
+
+    #[test]
+    fn allowing_old_algorithms_is_kept_and_each_jump_host_has_its_own() {
+        let mut store = HostData::load(HostDatabase::in_memory().unwrap()).unwrap();
+        let jump = store.insert(draft("jump", None));
+        let inner = store.insert(draft("inner", None).with_route(Route::Jump(vec![Some(jump)])));
+        let edited = store.host(jump).unwrap().edited_ms;
+        assert!(store.allow_legacy_algorithms(jump));
+        // Once.
+        assert!(!store.allow_legacy_algorithms(jump));
+        let host = store.host(jump).unwrap();
+        assert!(host.legacy_algorithms);
+        // An edit the user made, which syncs.
+        assert!(host.edited_ms > edited);
+        let saved = store.database.as_ref().unwrap().load().unwrap();
+        assert!(
+            saved
+                .hosts
+                .iter()
+                .find(|host| host.id == jump)
+                .unwrap()
+                .legacy_algorithms
+        );
+
+        // The jump host offers them on its leg, the host behind it not.
+        assert!(store.login(jump).unwrap().legacy_algorithms);
+        let login = store.login(inner).unwrap();
+        assert!(!login.legacy_algorithms);
+        let LoginRoute::Jump(hops) = &login.route else {
+            panic!("through the jump host");
+        };
+        let [JumpLogin::Host { login: hop, .. }] = &hops[..] else {
+            panic!("one jump host");
+        };
+        assert!(hop.legacy_algorithms);
+
+        // A temporary host has it while it lasts, and every temporary
+        // host at its address from then on, on this computer only.
+        let external = store.insert_external_unnotified(link("token", "10.0.0.9", 2222), None);
+        assert!(store.allow_legacy_algorithms(external));
+        assert!(store.login(external).unwrap().legacy_algorithms);
+        store.remove_temporary_unnotified(external);
+        let again = store.insert_external_unnotified(link("token-2", "10.0.0.9", 2222), None);
+        assert!(store.login(again).unwrap().legacy_algorithms);
+        let typed = store.insert_temporary_unnotified(draft("typed", None), None);
+        assert!(!store.login(typed).unwrap().legacy_algorithms);
+        let elsewhere = store.insert_external_unnotified(link("token", "10.0.0.9", 22), None);
+        assert!(!store.login(elsewhere).unwrap().legacy_algorithms);
+        let saved = store.database.as_ref().unwrap().load().unwrap();
+        assert_eq!(saved.legacy_servers, [("10.0.0.9".to_string(), 2222)]);
+        assert!(
+            saved
+                .hosts
+                .iter()
+                .all(|host| host.address.as_ref() != "10.0.0.9")
+        );
+        let reopened = HostData::load(store.database.take().unwrap()).unwrap();
+        let mut reopened = reopened;
+        let next = reopened.insert_external_unnotified(link("token", "10.0.0.9", 2222), None);
+        assert!(reopened.login(next).unwrap().legacy_algorithms);
+
+        let telnet = store.insert_unnotified(HostDraft::telnet("switch", "10.0.0.5", 23, None));
+        assert!(!store.allow_legacy_algorithms(telnet));
     }
 
     #[test]

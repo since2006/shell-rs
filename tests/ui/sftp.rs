@@ -3357,3 +3357,79 @@ async fn sftp_sync_browsing_offers_to_make_the_missing_folder(cx: &mut TestAppCo
     cx.run_until_parked();
     assert!(!on(cx));
 }
+
+/// An SFTP server of old algorithms only (issue #4): a login that does not
+/// offer them fails as the SSH engine fails, saying so first.
+#[derive(Default)]
+struct OldSftpServer {
+    offered: Mutex<Vec<bool>>,
+}
+
+impl SftpTransportProvider for OldSftpServer {
+    fn create(&self, login: &HostLogin, _: SftpRoute) -> Box<dyn SftpTransport> {
+        self.offered.lock().unwrap().push(login.legacy_algorithms);
+        Box::new(OldSftpLogin(login.legacy_algorithms))
+    }
+}
+
+struct OldSftpLogin(bool);
+
+impl SftpTransport for OldSftpLogin {
+    fn run(
+        self: Box<Self>,
+        commands: async_channel::Receiver<SftpCommand>,
+        events: async_channel::Sender<SftpEvent>,
+    ) -> anyhow::Result<()> {
+        if self.0 {
+            events.send_blocking(SftpEvent::Connected {
+                home: RemotePath::new("/root")?,
+            })?;
+        } else {
+            events.send_blocking(SftpEvent::NeedsLegacyAlgorithms)?;
+            events.send_blocking(SftpEvent::Disconnected(
+                "服务器只支持旧的加密算法 aes128-cbc".into(),
+            ))?;
+        }
+        while commands.recv_blocking().is_ok() {}
+        Ok(())
+    }
+}
+
+#[gpui_kit::test]
+async fn an_sftp_tab_of_old_algorithms_opens_again_once_they_are_allowed(cx: &mut TestAppContext) {
+    let server = Arc::new(OldSftpServer::default());
+    let (handle, workspace) =
+        open_workspace_with_services(cx, server.clone(), FakeLocalDirectory::default());
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.dispatch_action(Box::new(OpenExplorer(HostId(DB_01))), cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).len() == 1
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.dispatch_action(
+            Box::new(AllowLegacyAlgorithmsInExplorer(ExplorerId(SFTP_TAB))),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.find("status-connection").label() == Some("已连接 db-01")
+            && window.notifications(cx).is_empty()
+    })
+    .await;
+    // A new tab in its place, the host allowing them from now on.
+    assert_eq!(*server.offered.lock().unwrap(), [false, true]);
+    workspace.read_with(cx, |workspace, cx| {
+        assert!(workspace.explorer(ExplorerId(SFTP_TAB)).is_none());
+        assert!(workspace.explorer(ExplorerId(SFTP_TAB + 1)).is_some());
+        let store = workspace.store().read(cx);
+        assert!(store.host(HostId(DB_01)).unwrap().legacy_algorithms);
+    });
+}

@@ -305,6 +305,9 @@ impl TerminalEngine {
             TerminalUiEventKind::Prompt(prompt) => {
                 return Some(TerminalEvent::PromptRequested(prompt));
             }
+            TerminalUiEventKind::NeedsLegacyAlgorithms => {
+                return Some(TerminalEvent::NeedsLegacyAlgorithms);
+            }
             TerminalUiEventKind::HostOs(os) => {
                 return Some(TerminalEvent::HostOsDetected(os));
             }
@@ -992,6 +995,9 @@ pub enum TerminalEvent {
     Started,
     PromptRequested(ConnectionPrompt),
     HostOsDetected(HostOs),
+    /// The connection failed on a server of old algorithms only, which
+    /// the login did not offer (issue #4); the failure follows.
+    NeedsLegacyAlgorithms,
     /// Something to show the user while they look elsewhere.
     Notice(TerminalNotice),
     /// The shell reported another folder than the last one.
@@ -1207,6 +1213,11 @@ impl TerminalRuntime {
                         }
                         TerminalTransportEvent::Prompt(prompt) => {
                             parser.proxy.send(TerminalUiEventKind::Prompt(prompt));
+                        }
+                        TerminalTransportEvent::NeedsLegacyAlgorithms => {
+                            parser
+                                .proxy
+                                .send(TerminalUiEventKind::NeedsLegacyAlgorithms);
                         }
                         TerminalTransportEvent::Exited { code, signal } => {
                             let fed = parser.zmodem.disconnected();
@@ -1481,6 +1492,8 @@ enum TerminalUiEventKind {
         signal: Option<String>,
     },
     Failed(String),
+    /// See [`TerminalTransportEvent::NeedsLegacyAlgorithms`].
+    NeedsLegacyAlgorithms,
     Prompt(ConnectionPrompt),
     HostOs(HostOs),
     Latency(Latency),

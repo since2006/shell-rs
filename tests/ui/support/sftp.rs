@@ -532,7 +532,7 @@ pub fn open_workspace_with_sftp(
 
 pub fn open_workspace_with_services(
     cx: &mut TestAppContext,
-    provider: Arc<FakeSftpProvider>,
+    provider: Arc<dyn SftpTransportProvider>,
     local: FakeLocalDirectory,
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
     init_app(cx);

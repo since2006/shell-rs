@@ -125,6 +125,11 @@ pub struct HostData {
     /// older version wrote has none, which reads as empty, and an older
     /// version keeps it as it is.
     pub login_commands: String,
+    /// Whether an SSH host also offers its server the old algorithms
+    /// (允许旧算法). It came after ShellRS 0.1.22-beta.1: a copy an older
+    /// version wrote has none, which reads as `false`, and an older version
+    /// keeps it as it is.
+    pub legacy_algorithms: bool,
 }
 
 /// What the question for a one-time code says; `None` for the usual.
@@ -467,6 +472,8 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
     } else {
         String::new()
     };
+    let legacy_algorithms = r.later(|r| r.flag("legacy_algorithms"), "legacy_algorithms", false)?
+        && protocol == Protocol::Ssh;
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -516,6 +523,7 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         notes: r.string("notes")?,
         totp,
         login_commands,
+        legacy_algorithms,
     })
 }
 
@@ -592,6 +600,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "totp",
             "login_commands",
             "command",
+            "legacy_algorithms",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -699,6 +708,7 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
                 },
             ));
             out.push(("login_commands", json!(host.login_commands)));
+            out.push(("legacy_algorithms", json!(host.legacy_algorithms)));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -913,6 +923,7 @@ pub(crate) mod tests {
             notes: String::new(),
             totp: None,
             login_commands: String::new(),
+            legacy_algorithms: false,
         }
     }
 
@@ -1117,6 +1128,7 @@ pub(crate) mod tests {
         host.route = Route::ProxyCommand("ssh -W %h:%p jump".into());
         host.totp = Some(TotpData { prompt: None });
         host.login_commands = "cd /srv".into();
+        host.legacy_algorithms = true;
         let provider = AiProviderData {
             name: "DeepSeek".into(),
             protocol: AiProtocol::OpenAi,
@@ -1188,7 +1200,8 @@ pub(crate) mod tests {
                 "name": "web", "address": "10.0.0.1", "port": 22, "group": null,
                 "sort_order": 0, "protocol": "ssh", "auth": "password",
                 "username": "root", "credential": null, "credential_username": null,
-                "route": "direct", "notes": "", "totp": null, "login_commands": ""
+                "route": "direct", "notes": "", "totp": null, "login_commands": "",
+                "legacy_algorithms": false
             })
         );
     }
@@ -1416,6 +1429,42 @@ pub(crate) mod tests {
         assert!(!format!("{value:?}").contains("JBSWY3DP"));
         assert_eq!(Kind::parse("secret.totp"), Some(Kind::SecretTotp));
         assert!(Kind::SecretTotp.is_secret());
+    }
+
+    #[test]
+    fn a_host_allows_old_algorithms() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        let allowing = HostData {
+            legacy_algorithms: true,
+            ..ssh_host("web")
+        };
+        let written = write_into(&RecordData::Host(allowing.clone()), None);
+        assert_eq!(written["legacy_algorithms"], json!(true));
+        assert_eq!(parse(&key, &written), Ok(RecordData::Host(allowing)));
+
+        // A copy an older version wrote does not.
+        let mut old = written.clone();
+        old.remove("legacy_algorithms");
+        assert_eq!(parse(&key, &old), Ok(RecordData::Host(ssh_host("web"))));
+
+        // Only an SSH host does.
+        let telnet = samples()
+            .into_iter()
+            .find(|(key, _)| key.id == "h2")
+            .unwrap()
+            .1;
+        let mut telnet = write_into(&telnet, None);
+        telnet.insert("legacy_algorithms".into(), json!(true));
+        let Ok(RecordData::Host(telnet)) = parse(&key, &telnet) else {
+            panic!("a Telnet host allowing old algorithms is damaged");
+        };
+        assert!(!telnet.legacy_algorithms);
+
+        for wrong in [json!(null), json!(1), json!("true")] {
+            let mut fields = written.clone();
+            fields.insert("legacy_algorithms".into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
     }
 
     #[test]

@@ -25,6 +25,7 @@ use gpui_kit::*;
 
 use super::editors::describe_files;
 use super::front::follow_focus;
+use super::legacy::LegacyTab;
 use crate::analytics::{Analytics, AnalyticsServices, Counter};
 use crate::app::ExplorerDispatch as _;
 use crate::app::{
@@ -1402,7 +1403,7 @@ impl Workspace {
             }
         }
     }
-    fn cancel_prompts_for_terminal(
+    pub(super) fn cancel_prompts_for_terminal(
         &mut self,
         terminal_id: RemoteTerminalId,
         window: &mut Window,
@@ -3042,6 +3043,9 @@ fn new_terminal_panel(
             TerminalPanelEvent::FilesDropped(terminal_id, files) => {
                 this.upload_dropped(*terminal_id, files, window, cx)
             }
+            TerminalPanelEvent::NeedsLegacyAlgorithms(terminal_id, _) => {
+                this.offer_legacy_algorithms(LegacyTab::Terminal(*terminal_id), window, cx)
+            }
         },
     );
     (panel, subscription)
@@ -3185,6 +3189,9 @@ fn subscribe_explorer(
                 if this.active_tab == Some(CenterTab::Explorer(*id)) {
                     cx.notify();
                 }
+            }
+            ExplorerPanelEvent::NeedsLegacyAlgorithms(id, _) => {
+                this.offer_legacy_algorithms(LegacyTab::Explorer(*id), window, cx)
             }
             ExplorerPanelEvent::PromptRequested(id, host_id, generation, prompt) => this.enqueue_prompt(
                 PromptOwner::Sftp(*id, *generation),
@@ -3448,6 +3455,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_kill_tmux_session))
             .on_action(cx.listener(Self::on_toggle_directory_follow))
             .on_action(cx.listener(Self::on_install_directory_follow))
+            .on_action(cx.listener(Self::on_allow_legacy_algorithms))
+            .on_action(cx.listener(Self::on_allow_legacy_algorithms_in_explorer))
             .on_action(cx.listener(Self::on_toggle_monitor_detail))
             .on_action(cx.listener(Self::on_refresh_connections))
             .on_action(cx.listener(Self::on_refresh_processes))

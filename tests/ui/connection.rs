@@ -989,6 +989,185 @@ async fn a_temporary_connection_has_every_feature_and_saves_nothing(cx: &mut Tes
     assert!(saved.hosts().is_empty());
 }
 
+/// A server of old algorithms only (issue #4): a login that does not offer
+/// them fails as the SSH transport fails, saying so first; one that does
+/// gets the shell.
+#[derive(Default)]
+struct OldServer {
+    logins: Mutex<Vec<shellrs::host::HostLogin>>,
+}
+
+impl OldServer {
+    /// Whether each connection offered the old algorithms, in order.
+    fn offered(&self) -> Vec<bool> {
+        self.logins
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|login| login.legacy_algorithms)
+            .collect()
+    }
+}
+
+impl RemoteTerminalTransportProvider for OldServer {
+    fn factory_for(&self, login: &shellrs::host::HostLogin) -> SharedTerminalTransportFactory {
+        self.logins.lock().unwrap().push(login.clone());
+        Arc::new(OldServerLogin(login.legacy_algorithms))
+    }
+}
+
+struct OldServerLogin(bool);
+
+impl TerminalTransportFactory for OldServerLogin {
+    fn create(&self) -> Box<dyn TerminalTransport> {
+        Box::new(OldServerLogin(self.0))
+    }
+}
+
+impl TerminalTransport for OldServerLogin {
+    fn run(
+        self: Box<Self>,
+        _: TerminalSize,
+        commands: mpsc::Receiver<TerminalTransportCommand>,
+        events: async_channel::Sender<TerminalTransportEvent>,
+    ) -> anyhow::Result<()> {
+        if !self.0 {
+            events.send_blocking(TerminalTransportEvent::NeedsLegacyAlgorithms)?;
+            anyhow::bail!("服务器只支持旧的加密算法 aes128-cbc");
+        }
+        events.send_blocking(TerminalTransportEvent::Started)?;
+        while commands.recv().is_ok() {}
+        Ok(())
+    }
+}
+
+/// The notification's button, as a click on it dispatches it.
+fn allow_legacy_algorithms(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Root>,
+    terminal: RemoteTerminalId,
+) {
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.notifications(cx).len(), 1);
+        window.dispatch_action(Box::new(AllowLegacyAlgorithms(terminal)), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+async fn a_server_of_old_algorithms_is_reached_once_its_host_allows_them(cx: &mut TestAppContext) {
+    let server = Arc::new(OldServer::default());
+    let (store, host) = one_host_store(AuthKind::Password);
+    let (handle, workspace) = open_workspace_with_credentials(
+        cx,
+        store,
+        server.clone(),
+        Arc::new(FakeConnectionTester::default()),
+    );
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window
+            .within("host-tree")
+            .double_click(("host-row", host.0), cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).len() == 1
+    })
+    .await;
+    let terminal = RemoteTerminalId(1);
+    allow_legacy_algorithms(cx, handle, terminal);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.find("status-connection").label() == Some("已连接 prompt-host")
+    })
+    .await;
+    // The same tab, the old algorithms offered; and the host keeps them,
+    // as its 高级设置 shows.
+    assert_eq!(server.offered(), [false, true]);
+    let store = workspace.read_with(cx, |workspace, _| workspace.store().clone());
+    assert!(store.read_with(cx, |store, _| store.host(host).unwrap().legacy_algorithms));
+    // Its notification is gone with it.
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).is_empty()
+    })
+    .await;
+}
+
+#[gpui_kit::test]
+async fn a_bastion_host_of_old_algorithms_is_allowed_them_once_for_good(cx: &mut TestAppContext) {
+    use shellrs::app::CloseTerminal;
+
+    let server = Arc::new(OldServer::default());
+    let (handle, workspace) = open_workspace_with_credentials(
+        cx,
+        HostStore::empty(),
+        server.clone(),
+        Arc::new(FakeConnectionTester::default()),
+    );
+    // OSMS's bastion host (issue #4), opened as Xshell is.
+    open_link(
+        cx,
+        handle,
+        &workspace,
+        "ssh://ops@10.0.0.9:50022",
+        Some("测试会话"),
+    );
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).len() == 1
+    })
+    .await;
+    allow_legacy_algorithms(cx, handle, RemoteTerminalId(LINK_TERMINAL));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.find("status-connection").label() == Some("已连接 测试会话")
+    })
+    .await;
+    assert_eq!(server.offered(), [false, true]);
+
+    // The tab goes, and its host with it; the bastion host opens ShellRS
+    // again, and it connects at once.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.dispatch_action(Box::new(CloseTerminal(RemoteTerminalId(LINK_TERMINAL))), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(workspace.read_with(cx, |workspace, cx| {
+        workspace.store().read(cx).host(LINK_HOST).is_none()
+    }));
+    open_link(
+        cx,
+        handle,
+        &workspace,
+        "ssh://ops@10.0.0.9:50022",
+        Some("测试会话"),
+    );
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.find("status-connection").label() == Some("已连接 测试会话")
+    })
+    .await;
+    assert_eq!(server.offered(), [false, true, true]);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).is_empty()
+    })
+    .await;
+    // Another port of the address is another server.
+    open_link(cx, handle, &workspace, "ssh://ops@10.0.0.9:22", None);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).len() == 1
+    })
+    .await;
+    assert_eq!(server.offered(), [false, true, true, false]);
+}
+
 #[gpui_kit::test]
 async fn an_xshell_session_file_opens_a_terminal_as_a_link_does(cx: &mut TestAppContext) {
     let remote = Arc::new(RecordingRemoteProvider::default());

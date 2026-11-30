@@ -975,6 +975,32 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_keeps_old_algorithms_allowed() {
+        let (mut store, web, _) = store();
+        let allowing = store
+            .host(web)
+            .unwrap()
+            .draft()
+            .with_legacy_algorithms(true);
+        store.update_unnotified(web, allowing);
+        // The CLI has no field for it.
+        let plan = plan_host(
+            fields(serde_json::json!({ "name": "web-01", "port": 2222 })),
+            Some(web),
+            &store,
+        )
+        .unwrap();
+        assert!(plan.draft.legacy_algorithms);
+        let plan = plan_host(
+            fields(serde_json::json!({ "protocol": "telnet" })),
+            Some(web),
+            &store,
+        )
+        .unwrap();
+        assert!(!plan.draft.validated().unwrap().legacy_algorithms);
+    }
+
+    #[test]
     fn an_edit_keeps_what_the_host_types_once_logged_in() {
         let (mut store, web, _) = store();
         let typing = store

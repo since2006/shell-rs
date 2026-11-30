@@ -393,6 +393,10 @@ pub struct Host {
     /// What an SSH host's terminal types once logged in, a line at a time
     /// (issue #138); empty for nothing, and always for every other host.
     pub login_commands: SharedString,
+    /// 允许旧算法: an SSH host also offers its server the old ciphers and
+    /// key exchanges OpenSSH has dropped, last (issue #4). Never another
+    /// host.
+    pub legacy_algorithms: bool,
     /// Order among hosts in the same group.
     pub sort_order: i64,
     /// Detected on every successful connection and persisted, so the tree can
@@ -440,6 +444,7 @@ impl Host {
             notes: draft.notes,
             totp: draft.totp,
             login_commands: draft.login_commands,
+            legacy_algorithms: draft.legacy_algorithms,
             sort_order: 0,
             os: None,
             sidebar_tool: None,
@@ -507,6 +512,7 @@ impl Host {
             notes: self.notes.clone(),
             totp: self.totp.clone(),
             login_commands: self.login_commands.clone(),
+            legacy_algorithms: self.legacy_algorithms,
         }
     }
 
@@ -600,6 +606,8 @@ pub struct HostDraft {
     pub totp: Option<TotpSettings>,
     /// See [`Host::login_commands`].
     pub login_commands: SharedString,
+    /// See [`Host::legacy_algorithms`].
+    pub legacy_algorithms: bool,
 }
 
 impl HostDraft {
@@ -624,6 +632,7 @@ impl HostDraft {
             notes: SharedString::default(),
             totp: None,
             login_commands: SharedString::default(),
+            legacy_algorithms: false,
         }
     }
 
@@ -686,6 +695,12 @@ impl HostDraft {
         self
     }
 
+    /// Also offer the old algorithms, for an SSH host.
+    pub fn with_legacy_algorithms(mut self, allowed: bool) -> Self {
+        self.legacy_algorithms = allowed;
+        self
+    }
+
     /// The keychain entry this draft would log in with. Matches
     /// [`Host::password_secret`] once the draft is applied.
     pub fn password_secret(&self) -> SecretRef {
@@ -708,10 +723,13 @@ impl HostDraft {
         if let Protocol::Telnet(settings) = &mut self.protocol {
             settings.user_prompt = settings.user_prompt.trim().to_string().into();
             settings.password_prompt = settings.password_prompt.trim().to_string().into();
-            // The codes are asked in SSH's questions only, and only an SSH
-            // host's terminal types what it is told to.
+            // The codes are asked in SSH's questions only, only an SSH
+            // host's terminal types what it is told to, and only SSH has
+            // algorithms to agree on. A Telnet host's jump hosts have their
+            // own.
             self.totp = None;
             self.login_commands = SharedString::default();
+            self.legacy_algorithms = false;
         }
         if let Some(totp) = &mut self.totp {
             let prompt = totp.prompt.as_deref().map(str::trim).unwrap_or_default();
@@ -885,6 +903,26 @@ mod tests {
             .validated()
             .unwrap_err();
         assert_eq!(error, HostDraftError::Baud);
+    }
+
+    #[test]
+    fn only_an_ssh_host_allows_old_algorithms() {
+        let ssh = HostDraft::new("web", "10.0.0.1", 22, "root", AuthKind::Password, None)
+            .with_legacy_algorithms(true)
+            .validated()
+            .unwrap();
+        assert!(ssh.legacy_algorithms);
+        assert!(Host::new(HostId(1), ssh.clone()).draft().legacy_algorithms);
+        let telnet = HostDraft::telnet("switch", "10.0.0.5", 23, None)
+            .with_legacy_algorithms(true)
+            .validated()
+            .unwrap();
+        assert!(!telnet.legacy_algorithms);
+        let serial = HostDraft::serial("console", "COM3", SerialSettings::default(), None)
+            .with_legacy_algorithms(true)
+            .validated()
+            .unwrap();
+        assert!(!serial.legacy_algorithms);
     }
 
     #[test]

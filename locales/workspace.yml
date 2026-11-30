@@ -181,6 +181,15 @@ workspace.recording.not_started:
 workspace.recording.stopped:
   zh-CN: 录制已停止，写入 %{path} 失败：%{error}
   en: "Recording stopped: couldn’t write %{path}: %{error}"
+workspace.legacy_algorithms.title:
+  zh-CN: 服务器只支持旧算法
+  en: The server supports only old algorithms
+workspace.legacy_algorithms.message:
+  zh-CN: 「%{name}」的服务器只支持 ShellRS 默认不用的旧加密或密钥交换算法。允许后连接这台主机时会加上它们，能用新算法的服务器照样用新算法。
+  en: The server of “%{name}” supports only old ciphers or key exchanges, which ShellRS doesn’t use by default. Once allowed, connections to this host offer them too; a server with newer ones still uses those.
+workspace.legacy_algorithms.allow:
+  zh-CN: 允许旧算法并重新连接
+  en: Allow and reconnect
 workspace.link.open_failed:
   zh-CN: 无法打开链接
   en: Couldn’t open the link

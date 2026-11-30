@@ -241,6 +241,7 @@ impl HostLoginExt for HostLogin {
                     secret: host.totp_secret(),
                 })
             }),
+            legacy_algorithms: host.legacy_algorithms && host.is_ssh(),
             ..login
         }
     }

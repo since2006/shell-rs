@@ -765,9 +765,9 @@ pub(crate) fn checked_host(
     {
         draft.user = Default::default();
     }
-    // Nor have they the one-time codes the desktop fills in, or what its
-    // terminal types once logged in: an edit keeps them as they were,
-    // while the host stays SSH.
+    // Nor have they the one-time codes the desktop fills in, what its
+    // terminal types once logged in, or 允许旧算法: an edit keeps them as
+    // they were, while the host stays SSH.
     draft.totp = old
         .filter(|_| draft.protocol.is_ssh())
         .and_then(|old| old.totp.clone());
@@ -775,6 +775,9 @@ pub(crate) fn checked_host(
         .filter(|_| draft.protocol.is_ssh())
         .map(|old| old.login_commands.clone())
         .unwrap_or_default();
+    draft.legacy_algorithms = old
+        .filter(|_| draft.protocol.is_ssh())
+        .is_some_and(|old| old.legacy_algorithms);
     if draft.group.is_some_and(|group| data.group(group).is_none()) {
         return Err(StoreError::GroupNotFound);
     }
@@ -1032,6 +1035,7 @@ impl From<Change> for ChangeKind {
             | Change::SidebarTool
             | Change::DirectoryFollow
             | Change::SyncBrowsing
+            | Change::LegacyServer
             | Change::NewSnippet
             | Change::SaveSnippet
             | Change::DeleteSnippet
@@ -1098,6 +1102,20 @@ mod tests {
         // A Telnet host has none.
         let telnet = HostDraft::telnet("web", "10.0.0.1", 23, None);
         assert_eq!(checked_host(&data, Some(web), telnet).unwrap().totp, None);
+    }
+
+    #[test]
+    fn an_edit_on_the_phone_keeps_old_algorithms_allowed() {
+        let mut data = HostData::empty();
+        let draft = || HostDraft::new("web", "10.0.0.1", 22, "root", AuthKind::Password, None);
+        let web = data.insert_unnotified(draft().with_legacy_algorithms(true));
+        // The app's form says nothing of them.
+        let allowed = |id, draft| checked_host(&data, id, draft).unwrap().legacy_algorithms;
+        assert!(allowed(Some(web), draft()));
+        assert!(!allowed(None, draft()));
+        // A Telnet host has none.
+        let telnet = HostDraft::telnet("web", "10.0.0.1", 23, None);
+        assert!(!allowed(Some(web), telnet));
     }
 
     #[test]

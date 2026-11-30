@@ -60,6 +60,9 @@ enum Kind {
 #[derive(Clone, Debug)]
 pub enum ExplorerPanelEvent {
     Activated(ExplorerId),
+    /// The login failed on a server of old algorithms only, which the
+    /// tab's login did not offer (issue #4).
+    NeedsLegacyAlgorithms(ExplorerId, HostId),
     Closed(ExplorerId, HostId),
     StateChanged(ExplorerId, HostId),
     /// What the window's status line says for this tab changed without the
@@ -772,6 +775,10 @@ impl ExplorerPanel {
                     .update(cx, |pane, cx| pane.disconnected(message, cx));
                 cx.emit(ExplorerPanelEvent::StateChanged(self.id, self.host_id));
             }
+            SftpEvent::NeedsLegacyAlgorithms => cx.emit(ExplorerPanelEvent::NeedsLegacyAlgorithms(
+                self.id,
+                self.host_id,
+            )),
             SftpEvent::Prompt(prompt) => cx.emit(ExplorerPanelEvent::PromptRequested(
                 self.id,
                 self.host_id,
