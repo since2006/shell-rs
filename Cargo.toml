@@ -40,7 +40,15 @@ default-members = [
     "crates/shellrs-hosts",
     "crates/shellrs-assistant",
 ]
+# Upstream crates with a patch of ours, see vendor/README.md: not ours to
+# test, lint or format.
+exclude = ["vendor"]
 resolver = "3"
+
+# GPUI's Linux platform with the input method fix of issue #72, until
+# upstream has it (vendor/README.md).
+[patch.crates-io]
+gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
 
 [dependencies]
 gpui-kit = { version = "0.11.0", features = [

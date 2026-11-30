@@ -147,6 +147,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 
 ### GPUI / gpui-kit
 
+- **`vendor/gpui-pre-linux` 是打了补丁的 GPUI Linux 平台**（issue #72）：X11 上和输入法的握手完成前窗口就拿到焦点时，GPUI 发出被拒的请求、随即永久丢掉输入法；补丁让它在握手完成前什么都不发。经根 `Cargo.toml` 的 `[patch.crates-io]` 替换，不是 workspace 成员；改动标 `ShellRS patch`，来龙去脉和复现办法在 `vendor/README.md`。升级 gpui-kit 换了它的版本时（cargo 警告 patch 没用上），照新版本重新复制、合补丁；上游修好就删掉。测试版经用户确认后再给 Zed 提 PR（用户定的）。
 - **一个命令一个处理器**：按钮、菜单、快捷键都派发 `app/actions.rs` 里的动作，由 `Workspace` 处理，不写临时闭包改状态（对话框内部自己的状态除外）。
 - **覆盖层归 `Root`**（gpui-kit 0.7 起）：对话框、抽屉、通知由 `Root` 画，是 `Workspace` 的兄弟，不在它的派发路径上。对话框里要交给工作区的命令，经持有者的 `FocusHandle` 派发（`dispatch.dispatch_action(..)`），不用 `window.dispatch_action`；对话框里的快捷键，`on_action` 和 `key_context` 挂在同一块区域上、再转给持有者（见 K8s 的 YAML）。模态对话框开着时工作区的快捷键不生效。
 - **焦点**：`dispatch_action` 只到焦点路径上的处理器，工作区里必须有东西持有焦点；不要聚焦工作区根节点；中间区面板在 `set_active(true)` 里收下焦点；对话框关掉后焦点为空，要经工作区的 focus handle 派发。焦点监听器里改状态要 `defer_in`。
