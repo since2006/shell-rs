@@ -41,7 +41,10 @@ pub use system_hotkey::{system_hotkey_available, take_system_hotkey_press};
 pub use tray::listen_for_tray;
 #[cfg(windows)]
 pub(crate) use tray::sync as sync_window_tray;
-pub use window_hiding::{MainWindow, bring_forward, hide_when_closed, restore_window, send_back};
+pub use window_hiding::{
+    MainWindow, bring_forward, close_main_window, hide_when_closed, quit_on_close, restore_window,
+    send_back,
+};
 
 use gpui_kit::component::Theme;
 use gpui_kit::*;

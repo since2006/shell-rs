@@ -183,7 +183,11 @@ impl Render for StartupFailure {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(TitleBar::new().child("ShellRS"))
+            .child(
+                TitleBar::new()
+                    .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
+                    .child("ShellRS"),
+            )
             .child(
                 v_flex()
                     .flex_1()

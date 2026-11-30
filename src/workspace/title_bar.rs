@@ -79,6 +79,7 @@ pub fn render_title_bar(
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
     FixedRem::new(
         TitleBar::new()
+            .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(
                 h_flex()
                     .gap_3()
