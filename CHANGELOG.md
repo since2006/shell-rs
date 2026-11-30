@@ -4,6 +4,17 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.2]
+
+### Added
+
+- Bastion hosts such as NSFOCUS OSMS can launch ShellRS with an Xshell session file (`ShellRS -newtab tab-name C:\…\session.xsh`): ShellRS reads the address, port, username and password from the session and opens a terminal to it, as for an `ssh://` link. A `#` in the username is kept as it is. ([#3](https://github.com/since2006/shell-rs/issues/3))
+- “Allow old algorithms” in a host’s Advanced settings, for old servers and bastion hosts that support only old ciphers such as aes128-cbc, or SHA-1 key exchanges. Connecting to such a server says so, and “Allow and reconnect” gets you in; an external connection from a bastion host is remembered by its address and connects directly next time. Servers with newer algorithms still use them. ([#4](https://github.com/since2006/shell-rs/issues/4))
+
+### Improved
+
+- Old servers whose only MAC is hmac-sha1 now connect by default, as with OpenSSH.
+
 ## [0.1.22-beta.1]
 
 ### Fixed
