@@ -116,13 +116,24 @@ fn state(fixture: &Fixture, cx: &mut TestAppContext) -> Option<ConnectionState> 
     })
 }
 
+/// Until 文件 is `wanted`. Its SFTP is a thread of its own, which a busy
+/// machine runs late, so this waits by the clock on the wall: turns of the
+/// test's own take next to no time.
 async fn wait_for_state(cx: &mut TestAppContext, fixture: &Fixture, wanted: ConnectionState) {
-    for _ in 0..100 {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut turns = 0;
+    while std::time::Instant::now() < deadline {
         if state(fixture, cx) == Some(wanted) {
             return;
         }
-        cx.executor().advance_clock(Duration::from_millis(20));
+        // As far as 文件's own timers went before; then only the wall
+        // clock moves.
+        if turns < 100 {
+            cx.executor().advance_clock(Duration::from_millis(20));
+            turns += 1;
+        }
         cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(1));
     }
     panic!("文件 never got {wanted:?}: {:?}", state(fixture, cx));
 }
