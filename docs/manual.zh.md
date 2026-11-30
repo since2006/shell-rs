@@ -275,9 +275,11 @@ ShellRS -url ssh://用户[:密码]@地址[:端口] -newtab 标签名
 ShellRS -newtab 标签名 会话文件.xsh
 ShellRS sftp://用户[:密码]@地址[:端口]
 ShellRS /sessionname=标签名 sftp://用户[:密码]@地址[:端口]
+ShellRS /ini=… 用户@地址[:端口] /rawsettings PasswordPlain=密码
 ```
 
 - 认得 Xshell 的 `-url`（链接）、`-newtab`（标签名，没给就用地址）和 `-newwin`（忽略：ShellRS 只有一个窗口），以及 WinSCP 的 `/sessionname=标签名`（也可以写成 `-sessionname=`），不分大小写；`/newinstance`、`/ini=nul` 等别的选项忽略。只支持 `ssh://` 和 `sftp://`，端口默认 22。用户名和密码里的特殊字符可以按 URL 的规则转义（`@` 写成 `%40`）；用户名里本身带 `@` 也行，最后一个 `@` 后面才是地址。`ssh://` 链接同 Xshell，用户名和密码里不转义的 `/`、`?`、`#` 也照收，如 `ssh://账号@域名/目标地址/root/client:密码@堡垒机:端口`；`sftp://` 链接同 WinSCP，第一个 `/` 起是路径，用户名里的 `/` 要写成 `%2F`。`sftp://` 链接里的路径（WinSCP 用它指定打开哪个目录）目前不认，远程一侧照常打开主目录。
+- **不带 `sftp://` 的 WinSCP 地址**：绿盟 OSMS 等堡垒机调用 WinSCP 时只写 `用户@地址:端口`（WinSCP 默认按 SFTP 打开），密码放在 `/rawsettings` 后面的 `PasswordPlain=` 里。ShellRS 同样打开一个 SFTP 标签；用户名照原样用，带 `#` 也行。`PasswordPlain` 是 Base64 且解出来是文字时按 OSMS 的写法解码，否则同 WinSCP 原样当密码；地址里自己带了密码时用地址里的。`/ini=`、`/hostkey=` 等其他开关和 `/rawsettings` 的其余设置忽略，主机密钥照常第一次确认、之后记住。
 - **Xshell 会话文件**：绿盟 OSMS 等堡垒机把要连的主机写进一个 Xshell 会话文件（`.xsh`），再调用 `ShellRS -newtab 标签名 C:\…\会话.xsh`。ShellRS 只读其中的协议、地址、端口、用户名和密码，打开一个终端标签，同 `ssh://` 链接；终端类型、配色等照 ShellRS 自己的设置。只支持 SSH 会话，端口默认 22；用户名照原样用，带 `#` 等字符也行。密码按 OSMS 的写法当 Base64 读；Xshell 自己保存的会话里的密码是加密的，读不出来，服务器要密码时弹框问。会话文件由被调用的 ShellRS 当场读，之后堡垒机删掉它也没关系；同时给了链接时用链接。
 - **标签占满窗口**：打开外部连接时，左侧的主机列表自动收起（同 ⌘B），双击标签即可展开，也可以按 ⌘B（其他平台 Ctrl+Shift+B）。
 - **外部连接，不保存**：不进主机列表、开始页的最近连接和数据库；它的终端和 SFTP 标签都关掉后就没了。标签的菜单里没有「编辑主机…」，其余（复制会话、打开 SFTP、重新连接）和保存的主机一样。

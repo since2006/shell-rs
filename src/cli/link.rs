@@ -2,7 +2,8 @@
 //! `ShellRS ssh://user@host:port`, or `ShellRS -url ssh://… -newtab 名称`,
 //! or OSMS's `ShellRS -newtab 名称 C:\…\x.xsh` with a session file
 //! (issue #3); and WinSCP: `ShellRS sftp://user@host:port`, or with
-//! `/sessionname=名称` in front.
+//! `/sessionname=名称` in front, or OSMS's `ShellRS /ini=… user@host:port
+//! /rawsettings PasswordPlain=…` without the scheme.
 //!
 //! Only told apart from the `shellrs` command's arguments here; the link
 //! itself is read by the app (`host::SshLink`), which says what is wrong
@@ -13,9 +14,11 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::Path;
 
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+
 use serde::{Deserialize, Serialize};
 
-use crate::host::{SessionFile, standard_url};
+use crate::host::{SessionFile, osms_password, standard_url};
 
 /// A link to connect to, as the caller wrote it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +87,10 @@ const WINSCP_SWITCHES: &[&str] = &[
     "timeout",
 ];
 const SESSION_NAME: &str = "sessionname";
+/// `/rawsettings`, followed by the site's settings as `name=value`
+/// arguments, one of which may be its password: `PasswordPlain`.
+const RAW_SETTINGS: &str = "rawsettings";
+const PASSWORD_PLAIN: &str = "passwordplain";
 
 /// The link `args` (without the program) open, or `None` when they are the
 /// `shellrs` command's. Only the first argument decides, so `shellrs exec
@@ -113,10 +120,24 @@ fn link_arguments_reading(
     let mut given = None;
     let mut bare = None;
     let mut session = None;
+    let mut site = None;
+    let mut plain_password = None;
+    let mut raw_settings = false;
     let mut tab = None;
     let mut args = args.into_iter().peekable();
     while let Some(arg) = args.next() {
         let option = arg.to_lowercase();
+        // `/rawsettings`'s `name=value`s run up to the next argument that
+        // is something else.
+        if raw_settings {
+            if let Some((name, value)) = raw_setting(&arg) {
+                if name.eq_ignore_ascii_case(PASSWORD_PLAIN) && !value.is_empty() {
+                    plain_password = plain_password.or(Some(value.to_string()));
+                }
+                continue;
+            }
+            raw_settings = false;
+        }
         if option == URL_OPTION {
             let url = args.next();
             given = given.or(url);
@@ -131,15 +152,24 @@ fn link_arguments_reading(
             if switch == SESSION_NAME {
                 tab = value.and_then(tab_name).or(tab);
             }
+            raw_settings = switch == RAW_SETTINGS;
         } else if option == WINDOW_OPTION || arg.starts_with('-') {
             // Ignored, like any option ShellRS does not know.
         } else if looks_like_link(&arg) {
             bare = bare.or(Some(arg));
         } else if is_session_file(&arg) {
             session = session.or(Some(arg));
+        } else if site.is_none() && winscp_site(&arg).is_some() {
+            site = Some(arg);
         }
     }
-    let url = given.or(bare).unwrap_or_default();
+    let url = given
+        .or(bare)
+        .or_else(|| {
+            let site = site?;
+            winscp_site(&site)?.url(plain_password.as_deref())
+        })
+        .unwrap_or_default();
     let session = session.filter(|_| url.is_empty()).map(|path| read(&path));
     Some(OpenLink { url, tab, session })
 }
@@ -166,6 +196,94 @@ fn winscp_switch(arg: &str) -> Option<(String, Option<&str>)> {
 fn tab_name(given: &str) -> Option<String> {
     let name = given.trim().trim_matches('"').trim();
     (!name.is_empty()).then(|| name.to_string())
+}
+
+/// One of `/rawsettings`'s `name=value`s: a name of letters and digits.
+fn raw_setting(arg: &str) -> Option<(&str, &str)> {
+    let (name, value) = arg.split_once('=')?;
+    (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric())).then_some((name, value))
+}
+
+/// A WinSCP site written without its scheme, `user[:password]@host[:port]`,
+/// which WinSCP opens with SFTP: how OSMS bastion hosts open it. The user
+/// name runs to the last `@`, and is taken as written, `#` and all.
+struct WinscpSite<'a> {
+    user: &'a str,
+    password: Option<&'a str>,
+    /// `host[:port]`, and any path after it.
+    host: &'a str,
+}
+
+impl WinscpSite<'_> {
+    /// The `sftp://` link it is, with the password `/rawsettings` gave when
+    /// it has none of its own; `None` when that leaves nothing to log in
+    /// as. OSMS gives `PasswordPlain` in Base64, as in its Xshell sessions:
+    /// decoded when it decodes to text, else as it is, as WinSCP takes it.
+    fn url(&self, plain_password: Option<&str>) -> Option<String> {
+        let password = match (self.password, plain_password) {
+            (Some(password), _) => Some(password.to_string()),
+            (None, Some(plain)) => Some(
+                osms_password(plain)
+                    .map_or_else(|| plain.to_string(), |decoded| decoded.to_string()),
+            ),
+            (None, None) => None,
+        };
+        let user = utf8_percent_encode(self.user, NON_ALPHANUMERIC);
+        Some(match password {
+            Some(password) => format!(
+                "sftp://{user}:{}@{}",
+                utf8_percent_encode(&password, NON_ALPHANUMERIC),
+                self.host
+            ),
+            None => format!("sftp://{user}@{}", self.host),
+        })
+    }
+}
+
+/// `arg` as a WinSCP site without its scheme; `None` for anything else, a
+/// path or a link above all.
+fn winscp_site(arg: &str) -> Option<WinscpSite<'_>> {
+    if arg.starts_with(['/', '-']) || arg.contains(['\\', ' ', '\t']) || arg.contains("://") {
+        return None;
+    }
+    let (user_info, host) = arg.rsplit_once('@')?;
+    if user_info.is_empty() || !is_host(host) {
+        return None;
+    }
+    let (user, password) = match user_info.split_once(':') {
+        Some((user, password)) => (user, Some(password).filter(|password| !password.is_empty())),
+        None => (user_info, None),
+    };
+    (!user.is_empty()).then_some(WinscpSite {
+        user,
+        password,
+        host,
+    })
+}
+
+/// `host[:port][/path]`: a name or an IPv4 address, or an IPv6 one in
+/// brackets, and a port of digits.
+fn is_host(text: &str) -> bool {
+    let address = text.split('/').next().unwrap_or_default();
+    let (name, port, ipv6) = match address.strip_prefix('[') {
+        Some(rest) => match rest.split_once(']') {
+            Some((name, after)) => (name, after.strip_prefix(':').unwrap_or(after), true),
+            None => return false,
+        },
+        None => match address.split_once(':') {
+            Some((name, port)) => (name, port, false),
+            None => (address, "", false),
+        },
+    };
+    let name_ok = !name.is_empty()
+        && name.chars().all(|c| {
+            if ipv6 {
+                c.is_ascii_hexdigit() || matches!(c, ':' | '.')
+            } else {
+                c.is_alphanumeric() || matches!(c, '.' | '-' | '_')
+            }
+        });
+    name_ok && port.chars().all(|c| c.is_ascii_digit())
 }
 
 /// An Xshell session file, `名称.xsh`, by its extension in any case.
@@ -307,6 +425,104 @@ mod tests {
     }
 
     #[test]
+    fn osms_opens_winscp_with_a_site_without_its_scheme() {
+        use base64::Engine as _;
+        use base64::engine::general_purpose::STANDARD as BASE64;
+
+        use crate::host::{LinkKind, SshLink};
+
+        // As OSMSApploader opens WinSCP (made-up values): the user name
+        // carries the bastion host's token after `#`, the password comes in
+        // Base64 as a raw setting.
+        let password = BASE64.encode("p@ss:w#rd 1");
+        let plain = format!("PasswordPlain={password}");
+        let opened = link(&[
+            r"/ini=C:\Users\me\AppData\Local\Temp\nsfocus\SCPSessions\ops@10.0.0.5_~.ini",
+            "/hostkey=*",
+            "ops#4f2a9c@10.0.0.9:22",
+            "/newinstance",
+            "/rawsettings",
+            &plain,
+            "Utf=1",
+        ])
+        .unwrap();
+        assert_eq!(
+            (opened.tab.as_deref(), opened.session.is_none()),
+            (None, true)
+        );
+        let site = SshLink::parse(&opened.url, None).unwrap();
+        assert_eq!(site.kind, LinkKind::Sftp);
+        assert_eq!(site.user, "ops#4f2a9c");
+        assert_eq!((site.address.as_str(), site.port), ("10.0.0.9", 22));
+        assert_eq!(
+            site.password.as_deref().map(String::as_str),
+            Some("p@ss:w#rd 1")
+        );
+        // Nor does the password show.
+        assert!(!format!("{opened:?}").contains("p%40ss"));
+
+        let password_of = |args: &[&str]| {
+            let opened = link(args).unwrap();
+            SshLink::parse(&opened.url, None)
+                .unwrap()
+                .password
+                .map(|password| password.to_string())
+        };
+        // Not Base64 of text: as WinSCP takes it.
+        assert_eq!(
+            password_of(&[
+                "/rawsettings",
+                "PasswordPlain=plain-pass!",
+                "ops@db.example"
+            ]),
+            Some("plain-pass!".into())
+        );
+        // The site's own comes first; the raw settings end at what is not
+        // one, and a value of theirs is no site.
+        assert_eq!(
+            password_of(&["/rawsettings", "PasswordPlain=other", "ops:own@db.example"]),
+            Some("own".into())
+        );
+        let site = SshLink::parse(
+            &link(&[
+                "/rawsettings",
+                "Utf=1",
+                "PasswordPlain=a@b.example",
+                "ops@db.example",
+            ])
+            .unwrap()
+            .url,
+            None,
+        )
+        .unwrap();
+        assert_eq!(site.address, "db.example");
+        assert_eq!(
+            site.password.as_deref().map(String::as_str),
+            Some("a@b.example")
+        );
+        assert_eq!(
+            link(&["/newinstance", "ops@[::1]:2222"]).unwrap().url,
+            "sftp://ops@[::1]:2222"
+        );
+        assert_eq!(
+            link(&["/newinstance", "ops@db.example/srv/"]).unwrap().url,
+            "sftp://ops@db.example/srv/"
+        );
+        // A path or a file with an `@` in its name is no site.
+        for arg in [
+            r"C:\Temp\ops@10.0.0.5_~.ini",
+            "ops@10.0.0.5_~.ini",
+            "@db.example",
+            "ops@",
+            "ops@:22",
+            "ops@db.example:ssh",
+            "/tmp/ops@db.example",
+        ] {
+            assert_eq!(link(&["/newinstance", arg]).unwrap().url, "", "{arg}");
+        }
+    }
+
+    #[test]
     fn options_without_a_link_still_open_so_the_app_can_say_why() {
         assert_eq!(link(&["-newtab", "生产库"]), open("", Some("生产库")));
         assert_eq!(link(&["-url"]), open("", None));
@@ -326,6 +542,7 @@ mod tests {
             &["://nothing-before"],
             &["/tmp/sessionname"],
             &["/usr/bin/sftp://x"],
+            &["root@10.0.0.9"],
             &["upload", "web", "./a.xsh", "/tmp/"],
             &[".xsh"],
             &["-.xsh"],

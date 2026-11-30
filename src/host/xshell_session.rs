@@ -182,11 +182,12 @@ fn value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
     None
 }
 
-/// The password OSMS writes into a session: the text in Base64 (issue #3).
-/// Xshell's own sessions keep theirs encrypted for the Windows account
-/// that saved them, which decodes to bytes that are no text: asked for at
-/// login instead, as when a link has none.
-fn osms_password(value: &str) -> Option<Zeroizing<String>> {
+/// The password OSMS writes into a session: the text in Base64 (issue #3),
+/// as it also passes WinSCP's `PasswordPlain`. Xshell's own sessions keep
+/// theirs encrypted for the Windows account that saved them, which decodes
+/// to bytes that are no text: `None`, asked for at login instead, as when a
+/// link has none.
+pub fn osms_password(value: &str) -> Option<Zeroizing<String>> {
     let bytes = Zeroizing::new(BASE64.decode(value).ok()?);
     let text = std::str::from_utf8(&bytes).ok()?;
     (!text.is_empty() && !text.chars().any(char::is_control))

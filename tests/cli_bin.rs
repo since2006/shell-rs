@@ -18,7 +18,7 @@ use shellrs::cli::{
     AuthChoice, CliBackend, CliChange, CliError, CliServer, CliTarget, HostDetails, HostInfo,
     OpenLink, Reply, RouteDetails, TransferCounters, TransferSummary,
 };
-use shellrs::host::{AuthKind, HostDraft, HostStore, SessionFile};
+use shellrs::host::{AuthKind, HostDraft, HostStore, LinkKind, SessionFile, SshLink};
 use shellrs::secrets::SecretRef;
 use shellrs::ssh::ExecStream;
 
@@ -358,6 +358,46 @@ fn shellrs_opened_with_an_xshell_session_file_hands_over_what_it_holds() {
             session: Some(SessionFile::from_read(path, Ok(text.into()))),
         }])
     );
+}
+
+#[test]
+fn shellrs_opened_as_osms_opens_winscp_hands_over_the_site() {
+    use base64::Engine as _;
+
+    let data_dir = tempfile::tempdir().unwrap();
+    let server = CliServer::start(
+        cli_endpoint(data_dir.path()),
+        Arc::new(FakeBackend::default()),
+    )
+    .unwrap();
+    // Made-up values, as OSMSApploader passes them to WinSCP.
+    let plain = format!(
+        "PasswordPlain={}",
+        base64::engine::general_purpose::STANDARD.encode("p@ss#1")
+    );
+    assert_eq!(
+        open_shellrs(
+            data_dir.path(),
+            &[
+                r"/ini=C:\Temp\nsfocus\SCPSessions\ops@10.0.0.5_~.ini",
+                "/hostkey=*",
+                "ops#4f2a9c@10.0.0.9:22",
+                "/newinstance",
+                "/rawsettings",
+                &plain,
+                "Utf=1",
+            ]
+        ),
+        Some(0)
+    );
+    let opened = server.take_activation().unwrap();
+    let site = SshLink::parse(&opened[0].url, None).unwrap();
+    assert_eq!(site.kind, LinkKind::Sftp);
+    assert_eq!(
+        (site.user.as_str(), site.address.as_str(), site.port),
+        ("ops#4f2a9c", "10.0.0.9", 22)
+    );
+    assert_eq!(site.password.as_deref().map(String::as_str), Some("p@ss#1"));
 }
 
 #[test]

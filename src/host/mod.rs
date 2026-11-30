@@ -34,4 +34,4 @@ pub use shellrs_hosts::*;
 pub use ssh_link::{LinkKind, SshLink, standard_url};
 pub use state::ConnectionState;
 pub use store::{HostStore, HostStoreEvent};
-pub use xshell_session::SessionFile;
+pub use xshell_session::{SessionFile, osms_password};
