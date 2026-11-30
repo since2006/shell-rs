@@ -4,6 +4,13 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.1]
+
+### Fixed
+
+- On Linux X11 desktops, the input method sometimes didn’t work at all: ShellRS’s window opens quickly, and when it got focus before ShellRS had finished connecting to the input method (fcitx5 and others), switching input methods, even picking Pinyin from the tray, did nothing for the rest of the run. ([#72](https://github.com/since2006/shell-rs/issues/72))
+- On Linux desktops where windows draw their own title bar, such as GNOME, closing the window with the title bar’s close button didn’t keep its size and place, and didn’t ask before quitting. ([#172](https://github.com/since2006/shell-rs/issues/172))
+
 ## [0.1.21]
 
 ### Added

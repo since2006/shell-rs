@@ -4,6 +4,13 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.22-beta.1]
+
+### 修复
+
+- 修复 Linux 的 X11 桌面上有时完全用不了输入法的问题：ShellRS 的窗口出现得快，有时在和 fcitx5 等输入法连接好之前就拿到了焦点，之后这次运行里按切换键、从托盘选拼音都没用，只能重启 ShellRS 再碰运气。([#72](https://github.com/since2006/shell-rs/issues/72))
+- 修复 Linux 上窗口自己画标题栏的桌面（如 GNOME）点标题栏的关闭按钮时，窗口大小和位置记不住，「退出前确认」也不问的问题。([#172](https://github.com/since2006/shell-rs/issues/172))
+
 ## [0.1.21]
 
 ### 新增
