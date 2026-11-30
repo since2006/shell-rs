@@ -166,6 +166,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 
 - 所有登录都走核心的 `SshConnector`；known_hosts 写在数据目录，不碰 `~/.ssh/known_hosts`。没人能回答的问答（测试连接、exec、重连）当场拒绝，不能挂住。
 - 算法按 OpenSSH 默认（另加了老堡垒机要的 ECDH nistp 和 ≥ 2048 位的 DH；russh 默认去掉的 hmac-sha1 补回来，同 OpenSSH），列表在核心的 `algorithms.rs`；主机「允许旧算法」时再在最后加 CBC 加密和 SHA-1 密钥交换（3DES 要另开 russh 的 feature，没加）。
+- 密码登录在服务器两种都支持时先走 keyboard-interactive、再走 password，同 OpenSSH、PuTTY（issue #4：绿盟 OSMS 只在键盘交互里认密码，password 方式输对了也拒，用户定的）；保存的密码每种方式各送一次，答它唯一的隐藏问题。没人能回答键盘交互问的别的（外部 CLI、转发）时，先用空答案结束这一轮（`close_unanswered`，中途另起一种方式服务器可能不回），再退回 password 方式，不至于从能连变成连不上。
 - 只有网络类错误才自动重连。
 - **关连接走核心的 `hang_up`**（issue #140）：先 ping 一次（服务器按顺序回答，回了就说明它之前发的都读过了；russh 自己关通道不等服务器回的 CLOSE，有没读的数据时关 socket 会发 RST，服务器就丢了 DISCONNECT），再发 DISCONNECT、等会话任务结束。只把 `disconnect` 放进队列不够：终端的单线程 runtime 随即被丢掉，消息根本发不出去。
 - **连接中途断开不是退出码 0**：`channel.wait()` 返回 `None` 且没收到退出码时，终端报 `Lost`，原因从会话任务的结束结果取（`why_lost`，`describe_lost` 翻译）；退出码可能在 EOF 之后才到，读到 `Close` 才算结束。

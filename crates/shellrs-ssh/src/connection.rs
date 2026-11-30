@@ -1092,10 +1092,61 @@ async fn authenticate(
     }
 
     let wants_password = method == LoginMethod::Password || partial;
-    // The saved password goes to the server once, by whichever method
-    // asks for it first.
+    // The saved password goes to the server once by each method that
+    // asks for it.
     let mut saved_offered = false;
     let mut saved_rejected = false;
+    let mut codes = login
+        .totp
+        .as_ref()
+        .map(|totp| OneTimeCodes::new(totp, codes_only));
+
+    // A server that takes a password both ways is asked by
+    // keyboard-interactive first, as OpenSSH and PuTTY ask: some bastion
+    // hosts (NSFOCUS OSMS, issue #4's) take the password only this way and
+    // refuse it, the right one too, by the password method. The saved
+    // password answers its one hidden question. With nobody to ask what
+    // else it asks (the external CLI, a forward), the password method
+    // still gets its turn, as it always had.
+    let keyboard_first = method == LoginMethod::Password
+        && !partial
+        && methods.contains(&MethodKind::KeyboardInteractive)
+        && methods.contains(&MethodKind::Password);
+    if keyboard_first {
+        let mut password = KeyboardPassword {
+            saved: read_secret(secrets, &login.password).await,
+            sent: None,
+            rejected: false,
+        };
+        for _ in 0..AUTH_RETRIES {
+            let end = keyboard_interactive(
+                handle,
+                user,
+                broker,
+                secrets,
+                Some(&mut password),
+                codes.as_mut(),
+            )
+            .await;
+            match end {
+                Ok(KeyboardEnd::Success) => return Ok(()),
+                Ok(KeyboardEnd::Failure {
+                    methods: remaining,
+                    partial: partway,
+                }) => {
+                    methods = remaining;
+                    partial = partway;
+                    if partial || !methods.contains(&MethodKind::KeyboardInteractive) {
+                        break;
+                    }
+                }
+                Err(error) if find_cause::<MissingCredential>(&error).is_some() => break,
+                Err(error) => return Err(error),
+            }
+        }
+        saved_rejected = password.rejected;
+    }
+
     if wants_password && methods.contains(&MethodKind::Password) {
         // Try what the host has saved before bothering anyone.
         if let Some(saved) = read_secret(secrets, &login.password).await {
@@ -1139,7 +1190,11 @@ async fn authenticate(
             }
         }
     }
-    if (wants_password || codes_only) && methods.contains(&MethodKind::KeyboardInteractive) {
+    // Unless asked first, above, and not partway since.
+    if (wants_password || codes_only)
+        && methods.contains(&MethodKind::KeyboardInteractive)
+        && (!keyboard_first || partial)
+    {
         // A password login whose server takes passwords only this way
         // (ESXi) is asked for it as a single hidden question. After a
         // password that got partway, the question is a second factor.
@@ -1156,12 +1211,8 @@ async fn authenticate(
         } else {
             None
         };
-        let mut codes = login
-            .totp
-            .as_ref()
-            .map(|totp| OneTimeCodes::new(totp, codes_only));
         for _ in 0..AUTH_RETRIES {
-            if keyboard_interactive(
+            let end = keyboard_interactive(
                 handle,
                 user,
                 broker,
@@ -1169,13 +1220,25 @@ async fn authenticate(
                 password.as_mut(),
                 codes.as_mut(),
             )
-            .await?
-            {
+            .await?;
+            if end == KeyboardEnd::Success {
                 return Ok(());
             }
         }
     }
     bail!(AuthError::Failed)
+}
+
+/// How one keyboard-interactive exchange ended.
+#[derive(Debug, PartialEq, Eq)]
+enum KeyboardEnd {
+    Success,
+    /// Refused: what the server takes now, and whether what was answered
+    /// got partway.
+    Failure {
+        methods: MethodSet,
+        partial: bool,
+    },
 }
 
 /// What a password login brings to keyboard-interactive authentication.
@@ -1439,7 +1502,7 @@ async fn keyboard_interactive(
     secrets: &SharedSecretSource,
     mut password: Option<&mut KeyboardPassword>,
     mut codes: Option<&mut OneTimeCodes<'_>>,
-) -> Result<bool> {
+) -> Result<KeyboardEnd> {
     let mut response = handle
         .authenticate_keyboard_interactive_start(user, None)
         .await
@@ -1449,8 +1512,11 @@ async fn keyboard_interactive(
     let mut code_sent = false;
     loop {
         match response {
-            KeyboardInteractiveAuthResponse::Success => return Ok(true),
-            KeyboardInteractiveAuthResponse::Failure { .. } => {
+            KeyboardInteractiveAuthResponse::Success => return Ok(KeyboardEnd::Success),
+            KeyboardInteractiveAuthResponse::Failure {
+                remaining_methods,
+                partial_success,
+            } => {
                 // The first time a code is refused, the code may be all
                 // that was wrong: the next exchange sends a later one, and
                 // the saved password beside it again.
@@ -1466,7 +1532,10 @@ async fn keyboard_interactive(
                         password.rejected = true;
                     }
                 }
-                return Ok(false);
+                return Ok(KeyboardEnd::Failure {
+                    methods: remaining_methods,
+                    partial: partial_success,
+                });
             }
             KeyboardInteractiveAuthResponse::InfoRequest {
                 name,
@@ -1545,9 +1614,18 @@ async fn keyboard_interactive(
                             fields,
                             saved_password_rejected: asks_password && rejected,
                         };
-                        let reply = broker
+                        let reply = match broker
                             .ask_credential(need, ConnectionPromptKind::authentication(request))
-                            .await?;
+                            .await
+                        {
+                            Ok(reply) => reply,
+                            Err(error) => {
+                                if find_cause::<MissingCredential>(&error).is_some() {
+                                    close_unanswered(handle, answers).await;
+                                }
+                                return Err(error);
+                            }
+                        };
                         let ConnectionPromptReply::Answers(answers) = reply else {
                             bail!(AuthError::KeyboardCancelled)
                         };
@@ -1567,6 +1645,25 @@ async fn keyboard_interactive(
                     .await
                     .map_err(|_| anyhow!(AuthError::KeyboardFailed))?;
             }
+        }
+    }
+}
+
+/// End a keyboard-interactive exchange nobody may answer, `answers` sent
+/// with what is not answered left empty: a server waits for an answer,
+/// and asked to sign in another way meanwhile, may never reply. Refused
+/// as it then is, the connection can go on another way.
+async fn close_unanswered(handle: &mut SshHandle, answers: Vec<Option<String>>) {
+    let mut answers: Vec<String> = answers.into_iter().map(Option::unwrap_or_default).collect();
+    for _ in 0..AUTH_RETRIES {
+        match handle
+            .authenticate_keyboard_interactive_respond(answers)
+            .await
+        {
+            Ok(KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. }) => {
+                answers = vec![String::new(); prompts.len()];
+            }
+            _ => return,
         }
     }
 }
@@ -1740,5 +1837,206 @@ mod tests {
         let keepalives = super::KEEPALIVE_INTERVAL * (super::KEEPALIVE_MAX as u32 + 1);
         assert!(u64::from(seconds) > keepalives.as_secs());
         assert!(socket.nodelay().unwrap());
+    }
+}
+
+/// Which way a password login signs in, against servers that take it in
+/// different ways.
+#[cfg(test)]
+mod sign_in_tests {
+    use std::sync::{Arc, Mutex, Weak};
+    use std::time::Duration;
+
+    use anyhow::Result;
+    use tokio::sync::watch;
+    use zeroize::Zeroizing;
+
+    use crate::testing::{PasswordBy, TEST_PASSWORD, TEST_USER, TestServer};
+    use crate::{
+        AuthenticationRequest, ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret,
+        HostLogin, LoginMethod, MissingCredential, SecretRef, SecretSource, SshConnectionConfig,
+        SshConnector, SshPrompts, find_cause,
+    };
+
+    /// The password the host has saved, or none.
+    struct Saved(Option<&'static str>);
+
+    impl SecretSource for Saved {
+        fn secret(&self, _: &SecretRef) -> Result<Option<Zeroizing<String>>> {
+            Ok(self.0.map(|saved| Zeroizing::new(saved.into())))
+        }
+    }
+
+    /// Who answers what the login asks: the server's key is trusted either
+    /// way; a person types `typed` into each question, or nobody may be
+    /// asked.
+    #[derive(Clone, Copy)]
+    enum Asked {
+        Typing(&'static str),
+        Nobody,
+    }
+
+    /// Sign in to a server taking the password as `by` says, with `saved`
+    /// saved; what was asked of the person, and the ways the server saw.
+    async fn sign_in(
+        by: PasswordBy,
+        saved: Option<&'static str>,
+        asked: Asked,
+    ) -> (Result<()>, Vec<AuthenticationRequest>, Vec<&'static str>) {
+        let data = tempfile::tempdir().unwrap();
+        let server = TestServer::start_taking(data.path().into(), by)
+            .await
+            .unwrap();
+        let connector = SshConnector::new(data.path().join("known_hosts"), Arc::new(Saved(saved)));
+        let login = HostLogin::new("127.0.0.1", server.port, TEST_USER, LoginMethod::Password);
+        let questions = Arc::new(Mutex::new(Vec::new()));
+        let (_shutdown, shutdown) = watch::channel(false);
+        let broker = Arc::new_cyclic(|broker: &Weak<SshPrompts>| {
+            let (broker, questions) = (broker.clone(), questions.clone());
+            let prompts = SshPrompts::new(
+                Arc::new(move |prompt| {
+                    let Some(broker) = broker.upgrade() else {
+                        return false;
+                    };
+                    let reply = match prompt.kind() {
+                        ConnectionPromptKind::Authentication(question) => {
+                            questions.lock().unwrap().push(question.request().clone());
+                            let Asked::Typing(typed) = asked else {
+                                return false;
+                            };
+                            ConnectionPromptReply::Answers(vec![ConnectionSecret::new(typed)])
+                        }
+                        _ => ConnectionPromptReply::TrustAndSave,
+                    };
+                    broker.respond(prompt.request_id(), reply);
+                    true
+                }),
+                shutdown,
+            );
+            match asked {
+                Asked::Typing(_) => prompts,
+                Asked::Nobody => prompts.non_interactive(),
+            }
+        });
+        let result = tokio::time::timeout(
+            Duration::from_secs(20),
+            connector.connect(&SshConnectionConfig::from(&login), broker),
+        )
+        .await
+        .expect("in time");
+        let result = match result {
+            Ok((handle, _)) => {
+                crate::hang_up(handle, "test finished").await;
+                Ok(())
+            }
+            Err(error) => Err(error),
+        };
+        let questions = questions.lock().unwrap().clone();
+        (result, questions, server.seen().sign_ins)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_bastion_taking_the_password_only_by_keyboard_takes_the_saved_one() {
+        // Issue #4: NSFOCUS OSMS refuses the password method outright.
+        let (result, asked, ways) =
+            sign_in(PasswordBy::KeyboardOnly, Some(TEST_PASSWORD), Asked::Nobody).await;
+        result.unwrap();
+        assert!(asked.is_empty());
+        assert_eq!(ways, ["keyboard-interactive"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_bastion_taking_the_password_only_by_keyboard_takes_a_typed_one() {
+        // A wrong one saved: the right one typed reaches it too, asked by
+        // the server's own question.
+        let (result, asked, ways) = sign_in(
+            PasswordBy::KeyboardOnly,
+            Some("wrong"),
+            Asked::Typing(TEST_PASSWORD),
+        )
+        .await;
+        result.unwrap();
+        assert!(matches!(
+            &asked[..],
+            [AuthenticationRequest::KeyboardInteractive {
+                saved_password_rejected: true,
+                ..
+            }]
+        ));
+        assert_eq!(ways, ["keyboard-interactive", "keyboard-interactive"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_server_taking_the_password_either_way_is_asked_by_keyboard_first() {
+        let (result, asked, ways) =
+            sign_in(PasswordBy::Either, Some(TEST_PASSWORD), Asked::Nobody).await;
+        result.unwrap();
+        assert!(asked.is_empty());
+        assert_eq!(ways, ["keyboard-interactive"]);
+        // Nothing saved: the person is asked the server's question.
+        let (result, asked, _) =
+            sign_in(PasswordBy::Either, None, Asked::Typing(TEST_PASSWORD)).await;
+        result.unwrap();
+        assert!(matches!(
+            &asked[..],
+            [AuthenticationRequest::KeyboardInteractive {
+                saved_password_rejected: false,
+                ..
+            }]
+        ));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_server_of_the_password_method_only_is_signed_in_to_as_always() {
+        let (result, asked, ways) = sign_in(
+            PasswordBy::PasswordMethod,
+            Some(TEST_PASSWORD),
+            Asked::Nobody,
+        )
+        .await;
+        result.unwrap();
+        assert!(asked.is_empty());
+        assert_eq!(ways, ["password"]);
+        let (result, asked, _) = sign_in(
+            PasswordBy::PasswordMethod,
+            Some("wrong"),
+            Asked::Typing(TEST_PASSWORD),
+        )
+        .await;
+        result.unwrap();
+        assert_eq!(
+            asked,
+            [AuthenticationRequest::Password {
+                saved_rejected: true
+            }]
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn with_nobody_to_ask_what_the_keyboard_asks_the_password_method_still_signs_in() {
+        // Its keyboard-interactive asks for a one-time code, which the
+        // saved password does not answer; the external CLI, which asks
+        // nobody, signs in by the password method as it always did.
+        let (result, asked, ways) = sign_in(
+            PasswordBy::KeyboardAsksCode,
+            Some(TEST_PASSWORD),
+            Asked::Nobody,
+        )
+        .await;
+        result.unwrap();
+        assert!(asked.is_empty());
+        assert_eq!(ways.last(), Some(&"password"));
+        assert_eq!(ways[0], "keyboard-interactive");
+
+        // Nothing saved and nobody to ask: the password is what is missing.
+        let (result, _, _) = sign_in(PasswordBy::Either, None, Asked::Nobody).await;
+        let error = result.unwrap_err();
+        assert!(
+            matches!(
+                find_cause::<MissingCredential>(&error),
+                Some(MissingCredential::Password { .. })
+            ),
+            "{error:#}"
+        );
     }
 }

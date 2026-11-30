@@ -16,6 +16,35 @@ use tokio::task::JoinHandle;
 
 pub const TEST_USER: &str = "tester";
 pub const TEST_PASSWORD: &str = "fixture-password";
+/// The one-time code a [`PasswordBy::KeyboardAsksCode`] server takes.
+pub const TEST_CODE: &str = "123456";
+
+/// How the server takes the password.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PasswordBy {
+    /// By the password method only, as most servers.
+    #[default]
+    PasswordMethod,
+    /// Both ways: keyboard-interactive asks `Password:` as its one hidden
+    /// question, as OpenSSH with PAM.
+    Either,
+    /// Both offered, but only keyboard-interactive takes it: the password
+    /// method refuses everything, the right password too, as NSFOCUS
+    /// OSMS's bastion hosts do (issue #4).
+    KeyboardOnly,
+    /// Both offered: keyboard-interactive asks for a one-time code
+    /// ([`TEST_CODE`]) instead, the password method takes the password.
+    KeyboardAsksCode,
+}
+
+impl PasswordBy {
+    fn methods(self) -> MethodSet {
+        match self {
+            PasswordBy::PasswordMethod => MethodSet::from(&[MethodKind::Password][..]),
+            _ => MethodSet::from(&[MethodKind::Password, MethodKind::KeyboardInteractive][..]),
+        }
+    }
+}
 
 static FORKS: Mutex<()> = Mutex::new(());
 
@@ -75,12 +104,25 @@ pub struct Seen {
     pub commands: Vec<String>,
     /// The signals sent to commands, by name.
     pub signals: Vec<String>,
+    /// The ways the client tried to sign in, in order: `password` and
+    /// `keyboard-interactive`, each exchange of the latter once.
+    pub sign_ins: Vec<&'static str>,
 }
 
 impl TestServer {
     /// Start on the current runtime, serving SFTP in `directory`.
     pub async fn start(directory: PathBuf) -> std::io::Result<Self> {
-        Self::start_offering(directory, russh::Preferred::default()).await
+        Self::start_with(
+            directory,
+            russh::Preferred::default(),
+            PasswordBy::default(),
+        )
+        .await
+    }
+
+    /// [`Self::start`], taking the password as `by` says.
+    pub async fn start_taking(directory: PathBuf, by: PasswordBy) -> std::io::Result<Self> {
+        Self::start_with(directory, russh::Preferred::default(), by).await
     }
 
     /// [`Self::start`], agreeing only on the algorithms `preferred` lists:
@@ -89,13 +131,21 @@ impl TestServer {
         directory: PathBuf,
         preferred: russh::Preferred,
     ) -> std::io::Result<Self> {
+        Self::start_with(directory, preferred, PasswordBy::default()).await
+    }
+
+    async fn start_with(
+        directory: PathBuf,
+        preferred: russh::Preferred,
+        by: PasswordBy,
+    ) -> std::io::Result<Self> {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
         let seen = Arc::new(Mutex::new(Seen::default()));
         let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519)
             .map_err(std::io::Error::other)?;
         let config = Arc::new(server::Config {
-            methods: MethodSet::from(&[MethodKind::Password][..]),
+            methods: by.methods(),
             keys: vec![key],
             auth_rejection_time: Duration::ZERO,
             auth_rejection_time_initial: Some(Duration::ZERO),
@@ -104,6 +154,7 @@ impl TestServer {
         });
         let replies = Replies::default();
         let mut server = Listener {
+            by,
             directory,
             seen: seen.clone(),
             replies: replies.clone(),
@@ -148,6 +199,7 @@ impl Drop for TestServer {
 }
 
 struct Listener {
+    by: PasswordBy,
     directory: PathBuf,
     seen: Arc<Mutex<Seen>>,
     replies: Replies,
@@ -158,6 +210,7 @@ impl server::Server for Listener {
 
     fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> Handler {
         Handler {
+            by: self.by,
             directory: self.directory.clone(),
             seen: self.seen.clone(),
             replies: self.replies.clone(),
@@ -169,6 +222,7 @@ impl server::Server for Listener {
 }
 
 struct Handler {
+    by: PasswordBy,
     directory: PathBuf,
     seen: Arc<Mutex<Seen>>,
     replies: Replies,
@@ -184,15 +238,51 @@ impl server::Handler for Handler {
     type Error = anyhow::Error;
 
     async fn auth_password(&mut self, user: &str, password: &str) -> anyhow::Result<server::Auth> {
-        Ok(if user == TEST_USER && password == TEST_PASSWORD {
-            server::Auth::Accept
-        } else {
-            // As OpenSSH: asked again, not dropped.
-            server::Auth::Reject {
-                proceed_with_methods: Some(MethodSet::from(&[MethodKind::Password][..])),
-                partial_success: false,
-            }
-        })
+        lock(&self.seen).sign_ins.push("password");
+        Ok(
+            if user == TEST_USER && password == TEST_PASSWORD && self.by != PasswordBy::KeyboardOnly
+            {
+                server::Auth::Accept
+            } else {
+                // As OpenSSH: asked again, not dropped.
+                server::Auth::Reject {
+                    proceed_with_methods: Some(self.by.methods()),
+                    partial_success: false,
+                }
+            },
+        )
+    }
+
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        user: &str,
+        _: &str,
+        response: Option<server::Response<'a>>,
+    ) -> anyhow::Result<server::Auth> {
+        let (question, expected) = match self.by {
+            PasswordBy::PasswordMethod => return Ok(server::Auth::reject()),
+            PasswordBy::Either | PasswordBy::KeyboardOnly => ("Password: ", TEST_PASSWORD),
+            PasswordBy::KeyboardAsksCode => ("Verification code: ", TEST_CODE),
+        };
+        let Some(mut answers) = response else {
+            lock(&self.seen).sign_ins.push("keyboard-interactive");
+            return Ok(server::Auth::Partial {
+                name: "".into(),
+                instructions: "".into(),
+                prompts: vec![(question.into(), false)].into(),
+            });
+        };
+        let answer = answers.next();
+        Ok(
+            if user == TEST_USER && answer.as_deref() == Some(expected.as_bytes()) {
+                server::Auth::Accept
+            } else {
+                server::Auth::Reject {
+                    proceed_with_methods: Some(self.by.methods()),
+                    partial_success: false,
+                }
+            },
+        )
     }
 
     async fn channel_open_session(
