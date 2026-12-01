@@ -201,7 +201,7 @@ impl SshConnector {
         let login = &config.login;
         if let LoginRoute::ProxyCommand(proxy) = &login.route {
             return self
-                .through_proxy_command(proxy, login, &broker, secrets, forwarded)
+                .through_proxy_command(proxy, login, None, &broker, secrets, forwarded)
                 .await;
         }
         let tunnel = self
@@ -220,6 +220,7 @@ impl SshConnector {
         &self,
         proxy: &ProxyCommandLogin,
         login: &HostLogin,
+        jump_name: Option<&str>,
         broker: &Arc<SshPrompts>,
         secrets: &SharedSecretSource,
         forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
@@ -227,8 +228,14 @@ impl SshConnector {
         let command =
             super::proxy_command::expand(&proxy.command, &login.host, login.port, &login.user)?;
         let (stream, watch) = super::proxy_command::spawn(&command)?;
-        let leg = Leg::Host {
-            handshake: PROXY_COMMAND_TIMEOUT,
+        let leg = match jump_name {
+            Some(name) => Leg::Jump {
+                name,
+                handshake: PROXY_COMMAND_TIMEOUT,
+            },
+            None => Leg::Host {
+                handshake: PROXY_COMMAND_TIMEOUT,
+            },
         };
         let logged_in = self
             .log_in(Box::new(stream), login, leg, broker, secrets, forwarded)
@@ -284,7 +291,7 @@ impl SshConnector {
     ) -> Result<(SshHandle, String)> {
         let (jump_host, handshake) = match leg {
             Leg::Host { handshake } => (None, handshake),
-            Leg::Jump { name } => (Some(name), CONNECT_TIMEOUT),
+            Leg::Jump { name, handshake } => (Some(name), handshake),
         };
         let fingerprint = Arc::new(Mutex::new(String::new()));
         let handler = SshClientHandler {
@@ -380,13 +387,29 @@ impl SshConnector {
         broker: &Arc<SshPrompts>,
         secrets: &SharedSecretSource,
     ) -> Result<Tunnel> {
-        let tunnel = match tunnel {
-            Some(tunnel) => tunnel,
-            None => Box::new(step(broker, tcp(&hop.host, hop.port, self.nat64)).await?),
+        let leg = Leg::Jump {
+            name,
+            handshake: CONNECT_TIMEOUT,
         };
-        let (handle, _) = self
-            .log_in(tunnel, hop, Leg::Jump { name }, broker, secrets, None)
-            .await?;
+        let (handle, _) = match tunnel {
+            Some(tunnel) => self.log_in(tunnel, hop, leg, broker, secrets, None).await?,
+            None => match &hop.route {
+                LoginRoute::Proxy(proxy) => {
+                    let proxied = through_proxy(proxy, (&hop.host, hop.port), secrets, self.nat64);
+                    let tunnel: Tunnel = Box::new(step(broker, proxied).await?);
+                    self.log_in(tunnel, hop, leg, broker, secrets, None).await?
+                }
+                LoginRoute::ProxyCommand(proxy) => {
+                    self.through_proxy_command(proxy, hop, Some(name), broker, secrets, None)
+                        .await?
+                }
+                LoginRoute::Direct | LoginRoute::Jump(_) => {
+                    let tunnel: Tunnel =
+                        Box::new(step(broker, tcp(&hop.host, hop.port, self.nat64)).await?);
+                    self.log_in(tunnel, hop, leg, broker, secrets, None).await?
+                }
+            },
+        };
         let (next_host, next_port) = next;
         let open = async {
             handle
@@ -451,7 +474,7 @@ pub type Tunnel = Box<dyn ChannelStream>;
 /// `name`'s, which its questions name.
 enum Leg<'a> {
     Host { handshake: Duration },
-    Jump { name: &'a str },
+    Jump { name: &'a str, handshake: Duration },
 }
 
 /// The smallest group a group exchange accepts, as OpenSSH's: russh asks

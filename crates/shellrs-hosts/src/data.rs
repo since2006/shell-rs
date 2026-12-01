@@ -1531,18 +1531,34 @@ impl HostData {
         HostLogin::of(host, host.credential.and_then(|id| self.credential(id)))
     }
 
-    /// `route` with every jump host's login looked up. A jump host is
-    /// reached through the one before it, so its own route plays no part.
+    /// `route` with every jump host's login looked up. The first jump host is
+    /// reached from this computer, so its own proxy or `ProxyCommand` applies;
+    /// every hop after it is reached through the one before it.
     pub fn route_login(&self, route: &Route) -> LoginRoute {
         match route {
             Route::Direct => LoginRoute::Direct,
             Route::Jump(hops) => LoginRoute::Jump(
                 hops.iter()
-                    .map(|hop| match hop.and_then(|id| self.saved_host(id)) {
-                        Some(host) => JumpLogin::Host {
-                            name: host.name.to_string(),
-                            login: Box::new(self.direct_login(host)),
-                        },
+                    .enumerate()
+                    .map(|(ix, hop)| match hop.and_then(|id| self.saved_host(id)) {
+                        Some(host) => {
+                            let mut login = self.direct_login(host);
+                            if ix == 0 {
+                                login.route = match &host.route {
+                                    Route::Proxy(proxy) => {
+                                        LoginRoute::Proxy(ProxyLogin::from(proxy))
+                                    }
+                                    Route::ProxyCommand(proxy) => {
+                                        LoginRoute::ProxyCommand(ProxyCommandLogin::from(proxy))
+                                    }
+                                    Route::Direct | Route::Jump(_) => LoginRoute::Direct,
+                                };
+                            }
+                            JumpLogin::Host {
+                                name: host.name.to_string(),
+                                login: Box::new(login),
+                            }
+                        }
                         None => JumpLogin::Deleted,
                     })
                     .collect(),
@@ -3487,6 +3503,55 @@ mod tests {
                 ("阿里云99", "jumper", LoginMethod::Agent, LoginRoute::Direct),
                 ("禅道", "ops", LoginMethod::NoPassword, LoginRoute::Direct),
             ]
+        );
+    }
+
+    #[test]
+    fn the_first_jump_host_keeps_its_own_proxy_or_proxy_command_route() {
+        use crate::model::{ProxyCommandSettings, ProxyKind, ProxySettings};
+        let mut store = HostData::empty();
+        let http_proxy = ProxySettings::new(ProxyKind::Http, "127.0.0.1", 10801).with_user("me");
+        let socks_proxy = ProxySettings::new(ProxyKind::Socks5, "127.0.0.1", 10808);
+        let first = store
+            .insert_unnotified(draft("nas-wg", None).with_route(Route::Proxy(http_proxy.clone())));
+        let second =
+            store.insert_unnotified(draft("inner", None).with_route(Route::Proxy(socks_proxy)));
+        let target = store
+            .insert_unnotified(draft("router", None).with_route(jump_through(&[first, second])));
+
+        let LoginRoute::Jump(hops) = store.login(target).unwrap().route else {
+            panic!("expected a jump route");
+        };
+        let routes: Vec<_> = hops
+            .into_iter()
+            .map(|hop| match hop {
+                JumpLogin::Host { login, .. } => login.route,
+                JumpLogin::Deleted => panic!("unexpected deleted hop"),
+            })
+            .collect();
+        assert_eq!(
+            routes,
+            [
+                LoginRoute::Proxy(ProxyLogin::from(&http_proxy)),
+                LoginRoute::Direct,
+            ]
+        );
+
+        // ProxyCommand on the first jump host is also preserved.
+        let cmd = ProxyCommandSettings::new("cloudflared access ssh --hostname %h");
+        let cf_jump = store
+            .insert_unnotified(draft("cf-jump", None).with_route(Route::ProxyCommand(cmd.clone())));
+        let behind_cf =
+            store.insert_unnotified(draft("app", None).with_route(jump_through(&[cf_jump])));
+        let LoginRoute::Jump(hops) = store.login(behind_cf).unwrap().route else {
+            panic!("expected a jump route");
+        };
+        let [JumpLogin::Host { login, .. }] = hops.as_slice() else {
+            panic!("expected one hop");
+        };
+        assert_eq!(
+            login.route,
+            LoginRoute::ProxyCommand(ProxyCommandLogin::from(&cmd))
         );
     }
 

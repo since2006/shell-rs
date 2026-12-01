@@ -798,3 +798,114 @@ fn a_telnet_host_behind_a_jump_host_is_reached_with_the_jump_hosts_saved_login()
         Err("连接被拒绝，该端口上没有服务在监听".into())
     );
 }
+
+#[test]
+fn a_jump_host_configured_with_an_http_proxy_is_reached_through_it() {
+    let (Some(relay), Some(jump), Some(target)) = (
+        start_relay(ProxyKind::Http, None),
+        start_server(JUMP_USER, JUMP_PASSWORD),
+        start_server(TARGET_USER, TARGET_PASSWORD),
+    ) else {
+        eprintln!("loopback sockets are unavailable in this sandbox; skipping");
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let keychain = Arc::new(InMemorySecretStore::default());
+    keychain
+        .set(
+            &SecretRef::password(JUMP_USER, "127.0.0.1", jump.port),
+            JUMP_PASSWORD,
+        )
+        .unwrap();
+    let proxied_jump = JumpLogin::Host {
+        name: "NAS-WG".into(),
+        login: Box::new(
+            manual("127.0.0.1", jump.port, JUMP_USER).with_route(through(
+                ProxyKind::Http,
+                relay.port,
+                None,
+            )),
+        ),
+    };
+    let request = LoginTest::typed(
+        manual("127.0.0.1", target.port, TARGET_USER)
+            .with_route(LoginRoute::Jump(vec![proxied_jump])),
+    )
+    .with_password(TARGET_PASSWORD);
+    assert_eq!(
+        test_login(&directory.path().join("known_hosts"), keychain, request),
+        Ok(())
+    );
+    assert_eq!(
+        *relay.targets.lock().unwrap(),
+        [format!("127.0.0.1:{}", jump.port)]
+    );
+    assert_eq!(
+        jump.targets(),
+        [("127.0.0.1".to_string(), u32::from(target.port))]
+    );
+}
+
+#[test]
+fn a_jump_host_configured_with_a_socks5_proxy_uses_its_saved_proxy_password() {
+    let (Some(relay), Some(jump), Some(target)) = (
+        start_relay(ProxyKind::Socks5, Some(("me", "proxy-password"))),
+        start_server(JUMP_USER, JUMP_PASSWORD),
+        start_server(TARGET_USER, TARGET_PASSWORD),
+    ) else {
+        eprintln!("loopback sockets are unavailable in this sandbox; skipping");
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let known_hosts = directory.path().join("known_hosts");
+    let keychain = Arc::new(InMemorySecretStore::default());
+    keychain
+        .set(
+            &SecretRef::password(JUMP_USER, "localhost", jump.port),
+            JUMP_PASSWORD,
+        )
+        .unwrap();
+    let proxied_jump = || JumpLogin::Host {
+        name: "NAS-WG".into(),
+        login: Box::new(
+            manual("localhost", jump.port, JUMP_USER).with_route(through(
+                ProxyKind::Socks5,
+                relay.port,
+                Some("me"),
+            )),
+        ),
+    };
+    let request = || {
+        LoginTest::typed(
+            manual("127.0.0.1", target.port, TARGET_USER)
+                .with_route(LoginRoute::Jump(vec![proxied_jump()])),
+        )
+        .with_password(TARGET_PASSWORD)
+    };
+
+    // Wrong proxy password fails with the proxy error before reaching the jump host.
+    keychain
+        .set(&SecretRef::proxy("me", "127.0.0.1", relay.port), "wrong")
+        .unwrap();
+    assert_eq!(
+        test_login(&known_hosts, keychain.clone(), request()),
+        Err("代理服务器拒绝了用户名或密码".into())
+    );
+
+    // Correct saved proxy password succeeds through SOCKS5 -> jump host -> target.
+    keychain
+        .set(
+            &SecretRef::proxy("me", "127.0.0.1", relay.port),
+            "proxy-password",
+        )
+        .unwrap();
+    assert_eq!(test_login(&known_hosts, keychain, request()), Ok(()));
+    assert_eq!(
+        relay.targets.lock().unwrap().last().cloned(),
+        Some(format!("localhost:{}", jump.port))
+    );
+    assert_eq!(
+        jump.targets(),
+        [("127.0.0.1".to_string(), u32::from(target.port))]
+    );
+}
