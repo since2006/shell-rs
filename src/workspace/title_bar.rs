@@ -1,8 +1,9 @@
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Selectable as _, TitleBar,
+    ActiveTheme as _, IconName, Selectable as _, Sizable as _, TitleBar,
     button::{Button, ButtonGroup, ButtonVariants as _},
     h_flex,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
@@ -10,19 +11,24 @@ use crate::app::{
     ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleHostPanel, ToggleTheme,
 };
 use crate::i18n::t;
-use crate::settings::DEFAULT_INTERFACE_FONT_SIZE;
+use crate::settings::{CompactMode, DEFAULT_INTERFACE_FONT_SIZE};
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
 
 use super::sidebar::SidebarMode;
 
 /// The title bar's rem: this platform's default 界面字号, whatever the user
-/// sets it to. The bar is a fixed 34 pixels high, so all it holds is too:
-/// medium buttons of 32 pixels with 16-pixel icons on macOS and Linux, 28
-/// and 14 on Windows (16 looked too large there), where a larger interface
-/// size drew buttons taller than the bar; the window buttons on Windows and
-/// Linux along with them. A size the rem API takes in pixels.
+/// sets it to. The bar's height is fixed in pixels, so all it holds is too:
+/// medium buttons of 2rem with icons in proportion, small ones in 紧凑模式.
+/// The rem stays the default so the fixed bar does not grow with 界面字号;
+/// only the density changes. A size the rem API takes in pixels.
 const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
+
+/// Bar height, in absolute pixels: 42 normally, 34 in 紧凑模式. The rem does
+/// not follow 界面字号, so neither does this. The window buttons gpui-kit
+/// draws on Windows and Linux stay their own size inside it.
+const TITLE_BAR_HEIGHT: Pixels = px(42.);
+const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(34.);
 
 /// The custom title bar (issue #170). On the left the app name, the
 /// sidebar's lists and a new local terminal; on the right the connections
@@ -31,10 +37,11 @@ const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
 /// focus handle) so the workspace handles it even when nothing is focused.
 ///
 /// The buttons keep their default, medium size, as the right sidebar's
-/// tool switch does: small ones drew the icons too small. The whole bar,
-/// the window buttons gpui-kit draws on Windows and Linux included, is laid
-/// out at [`TITLE_BAR_REM`]: window chrome the same at every 界面字号, as
-/// the bar's height is.
+/// tool switch does: small ones drew the icons too small. 紧凑模式 is the
+/// exception: it shortens the bar and uses small buttons throughout. The
+/// whole bar, the window buttons gpui-kit draws on Windows and Linux
+/// included, is laid out at [`TITLE_BAR_REM`]: window chrome the same at
+/// every 界面字号, as the bar's height is.
 ///
 /// `sidebar` is what the left dock is showing, or `None` while it is hidden;
 /// `forwards` is how many port forwards are running, which only assistive
@@ -48,6 +55,7 @@ pub fn render_title_bar(
     cx: &App,
 ) -> impl IntoElement {
     let dark = cx.theme().is_dark();
+    let compact = CompactMode::get(cx);
     let (lists, new_local, quick, temporary, theme, show_update, settings) = (
         target.clone(),
         target.clone(),
@@ -64,6 +72,7 @@ pub fn render_title_bar(
         |id: &'static str, icon: CatalogIcon, mode: SidebarMode, name: SharedString| {
             let showing = sidebar == Some(mode);
             let button = Button::new(id).icon(icon).selected(showing);
+            let button = if compact { button.small() } else { button };
             if showing {
                 button.tooltip_with_action(
                     t!("workspace.title_bar.hide_sidebar"),
@@ -79,10 +88,16 @@ pub fn render_title_bar(
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
     FixedRem::new(
         TitleBar::new()
+            .h(if compact {
+                COMPACT_TITLE_BAR_HEIGHT
+            } else {
+                TITLE_BAR_HEIGHT
+            })
             .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(
                 h_flex()
-                    .gap_3()
+                    .when(compact, |flex| flex.gap_2())
+                    .when(!compact, |flex| flex.gap_3())
                     .child(
                         div()
                             .text_sm()
@@ -98,6 +113,7 @@ pub fn render_title_bar(
                                 // marked while that list is up, and a hidden
                                 // sidebar marks none.
                                 ButtonGroup::new("sidebar-mode")
+                                    .when(compact, |group| group.small())
                                     .ghost()
                                     .child(
                                         list_button(
@@ -155,6 +171,7 @@ pub fn render_title_bar(
                                 // A command beside the lists, not one of them:
                                 // outside their group, so it is never marked.
                                 Button::new("new-local-terminal")
+                                    .when(compact, |button| button.small())
                                     .ghost()
                                     .icon(CatalogIcon::Terminal)
                                     .accessibility_label(t!("workspace.title_bar.local_terminal"))
@@ -172,11 +189,13 @@ pub fn render_title_bar(
             .child(
                 h_flex()
                     .justify_end()
-                    .px_2()
+                    .when(compact, |flex| flex.px_1())
+                    .when(!compact, |flex| flex.px_2())
                     .gap_1()
                     .on_mouse_down(MouseButton::Left, no_drag)
                     .child(
                         Button::new("title-quick-connect")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(IconName::Search)
                             .tooltip(t!("workspace.title_bar.quick_connect"))
@@ -189,6 +208,7 @@ pub fn render_title_bar(
                         // Saved hosts are made in the host list; up here is the
                         // quick way in, to a host that is not saved.
                         Button::new("temporary-connection")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(CatalogIcon::Zap)
                             .accessibility_label(t!("workspace.title_bar.temporary_connection"))
@@ -201,6 +221,7 @@ pub fn render_title_bar(
                         // The one coloured button up here, in the colour of
                         // what it says: the only sign that an update waits.
                         Button::new("update-available")
+                            .when(compact, |button| button.small())
                             .custom(tinted(
                                 if update.trouble {
                                     cx.theme().warning
@@ -218,6 +239,7 @@ pub fn render_title_bar(
                     }))
                     .child(
                         Button::new("theme-toggle")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(if dark { IconName::Sun } else { IconName::Moon })
                             .tooltip(if dark {
@@ -231,6 +253,7 @@ pub fn render_title_bar(
                     )
                     .child(
                         Button::new("open-settings")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(CatalogIcon::Settings)
                             .accessibility_label(t!("workspace.title_bar.settings"))

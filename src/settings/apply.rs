@@ -11,6 +11,7 @@ use crate::terminal::{
 
 use super::AppSettings;
 use super::app_theme::{ui_theme, ui_theme_name};
+use super::compact::CompactMode;
 
 /// Bring the window in line with the settings: the theme chosen for the
 /// appearance, in the app and its terminals, and the terminals' background
@@ -45,6 +46,14 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     if cx.theme().font_size != font_size {
         Theme::global_mut(cx).font_size = font_size;
         Theme::sync_base(cx);
+        window.refresh();
+    }
+
+    // 紧凑模式: the bars and docks read this global when they render. The
+    // workspace resizes the sidebars on the same settings change.
+    let compact = CompactMode(settings.interface.compact_mode);
+    if cx.try_global::<CompactMode>() != Some(&compact) {
+        cx.set_global(compact);
         window.refresh();
     }
 

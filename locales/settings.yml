@@ -83,6 +83,15 @@ settings.appearance.font_size_description:
 settings.appearance.font_size_keywords:
   zh-CN: 字体,字号,文字,大小,缩放,界面
   en: font,text,size,zoom,scale,interface
+settings.appearance.compact_mode:
+  zh-CN: 紧凑模式
+  en: Compact mode
+settings.appearance.compact_mode_description:
+  zh-CN: 缩短标题栏和状态栏、收紧侧边工具栏并缩窄两侧栏，让工作区占用更多屏幕空间。
+  en: Shortens the title and status bars, tightens the tool switch and narrows both sidebars so the work area gets more of the window.
+settings.appearance.compact_mode_keywords:
+  zh-CN: 紧凑,密度,间距,空间,标题栏,状态栏
+  en: compact,density,spacing,space,titlebar,statusbar
 settings.appearance.theme:
   zh-CN: 主题
   en: Theme

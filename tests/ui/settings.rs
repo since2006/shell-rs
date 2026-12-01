@@ -1,6 +1,7 @@
 //! 设置: the tab, 外观, 外部 CLI and the title bar's theme switch.
 
 use crate::support::*;
+use shellrs::settings::CompactMode;
 
 /// The app's list hover is in effect, not the theme's own (a 0.6 alpha):
 /// deepened, and dark halved to stay fainter than a selected row.
@@ -869,6 +870,62 @@ fn the_interface_font_size_is_set_on_the_appearance_page(cx: &mut TestAppContext
         assert_eq!(appearance_dropdown(window, 2).as_deref(), Some("18"))
     });
     cx.update(|cx| assert_eq!(cx.theme().font_size.as_f32(), 18.));
+}
+
+/// 外观 › 常规 › 紧凑模式: off until switched on, then the whole window
+/// redraws at the compact density and the settings keep the choice.
+#[gpui_kit::test]
+fn compact_mode_is_off_until_switched_on_in_the_appearance_page(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    cx.update(|cx| assert!(!CompactMode::get(cx)));
+    in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-0", cx)
+    });
+
+    // 紧凑模式 is the fourth item in 外观 › 常规.
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(
+            window
+                .within("settings")
+                .within("group-0")
+                .within("item-3")
+                .find("check")
+                .checked(),
+            Some(false)
+        );
+    });
+    in_frame(cx, handle, |window, cx| {
+        window
+            .within("settings")
+            .within("group-0")
+            .within("item-3")
+            .click("check", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert!(CompactMode::get(cx));
+        assert!(
+            workspace
+                .read(cx)
+                .settings()
+                .read(cx)
+                .settings()
+                .interface
+                .compact_mode
+        );
+    });
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(
+            window
+                .within("settings")
+                .within("group-0")
+                .within("item-3")
+                .find("check")
+                .checked(),
+            Some(true)
+        );
+    });
 }
 
 /// 设置 › SFTP › 传输: 最大同时传输数量 shows three, marked as the default,

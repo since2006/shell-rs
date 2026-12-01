@@ -9,6 +9,7 @@ use crate::app::CatalogIcon;
 use crate::explorer::ExplorerStatus;
 use crate::host::{ConnectionState, Host};
 use crate::i18n::t;
+use crate::settings::CompactMode;
 use crate::terminal::{TerminalLifecycle, TerminalStatus};
 
 /// The active connection/process state on the left and terminal facts on the
@@ -175,7 +176,13 @@ impl RenderOnce for WorkspaceStatus {
         };
 
         let danger = cx.theme().danger;
+        let compact = CompactMode::get(cx);
+        // Fixed heights in absolute pixels, independent of 界面字号. The bar
+        // centres its contents on the cross axis, so 紧凑模式 drops the
+        // vertical padding to fit 24 pixels; 32 leaves the default padding.
         StatusBar::new()
+            .h(if compact { px(24.) } else { px(32.) })
+            .when(compact, |bar| bar.py_0().px_1())
             .left(
                 div()
                     .id("status-connection")
