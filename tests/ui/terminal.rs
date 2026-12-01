@@ -1,6 +1,8 @@
 //! Terminals: local terminals, keys and input, selection, find, clearing,
 //! the font and the size, links, the mouse for programs and their copies.
 
+use std::path::PathBuf;
+
 use crate::support::*;
 use shellrs::app::{
     CopyTerminal, DuplicateTerminal, RecordTerminal, SelectAllTerminal, Shortcut,
@@ -334,6 +336,86 @@ async fn function_keys_reach_the_program_unless_find_or_paste_take_them(cx: &mut
     .unwrap();
     cx.run_until_parked();
     assert_eq!(factory.written_text(), sent);
+}
+
+/// Files dropped on a local terminal paste their paths, as Terminal.app
+/// does (issue #181): each one word to the shell, with a space after each,
+/// as a paste, from which Claude Code reads an image. The terminal takes
+/// the focus, so typing goes on there.
+#[gpui_kit::test]
+async fn files_dropped_on_a_local_terminal_paste_their_paths(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::printing("\x1b[?2004h$ "));
+    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        local_screen(&workspace, cx).contains('$')
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("host-search", cx);
+        assert_ne!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        let position = window.find(("local-terminal", 1_u64)).bounds().center();
+        let paths = gpui_kit::ExternalPaths(
+            vec![
+                PathBuf::from("/Users/me/截图 1.png"),
+                PathBuf::from("/tmp/notes.txt"),
+            ]
+            .into(),
+        );
+        window.dispatch_event(
+            gpui_kit::FileDropEvent::Entered { position, paths }.to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            gpui_kit::FileDropEvent::Submit { position }.to_platform_input(),
+            cx,
+        );
+    })
+    .unwrap();
+    let typed = if cfg!(windows) {
+        r#""/Users/me/截图 1.png" /tmp/notes.txt "#
+    } else {
+        r"/Users/me/截图\ 1.png /tmp/notes.txt "
+    };
+    let pasted = format!("\x1b[200~{typed}\x1b[201~");
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_text() == pasted
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+    })
+    .unwrap();
+}
+
+/// With only an image on the clipboard, 粘贴 presses Ctrl+V for the program
+/// (issue #181): Claude Code and Codex read the image from the clipboard
+/// themselves. Text still pastes as text.
+#[gpui_kit::test]
+async fn pasting_an_image_presses_ctrl_v_for_the_program(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let (handle, _) = open_running_local_terminal(cx, factory.clone()).await;
+    let keys = Shortcut::find("terminal-paste").unwrap().default_keys();
+    let paste = |cx: &mut TestAppContext, item: ClipboardItem| {
+        cx.write_to_clipboard(item);
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.press(keys, cx);
+        })
+        .unwrap();
+    };
+    let image = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, b"\x89PNG".to_vec());
+    paste(cx, ClipboardItem::new_image(&image));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_text() == "\x16"
+    })
+    .await;
+    paste(cx, ClipboardItem::new_string("ls".into()));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_text() == "\x16ls"
+    })
+    .await;
 }
 
 /// Outside macOS Ctrl+Insert copies what is selected and keeps the

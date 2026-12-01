@@ -28,7 +28,7 @@ use unicode_width::UnicodeWidthChar as _;
 use crate::app::{
     CatalogIcon, ClearTerminal, CopyTerminal, DismissTerminalFind, FindInTerminal,
     FindNextInTerminal, FindPreviousInTerminal, PasteTerminal, RecordTerminal, SelectAllTerminal,
-    StopRecordingTerminal, ToggleComposePane,
+    StopRecordingTerminal, ToggleComposePane, parse_keys,
 };
 use crate::connection::{ConnectionPromptReply, Latency};
 use crate::i18n::{UiLocale, t};
@@ -36,6 +36,7 @@ use crate::i18n::{UiLocale, t};
 use super::box_drawing::{self, CellMetrics};
 use super::font;
 use super::held_keys::RepeatingKeys;
+use super::local_shell::dropped_paths;
 use super::mouse::{self, MouseReport, ReportButton, ReportKind};
 use super::recording::RecordingOutcome;
 use super::scrollbar::ScrollbackHandle;
@@ -320,6 +321,7 @@ pub struct TerminalView {
     context_menu_subscription: Option<Subscription>,
     menu_items: Option<TerminalMenuItems>,
     /// Files dropped on it are for ZMODEM: see [`Self::take_dropped_files`].
+    /// Otherwise their paths are pasted.
     takes_dropped_files: bool,
     reconnect_action: Option<Box<dyn Action>>,
     close_action: Option<Box<dyn Action>>,
@@ -635,10 +637,10 @@ impl TerminalView {
         if !self.engine.read(cx).lifecycle().accepts_input() {
             return;
         }
-        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+        let Some(input) = cx.read_from_clipboard().as_ref().and_then(pasted) else {
             return;
         };
-        self.send_input(TerminalInput::Paste(text), cx);
+        self.send_input(input, cx);
     }
 
     /// Put `command` on the shell's input line, with `replace` in place of
@@ -665,9 +667,25 @@ impl TerminalView {
     }
 
     /// Tell of files dropped on the terminal ([`TerminalEvent::FilesDropped`]),
-    /// which a remote terminal uploads with ZMODEM.
+    /// which a remote terminal uploads with ZMODEM, instead of pasting their
+    /// paths as a local terminal does.
     pub fn take_dropped_files(&mut self) {
         self.takes_dropped_files = true;
+    }
+
+    /// Files dropped on the terminal: told of, or their paths pasted as
+    /// the shell reads them, as Terminal.app and Windows Terminal do (issue
+    /// #181). The terminal takes the focus, so typing goes on there.
+    fn drop_files(&mut self, paths: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+        if self.takes_dropped_files {
+            cx.emit(TerminalEvent::FilesDropped(paths.paths().to_vec()));
+            return;
+        }
+        if paths.paths().is_empty() {
+            return;
+        }
+        window.focus(&self.focus_handle, cx);
+        self.send_input(TerminalInput::Paste(dropped_paths(paths.paths())), cx);
     }
 
     /// See [`TerminalEngine::zmodem_reply`].
@@ -1150,10 +1168,7 @@ impl TerminalView {
         let can_clear = engine.accepts_clear();
         let recording = engine.recording().is_some();
         let can_paste = lifecycle.accepts_input()
-            && cx
-                .read_from_clipboard()
-                .and_then(|item| item.text())
-                .is_some();
+            && cx.read_from_clipboard().as_ref().and_then(pasted).is_some();
         let action_context = self.focus_handle.clone();
         let owner_items = self.menu_items.clone();
         let compose_shown = cx
@@ -1292,8 +1307,8 @@ impl EntityInputHandler for TerminalView {
     }
 
     fn paste(&mut self, item: ClipboardItem, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = item.text() {
-            self.send_input(TerminalInput::Paste(text), cx);
+        if let Some(input) = pasted(&item) {
+            self.send_input(input, cx);
         }
     }
 
@@ -1403,11 +1418,7 @@ impl Render for TerminalView {
             }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::right_click))
-            .when(self.takes_dropped_files, |terminal| {
-                terminal.on_drop(cx.listener(|_, paths: &ExternalPaths, _, cx| {
-                    cx.emit(TerminalEvent::FilesDropped(paths.paths().to_vec()));
-                }))
-            })
+            .on_drop(cx.listener(Self::drop_files))
             .child(element)
             .when_some(context_menu, |terminal, (menu, position)| {
                 terminal.child(
@@ -2526,6 +2537,20 @@ impl TerminalPalette {
 
 fn rgb_to_hsla(color: Rgb) -> Hsla {
     rgb(((color.r as u32) << 16) | ((color.g as u32) << 8) | color.b as u32).into()
+}
+
+/// What 粘贴 sends for `item`: its text, as a paste. With an image and no
+/// text, the Ctrl+V key (issue #181): Claude Code and Codex read an image
+/// from the clipboard themselves when it is pressed, and nothing else
+/// reaches them from a clipboard without text.
+fn pasted(item: &ClipboardItem) -> Option<TerminalInput> {
+    if let Some(text) = item.text() {
+        return Some(TerminalInput::Paste(text));
+    }
+    item.entries()
+        .iter()
+        .any(|entry| matches!(entry, ClipboardEntry::Image(_)))
+        .then(|| TerminalInput::Key(parse_keys("ctrl-v").expect("Ctrl+V is a key")))
 }
 
 pub(crate) fn encode_key(keystroke: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
