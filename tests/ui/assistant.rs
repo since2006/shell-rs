@@ -3,8 +3,8 @@
 //! service, server or keychain is reached.
 
 use shellrs::app::{
-    AiModelChoice, EditAiProvider, NewAiProvider, RunAssistantCall, SetConversationApproval,
-    SetDefaultAiModel, ToolKind, UseAiModel,
+    AiModelChoice, CopyAssistantText, EditAiProvider, NewAiProvider, RunAssistantCall,
+    SetConversationApproval, SetDefaultAiModel, ToolKind, UseAiModel,
 };
 use shellrs::assistant::AssistantServices;
 use shellrs::host::{AiProtocol, AiProviderDraft};
@@ -554,6 +554,75 @@ async fn a_command_asked_about_runs_beside_the_shell_once_approved(cx: &mut Test
     assert_eq!(result["type"], "tool_result");
     assert!(result["content"].as_str().unwrap().contains("up 3 days"));
     let _ = workspace;
+}
+
+/// The user's own messages and what a call ran and printed are text to
+/// select and copy, as the answers are; the menu's 复制命令 copies the
+/// command.
+#[gpui_kit::test]
+async fn the_conversation_is_text_to_select_and_copy(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    factory
+        .background_outcomes
+        .lock()
+        .unwrap()
+        .push_back(exited(" 10:00:00 up 3 days\n"));
+    let transport = ScriptedTransport::new();
+    transport.push(anthropic_tool(
+        "",
+        "toolu_1",
+        "run_command",
+        serde_json::json!({"command": "uptime"}),
+    ));
+    transport.push(anthropic_text("Up for 3 days."));
+    let (handle, _) = open(cx, factory, transport.clone());
+    in_frame(cx, handle, |window, cx| window.click("tool-assistant", cx));
+    ask(cx, handle, "How long has it been up?");
+    wait_for(cx, handle, |_| transport.requests().len() == 2).await;
+    let copy = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
+
+    // The question, from inside its bubble's padding to its far end.
+    in_frame(cx, handle, |window, cx| {
+        let bubble = window.find("assistant-user-0").bounds();
+        let y = bubble.center().y;
+        window.drag(
+            point(bubble.left() + px(13.), y),
+            point(bubble.right() - px(2.), y),
+            cx,
+        );
+        window.press(copy, cx);
+    });
+    assert_eq!(clipboard(cx).as_deref(), Some("How long has it been up?"));
+
+    // The call opened: its first line, the command it ran.
+    in_frame(cx, handle, |window, cx| {
+        window.click("assistant-call-c1_0", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        let detail = window.find("assistant-call-detail-c1_0").bounds();
+        let y = detail.top() + px(12.);
+        window.drag(
+            point(detail.left() + px(9.), y),
+            point(detail.right() - px(9.), y),
+            cx,
+        );
+        window.press(copy, cx);
+    });
+    assert_eq!(clipboard(cx).as_deref(), Some("$ uptime"));
+
+    // 复制命令 of the menu on the call: the command, without its `$`.
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(CopyAssistantText("uptime".into())), cx)
+    });
+    assert_eq!(clipboard(cx).as_deref(), Some("uptime"));
+}
+
+fn clipboard(cx: &mut TestAppContext) -> Option<String> {
+    cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()))
 }
 
 #[gpui_kit::test]

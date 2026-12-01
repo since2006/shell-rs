@@ -79,6 +79,16 @@ assistant.panel.usage_detail_context:
   zh-CN: 输入 %{input} · 输出 %{output} · 缓存读取 %{cache_read} · 缓存写入 %{cache_write} · 上下文 %{context} / %{window}
   en: Input %{input} · output %{output} · cache read %{cache_read} · cache write %{cache_write} · context %{context} / %{window}
 
+assistant.menu.copy:
+  zh-CN: 复制
+  en: Copy
+assistant.menu.copy_message:
+  zh-CN: 复制消息
+  en: Copy message
+assistant.menu.copy_command:
+  zh-CN: 复制命令
+  en: Copy command
+
 assistant.call.read_terminal:
   zh-CN: 读取终端最后 %{lines} 行
   en: Read the terminal’s last %{lines} lines

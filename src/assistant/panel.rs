@@ -4,9 +4,12 @@
 //! asking first as the approval says, and polls the session for what
 //! happened.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Duration;
 
+use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -16,7 +19,7 @@ use gpui_kit::component::{
         InputEvent, InputGroup, InputGroupAddon, InputGroupAddonAlignment, InputGroupButton,
         Textarea, TextareaState,
     },
-    menu::DropdownMenu as _,
+    menu::{DropdownMenu as _, PopupMenu},
     message_scroller::{MessageScroller, MessageScrollerState},
     shimmer::ShimmerText,
     text::TextView,
@@ -39,14 +42,16 @@ use super::service::AssistantService;
 use crate::analytics::Counter;
 use crate::app::AiModelChoice;
 use crate::app::{
-    CatalogIcon, DeleteAssistantConversation, DenyAssistantCall, InsertAssistantCall,
-    NewAiProvider, NewAssistantConversation, OpenAssistantConversation, OpenAssistantLink,
-    OpenAssistantSettings, RunAssistantCall, SendAssistantMessage, SetConversationApproval,
-    SetConversationRunIn, StopAssistant, ToggleAssistantCallDetails, UseAiModel,
+    CatalogIcon, CopyAssistantText, DeleteAssistantConversation, DenyAssistantCall,
+    InsertAssistantCall, NewAiProvider, NewAssistantConversation, OpenAssistantConversation,
+    OpenAssistantLink, OpenAssistantSettings, RunAssistantCall, SendAssistantMessage,
+    SetConversationApproval, SetConversationRunIn, StopAssistant, ToggleAssistantCallDetails,
+    UseAiModel,
 };
 use crate::host::{AiProvider, HostOs, HostStore};
 use crate::i18n::t;
 use crate::settings::{AssistantApproval, AssistantRunIn, Choice as _, SettingsStore};
+use crate::shared::RightClickMenu as _;
 use crate::terminal::RemoteTerminalId;
 use crate::workspace::ToolTerminal;
 
@@ -116,7 +121,10 @@ struct Chat {
 /// One row of the conversation, as drawn.
 #[derive(Clone)]
 enum Row {
-    User(SharedString),
+    User {
+        id: SharedString,
+        text: SharedString,
+    },
     Assistant {
         id: SharedString,
         text: SharedString,
@@ -146,7 +154,18 @@ struct ToolCallView {
     /// Which programs it lets run, said when pointed at.
     always_tip: Option<SharedString>,
     command: bool,
+    /// The command it runs, for 复制命令.
+    command_text: Option<SharedString>,
     expanded: bool,
+}
+
+/// What the conversation's menu was opened on, besides what is selected.
+#[derive(Clone)]
+enum MenuHit {
+    /// The text of the user's message or of an answer.
+    Message(SharedString),
+    /// The command of a call.
+    Command(SharedString),
 }
 
 pub struct AssistantPanel {
@@ -159,6 +178,8 @@ pub struct AssistantPanel {
     chats: HashMap<RemoteTerminalId, Chat>,
     composer: Entity<TextareaState>,
     pump: Option<Task<()>>,
+    /// Where the last right-click in the conversation landed.
+    menu_hit: Rc<RefCell<Option<MenuHit>>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -216,6 +237,7 @@ impl AssistantPanel {
             chats: HashMap::new(),
             composer,
             pump: None,
+            menu_hit: Rc::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -1023,7 +1045,10 @@ impl AssistantPanel {
                 Role::User => {
                     let text = message.text();
                     if !text.is_empty() {
-                        rows.push(Row::User(text.into()));
+                        rows.push(Row::User {
+                            id: format!("assistant-user-{}", message.seq).into(),
+                            text: text.into(),
+                        });
                     }
                 }
                 Role::Assistant => {
@@ -1063,6 +1088,11 @@ impl AssistantPanel {
                                             .unwrap_or_default(),
                                         always_tip: state.and_then(|state| always_tip(&state.call)),
                                         command: name == "run_command",
+                                        command_text: (name == "run_command")
+                                            .then(|| input.get("command"))
+                                            .flatten()
+                                            .and_then(serde_json::Value::as_str)
+                                            .map(|command| command.to_owned().into()),
                                         expanded: chat.expanded.contains(id),
                                     },
                                 });
@@ -1080,7 +1110,10 @@ impl AssistantPanel {
             }
         }
         if let Some((text, _)) = &chat.pending {
-            rows.push(Row::User(text.clone().into()));
+            rows.push(Row::User {
+                id: "assistant-user-pending".into(),
+                text: text.clone().into(),
+            });
         }
         if !chat.streaming.is_empty() {
             rows.push(Row::Streaming {
@@ -1654,8 +1687,9 @@ impl Render for AssistantPanel {
         let footer = self.render_footer(chat, cx).into_any_element();
         let dispatch = self.dispatch.clone();
         let theme = cx.theme().clone();
+        let hit = self.menu_hit.clone();
         let list = MessageScroller::new(("assistant-messages", id.0), scroller, move |ix, _, _| {
-            render_row(rows.get(ix).cloned(), &dispatch, &theme)
+            render_row(rows.get(ix).cloned(), &dispatch, &hit, &theme)
         })
         .with_jump_button_label(t!("assistant.panel.jump"))
         // The rows space themselves: a run of calls sits close, messages
@@ -1663,20 +1697,74 @@ impl Render for AssistantPanel {
         .with_row_style(StyleRefinement::default().pb_0())
         .flex_1()
         .min_h_0();
+        // One menu for the whole conversation (a row's own would catch the
+        // right-click first): the rows say what it landed on.
+        let (clear_hit, menu_hit) = (self.menu_hit.clone(), self.menu_hit.clone());
+        let conversation = v_flex()
+            .flex_1()
+            .min_h_0()
+            .capture_any_mouse_down(move |event, _, _| {
+                if event.button == MouseButton::Right {
+                    clear_hit.replace(None);
+                }
+            })
+            .child(list)
+            .context_menu(move |menu, window, cx| {
+                // Read as the menu opens: the press on an item clears the
+                // selection before the item acts.
+                let selected = TextSelection::selected_text(window, cx).trim().to_owned();
+                conversation_menu(menu, selected, menu_hit.borrow().clone())
+            });
         v_flex()
             .id(("assistant", id.0))
             .test_support()
             .size_full()
             .child(header)
-            .child(list)
+            .child(conversation)
             .child(footer)
             .into_any_element()
+    }
+}
+
+/// The conversation's right-click menu: 复制 what is selected, and the
+/// message or command the press landed on as a whole.
+fn conversation_menu(menu: PopupMenu, selected: String, hit: Option<MenuHit>) -> PopupMenu {
+    if selected.is_empty() && hit.is_none() {
+        return menu;
+    }
+    let menu = menu.menu_with_icon_and_disabled(
+        t!("assistant.menu.copy"),
+        Icon::new(IconName::Copy),
+        Box::new(CopyAssistantText(selected.clone())),
+        selected.is_empty(),
+    );
+    let (label, text) = match hit {
+        Some(MenuHit::Message(text)) => (t!("assistant.menu.copy_message"), text),
+        Some(MenuHit::Command(command)) => (t!("assistant.menu.copy_command"), command),
+        None => return menu,
+    };
+    menu.menu_with_icon(
+        label,
+        Icon::new(CatalogIcon::ClipboardCopy),
+        Box::new(CopyAssistantText(text.to_string())),
+    )
+}
+
+/// Notes that a right-click landed on `what`, for the menu it opens.
+fn note_hit(
+    hit: &Rc<RefCell<Option<MenuHit>>>,
+    what: MenuHit,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    let hit = hit.clone();
+    move |_, _, _| {
+        hit.replace(Some(what.clone()));
     }
 }
 
 fn render_row(
     row: Option<Row>,
     dispatch: &FocusHandle,
+    hit: &Rc<RefCell<Option<MenuHit>>>,
     theme: &gpui_kit::component::Theme,
 ) -> AnyElement {
     let Some(row) = row else {
@@ -1687,21 +1775,35 @@ fn render_row(
     let message = || div().py_2().w_full();
     let block = || div().py_1().w_full();
     match row {
-        Row::User(text) => message()
+        Row::User { id, text } => message()
+            .on_mouse_down(
+                MouseButton::Right,
+                note_hit(hit, MenuHit::Message(text.clone())),
+            )
             .child(
                 h_flex().justify_end().child(
                     div()
+                        .id(id.clone())
+                        .test_support()
+                        .aria_label(text.clone())
                         .max_w(relative(0.85))
                         .px_3()
                         .py_1p5()
                         .rounded(theme.radius_lg)
                         .bg(theme.secondary)
                         .text_sm()
-                        .child(text),
+                        .child(
+                            SelectableText::new((ElementId::Name(id), "text"), text)
+                                .selection_color(theme.selection),
+                        ),
                 ),
             )
             .into_any_element(),
         Row::Assistant { id, text } => message()
+            .on_mouse_down(
+                MouseButton::Right,
+                note_hit(hit, MenuHit::Message(text.clone())),
+            )
             .text_sm()
             .child(markdown(id, text, dispatch))
             .into_any_element(),
@@ -1744,7 +1846,7 @@ fn render_row(
                 )
                 .into_any_element()
         }
-        Row::Tool { id, call } => render_call(id, call, dispatch, theme),
+        Row::Tool { id, call } => render_call(id, call, dispatch, hit, theme),
     }
 }
 
@@ -1771,6 +1873,7 @@ fn render_call(
     id: SharedString,
     call: ToolCallView,
     dispatch: &FocusHandle,
+    hit: &Rc<RefCell<Option<MenuHit>>>,
     theme: &gpui_kit::component::Theme,
 ) -> AnyElement {
     let muted = theme.muted_foreground;
@@ -1824,13 +1927,21 @@ fn render_call(
             .child(div().text_xs().text_color(color).child(status))
     };
     // A run of calls stays together: 0.25rem between one and the next.
-    let mut column = v_flex().py_0p5().gap_1().w_full().child(chip);
+    let mut column = v_flex()
+        .py_0p5()
+        .gap_1()
+        .w_full()
+        .when_some(call.command_text.clone(), |column, command| {
+            column.on_mouse_down(MouseButton::Right, note_hit(hit, MenuHit::Command(command)))
+        })
+        .child(chip);
     if call.expanded
         && let Some(detail) = call.detail.clone()
     {
+        let detail_id = SharedString::from(format!("assistant-call-detail-{id}"));
         column = column.child(
             div()
-                .id(SharedString::from(format!("assistant-call-detail-{id}")))
+                .id(detail_id.clone())
                 .test_support()
                 .aria_label(SharedString::from(
                     detail.lines().next().unwrap_or_default().to_owned(),
@@ -1845,7 +1956,10 @@ fn render_call(
                 .line_height(rems(1.))
                 .max_h(px(240.))
                 .overflow_y_scroll()
-                .child(detail),
+                .child(
+                    SelectableText::new((ElementId::Name(detail_id), "text"), detail)
+                        .selection_color(theme.selection),
+                ),
         );
     }
     if call.asking {

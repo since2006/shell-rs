@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::app::{
-    ContinueAssistant, DeleteAiProvider, DeleteAllAssistantConversations,
+    ContinueAssistant, CopyAssistantText, DeleteAiProvider, DeleteAllAssistantConversations,
     DeleteAssistantConversation, DenyAssistantCall, EditAiProvider, InsertAssistantCall,
     NewAiProvider, NewAssistantConversation, OpenAssistantConversation, OpenAssistantLink,
     OpenAssistantSettings, OpenSettings, RunAssistantCall, SendAssistantMessage,
@@ -398,5 +398,16 @@ impl Workspace {
                     true
                 })
         });
+    }
+
+    /// 复制, 复制消息 and 复制命令 of the conversation's menu: quietly, as
+    /// ⌘C copies.
+    pub(super) fn on_copy_assistant_text(
+        &mut self,
+        action: &CopyAssistantText,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.write_to_clipboard(ClipboardItem::new_string(action.0.clone()));
     }
 }
