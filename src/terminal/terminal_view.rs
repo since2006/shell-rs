@@ -308,6 +308,9 @@ pub struct TerminalView {
     marked_selection: Range<usize>,
     viewport: Option<TerminalViewport>,
     ime_cursor_bounds: Option<Bounds<Pixels>>,
+    /// Where the input method was last told the cursor is, while the
+    /// terminal has the keys: see [`Self::set_viewport`].
+    ime_reported: Option<Bounds<Pixels>>,
     requested_size: TerminalSize,
     /// A selection drag is under way.
     selecting: bool,
@@ -432,6 +435,7 @@ impl TerminalView {
             marked_selection: 0..0,
             viewport: None,
             ime_cursor_bounds: None,
+            ime_reported: None,
             requested_size: TerminalSize::DEFAULT,
             selecting: false,
             edge_scroll: None,
@@ -1257,9 +1261,26 @@ impl TerminalView {
         cx.notify();
     }
 
-    fn set_viewport(&mut self, viewport: TerminalViewport, ime_cursor_bounds: Bounds<Pixels>) {
+    /// Keep what was painted, and say whether to tell the input method
+    /// where the cursor is now: when the terminal has the keys (`typing`)
+    /// and the cursor moved, or the keys just came here.
+    ///
+    /// On X11 GPUI tells it only when the window gets the focus and as a
+    /// composition changes, and fcitx5 over XIM shows the composition in its
+    /// own window without telling of it: the candidates came up wherever
+    /// the cursor was when the window got the focus (issue #72).
+    fn set_viewport(
+        &mut self,
+        viewport: TerminalViewport,
+        ime_cursor_bounds: Bounds<Pixels>,
+        typing: bool,
+    ) -> bool {
         self.viewport = Some(viewport);
         self.ime_cursor_bounds = Some(ime_cursor_bounds);
+        let reported = typing.then_some(ime_cursor_bounds);
+        let moved = typing && self.ime_reported != reported;
+        self.ime_reported = reported;
+        moved
     }
 }
 
@@ -1952,7 +1973,12 @@ impl Element for TerminalElement {
         let view = self.view.clone();
         let viewport = state.viewport;
         let ime_cursor_bounds = state.ime_cursor_bounds;
-        view.update(cx, |view, _| view.set_viewport(viewport, ime_cursor_bounds));
+        let typing = self.focus_handle.is_focused(window) && window.is_window_active();
+        if view.update(cx, |view, _| {
+            view.set_viewport(viewport, ime_cursor_bounds, typing)
+        }) {
+            window.invalidate_character_coordinates();
+        }
 
         let mask = ContentMask { bounds };
         window.with_content_mask(Some(mask), |window| {
