@@ -563,6 +563,15 @@ fn interaction_group(store: &Entity<SettingsStore>) -> SettingGroup {
             )
             .description(t!("settings.interaction.right_click_description")),
             SettingItem::new(
+                t!("settings.interaction.middle_click"),
+                choice_field(
+                    store,
+                    |settings| settings.terminal_interaction.middle_click,
+                    |settings, action| settings.terminal_interaction.middle_click = action,
+                ),
+            )
+            .description(t!("settings.interaction.middle_click_description")),
+            SettingItem::new(
                 t!("settings.interaction.cursor_style"),
                 cursor_style_field(store),
             )

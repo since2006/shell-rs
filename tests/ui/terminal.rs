@@ -4,12 +4,12 @@
 use std::path::PathBuf;
 
 use crate::support::*;
+use gpui_kit::test::ClickOptions;
 use shellrs::app::{
     CopyTerminal, DuplicateTerminal, RecordTerminal, SelectAllTerminal, Shortcut,
     StopRecordingTerminal,
 };
-use shellrs::terminal::RightClick;
-
+use shellrs::terminal::{MiddleClick, RightClick};
 fn open_workspace_with_factory(
     cx: &mut TestAppContext,
     factory: Arc<FakeTerminalFactory>,
@@ -800,7 +800,7 @@ async fn copy_on_select_puts_what_the_mouse_selects_on_the_clipboard(cx: &mut Te
     })
     .await;
 
-    // 终端交互 is the second group of 终端: 选中复制, off, then 右键行为.
+    // 终端交互 is the second group of 终端: 选中复制, off, then 右键行为 and 中键行为.
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-1", cx)
@@ -812,6 +812,10 @@ async fn copy_on_select_puts_what_the_mouse_selects_on_the_clipboard(cx: &mut Te
         assert_eq!(
             dropdown_value(group.within("item-1").find("btn").label()).as_deref(),
             Some("显示菜单")
+        );
+        assert_eq!(
+            dropdown_value(group.within("item-2").find("btn").label()).as_deref(),
+            Some("无动作")
         );
         group.within("item-0").click("check", cx);
     });
@@ -956,6 +960,49 @@ async fn right_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext)
     // Nothing is pasted: had it been, the next paste would follow it.
     right_click(cx, RightClick::Nothing, "不该粘贴");
     right_click(cx, RightClick::Paste, "再粘贴");
+    take_written(cx, handle, &factory, "再粘贴").await;
+}
+
+#[gpui_kit::test]
+async fn middle_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    let settings = cx.update(|cx| workspace.read(cx).settings().clone());
+    let middle_click = |cx: &mut TestAppContext, action: MiddleClick, clipboard: &str| {
+        cx.update(|cx| {
+            settings.update(cx, |settings, cx| {
+                settings.update(
+                    |settings| settings.terminal_interaction.middle_click = action,
+                    cx,
+                )
+            });
+            cx.write_to_clipboard(ClipboardItem::new_string(clipboard.into()));
+        });
+        in_frame(cx, handle, |window, cx| {
+            window.click_with_options(
+                ("local-terminal", 1_u64),
+                ClickOptions::new().with_button(MouseButton::Middle),
+                cx,
+            )
+        });
+        in_frame(cx, handle, |window, cx| {
+            window.click_with_options(
+                ("local-terminal", 1_u64),
+                ClickOptions::new().with_button(MouseButton::Middle),
+                cx,
+            )
+        });
+        in_frame(cx, handle, |window, _| {
+            assert!(window.try_find("popup-menu").is_none())
+        });
+    };
+
+    middle_click(cx, MiddleClick::Paste, "粘贴一次");
+    take_written(cx, handle, &factory, "粘贴一次").await;
+
+    // Nothing is pasted: had it been, the next paste would follow it.
+    middle_click(cx, MiddleClick::Nothing, "不该粘贴");
+    middle_click(cx, MiddleClick::Paste, "再粘贴");
     take_written(cx, handle, &factory, "再粘贴").await;
 }
 
