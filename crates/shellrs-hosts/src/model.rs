@@ -112,7 +112,9 @@ pub enum Route {
     Direct,
     /// Through other saved hosts, one after another: this machine logs in to
     /// the first, which opens a channel to the second, and so on to the
-    /// host. Only this list counts; a jump host's own route does not.
+    /// host. Only this list counts, and of the jump hosts' own routes only
+    /// the first one's proxy or proxy command, as it is reached from this
+    /// machine (issue #175); a jump host's own jump hosts do not.
     ///
     /// `None` is a jump host that has been deleted. It stays in its place
     /// so that the host fails to connect, saying why, rather than quietly

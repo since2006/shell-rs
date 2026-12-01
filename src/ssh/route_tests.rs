@@ -883,13 +883,14 @@ fn a_jump_host_configured_with_a_socks5_proxy_uses_its_saved_proxy_password() {
         .with_password(TARGET_PASSWORD)
     };
 
-    // Wrong proxy password fails with the proxy error before reaching the jump host.
+    // Wrong proxy password fails with the proxy error before reaching the
+    // jump host, saying whose proxy it is.
     keychain
         .set(&SecretRef::proxy("me", "127.0.0.1", relay.port), "wrong")
         .unwrap();
     assert_eq!(
         test_login(&known_hosts, keychain.clone(), request()),
-        Err("代理服务器拒绝了用户名或密码".into())
+        Err("跳板主机「NAS-WG」：代理服务器拒绝了用户名或密码".into())
     );
 
     // Correct saved proxy password succeeds through SOCKS5 -> jump host -> target.

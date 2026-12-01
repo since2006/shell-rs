@@ -357,7 +357,12 @@ impl SshConnector {
                 )
                 .await
                 .map_err(|error| {
-                    if find_cause::<RouteFailure>(&error).is_some() {
+                    // It names the jump host already. The first one's own
+                    // proxy or proxy command fails as a `RouteFailure` too,
+                    // which does not.
+                    if let Some(RouteFailure::JumpForward { .. }) =
+                        find_cause::<RouteFailure>(&error)
+                    {
                         return error;
                     }
                     wrap(
