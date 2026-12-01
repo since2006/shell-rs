@@ -114,8 +114,9 @@ impl HostLogin {
 pub enum LoginRoute {
     #[default]
     Direct,
-    /// Through these hosts, in order. Each of them is reached through the
-    /// one before it, whatever its own route says.
+    /// Through these hosts, in order. The first jump host may carry its own
+    /// `Proxy` or `ProxyCommand` route; each later hop is reached through the
+    /// one before it.
     Jump(Vec<JumpLogin>),
     Proxy(ProxyLogin),
     /// Through a `ProxyCommand`: an external process whose stdin and stdout

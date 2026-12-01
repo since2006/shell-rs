@@ -165,7 +165,11 @@ async fn resolve_first_leg(route: &LoginRoute, host: &str, port: u16) -> Result<
         // The command itself resolves the host; nothing to look up here.
         LoginRoute::ProxyCommand(_) => None,
         LoginRoute::Jump(hops) => match hops.first() {
-            Some(JumpLogin::Host { login, .. }) => Some((login.host.as_str(), login.port)),
+            Some(JumpLogin::Host { login, .. }) => match &login.route {
+                LoginRoute::Proxy(proxy) => Some((proxy.host.as_str(), proxy.port)),
+                LoginRoute::ProxyCommand(_) => None,
+                LoginRoute::Direct | LoginRoute::Jump(_) => Some((login.host.as_str(), login.port)),
+            },
             _ => None,
         },
     };
