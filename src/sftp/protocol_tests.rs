@@ -167,7 +167,7 @@ impl server::Handler for Handler {
                         writes += 1;
                         if writes == 2
                             && interrupts
-                                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
                                     n.checked_sub(1)
                                 })
                                 .is_ok()

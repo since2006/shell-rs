@@ -51,7 +51,7 @@ resolver = "3"
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
 
 [dependencies]
-gpui-kit = { version = "0.11.0", features = [
+gpui-kit = { version = "0.12.0", features = [
     # The built-in editor's syntax highlighting, for what servers hold most:
     # `tree-sitter` itself brings JSON. Each grammar is compiled C, so the
     # list stays short.
@@ -219,7 +219,7 @@ winresource = "0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["process", "test-util"] }
-gpui-kit = { version = "0.11.0", features = ["test-support"] }
+gpui-kit = { version = "0.12.0", features = ["test-support"] }
 tempfile = "3"
 minisign = "0.7"
 # The portable installer's tests build and unpack zips on every platform.
@@ -246,7 +246,7 @@ gpui-component = { opt-level = 3 }
 gpui-kit = { opt-level = 3 }
 gpui-kit-assets = { opt-level = 3 }
 cosmic-text = { opt-level = 3 }
-rustybuzz = { opt-level = 3 }
+harfrust = { opt-level = 3 }
 swash = { opt-level = 3 }
 taffy = { opt-level = 3 }
 ttf-parser = { opt-level = 3 }

@@ -36,7 +36,7 @@ security find-generic-password -s shellrs -a "password:<user>@<host>:<port>"   #
 cargo test -- --ignored                     # 会读写真实钥匙串的测试，默认跳过
 ```
 
-工具链：`rust-toolchain.toml` 固定 Rust 1.98.1，因为 `gpui-pre` 用到了 1.94 尚未稳定的 std API。`Cargo.lock` 把 `gpui-pre*` 系列固定在 0.3.2（gpui-kit 0.6.1 发布时配套的版本），不要随手 `cargo update` 它们，除非确认仍能编译。`cargo test` 需要 gpui-kit 的 `test-support` 特性，首次会再编译一遍（同样慢）。
+工具链：`rust-toolchain.toml` 固定 Rust 1.100.1，因为 `gpui-pre` 0.3.15 用到了 1.100 才稳定的 std API。`Cargo.lock` 把 `gpui-pre*` 系列固定在 0.3.15（gpui-kit 0.12.0 配套的版本），不要随手 `cargo update` 它们，除非确认仍能编译。`cargo test` 需要 gpui-kit 的 `test-support` 特性，首次会再编译一遍（同样慢）。
 
 本终端的 `screencapture` 被 macOS 权限拦截，视觉检查只能靠 UI 集成测试或让用户看窗口。
 

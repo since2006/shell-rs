@@ -753,24 +753,33 @@ fn terminal_cursor_settings_apply_to_open_and_restarted_terminals(cx: &mut TestA
             if ix == 1 {
                 window.within("terminal-cursor-style").click(ix, cx);
             } else {
-                // The same choice is reachable through keyboard focus and Space.
+                // The keyboard reaches it too, as in any radio group: Tab
+                // enters on the checked choice, and Down moves on and
+                // chooses.
                 for _ in 0..64 {
                     window.focus_next(cx);
                     window.render_frame(cx);
-                    if window.within("terminal-cursor-style").find(ix).focused() == Some(true) {
+                    if window
+                        .within("terminal-cursor-style")
+                        .find(ix - 1)
+                        .focused()
+                        == Some(true)
+                    {
                         break;
                     }
                 }
                 assert_eq!(
-                    window.within("terminal-cursor-style").find(ix).focused(),
+                    window
+                        .within("terminal-cursor-style")
+                        .find(ix - 1)
+                        .focused(),
                     Some(true)
                 );
-                window.press("space", cx);
-                window.dispatch_event(
-                    gpui_kit::PlatformInput::KeyUp(gpui_kit::KeyUpEvent {
-                        keystroke: gpui_kit::Keystroke::parse("space").unwrap(),
-                    }),
-                    cx,
+                window.press("down", cx);
+                window.render_frame(cx);
+                assert_eq!(
+                    window.within("terminal-cursor-style").find(ix).focused(),
+                    Some(true)
                 );
             }
         });
