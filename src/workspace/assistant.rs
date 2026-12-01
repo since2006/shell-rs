@@ -8,7 +8,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::app::{
-    ContinueAssistant, DeleteAiProvider, DeleteAllAssistantConversations,
+    ContinueAssistant, CopyAssistantText, DeleteAiProvider, DeleteAllAssistantConversations,
     DeleteAssistantConversation, DenyAssistantCall, EditAiProvider, InsertAssistantCall,
     NewAiProvider, NewAssistantConversation, OpenAssistantConversation, OpenAssistantLink,
     OpenAssistantSettings, OpenSettings, RunAssistantCall, SendAssistantMessage,
@@ -366,6 +366,18 @@ impl Workspace {
         let id = action.0.clone();
         self.assistant_panel(cx)
             .update(cx, |panel, cx| panel.toggle_details(&id, cx));
+    }
+
+    /// Copy text chosen from an AI assistant message or tool detail.
+    pub(super) fn on_copy_assistant_text(
+        &mut self,
+        action: &CopyAssistantText,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !action.0.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(action.0.clone()));
+        }
     }
 
     /// A link of an answer: shown first, as the model may have been led to

@@ -3,8 +3,8 @@
 //! service, server or keychain is reached.
 
 use shellrs::app::{
-    AiModelChoice, EditAiProvider, NewAiProvider, RunAssistantCall, SetConversationApproval,
-    SetDefaultAiModel, ToolKind, UseAiModel,
+    AiModelChoice, CopyAssistantText, EditAiProvider, NewAiProvider, RunAssistantCall,
+    SetConversationApproval, SetDefaultAiModel, ToolKind, UseAiModel,
 };
 use shellrs::assistant::AssistantServices;
 use shellrs::host::{AiProtocol, AiProviderDraft};
@@ -883,4 +883,106 @@ async fn a_model_services_context_size_is_set_under_advanced(cx: &mut TestAppCon
         assert!(window.find("provider-context").visible());
     });
     assert_eq!(provider(cx).context_window, Some(64_000));
+}
+
+/// Text in the AI assistant conversation (user messages, model replies, and
+/// expanded tool call details) can be selected with the mouse and copied via
+/// shortcut or the copy action (issue #177).
+#[gpui_kit::test]
+async fn assistant_messages_and_tool_details_can_be_selected_and_copied(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    factory
+        .background_outcomes
+        .lock()
+        .unwrap()
+        .push_back(exited("Filesystem /dev/sda1 95%\n"));
+    let transport = ScriptedTransport::new();
+    transport.push(anthropic_tool(
+        "",
+        "call-1",
+        "run_command",
+        serde_json::json!({ "command": "df -h" }),
+    ));
+    transport.push(anthropic_text("Disk /dev/sda1 is almost full."));
+    let (handle, _) = open(cx, factory, transport);
+    in_frame(cx, handle, |window, cx| window.click("tool-assistant", cx));
+
+    ask(cx, handle, "Check disk usage now");
+    wait_for(cx, handle, |window| {
+        window.try_find("assistant-call-c1_0").is_some()
+            && window
+                .try_find("assistant-message-assistant-text-3")
+                .is_some()
+    })
+    .await;
+
+    let copy_key = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
+    let clipboard = |cx: &mut TestAppContext| {
+        cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()))
+    };
+
+    // Select across the user message bubble and copy with shortcut.
+    in_frame(cx, handle, |window, cx| {
+        let bubble = window.find(("assistant-user", 0_usize)).bounds();
+        let y = bubble.center().y;
+        window.drag(
+            point(bubble.left() + px(4.), y),
+            point(bubble.right() - px(4.), y),
+            cx,
+        );
+        window.press(copy_key, cx);
+    });
+    assert_eq!(clipboard(cx).as_deref(), Some("Check disk usage now"));
+
+    // Select across the assistant reply and copy with shortcut.
+    in_frame(cx, handle, |window, cx| {
+        let reply = window.find("assistant-message-assistant-text-3").bounds();
+        let y = reply.center().y;
+        window.drag(
+            point(reply.left() + px(2.), y),
+            point(reply.right() - px(2.), y),
+            cx,
+        );
+        window.press(copy_key, cx);
+    });
+    assert_eq!(
+        clipboard(cx).as_deref(),
+        Some("Disk /dev/sda1 is almost full.")
+    );
+
+    // Expand the tool call detail, select across its first line, and copy.
+    in_frame(cx, handle, |window, cx| {
+        window.click("assistant-call-c1_0", cx)
+    });
+    wait_for(cx, handle, |window| {
+        window.try_find("assistant-call-detail-c1_0").is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, cx| {
+        let detail = window.find("assistant-call-detail-c1_0").bounds();
+        let y = detail.top() + px(10.);
+        window.drag(
+            point(detail.left() + px(4.), y),
+            point(detail.right() - px(4.), y),
+            cx,
+        );
+        window.press(copy_key, cx);
+    });
+    assert_eq!(clipboard(cx).as_deref(), Some("$ df -h"));
+
+    // Right-click menu's CopyAssistantText action copies its payload directly.
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(
+            Box::new(CopyAssistantText("Copied via right-click menu".into())),
+            cx,
+        );
+    });
+    assert_eq!(
+        clipboard(cx).as_deref(),
+        Some("Copied via right-click menu")
+    );
 }

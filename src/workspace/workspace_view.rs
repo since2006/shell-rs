@@ -3485,6 +3485,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_insert_assistant_call))
             .on_action(cx.listener(Self::on_toggle_assistant_call_details))
             .on_action(cx.listener(Self::on_open_assistant_link))
+            .on_action(cx.listener(Self::on_copy_assistant_text))
             .on_action(cx.listener(Self::on_show_service))
             .on_action(cx.listener(Self::on_control_service))
             .on_action(cx.listener(Self::on_refresh_history))

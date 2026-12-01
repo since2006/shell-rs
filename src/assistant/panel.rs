@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use gpui_kit::base::{SelectableText, TextSelection};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -16,7 +17,7 @@ use gpui_kit::component::{
         InputEvent, InputGroup, InputGroupAddon, InputGroupAddonAlignment, InputGroupButton,
         Textarea, TextareaState,
     },
-    menu::DropdownMenu as _,
+    menu::{DropdownMenu as _, PopupMenu},
     message_scroller::{MessageScroller, MessageScrollerState},
     shimmer::ShimmerText,
     text::TextView,
@@ -39,14 +40,16 @@ use super::service::AssistantService;
 use crate::analytics::Counter;
 use crate::app::AiModelChoice;
 use crate::app::{
-    CatalogIcon, DeleteAssistantConversation, DenyAssistantCall, InsertAssistantCall,
-    NewAiProvider, NewAssistantConversation, OpenAssistantConversation, OpenAssistantLink,
-    OpenAssistantSettings, RunAssistantCall, SendAssistantMessage, SetConversationApproval,
-    SetConversationRunIn, StopAssistant, ToggleAssistantCallDetails, UseAiModel,
+    CatalogIcon, CopyAssistantText, DeleteAssistantConversation, DenyAssistantCall,
+    InsertAssistantCall, NewAiProvider, NewAssistantConversation, OpenAssistantConversation,
+    OpenAssistantLink, OpenAssistantSettings, RunAssistantCall, SendAssistantMessage,
+    SetConversationApproval, SetConversationRunIn, StopAssistant, ToggleAssistantCallDetails,
+    UseAiModel,
 };
 use crate::host::{AiProvider, HostOs, HostStore};
 use crate::i18n::t;
 use crate::settings::{AssistantApproval, AssistantRunIn, Choice as _, SettingsStore};
+use crate::shared::RightClickMenu as _;
 use crate::terminal::RemoteTerminalId;
 use crate::workspace::ToolTerminal;
 
@@ -1655,7 +1658,7 @@ impl Render for AssistantPanel {
         let dispatch = self.dispatch.clone();
         let theme = cx.theme().clone();
         let list = MessageScroller::new(("assistant-messages", id.0), scroller, move |ix, _, _| {
-            render_row(rows.get(ix).cloned(), &dispatch, &theme)
+            render_row(ix, rows.get(ix).cloned(), &dispatch, &theme)
         })
         .with_jump_button_label(t!("assistant.panel.jump"))
         // The rows space themselves: a run of calls sits close, messages
@@ -1675,6 +1678,7 @@ impl Render for AssistantPanel {
 }
 
 fn render_row(
+    ix: usize,
     row: Option<Row>,
     dispatch: &FocusHandle,
     theme: &gpui_kit::component::Theme,
@@ -1687,49 +1691,104 @@ fn render_row(
     let message = || div().py_2().w_full();
     let block = || div().py_1().w_full();
     match row {
-        Row::User(text) => message()
-            .child(
-                h_flex().justify_end().child(
-                    div()
-                        .max_w(relative(0.85))
-                        .px_3()
-                        .py_1p5()
-                        .rounded(theme.radius_lg)
-                        .bg(theme.secondary)
-                        .text_sm()
-                        .child(text),
-                ),
-            )
-            .into_any_element(),
-        Row::Assistant { id, text } => message()
-            .text_sm()
-            .child(markdown(id, text, dispatch))
-            .into_any_element(),
+        Row::User(text) => {
+            let copy_dispatch = dispatch.clone();
+            let full = text.clone();
+            message()
+                .child(
+                    h_flex().justify_end().child(
+                        div().max_w(relative(0.85)).child(
+                            div()
+                                .id(("assistant-user", ix))
+                                .test_support()
+                                .aria_label(text.clone())
+                                .px_3()
+                                .py_1p5()
+                                .rounded(theme.radius_lg)
+                                .bg(theme.secondary)
+                                .text_sm()
+                                .child(
+                                    SelectableText::new(("assistant-user-text", ix), text)
+                                        .selection_color(theme.selection),
+                                )
+                                .context_menu(move |menu, window, cx| {
+                                    copy_menu(menu, &copy_dispatch, &full, window, cx)
+                                }),
+                        ),
+                    ),
+                )
+                .into_any_element()
+        }
+        Row::Assistant { id, text } => {
+            let copy_dispatch = dispatch.clone();
+            let full = text.clone();
+            message()
+                .id(SharedString::from(format!("assistant-message-{id}")))
+                .test_support()
+                .aria_label(text.clone())
+                .text_sm()
+                .child(markdown(id, text, dispatch))
+                .context_menu(move |menu, window, cx| {
+                    copy_menu(menu, &copy_dispatch, &full, window, cx)
+                })
+                .into_any_element()
+        }
         // A view of its own: the finished message that takes its place
         // starts afresh.
-        Row::Streaming { text } => message()
-            .text_sm()
-            .child(markdown("assistant-streaming".into(), text, dispatch))
-            .into_any_element(),
+        Row::Streaming { text } => {
+            let copy_dispatch = dispatch.clone();
+            let full = text.clone();
+            message()
+                .id("assistant-streaming-message")
+                .text_sm()
+                .child(markdown("assistant-streaming".into(), text, dispatch))
+                .context_menu(move |menu, window, cx| {
+                    copy_menu(menu, &copy_dispatch, &full, window, cx)
+                })
+                .into_any_element()
+        }
         Row::Thinking => block()
             .child(ShimmerText::new(t!("assistant.panel.thinking")).id("assistant-thinking"))
             .into_any_element(),
-        Row::Notice(text) => block()
-            .text_xs()
-            .text_color(muted)
-            .child(text)
-            .into_any_element(),
-        Row::Status(text, failure) => block()
-            .child(
-                div()
-                    .id("assistant-status")
-                    .test_support()
-                    .aria_label(text.clone())
-                    .text_xs()
-                    .text_color(if failure { theme.danger } else { muted })
-                    .child(text),
-            )
-            .into_any_element(),
+        Row::Notice(text) => {
+            let copy_dispatch = dispatch.clone();
+            let full = text.clone();
+            block()
+                .id(("assistant-notice", ix))
+                .test_support()
+                .aria_label(text.clone())
+                .text_xs()
+                .text_color(muted)
+                .child(
+                    SelectableText::new(("assistant-notice-text", ix), text)
+                        .selection_color(theme.selection),
+                )
+                .context_menu(move |menu, window, cx| {
+                    copy_menu(menu, &copy_dispatch, &full, window, cx)
+                })
+                .into_any_element()
+        }
+        Row::Status(text, failure) => {
+            let copy_dispatch = dispatch.clone();
+            let full = text.clone();
+            block()
+                .child(
+                    div()
+                        .id("assistant-status")
+                        .test_support()
+                        .aria_label(text.clone())
+                        .text_xs()
+                        .text_color(if failure { theme.danger } else { muted })
+                        .child(
+                            SelectableText::new(("assistant-status-text", ix), text)
+                                .selection_color(theme.selection),
+                        )
+                        .context_menu(move |menu, window, cx| {
+                            copy_menu(menu, &copy_dispatch, &full, window, cx)
+                        }),
+                )
+                .into_any_element()
+        }
         Row::Continue => {
             let dispatch = dispatch.clone();
             block()
@@ -1745,6 +1804,41 @@ fn render_row(
                 .into_any_element()
         }
         Row::Tool { id, call } => render_call(id, call, dispatch, theme),
+    }
+}
+
+fn copy_menu(
+    menu: PopupMenu,
+    dispatch: &FocusHandle,
+    full_text: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> PopupMenu {
+    let selected = TextSelection::selected_text(window, cx);
+    let full = full_text.to_string();
+    let menu = menu.action_context(dispatch.clone());
+    if !selected.is_empty() {
+        let different = !full.is_empty() && selected != full;
+        menu.menu_with_icon(
+            t!("assistant.panel.copy"),
+            Icon::new(IconName::Copy),
+            Box::new(CopyAssistantText(selected)),
+        )
+        .when(different, |menu| {
+            menu.menu_with_icon(
+                t!("assistant.panel.copy_all"),
+                Icon::new(CatalogIcon::ClipboardCopy),
+                Box::new(CopyAssistantText(full)),
+            )
+        })
+    } else if !full.is_empty() {
+        menu.menu_with_icon(
+            t!("assistant.panel.copy"),
+            Icon::new(IconName::Copy),
+            Box::new(CopyAssistantText(full)),
+        )
+    } else {
+        menu
     }
 }
 
@@ -1828,6 +1922,8 @@ fn render_call(
     if call.expanded
         && let Some(detail) = call.detail.clone()
     {
+        let copy_dispatch = dispatch.clone();
+        let full = detail.clone();
         column = column.child(
             div()
                 .id(SharedString::from(format!("assistant-call-detail-{id}")))
@@ -1845,7 +1941,16 @@ fn render_call(
                 .line_height(rems(1.))
                 .max_h(px(240.))
                 .overflow_y_scroll()
-                .child(detail),
+                .child(
+                    SelectableText::new(
+                        SharedString::from(format!("assistant-call-detail-text-{id}")),
+                        detail,
+                    )
+                    .selection_color(theme.selection),
+                )
+                .context_menu(move |menu, window, cx| {
+                    copy_menu(menu, &copy_dispatch, &full, window, cx)
+                }),
         );
     }
     if call.asking {

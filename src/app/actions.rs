@@ -365,6 +365,8 @@ id_actions! {
     ToggleAssistantCallDetails(String);
     /// Ask first, then open a link of the assistant's answer.
     OpenAssistantLink(String);
+    /// Copy selected or full text from an AI assistant message or tool detail.
+    CopyAssistantText(String);
     /// Open a new terminal connection for a host.
     ConnectHost(HostId);
     /// Open a new SFTP tab for a host, like a new terminal connection.
