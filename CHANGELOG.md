@@ -15,6 +15,7 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 
 - Everything in an AI assistant conversation can be selected: your own messages and expanded commands with their output too, copied with ⌘C / Ctrl+C. The conversation has a context menu with Copy, plus Copy message on a message and Copy command on a command. ([#177](https://github.com/since2006/shell-rs/issues/177))
 - With only an image on the clipboard (a screenshot, or Copy image), pasting in a terminal (⌘V, Ctrl+Shift+V on Windows and Linux) presses Ctrl+V for you, so tools such as Claude Code and Codex read the image from the clipboard; before, nothing happened. ([#181](https://github.com/since2006/shell-rs/issues/181))
+- The UI toolkit is now gpui-kit 0.12: in Settings, a group of choices is one Tab stop and the arrow keys move between them, as with system radio buttons; in AI assistant answers, a line break between Chinese characters no longer adds a space.
 
 ### Fixed
 
