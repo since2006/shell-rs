@@ -51,9 +51,9 @@ use crate::app::{
 use crate::host::{AiProvider, HostOs, HostStore};
 use crate::i18n::t;
 use crate::settings::{AssistantApproval, AssistantRunIn, Choice as _, SettingsStore};
-use crate::shared::RightClickMenu as _;
 use crate::terminal::RemoteTerminalId;
 use crate::workspace::ToolTerminal;
+use gpui_kit::component::menu::ContextMenuExt as _;
 
 /// What the panel tells the workspace: what to count.
 pub enum AssistantPanelEvent {

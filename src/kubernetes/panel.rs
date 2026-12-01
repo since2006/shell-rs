@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::shared::RightClickMenu as _;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, IndexPath, Selectable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},

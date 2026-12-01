@@ -707,24 +707,22 @@ impl Render for FindFiles {
                 .bordered(false)
                 .small(),
         )
-        // One menu for results and empty space, over the table, not on its
-        // rows: see `FilePane`.
-        .child(marquee::menu_layer(cx, {
-            let (view, menu_hit) = (cx.weak_entity(), self.menu_hit.clone());
-            move |menu, _, cx| {
-                let Some(view) = view.upgrade() else {
-                    return menu;
-                };
-                let state = view.read(cx).menu_state(cx);
-                if menu_hit.borrow().is_some() {
-                    state.result_menu(menu)
-                } else {
-                    state.empty_menu(menu)
-                }
-            }
-        }))
         .child(self.marquee.canvas())
         .children(self.marquee.rectangle(cx));
+        // One menu for results and empty space, on the list, not on its
+        // rows: see `FilePane`.
+        let (view, menu_hit) = (cx.weak_entity(), self.menu_hit.clone());
+        let results = marquee::list_menu(results, cx, move |menu, _, cx| {
+            let Some(view) = view.upgrade() else {
+                return menu;
+            };
+            let state = view.read(cx).menu_state(cx);
+            if menu_hit.borrow().is_some() {
+                state.result_menu(menu)
+            } else {
+                state.empty_menu(menu)
+            }
+        });
         let theme = cx.theme();
         v_flex()
             .id("find-files")

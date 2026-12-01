@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use super::RightClickMenu as _;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},

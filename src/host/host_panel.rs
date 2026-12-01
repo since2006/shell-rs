@@ -4,7 +4,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::shared::RightClickMenu as _;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, VirtualListScrollHandle,
     button::{Button, ButtonVariants as _},

@@ -156,7 +156,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - **渲染回调不读取实体**（树行、表格单元），只传快照。窗口还没挂上 `Root` 时不能弹通知（用 `notify_once_open`）。
 - **对话框**：都要 `.overlay_closable(false)`；表单错误用 `form_error_notification`。底部的取消、确定用 `DialogClose`、`DialogAction` 包着（它们从对话框里面发 `Cancel`、`Confirm`，焦点在哪都行），不自己 `window.dispatch_action`。应用锁的锁屏用 `deferred` 画在所有覆盖层之上并自带焦点约束，上锁时开着的对话框留在下面，解锁后还在（用户定的）。
 - **右键菜单挂在容器上，不挂在行上**；滚动条挂在不滚动的外层上；`Select` 要放进有尺寸的容器；`uniform_list` 的行必须等高。
-- **右键菜单一律用 `shared::RightClickMenu`**，不直接用 gpui-kit 的 `ContextMenuExt`（守卫测试查，issue #154）：gpui-kit 0.10 起菜单打开时先拿焦点、空菜单不画，焦点就卡在看不见的菜单上，经焦点派发的按钮和快捷键都不响应；它让空菜单把焦点交还。嵌套的菜单里最内层的接住右键并停止冒泡，`DataTable` 自带一个（我们不填，是空的），所以带表格的列表把菜单放在表格之后的一层（`explorer/marquee.rs` 的 `menu_layer`），行和列标题在捕获阶段记下按在哪。
+- **右键菜单直接用 gpui-kit 的 `ContextMenuExt`**（gpui-kit 0.12 起，issue #154 的两处上游修复：longbridge/gpui-kit#4105、#4113）：builder 返回空菜单时不弹、焦点不动；嵌套的菜单里最内层的接住右键，它的菜单为空就交给外层在指针下的菜单，所以「这里没什么可做」就返回空菜单。`DataTable` 自带一个空菜单，带表格的列表把菜单挂在表格外面的容器上（`explorer/marquee.rs` 的 `list_menu`）；行和列标题在捕获阶段记下按在哪，右键点在空白处清选择要等它们记完（`defer_in`）。以前自己包的 `shared::RightClickMenu` 和表格上面那一层菜单都去掉了：空菜单时它延后交还焦点，会把焦点从接着打开的外层菜单上抢走。
 - **按上一帧的尺寸重排**：render 拿不到布局尺寸，用 `canvas` 在 prepaint 记下、变了再重画。
 - **颜色**：用主题 token 和 rem，`px` 只用在 API 要 `Pixels` 的地方；要彩色图标就不能用 `Icon`（它是单色遮罩）。
 - **图标**：`CatalogIcon` 列着全部 lucide 名字，但只打包 `app/assets.rs` 的 `ExtraIcons` 里列出的（另加组件库默认的那些），漏列的编译得过、画出来是空的；新用一个就加进去（守卫测试查）。

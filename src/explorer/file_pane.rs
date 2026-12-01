@@ -1329,93 +1329,95 @@ impl Render for FilePane {
                     .disabled(!state.can_modify)
                     .dropdown_menu(move |popup, _, _| new_menu(popup, &menu))
             });
+        let navigation = frame(navigation);
+        let operations = frame(operations);
         let pane = cx.entity().downgrade();
         let menu_hit = self.menu_hit.clone();
+        // One menu for rows, column titles and empty space, on the list,
+        // not on its rows: see `HostPanel` for why menus stay off virtual
+        // rows.
+        let list = marquee::list_menu(
+            // Names and titles say so as a press goes down to them; what
+            // is left is empty space, as in WinSCP. A drag from there
+            // draws a selection rectangle, from where the press was; a
+            // click there, or a right-click, clears the selection.
+            marquee::select_area(
+                div()
+                    .id(("file-list", u64::from(remote)))
+                    .flex_1()
+                    .min_h_0()
+                    .key_context(context),
+                self,
+                cx,
+            )
+            // The right-click handlers of rows and column titles record
+            // the hit after this capture-phase reset, so empty space
+            // finds none.
+            .capture_any_mouse_down({
+                let menu_hit = menu_hit.clone();
+                move |event, _, _| {
+                    if event.button == MouseButton::Right {
+                        *menu_hit.borrow_mut() = None;
+                    }
+                }
+            })
+            // Files dropped on the list itself go to its directory.
+            .when(remote, |this| {
+                this.drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
+            })
+            .when(self.transfer_enabled, |this| {
+                if remote {
+                    offer_drop::<PathBuf>(this)
+                } else {
+                    offer_drop::<String>(this)
+                }
+            })
+            .map(|this| {
+                accept_drops(
+                    this,
+                    self.side,
+                    self.transfer_enabled,
+                    self.dispatch.clone(),
+                    sid,
+                    self.path.clone(),
+                )
+            })
+            .child(
+                DataTable::new(&self.table)
+                    .stripe(false)
+                    .bordered(false)
+                    .small(),
+            )
+            .child(self.marquee.canvas())
+            .children(self.marquee.rectangle(cx)),
+            cx,
+            move |menu, window, cx| {
+                let Some(state) = pane.upgrade().map(|pane| pane.read(cx).menu_state(cx)) else {
+                    return menu;
+                };
+                let hit = menu_hit.borrow().clone();
+                match hit {
+                    Some(MenuHit::Item(_)) => item_menu(menu, &state),
+                    Some(MenuHit::Column(key)) if key.as_ref() == "size" => {
+                        let current = cx.try_global::<FileSizeFormat>().copied();
+                        size_format_menu(menu, current.unwrap_or_default())
+                    }
+                    // Other titles have nothing to offer; an empty
+                    // menu does not open.
+                    Some(MenuHit::Column(_)) => menu,
+                    None => directory_menu(menu, &state, window, cx),
+                }
+            },
+        );
         v_flex()
             .id((self.side.pane_id(), sid.0))
             .test_support()
             .size_full()
             .min_w_0()
-            .child(frame(navigation))
-            .child(frame(operations))
+            .child(navigation)
+            .child(operations)
             .child(self.render_path_label(window, cx))
-            .child(
-                // Names and titles say so as a press goes down to them; what
-                // is left is empty space, as in WinSCP. A drag from there
-                // draws a selection rectangle, from where the press was; a
-                // click there, or a right-click, clears the selection.
-                marquee::select_area(
-                    div()
-                        .id(("file-list", u64::from(remote)))
-                        .flex_1()
-                        .min_h_0()
-                        .key_context(context),
-                    self,
-                    cx,
-                )
-                // The right-click handlers of rows and column titles record
-                // the hit after this capture-phase reset, so empty space
-                // finds none.
-                .capture_any_mouse_down({
-                    let menu_hit = menu_hit.clone();
-                    move |event, _, _| {
-                        if event.button == MouseButton::Right {
-                            *menu_hit.borrow_mut() = None;
-                        }
-                    }
-                })
-                // Files dropped on the list itself go to its directory.
-                .when(remote, |this| {
-                    this.drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
-                })
-                .when(self.transfer_enabled, |this| {
-                    if remote {
-                        offer_drop::<PathBuf>(this)
-                    } else {
-                        offer_drop::<String>(this)
-                    }
-                })
-                .map(|this| {
-                    accept_drops(
-                        this,
-                        self.side,
-                        self.transfer_enabled,
-                        self.dispatch.clone(),
-                        sid,
-                        self.path.clone(),
-                    )
-                })
-                .child(
-                    DataTable::new(&self.table)
-                        .stripe(false)
-                        .bordered(false)
-                        .small(),
-                )
-                // One menu for rows, column titles and empty space, over
-                // the table, not on its rows: see `HostPanel` for why menus
-                // stay off virtual rows, and `menu_layer` for why it is not
-                // on the list.
-                .child(marquee::menu_layer(cx, move |menu, window, cx| {
-                    let Some(state) = pane.upgrade().map(|pane| pane.read(cx).menu_state(cx))
-                    else {
-                        return menu;
-                    };
-                    let hit = menu_hit.borrow().clone();
-                    match hit {
-                        Some(MenuHit::Item(_)) => item_menu(menu, &state),
-                        Some(MenuHit::Column(key)) if key.as_ref() == "size" => {
-                            let current = cx.try_global::<FileSizeFormat>().copied();
-                            size_format_menu(menu, current.unwrap_or_default())
-                        }
-                        // Other titles have nothing to offer; an empty
-                        // menu does not open.
-                        Some(MenuHit::Column(_)) => menu,
-                        None => directory_menu(menu, &state, window, cx),
-                    }
-                }))
-                .child(self.marquee.canvas())
-                .children(self.marquee.rectangle(cx)),
-            )
+            .child(list)
             .child(self.render_status(file_count, selected, cx))
     }
 }
