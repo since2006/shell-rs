@@ -4,6 +4,22 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.22-beta.4]
+
+### 新增
+
+- 从访达（资源管理器）把文件拖到本地终端上，就把文件的完整路径输入到光标处，同系统自带的终端：空格和特殊字符自动转义，多个文件用空格隔开，不会回车。在 Claude Code 里拖进图片就附上图片。拖到远程终端上照旧用 ZMODEM 上传。([#181](https://github.com/since2006/shell-rs/issues/181))
+- 跳板主机可以经它自己的代理连接：第 1 台跳板主机设了 HTTP / SOCKS5 代理或代理命令时，ShellRS 经它连到这台跳板主机，同单独连接它时一样。([#175](https://github.com/since2006/shell-rs/issues/175), [#178](https://github.com/since2006/shell-rs/pull/178))
+
+### 改进
+
+- AI 助手的对话都能选中复制：自己发的消息、展开后的命令和输出也能拖动选中，⌘C / Ctrl+C 复制；对话区有右键菜单「复制」，点在消息上还有「复制消息」，点在命令上有「复制命令」。([#177](https://github.com/since2006/shell-rs/issues/177))
+- 剪贴板里只有图片时（截图、「复制图片」），在终端里粘贴（⌘V，其他平台 Ctrl+Shift+V）会替你按一下 Ctrl+V，Claude Code、Codex 这类工具随即从剪贴板读入图片；以前什么也不会发生。([#181](https://github.com/since2006/shell-rs/issues/181))
+
+### 修复
+
+- Linux X11 桌面上（如 Linux Mint + fcitx5），在终端里输入中文时，输入法的候选框常常不在光标旁边，而是在窗口别处。([#72](https://github.com/since2006/shell-rs/issues/72))
+
 ## [0.1.22-beta.3]
 
 ### 新增

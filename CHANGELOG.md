@@ -4,6 +4,22 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.4]
+
+### Added
+
+- Dropping files from the Finder (File Explorer) on a local terminal types their full paths at the cursor, as the system’s own terminal does: spaces and special characters are escaped, several files are separated by spaces, and nothing runs. In Claude Code, a dropped image is attached. Dropped on a remote terminal, files are still uploaded with ZMODEM. ([#181](https://github.com/since2006/shell-rs/issues/181))
+- A jump host can be reached through its own proxy: when the first jump host has an HTTP or SOCKS5 proxy or a proxy command, ShellRS connects to it that way, as when connecting to it on its own. ([#175](https://github.com/since2006/shell-rs/issues/175), [#178](https://github.com/since2006/shell-rs/pull/178))
+
+### Improved
+
+- Everything in an AI assistant conversation can be selected: your own messages and expanded commands with their output too, copied with ⌘C / Ctrl+C. The conversation has a context menu with Copy, plus Copy message on a message and Copy command on a command. ([#177](https://github.com/since2006/shell-rs/issues/177))
+- With only an image on the clipboard (a screenshot, or Copy image), pasting in a terminal (⌘V, Ctrl+Shift+V on Windows and Linux) presses Ctrl+V for you, so tools such as Claude Code and Codex read the image from the clipboard; before, nothing happened. ([#181](https://github.com/since2006/shell-rs/issues/181))
+
+### Fixed
+
+- On Linux X11 desktops (such as Linux Mint with fcitx5), the input method’s candidate window often showed somewhere else in the window instead of beside the terminal’s cursor while typing Chinese. ([#72](https://github.com/since2006/shell-rs/issues/72))
+
 ## [0.1.22-beta.3]
 
 ### Added
