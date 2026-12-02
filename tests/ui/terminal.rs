@@ -9,7 +9,8 @@ use shellrs::app::{
     CopyTerminal, DuplicateTerminal, RecordTerminal, SelectAllTerminal, Shortcut,
     StopRecordingTerminal,
 };
-use shellrs::terminal::{MiddleClick, RightClick};
+use shellrs::terminal::ClickAction;
+
 fn open_workspace_with_factory(
     cx: &mut TestAppContext,
     factory: Arc<FakeTerminalFactory>,
@@ -936,7 +937,7 @@ async fn right_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext)
     let factory = Arc::new(FakeTerminalFactory::default());
     let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
-    let right_click = |cx: &mut TestAppContext, action: RightClick, clipboard: &str| {
+    let right_click = |cx: &mut TestAppContext, action: ClickAction, clipboard: &str| {
         cx.update(|cx| {
             settings.update(cx, |settings, cx| {
                 settings.update(
@@ -954,12 +955,12 @@ async fn right_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext)
         });
     };
 
-    right_click(cx, RightClick::Paste, "粘贴一次");
+    right_click(cx, ClickAction::Paste, "粘贴一次");
     take_written(cx, handle, &factory, "粘贴一次").await;
 
     // Nothing is pasted: had it been, the next paste would follow it.
-    right_click(cx, RightClick::Nothing, "不该粘贴");
-    right_click(cx, RightClick::Paste, "再粘贴");
+    right_click(cx, ClickAction::Nothing, "不该粘贴");
+    right_click(cx, ClickAction::Paste, "再粘贴");
     take_written(cx, handle, &factory, "再粘贴").await;
 }
 
@@ -968,7 +969,7 @@ async fn middle_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext
     let factory = Arc::new(FakeTerminalFactory::default());
     let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
-    let middle_click = |cx: &mut TestAppContext, action: MiddleClick, clipboard: &str| {
+    let middle_click = |cx: &mut TestAppContext, action: ClickAction, clipboard: &str| {
         cx.update(|cx| {
             settings.update(cx, |settings, cx| {
                 settings.update(
@@ -985,24 +986,17 @@ async fn middle_click_pastes_or_does_nothing_when_set_to(cx: &mut TestAppContext
                 cx,
             )
         });
-        in_frame(cx, handle, |window, cx| {
-            window.click_with_options(
-                ("local-terminal", 1_u64),
-                ClickOptions::new().with_button(MouseButton::Middle),
-                cx,
-            )
-        });
         in_frame(cx, handle, |window, _| {
             assert!(window.try_find("popup-menu").is_none())
         });
     };
 
-    middle_click(cx, MiddleClick::Paste, "粘贴一次");
+    middle_click(cx, ClickAction::Paste, "粘贴一次");
     take_written(cx, handle, &factory, "粘贴一次").await;
 
     // Nothing is pasted: had it been, the next paste would follow it.
-    middle_click(cx, MiddleClick::Nothing, "不该粘贴");
-    middle_click(cx, MiddleClick::Paste, "再粘贴");
+    middle_click(cx, ClickAction::Nothing, "不该粘贴");
+    middle_click(cx, ClickAction::Paste, "再粘贴");
     take_written(cx, handle, &factory, "再粘贴").await;
 }
 
@@ -1580,6 +1574,36 @@ async fn programs_that_ask_for_the_mouse_hear_clicks_and_the_wheel(cx: &mut Test
         );
     });
     take_written(cx, handle, &factory, "\x1b[<64;5;2M").await;
+}
+
+/// 中键行为 makes way for a program that asked for the mouse: it hears the
+/// middle button and nothing is pasted, unless Shift is held, as in xterm.
+#[gpui_kit::test]
+async fn a_program_that_asked_for_the_mouse_hears_the_middle_button(cx: &mut TestAppContext) {
+    let (handle, workspace, factory) =
+        terminal_printing(cx, "\x1b[?1000h\x1b[?1006hmouse on", "mouse on").await;
+    cx.update(|cx| {
+        let settings = workspace.read(cx).settings().clone();
+        settings.update(cx, |settings, cx| {
+            settings.update(
+                |settings| settings.terminal_interaction.middle_click = ClickAction::Paste,
+                cx,
+            )
+        });
+        cx.write_to_clipboard(ClipboardItem::new_string("剪贴板".into()));
+    });
+    let middle_click = |cx: &mut TestAppContext, modifiers: gpui_kit::Modifiers| {
+        in_frame(cx, handle, |window, cx| {
+            let cell = cell_center(window, &factory, 2, 0);
+            button_click_at(window, cell, MouseButton::Middle, modifiers, cx);
+        });
+    };
+
+    middle_click(cx, gpui_kit::Modifiers::none());
+    take_written(cx, handle, &factory, "\x1b[<1;3;1M\x1b[<1;3;1m").await;
+
+    middle_click(cx, gpui_kit::Modifiers::shift());
+    take_written(cx, handle, &factory, "剪贴板").await;
 }
 
 /// A program that turned on every motion (1003) and turns it off as 1000

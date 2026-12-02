@@ -58,8 +58,8 @@ pub use local_shell::{LocalLaunch, LocalShell, default_shell_name, installed_she
 pub use local_terminal_panel::{LocalTerminalPanel, LocalTerminalPanelEvent, SavedName};
 pub use login_commands::typing_on_login;
 pub use model::{
-    LocalTerminalId, MiddleClick, RemoteTerminalId, RightClick, TerminalCursorStyle,
-    TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalStatus,
+    ClickAction, LocalTerminalId, RemoteTerminalId, TerminalCursorStyle, TerminalInteraction,
+    TerminalLifecycle, TerminalSize, TerminalStatus,
 };
 pub use notices::TerminalNotice;
 pub use plain_text::TerminalText;

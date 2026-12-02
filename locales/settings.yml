@@ -172,31 +172,22 @@ settings.interaction.copy_on_select_description:
 settings.interaction.right_click:
   zh-CN: 右键行为
   en: Right-click
-settings.interaction.middle_click:
-  zh-CN: 中键行为
-  en: WHeel-click
 settings.interaction.right_click_description:
   zh-CN: 设置鼠标右键在终端中的行为。
   en: What right-clicking in a terminal does.
+settings.interaction.middle_click:
+  zh-CN: 中键行为
+  en: Middle-click
 settings.interaction.middle_click_description:
   zh-CN: 设置鼠标中键在终端中的行为。
   en: What middle-clicking in a terminal does.
-settings.right_click.nothing:
+settings.click_action.nothing:
   zh-CN: 无动作
   en: Do nothing
-settings.right_click.paste:
+settings.click_action.paste:
   zh-CN: 粘贴
   en: Paste
-settings.right_click.menu:
-  zh-CN: 显示菜单
-  en: Show menu
-settings.middle_click.nothing:
-  zh-CN: 无动作
-  en: Do nothing
-settings.middle_click.paste:
-  zh-CN: 粘贴
-  en: Paste
-settings.middle_click.menu:
+settings.click_action.menu:
   zh-CN: 显示菜单
   en: Show menu
 settings.interaction.cursor_style:

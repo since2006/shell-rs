@@ -42,7 +42,7 @@ use super::recording::RecordingOutcome;
 use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
 use super::{
-    MiddleClick, RightClick, SearchDirection, SharedTerminalTransportFactory, TerminalBackground,
+    ClickAction, SearchDirection, SharedTerminalTransportFactory, TerminalBackground,
     TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput, TerminalInputEvent,
     TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalSnapshot, TerminalStatus,
     TerminalTheme, ZmodemReply,
@@ -1149,30 +1149,36 @@ impl TerminalView {
 
     /// Right-clicking does what 右键行为 says.
     fn right_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        match TerminalInteraction::current(cx).right_click {
-            RightClick::Nothing => {}
-            RightClick::Paste => {
-                self.focus(window, cx);
-                self.paste_clipboard(cx);
-            }
-            RightClick::Menu => self.open_context_menu(event, window, cx),
-        }
+        let action = TerminalInteraction::current(cx).right_click;
+        self.click(action, event, window, cx);
     }
 
-    /// Middle-clicking does what 中键行为 says.
+    /// Middle-clicking does what 中键行为 says, unless the program asked
+    /// for the mouse: the terminal element tells it and stops the click.
     fn middle_click(
         &mut self,
         event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match TerminalInteraction::current(cx).middle_click {
-            MiddleClick::Nothing => {}
-            MiddleClick::Paste => {
+        let action = TerminalInteraction::current(cx).middle_click;
+        self.click(action, event, window, cx);
+    }
+
+    fn click(
+        &mut self,
+        action: ClickAction,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            ClickAction::Nothing => {}
+            ClickAction::Paste => {
                 self.focus(window, cx);
                 self.paste_clipboard(cx);
             }
-            MiddleClick::Menu => self.open_context_menu(event, window, cx),
+            ClickAction::Menu => self.open_context_menu(event, window, cx),
         }
     }
 

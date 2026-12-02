@@ -153,10 +153,10 @@ pub struct TerminalInteraction {
     /// 选中复制: what a selection takes in goes to the clipboard once the
     /// mouse lets go. Off until the user turns it on.
     pub copy_on_select: bool,
-    /// 右键行为.
-    pub right_click: RightClick,
-    /// 中键行为.
-    pub middle_click: MiddleClick,
+    /// 右键行为: the menu, unless the user chooses otherwise.
+    pub right_click: ClickAction,
+    /// 中键行为 (PR #180): nothing, unless the user chooses otherwise.
+    pub middle_click: ClickAction,
     /// The default shape; a terminal program can request its own.
     pub cursor_style: TerminalCursorStyle,
     /// Blink by default, unless a program chooses otherwise.
@@ -167,8 +167,8 @@ impl Default for TerminalInteraction {
     fn default() -> Self {
         Self {
             copy_on_select: false,
-            right_click: RightClick::default(),
-            middle_click: MiddleClick::default(),
+            right_click: ClickAction::Menu,
+            middle_click: ClickAction::Nothing,
             cursor_style: TerminalCursorStyle::default(),
             cursor_blinking: true,
         }
@@ -205,27 +205,13 @@ impl TerminalCursorStyle {
     }
 }
 
-/// What right-clicking in a terminal does. A program that asked for the
-/// mouse never hears the right button.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What clicking a button in a terminal does: 右键行为 or 中键行为. A
+/// program that asked for the mouse hears the middle button instead, unless
+/// Shift is held; the right button it never hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum RightClick {
+pub enum ClickAction {
     /// 无动作.
-    Nothing,
-    /// 粘贴: the clipboard, as ⌘V does.
-    Paste,
-    /// 显示菜单: copy, paste, find, clear and the owner's commands.
-    #[default]
-    Menu,
-}
-
-/// What middle-clicking in a terminal does. A program that asked for the
-/// mouse never hears the middle wheel button.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MiddleClick {
-    /// 无动作.
-    #[default]
     Nothing,
     /// 粘贴: the clipboard, as ⌘V does.
     Paste,

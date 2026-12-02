@@ -12,8 +12,8 @@ use crate::explorer::{FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenF
 use crate::i18n::t;
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
 use crate::terminal::{
-    DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, HighlightRule, LINE_HEIGHT_RANGE,
-    MiddleClick, RightClick, TerminalCursorStyle, TerminalInteraction, TerminalTheme,
+    ClickAction, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, HighlightRule,
+    LINE_HEIGHT_RANGE, TerminalCursorStyle, TerminalInteraction, TerminalTheme,
     are_former_examples, default_rules,
 };
 use crate::update::Channel;
@@ -755,7 +755,7 @@ impl Choice for TerminalCursorStyle {
     }
 }
 
-impl Choice for RightClick {
+impl Choice for ClickAction {
     const ALL: &'static [Self] = &[Self::Nothing, Self::Paste, Self::Menu];
 
     fn key(self) -> &'static str {
@@ -768,28 +768,9 @@ impl Choice for RightClick {
 
     fn label(self) -> SharedString {
         match self {
-            Self::Nothing => t!("settings.right_click.nothing"),
-            Self::Paste => t!("settings.right_click.paste"),
-            Self::Menu => t!("settings.right_click.menu"),
-        }
-    }
-}
-impl Choice for MiddleClick {
-    const ALL: &'static [Self] = &[Self::Nothing, Self::Paste, Self::Menu];
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::Nothing => "nothing",
-            Self::Paste => "paste",
-            Self::Menu => "menu",
-        }
-    }
-
-    fn label(self) -> SharedString {
-        match self {
-            Self::Nothing => t!("settings.middle_click.nothing"),
-            Self::Paste => t!("settings.middle_click.paste"),
-            Self::Menu => t!("settings.middle_click.menu"),
+            Self::Nothing => t!("settings.click_action.nothing"),
+            Self::Paste => t!("settings.click_action.paste"),
+            Self::Menu => t!("settings.click_action.menu"),
         }
     }
 }
@@ -1065,7 +1046,7 @@ mod tests {
         }
         check::<InterfaceLanguage>();
         check::<Appearance>();
-        check::<RightClick>();
+        check::<ClickAction>();
         check::<TerminalCursorStyle>();
         check::<FileIconStyle>();
         check::<SftpPaneLayout>();
@@ -1420,14 +1401,21 @@ mod tests {
     fn terminals_show_the_menu_and_copy_only_on_command_unless_the_file_says_otherwise() {
         let settings: AppSettings = serde_json::from_str("{}").unwrap();
         assert!(!settings.terminal_interaction.copy_on_select);
-        assert_eq!(settings.terminal_interaction.right_click, RightClick::Menu);
+        assert_eq!(settings.terminal_interaction.right_click, ClickAction::Menu);
+        assert_eq!(
+            settings.terminal_interaction.middle_click,
+            ClickAction::Nothing
+        );
         let settings: AppSettings =
             serde_json::from_str(r#"{"terminal_interaction":{"right_click":"paste"}}"#).unwrap();
         assert!(!settings.terminal_interaction.copy_on_select);
-        assert_eq!(settings.terminal_interaction.right_click, RightClick::Paste);
+        assert_eq!(
+            settings.terminal_interaction.right_click,
+            ClickAction::Paste
+        );
         assert_eq!(
             settings.terminal_interaction.middle_click,
-            MiddleClick::Nothing
+            ClickAction::Nothing
         );
         assert_eq!(
             settings.terminal_interaction.cursor_style,
