@@ -26,7 +26,7 @@ use gpui_kit::*;
 use shellrs_assistant::{ApiKey, ProviderConfig, ProviderError, ProviderErrorKind};
 
 use super::core_protocol;
-use super::describe::{draft_error, provider_error};
+use super::describe::{draft_error, key_unreadable, provider_error};
 use super::presets::{Preset, PresetItem, PresetLabel as _, preset_service};
 use super::service::AssistantService;
 use crate::app::CatalogIcon;
@@ -421,15 +421,21 @@ impl ProviderForm {
         self._work = Some(cx.spawn_in(window, async move |this, cx| {
             let key = match saved {
                 Some(secret) => {
-                    cx.background_executor()
-                        .spawn(async move {
-                            secrets
-                                .get(&secret)
-                                .ok()
-                                .flatten()
-                                .map(|key| key.to_string())
-                        })
-                        .await
+                    let read = cx
+                        .background_executor()
+                        .spawn(async move { secrets.get(&secret) })
+                        .await;
+                    match read {
+                        Ok(key) => key.map(|key| key.to_string()),
+                        // Not sent without it: the service would blame the key.
+                        Err(error) => {
+                            let _ = this.update(cx, |this, cx| {
+                                this.status = Status::Failed(errand, key_unreadable(&error));
+                                cx.notify();
+                            });
+                            return;
+                        }
+                    }
                 }
                 None => Some(typed),
             };

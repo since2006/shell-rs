@@ -29,6 +29,12 @@ pub fn provider_error(error: &ProviderError) -> SharedString {
     }
 }
 
+/// The keychain would not give the API key (locked, its prompt dismissed);
+/// `error` is worded already.
+pub fn key_unreadable(error: &anyhow::Error) -> SharedString {
+    t!("assistant.error.key_unreadable", error = error)
+}
+
 /// What stands in the way of saving a model service.
 pub fn draft_error(error: AiProviderDraftError) -> SharedString {
     match error {

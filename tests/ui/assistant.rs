@@ -8,11 +8,13 @@ use shellrs::app::{
 };
 use shellrs::assistant::AssistantServices;
 use shellrs::host::{AiProtocol, AiProviderDraft};
+use shellrs::secrets::{SecretStore, SharedSecretStore};
 use shellrs::settings::AssistantApproval;
 use shellrs::terminal::{ExecEnd, ExecLimits, KeptBytes};
 use shellrs_assistant::testing::{
     ScriptedTransport, anthropic_text, anthropic_tool, anthropic_tools, models_answer, openai_text,
 };
+use zeroize::Zeroizing;
 
 use crate::support::*;
 
@@ -33,7 +35,29 @@ fn open_with_models(
     transport: Arc<ScriptedTransport>,
     models: &[&str],
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
-    open_with(cx, factory, AssistantServices::in_memory(transport), models)
+    open_with(
+        cx,
+        factory,
+        HostStore::seed(),
+        AssistantServices::in_memory(transport),
+        models,
+    )
+}
+
+/// The same, the service's key kept in `keychain`.
+fn open_with_keychain(
+    cx: &mut TestAppContext,
+    factory: Arc<FakeTerminalFactory>,
+    transport: Arc<ScriptedTransport>,
+    keychain: SharedSecretStore,
+) -> (WindowHandle<Root>, Entity<Workspace>) {
+    open_with(
+        cx,
+        factory,
+        HostStore::seed().with_secrets(keychain),
+        AssistantServices::in_memory(transport),
+        &["claude-test"],
+    )
 }
 
 /// The same, with the conversations kept where the test can look.
@@ -48,17 +72,17 @@ fn open_with_conversations(
 ) {
     let services = AssistantServices::in_memory(transport);
     let conversations = services.store.clone();
-    let (handle, workspace) = open_with(cx, factory, services, &["claude-test"]);
+    let (handle, workspace) = open_with(cx, factory, HostStore::seed(), services, &["claude-test"]);
     (handle, workspace, conversations)
 }
 
 fn open_with(
     cx: &mut TestAppContext,
     factory: Arc<FakeTerminalFactory>,
+    mut store: HostStore,
     services: AssistantServices,
     models: &[&str],
 ) -> (WindowHandle<Root>, Entity<Workspace>) {
-    let mut store = HostStore::seed();
     // On the data: no window to settle it in yet.
     shellrs::host::HostData::insert_ai_provider(
         &mut store,
@@ -952,4 +976,63 @@ async fn a_model_services_context_size_is_set_under_advanced(cx: &mut TestAppCon
         assert!(window.find("provider-context").visible());
     });
     assert_eq!(provider(cx).context_window, Some(64_000));
+}
+
+/// A keychain that will not give its secrets, as the Secret Service when
+/// its unlock prompt is dismissed.
+struct LockedKeychain;
+
+impl SecretStore for LockedKeychain {
+    fn get(&self, _: &SecretRef) -> anyhow::Result<Option<Zeroizing<String>>> {
+        Err(anyhow::anyhow!("the system keychain is locked"))
+    }
+
+    fn set(&self, _: &SecretRef, _: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn delete(&self, _: &SecretRef) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    fn is_available(&self) -> bool {
+        true
+    }
+}
+
+/// A key the keychain will not give is said so, and the question does not
+/// go to the service without it (issue #190): sent anyway, the service's
+/// answer blamed the key.
+#[gpui_kit::test]
+async fn a_key_the_keychain_will_not_give_is_said_so(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let transport = ScriptedTransport::new();
+    transport.push(anthropic_text("Hi."));
+    let (handle, workspace) =
+        open_with_keychain(cx, factory, transport.clone(), Arc::new(LockedKeychain));
+    let locked = "API Key 未能从系统钥匙串读出：the system keychain is locked";
+    in_frame(cx, handle, |window, cx| window.click("tool-assistant", cx));
+    ask(cx, handle, "hi");
+    wait_for(cx, handle, |window| {
+        window.try_find("assistant-status").is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("assistant-status").label(), Some(locked));
+    });
+
+    // 测试连接 with the saved key, the key field left empty: the same.
+    let id = cx.update(|cx| workspace.read(cx).store().read(cx).ai_providers()[0].id);
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(EditAiProvider(id)), cx)
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| window.click("provider-check", cx));
+    wait_for(cx, handle, |window| {
+        window
+            .try_find("provider-check-result")
+            .is_some_and(|result| result.label() == Some(locked))
+    })
+    .await;
+    assert!(transport.requests().is_empty());
 }

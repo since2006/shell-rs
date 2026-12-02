@@ -160,6 +160,9 @@ assistant.turn.context_full:
 assistant.error.key_rejected:
   zh-CN: API Key 被拒绝：检查 Key 是否正确、是否有权使用这个模型
   en: The API key was rejected. Check that it’s right and allowed to use this model
+assistant.error.key_unreadable:
+  zh-CN: API Key 未能从系统钥匙串读出：%{error}
+  en: "Couldn’t read the API key from the system keychain: %{error}"
 assistant.error.not_found:
   zh-CN: 地址或模型名不对
   en: The address or the model name is wrong

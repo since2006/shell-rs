@@ -35,7 +35,7 @@ use shellrs_assistant::{
 };
 
 use super::core_protocol;
-use super::describe::{provider_error, turn_end};
+use super::describe::{key_unreadable, provider_error, turn_end};
 use super::models_menu::{default_model, model_groups, model_items};
 use super::run::{RunningCommand, insert, read_file, run_beside, run_in_terminal, with_cwd};
 use super::service::AssistantService;
@@ -419,14 +419,26 @@ impl AssistantPanel {
         cx.spawn(async move |this, cx| {
             let key = cx
                 .background_executor()
-                .spawn(async move { secrets.get(&key).ok().flatten() })
+                .spawn(async move { secrets.get(&key) })
                 .await;
-            let _ = this.update(cx, |this, cx| {
-                let key = key
-                    .map(|key| key.to_string())
-                    .filter(|key| !key.is_empty())
-                    .map(ApiKey::new);
-                this.session_ready(id, provider, model, key, cx);
+            let _ = this.update(cx, |this, cx| match key {
+                Ok(key) => {
+                    let key = key
+                        .map(|key| key.to_string())
+                        .filter(|key| !key.is_empty())
+                        .map(ApiKey::new);
+                    this.session_ready(id, provider, model, key, cx);
+                }
+                // Not sent without it: the service would blame the key.
+                Err(error) => {
+                    if let Some(chat) = this.chats.get_mut(&id) {
+                        chat.starting = false;
+                        chat.busy = false;
+                        chat.pending = None;
+                        chat.status = Some(Status::Failed(key_unreadable(&error)));
+                    }
+                    cx.notify();
+                }
             });
         })
         .detach();
