@@ -405,6 +405,8 @@ pub struct Host {
     pub login_rules: Vec<LoginRule>,
     /// What the Backspace key sends in its terminal.
     pub backspace: Backspace,
+    /// How its terminal spreads out text sent in one go.
+    pub send_delay: SendDelay,
     /// 网络设备 / 受限 Shell: an SSH host's terminal opens its shell and
     /// nothing beside it, no system probe and no commands of the right
     /// sidebar, for a switch or firewall that hangs or hangs up on another
@@ -460,6 +462,7 @@ impl Host {
             legacy_algorithms: draft.legacy_algorithms,
             login_rules: draft.login_rules,
             backspace: draft.backspace,
+            send_delay: draft.send_delay,
             shell_only: draft.shell_only,
             sort_order: 0,
             os: None,
@@ -550,6 +553,7 @@ impl Host {
             legacy_algorithms: self.legacy_algorithms,
             login_rules: self.login_rules.clone(),
             backspace: self.backspace,
+            send_delay: self.send_delay,
             shell_only: self.shell_only,
         }
     }
@@ -661,6 +665,44 @@ impl Backspace {
     }
 }
 
+/// 行延迟 and 字符延迟, as Xshell and SecureCRT have them: how a host's
+/// terminal sends text that goes in one go (a paste, the compose pane, a
+/// snippet), for a network device that drops what comes faster than it
+/// reads, such as a switch on a serial console. Both zero, the default, it
+/// all goes at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SendDelay {
+    /// Milliseconds after a line's Enter before the next line.
+    pub line_ms: u32,
+    /// Milliseconds between two characters of a line.
+    pub character_ms: u32,
+}
+
+impl SendDelay {
+    pub const MAX_LINE_MS: u32 = 10_000;
+    pub const MAX_CHARACTER_MS: u32 = 1_000;
+
+    pub fn new(line_ms: u32, character_ms: u32) -> Self {
+        Self {
+            line_ms,
+            character_ms,
+        }
+    }
+
+    /// No waits: the text goes in one write.
+    pub fn is_none(self) -> bool {
+        self == Self::default()
+    }
+
+    /// Each wait within what the app takes.
+    pub fn clamped(self) -> Self {
+        Self::new(
+            self.line_ms.min(Self::MAX_LINE_MS),
+            self.character_ms.min(Self::MAX_CHARACTER_MS),
+        )
+    }
+}
+
 /// IPv6 literals are accepted with or without the brackets a URL puts around
 /// them.
 fn is_ip_address(host: &str) -> bool {
@@ -736,6 +778,8 @@ pub struct HostDraft {
     pub login_rules: Vec<LoginRule>,
     /// See [`Host::backspace`].
     pub backspace: Backspace,
+    /// See [`Host::send_delay`].
+    pub send_delay: SendDelay,
     /// See [`Host::shell_only`].
     pub shell_only: bool,
 }
@@ -765,6 +809,7 @@ impl HostDraft {
             legacy_algorithms: false,
             login_rules: Vec::new(),
             backspace: Backspace::Delete,
+            send_delay: SendDelay::default(),
             shell_only: false,
         }
     }
@@ -842,6 +887,11 @@ impl HostDraft {
 
     pub fn with_backspace(mut self, backspace: Backspace) -> Self {
         self.backspace = backspace;
+        self
+    }
+
+    pub fn with_send_delay(mut self, send_delay: SendDelay) -> Self {
+        self.send_delay = send_delay;
         self
     }
 
@@ -936,6 +986,7 @@ impl HostDraft {
         }
         self.notes = self.notes.trim().to_string().into();
         self.login_commands = tidy_commands(&self.login_commands).into();
+        self.send_delay = self.send_delay.clamped();
         Ok(self)
     }
 
@@ -956,7 +1007,8 @@ impl HostDraft {
         let notes = self.notes.trim().to_string();
         Ok(Self::serial(name, self.address, settings, self.group)
             .with_notes(notes)
-            .with_backspace(self.backspace))
+            .with_backspace(self.backspace)
+            .with_send_delay(self.send_delay.clamped()))
     }
 }
 

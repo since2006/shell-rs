@@ -2585,7 +2585,7 @@ mod tests {
         TotpSettings,
     };
     use super::*;
-    use crate::{Backspace, LoginRule, RuleSend, TelnetRule};
+    use crate::{Backspace, LoginRule, RuleSend, SendDelay, TelnetRule};
 
     fn draft(name: &str, group: Option<GroupId>) -> HostDraft {
         HostDraft::new(name, "10.0.0.1", 22, "root", AuthKind::Password, group)
@@ -4501,6 +4501,25 @@ mod tests {
             .unwrap();
         assert_eq!(serial.login_rules, []);
         assert_eq!(serial.backspace, Backspace::ControlH);
+    }
+
+    #[test]
+    fn every_host_keeps_its_send_delays_within_their_limits() {
+        let over = SendDelay::new(20_000, 5_000);
+        let limits = SendDelay::new(SendDelay::MAX_LINE_MS, SendDelay::MAX_CHARACTER_MS);
+        for host in [
+            draft("web", None),
+            HostDraft::telnet("switch", "10.0.0.5", 23, None),
+            HostDraft::serial("console", "/dev/ttyUSB0", SerialSettings::default(), None),
+        ] {
+            let kept = host.clone().with_send_delay(SendDelay::new(200, 10));
+            assert_eq!(
+                kept.validated().unwrap().send_delay,
+                SendDelay::new(200, 10)
+            );
+            let clamped = host.with_send_delay(over).validated().unwrap();
+            assert_eq!(clamped.send_delay, limits);
+        }
     }
 
     #[test]

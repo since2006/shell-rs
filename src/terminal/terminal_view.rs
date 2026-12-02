@@ -31,7 +31,7 @@ use crate::app::{
     StopRecordingTerminal, ToggleComposePane, parse_keys,
 };
 use crate::connection::{ConnectionPromptReply, Latency};
-use crate::host::Backspace;
+use crate::host::{Backspace, SendDelay};
 use crate::i18n::{UiLocale, t};
 
 use super::box_drawing::{self, CellMetrics};
@@ -42,6 +42,7 @@ use super::mouse::{self, MouseReport, ReportButton, ReportKind};
 use super::recording::RecordingOutcome;
 use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
+use super::send::delayed_steps;
 use super::{
     ClickAction, SearchDirection, SharedTerminalTransportFactory, TerminalBackground,
     TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput, TerminalInputEvent,
@@ -326,6 +327,11 @@ pub struct TerminalView {
     menu_items: Option<TerminalMenuItems>,
     /// What the Backspace key sends: the host's choice, DEL for others.
     backspace: Backspace,
+    /// 行延迟 and 字符延迟: the host's, none for others.
+    send_delay: SendDelay,
+    /// Text being sent a line and a character at a time. Another takes its
+    /// place; typing, or the terminal starting over, ends it.
+    sending: Option<Task<()>>,
     /// Files dropped on it are for ZMODEM: see [`Self::take_dropped_files`].
     /// Otherwise their paths are pasted.
     takes_dropped_files: bool,
@@ -448,6 +454,8 @@ impl TerminalView {
             context_menu_subscription: None,
             menu_items: None,
             backspace: Backspace::Delete,
+            send_delay: SendDelay::default(),
+            sending: None,
             takes_dropped_files: false,
             reconnect_action: None,
             close_action: None,
@@ -542,6 +550,7 @@ impl TerminalView {
         self.link_tooltip_task = None;
         self.reported_button = None;
         self.reported_cell = None;
+        self.sending = None;
     }
 
     pub fn shutdown(&mut self, cx: &mut Context<Self>) {
@@ -661,7 +670,24 @@ impl TerminalView {
         replace: bool,
         cx: &mut Context<Self>,
     ) -> Result<(), SharedString> {
-        self.engine.read(cx).enter_command(command, run, replace)?;
+        let delay = self.send_delay;
+        // Lines not run go on the line only as a bracketed paste, at once.
+        if delay.is_none() || (!run && command.contains('\n')) {
+            self.engine.read(cx).enter_command(command, run, replace)?;
+        } else {
+            self.engine.read(cx).takes_command()?;
+            let mut steps = Vec::new();
+            if replace {
+                steps.push((0, b"\x05\x15".to_vec()));
+            }
+            let text = if run {
+                format!("{command}\n")
+            } else {
+                command.to_owned()
+            };
+            steps.extend(delayed_steps(&text, delay));
+            self.send_spread(steps, cx);
+        }
         self.selecting = false;
         self.scroll_accumulator.reset();
         self.cursor_visible = true;
@@ -673,6 +699,36 @@ impl TerminalView {
     /// Have the Backspace key send what `backspace` says, as the host does.
     pub fn set_backspace(&mut self, backspace: Backspace) {
         self.backspace = backspace;
+    }
+
+    /// Send pastes and commands with the waits `delay` says, as the host
+    /// does.
+    pub fn set_send_delay(&mut self, delay: SendDelay) {
+        self.send_delay = delay;
+    }
+
+    /// Send `steps` in order, each after its wait, while the terminal takes
+    /// input.
+    fn send_spread(&mut self, steps: Vec<(u64, Vec<u8>)>, cx: &mut Context<Self>) {
+        self.sending = Some(cx.spawn(async move |this, cx| {
+            for (wait, bytes) in steps {
+                if wait > 0 {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(wait))
+                        .await;
+                }
+                let sent = this.update(cx, |this, cx| {
+                    let takes = this.lifecycle(cx).accepts_input();
+                    if takes {
+                        this.engine.read(cx).send_user_input(bytes);
+                    }
+                    takes
+                });
+                if !sent.unwrap_or(false) {
+                    break;
+                }
+            }
+        }));
     }
 
     pub fn set_menu_items(&mut self, items: TerminalMenuItems) {
@@ -1134,16 +1190,29 @@ impl TerminalView {
         if !self.lifecycle(cx).accepts_input() {
             return false;
         }
-        let engine = self.engine.read(cx);
-        match input {
+        let bytes = match input {
             TerminalInput::Key(key) => {
-                let Some(bytes) = encode_key(key, engine.mode(), self.backspace) else {
+                let mode = self.engine.read(cx).mode();
+                let Some(bytes) = encode_key(key, mode, self.backspace) else {
                     return false;
                 };
-                engine.send_user_input(bytes);
+                bytes
             }
-            TerminalInput::Bytes(bytes) => engine.send_user_input(bytes.clone()),
-            TerminalInput::Paste(text) => engine.paste(text),
+            TerminalInput::Bytes(bytes) => bytes.clone(),
+            TerminalInput::Paste(text) if self.send_delay.is_none() => {
+                self.engine.read(cx).paste(text);
+                Vec::new()
+            }
+            TerminalInput::Paste(text) => {
+                let steps = delayed_steps(text, self.send_delay);
+                self.send_spread(steps, cx);
+                Vec::new()
+            }
+        };
+        if !bytes.is_empty() {
+            // Typing stops what is still being sent, Ctrl+C above all.
+            self.sending = None;
+            self.engine.read(cx).send_user_input(bytes);
         }
         self.hover_link(None, cx);
         self.selecting = false;

@@ -147,6 +147,14 @@ pub struct HostData {
     /// version wrote has none, which reads as `false`, and an older version
     /// keeps it as it is.
     pub shell_only: bool,
+    /// 行延迟: milliseconds the host's terminal waits after each line of
+    /// text sent in one go, 0 to 10000. It came after ShellRS
+    /// 0.1.22-beta.6: a copy an older version wrote has none, which reads
+    /// as 0, and an older version keeps it as it is.
+    pub line_delay_ms: u32,
+    /// 字符延迟: milliseconds between two characters of such a line, 0 to
+    /// 1000. It came with `line_delay_ms`.
+    pub character_delay_ms: u32,
 }
 
 /// One of a Telnet host's login rules: once `expect` shows (any text, of
@@ -551,6 +559,13 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
     )?;
     let shell_only =
         r.later(|r| r.flag("shell_only"), "shell_only", false)? && protocol == Protocol::Ssh;
+    let line_delay_ms =
+        r.later(|r| r.number("line_delay_ms", 0, 10_000), "line_delay_ms", 0)? as u32;
+    let character_delay_ms = r.later(
+        |r| r.number("character_delay_ms", 0, 1_000),
+        "character_delay_ms",
+        0,
+    )? as u32;
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -604,6 +619,8 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         login_rules,
         backspace,
         shell_only,
+        line_delay_ms,
+        character_delay_ms,
     })
 }
 
@@ -713,6 +730,8 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "login_rules",
             "backspace",
             "shell_only",
+            "line_delay_ms",
+            "character_delay_ms",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -840,6 +859,8 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             ));
             out.push(("backspace", json!(host.backspace.as_str())));
             out.push(("shell_only", json!(host.shell_only)));
+            out.push(("line_delay_ms", json!(host.line_delay_ms)));
+            out.push(("character_delay_ms", json!(host.character_delay_ms)));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -1059,6 +1080,8 @@ pub(crate) mod tests {
             login_rules: Vec::new(),
             backspace: Backspace::Delete,
             shell_only: false,
+            line_delay_ms: 0,
+            character_delay_ms: 0,
         }
     }
 
@@ -1371,7 +1394,7 @@ pub(crate) mod tests {
                 "username": "root", "credential": null, "credential_username": null,
                 "route": "direct", "notes": "", "totp": null, "login_commands": "",
                 "legacy_algorithms": false, "login_rules": [], "backspace": "delete",
-                "shell_only": false
+                "shell_only": false, "line_delay_ms": 0, "character_delay_ms": 0
             })
         );
     }
@@ -1760,6 +1783,38 @@ pub(crate) mod tests {
             let mut fields = written.clone();
             fields.insert("backspace".into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_host_waits_as_its_send_delays_say() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        let waiting = HostData {
+            line_delay_ms: 200,
+            character_delay_ms: 10,
+            ..enabling_switch()
+        };
+        let written = write_into(&RecordData::Host(waiting.clone()), None);
+        assert_eq!(
+            (&written["line_delay_ms"], &written["character_delay_ms"]),
+            (&json!(200), &json!(10))
+        );
+        assert_eq!(parse(&key, &written), Ok(RecordData::Host(waiting)));
+        // An older copy has none: no waits.
+        let mut old = written.clone();
+        old.remove("line_delay_ms");
+        old.remove("character_delay_ms");
+        assert_eq!(parse(&key, &old), Ok(RecordData::Host(enabling_switch())));
+        for (field, wrong) in [
+            ("line_delay_ms", json!(10_001)),
+            ("line_delay_ms", json!(-1)),
+            ("line_delay_ms", json!("200")),
+            ("character_delay_ms", json!(1_001)),
+            ("character_delay_ms", json!(null)),
+        ] {
+            let mut fields = written.clone();
+            fields.insert(field.into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{field}: {wrong}");
         }
     }
 

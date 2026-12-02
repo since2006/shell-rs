@@ -1401,6 +1401,97 @@ async fn backspace_sends_what_the_host_says(cx: &mut TestAppContext) {
     .await;
 }
 
+/// A host whose device drops what comes too fast (行延迟) has its terminal
+/// send a paste and the compose pane's lines one at a time, each after the
+/// wait; a key typed meanwhile stops the rest.
+#[gpui_kit::test]
+async fn pasting_waits_after_each_line_as_the_host_says(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let mut store = HostStore::empty();
+    let host = store.insert_unnotified(
+        HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None)
+            .with_send_delay(shellrs::host::SendDelay::new(500, 0)),
+    );
+    let (handle, workspace) = open_workspace_with_remote_factory(cx, store, factory.clone());
+    let terminal = RemoteTerminalId(1);
+    in_frame(cx, handle, |window, cx| {
+        window
+            .within("host-tree")
+            .double_click(("host-row", host.0), cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        remote_lifecycle(&workspace, terminal, cx) == TerminalLifecycle::Running
+    })
+    .await;
+    let written = |text: &'static str| {
+        let factory = factory.clone();
+        move |_: &mut gpui_kit::Window, _: &mut App| factory.written_text() == text
+    };
+    let half_a_second = |cx: &mut TestAppContext| {
+        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.run_until_parked();
+    };
+
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal", terminal.0), cx);
+        cx.write_to_clipboard(ClipboardItem::new_string("one\ntwo\n".into()));
+        window.dispatch_action(Box::new(shellrs::app::PasteTerminal), cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(1), written("one\r"))
+        .await;
+    half_a_second(cx);
+    cx.wait_for(handle.into(), Duration::from_secs(1), written("one\rtwo\r"))
+        .await;
+
+    // The compose pane's lines wait the same way.
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(shellrs::app::ToggleComposePane), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click("compose-pane", cx);
+        window.input("three", cx);
+        window.press("shift-enter", cx);
+        window.input("four", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("compose-send", cx));
+    cx.wait_for(
+        handle.into(),
+        Duration::from_secs(1),
+        written("one\rtwo\rthree\r"),
+    )
+    .await;
+    half_a_second(cx);
+    cx.wait_for(
+        handle.into(),
+        Duration::from_secs(1),
+        written("one\rtwo\rthree\rfour\r"),
+    )
+    .await;
+
+    // Ctrl+C in the terminal stops what is left of a paste.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal", terminal.0), cx);
+        cx.write_to_clipboard(ClipboardItem::new_string("five\nsix\n".into()));
+        window.dispatch_action(Box::new(shellrs::app::PasteTerminal), cx);
+    });
+    cx.wait_for(
+        handle.into(),
+        Duration::from_secs(1),
+        written("one\rtwo\rthree\rfour\rfive\r"),
+    )
+    .await;
+    in_frame(cx, handle, |window, cx| window.press("ctrl-c", cx));
+    cx.wait_for(
+        handle.into(),
+        Duration::from_secs(1),
+        written("one\rtwo\rthree\rfour\rfive\r\x03"),
+    )
+    .await;
+    half_a_second(cx);
+    half_a_second(cx);
+    assert_eq!(factory.written_text(), "one\rtwo\rthree\rfour\rfive\r\x03");
+}
+
 #[gpui_kit::test]
 async fn enter_reconnects_failed_remote(cx: &mut TestAppContext) {
     enter_reconnects_stopped_remote(cx, Arc::new(FakeTerminalFactory::fail_first())).await;

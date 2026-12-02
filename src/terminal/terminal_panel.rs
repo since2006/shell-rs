@@ -182,6 +182,7 @@ impl TerminalPanel {
             ));
             terminal.set_ended_actions(ReconnectTerminal(id), CloseTerminal(id), cx);
             terminal.set_backspace(host.backspace);
+            terminal.set_send_delay(host.send_delay);
             terminal.take_dropped_files();
             terminal
         });

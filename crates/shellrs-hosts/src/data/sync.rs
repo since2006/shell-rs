@@ -36,9 +36,9 @@ use crate::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
     Credential, CredentialDraft, CredentialId, CredentialKind, ForwardDraft, ForwardEndpoint,
     ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId,
-    LoginRule, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route, Snippet,
-    SnippetCategory, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetId,
-    SnippetScope, TelnetSettings, TotpSettings,
+    LoginRule, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route,
+    SendDelay, Snippet, SnippetCategory, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft,
+    SnippetId, SnippetScope, TelnetSettings, TotpSettings,
 };
 
 /// What one round of sync takes from the store, on the UI thread.
@@ -509,6 +509,8 @@ impl HostData {
                         Backspace::ControlH => sync::Backspace::ControlH,
                     },
                     shell_only: host.shell_only && host.is_ssh(),
+                    line_delay_ms: host.send_delay.line_ms,
+                    character_delay_ms: host.send_delay.character_ms,
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1247,6 +1249,7 @@ impl HostData {
                     sync::Backspace::Delete => Backspace::Delete,
                     sync::Backspace::ControlH => Backspace::ControlH,
                 };
+                draft.send_delay = SendDelay::new(data.line_delay_ms, data.character_delay_ms);
                 let mut fresh = Host::new(host_id, draft);
                 fresh.user_from_credential = follows;
                 fresh.public_id = PublicId::from_stored(id.to_owned());
@@ -2227,7 +2230,8 @@ mod tests {
         let switch = a.store.insert(
             HostDraft::telnet("switch", "10.0.0.5", 23, None)
                 .with_login_rules(vec![enable.clone(), password.clone()])
-                .with_backspace(Backspace::ControlH),
+                .with_backspace(Backspace::ControlH)
+                .with_send_delay(SendDelay::new(200, 10)),
         );
         let secret = a
             .store
@@ -2242,6 +2246,7 @@ mod tests {
         let synced = &b.store.hosts()[0];
         assert_eq!(synced.login_rules, [enable.clone(), password.clone()]);
         assert_eq!(synced.backspace, Backspace::ControlH);
+        assert_eq!(synced.send_delay, SendDelay::new(200, 10));
         // The same host and rule, so the same entry.
         assert_eq!(synced.login_rule_secret(&password.id), secret);
         let id = synced.id;
@@ -2263,7 +2268,8 @@ mod tests {
             .unwrap()
             .draft()
             .with_login_rules(vec![enable.clone()])
-            .with_backspace(Backspace::Delete);
+            .with_backspace(Backspace::Delete)
+            .with_send_delay(SendDelay::default());
         b.store.update(id, dropped);
         run_secret_jobs(&mut b.store);
         b.sync(&vault, &keys);
@@ -2271,6 +2277,7 @@ mod tests {
         let host = a.store.host(switch).unwrap();
         assert_eq!(host.login_rules, [enable]);
         assert_eq!(host.backspace, Backspace::Delete);
+        assert_eq!(host.send_delay, SendDelay::default());
         assert!(a.secrets.get(&secret).unwrap().is_none());
         assert!(b.secrets.get(&secret).unwrap().is_none());
         assert_eq!(b.held(), a.held());
@@ -2511,6 +2518,8 @@ mod tests {
                 login_rules: Vec::new(),
                 backspace: sync::Backspace::Delete,
                 shell_only: false,
+                line_delay_ms: 0,
+                character_delay_ms: 0,
             }),
         };
         let export = store.sync_export();

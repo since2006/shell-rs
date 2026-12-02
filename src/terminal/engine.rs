@@ -479,10 +479,20 @@ impl TerminalEngine {
         run: bool,
         replace: bool,
     ) -> Result<(), SharedString> {
+        self.takes_command()?;
+        self.send_user_input(encode_command(command, run, replace, self.mode())?);
+        Ok(())
+    }
+
+    /// Whether a command may go on the shell's input line now: not while
+    /// the shell is not running or a full-screen program has the keys.
+    pub fn takes_command(&self) -> Result<(), SharedString> {
         if !self.lifecycle.accepts_input() {
             return Err(t!("terminal.command.not_connected"));
         }
-        self.send_user_input(encode_command(command, run, replace, self.mode())?);
+        if self.mode().contains(TermMode::ALT_SCREEN) {
+            return Err(t!("terminal.command.full_screen"));
+        }
         Ok(())
     }
 

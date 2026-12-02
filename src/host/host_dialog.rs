@@ -35,9 +35,9 @@ use super::{
     AuthKind, Backspace, COMMON_BAUD_RATES, Credential, CredentialId, CredentialKind, DEFAULT_USER,
     DataBits, ErrorMessage as _, FlowControl, GroupId, Host, HostDraft, HostDraftError, HostId,
     HostLogin, HostLoginExt, HostStore, KindLabel as _, LoginRule, Parity, Protocol, ProtocolKind,
-    ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT, SerialLine, SerialSettings,
-    StopBits, TELNET_PORT, TelnetSettings, TotpLogin, TotpSettings, credential_summary,
-    group_options,
+    ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT, SendDelay, SerialLine,
+    SerialSettings, StopBits, TELNET_PORT, TelnetSettings, TotpLogin, TotpSettings,
+    credential_summary, group_options,
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
@@ -358,6 +358,9 @@ pub struct HostForm {
     /// What the Backspace key sends in the host's terminal (issue #102),
     /// in [`Backspace::ALL`]'s order.
     backspace: Entity<SelectState<Vec<SharedString>>>,
+    /// 行延迟 and 字符延迟 in milliseconds, empty for none.
+    line_delay: Entity<InputState>,
+    character_delay: Entity<InputState>,
     /// A Telnet host's 自动登录: whether it is on, where it takes the
     /// user name and password from, and the prompts it waits for.
     telnet_auto_login: bool,
@@ -799,6 +802,19 @@ impl HostForm {
                 cx,
             )
         });
+        let delay_input = |ms: u32, window: &mut Window, cx: &mut Context<Self>| {
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("0")
+                    .default_value(if ms == 0 {
+                        String::new()
+                    } else {
+                        ms.to_string()
+                    })
+            })
+        };
+        let line_delay = delay_input(draft.send_delay.line_ms, window, cx);
+        let character_delay = delay_input(draft.send_delay.character_ms, window, cx);
         // What the rules saved as passwords send, read off the UI thread.
         if !rule_secrets.is_empty() {
             let secrets = store.read(cx).secrets();
@@ -918,6 +934,7 @@ impl HostForm {
                 || draft.legacy_algorithms
                 || !draft.login_rules.is_empty()
                 || draft.backspace != Backspace::Delete
+                || !draft.send_delay.is_none()
                 || draft.shell_only,
             totp: draft.totp.is_some(),
             totp_secret,
@@ -929,6 +946,8 @@ impl HostForm {
             login_rules,
             next_rule_row,
             backspace,
+            line_delay,
+            character_delay,
             device,
             baud,
             data_bits,
@@ -1581,12 +1600,24 @@ impl HostForm {
 
     /// Validate and write to the store. Returns whether the dialog may close.
     pub fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let send_delay = match self.committed_send_delay(cx) {
+            Ok(delay) => delay,
+            Err(error) => {
+                // Where the field is, to be put right.
+                self.advanced_open = true;
+                cx.notify();
+                window.push_notification(form_error_notification(error), cx);
+                return false;
+            }
+        };
         if self.protocol == ProtocolKind::Telnet {
-            return self.commit_telnet(window, cx);
+            return self.commit_telnet(send_delay, window, cx);
         }
         if self.protocol == ProtocolKind::Serial {
             let draft = match self.serial_draft(self.selected_group(cx), cx) {
-                Ok(draft) => draft.with_backspace(self.committed_backspace(cx)),
+                Ok(draft) => draft
+                    .with_backspace(self.committed_backspace(cx))
+                    .with_send_delay(send_delay),
                 Err(error) => {
                     window.push_notification(form_error_notification(error), cx);
                     return false;
@@ -1665,7 +1696,8 @@ impl HostForm {
             .with_login_commands(&login_commands)
             .with_legacy_algorithms(self.committed_legacy_algorithms())
             .with_shell_only(self.committed_shell_only())
-            .with_backspace(self.committed_backspace(cx));
+            .with_backspace(self.committed_backspace(cx))
+            .with_send_delay(send_delay);
 
         let editing = self.editing;
         self.store.update(cx, |store, cx| {
@@ -1695,7 +1727,12 @@ impl HostForm {
 
     /// [`Self::commit`] for a Telnet host: as an SSH host's, with the
     /// password of its 自动登录, when typed here, going to the keychain.
-    fn commit_telnet(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn commit_telnet(
+        &mut self,
+        send_delay: SendDelay,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let checked = self
             .telnet_draft(self.selected_group(cx), cx)
             .and_then(|draft| {
@@ -1718,7 +1755,8 @@ impl HostForm {
             .with_route(route)
             .with_notes(notes)
             .with_login_rules(rules)
-            .with_backspace(self.committed_backspace(cx));
+            .with_backspace(self.committed_backspace(cx))
+            .with_send_delay(send_delay);
         let password_change = self
             .telnet_password_typed()
             .then(|| self.telnet_fields.read(cx).password_change(cx))
@@ -1758,6 +1796,35 @@ impl HostForm {
             .selected_index(cx)
             .and_then(|ix| Backspace::ALL.get(ix.row).copied())
             .unwrap_or_default()
+    }
+
+    /// 行延迟 and 字符延迟 as typed, empty for none, or why not: a 临时连接
+    /// has no 高级设置.
+    fn committed_send_delay(&self, cx: &App) -> Result<SendDelay, SharedString> {
+        if self.temporary {
+            return Ok(SendDelay::default());
+        }
+        let ms = |input: &Entity<InputState>, max: u32| {
+            let typed = input.read(cx).value().trim().to_string();
+            if typed.is_empty() {
+                return Some(0);
+            }
+            typed.parse::<u32>().ok().filter(|ms| *ms <= max)
+        };
+        let line = ms(&self.line_delay, SendDelay::MAX_LINE_MS).ok_or_else(|| {
+            t!(
+                "host.dialog.line_delay_invalid",
+                max = SendDelay::MAX_LINE_MS
+            )
+        })?;
+        let character =
+            ms(&self.character_delay, SendDelay::MAX_CHARACTER_MS).ok_or_else(|| {
+                t!(
+                    "host.dialog.character_delay_invalid",
+                    max = SendDelay::MAX_CHARACTER_MS
+                )
+            })?;
+        Ok(SendDelay::new(line, character))
     }
 
     /// The dialog is about to close and take the form with it; drop the
@@ -2752,7 +2819,7 @@ impl HostForm {
     /// What 「高级设置」 unfolds: for an SSH host, 启用动态验证码 and, once
     /// on, the secret and the question it answers, what the terminal types
     /// once logged in, and 允许旧算法; for a Telnet host, its login rules;
-    /// and for every host, what Backspace sends.
+    /// and for every host, what Backspace sends and how pasting waits.
     fn advanced_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let body = v_flex()
             .id("host-advanced-box")
@@ -2768,6 +2835,30 @@ impl HostForm {
             ProtocolKind::Serial => body,
         };
         body.child(self.backspace_field())
+            .child(self.send_delay_fields())
+    }
+
+    /// 「行延迟」 and 「字符延迟」, as Xshell and SecureCRT have them, for
+    /// the devices that drop what is pasted faster than they read.
+    fn send_delay_fields(&self) -> impl IntoElement {
+        Form::new()
+            .columns(2)
+            .child(
+                Field::new()
+                    .label(t!("host.dialog.line_delay"))
+                    .child(Input::new(&self.line_delay).id("host-line-delay").small())
+                    .description(t!("host.dialog.line_delay_note")),
+            )
+            .child(
+                Field::new()
+                    .label(t!("host.dialog.character_delay"))
+                    .child(
+                        Input::new(&self.character_delay)
+                            .id("host-character-delay")
+                            .small(),
+                    )
+                    .description(t!("host.dialog.character_delay_note")),
+            )
     }
 
     /// 「退格键发送」: DEL, or Ctrl+H for the devices that want it.

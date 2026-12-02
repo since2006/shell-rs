@@ -781,12 +781,14 @@ pub(crate) fn checked_host(
     draft.shell_only = old
         .filter(|_| draft.protocol.is_ssh())
         .is_some_and(|old| old.shell_only);
-    // Nor a Telnet host's login rules, or what Backspace sends.
+    // Nor a Telnet host's login rules, what Backspace sends or how long
+    // pasting waits.
     draft.login_rules = old
         .filter(|_| draft.protocol.is_telnet())
         .map(|old| old.login_rules.clone())
         .unwrap_or_default();
     draft.backspace = old.map(|old| old.backspace).unwrap_or_default();
+    draft.send_delay = old.map(|old| old.send_delay).unwrap_or_default();
     if draft.group.is_some_and(|group| data.group(group).is_none()) {
         return Err(StoreError::GroupNotFound);
     }
@@ -1072,7 +1074,7 @@ impl From<Change> for ChangeKind {
 mod tests {
     use shellrs_hosts::{
         AuthKind, Backspace, CredentialDraft, CredentialKind, HostData, HostDraft, LoginRule,
-        TotpSettings,
+        SendDelay, TotpSettings,
     };
 
     use super::checked_host;
@@ -1115,27 +1117,32 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_on_the_phone_keeps_login_rules_and_backspace() {
+    fn an_edit_on_the_phone_keeps_login_rules_backspace_and_send_delays() {
         let mut data = HostData::empty();
         let telnet = || HostDraft::telnet("switch", "10.0.0.5", 23, None);
         let rules = vec![LoginRule::new("Switch>", "enable", false)];
+        let delays = SendDelay::new(200, 10);
         let switch = data.insert_unnotified(
             telnet()
                 .with_login_rules(rules.clone())
-                .with_backspace(Backspace::ControlH),
+                .with_backspace(Backspace::ControlH)
+                .with_send_delay(delays),
         );
         // The app's form says nothing of them.
         let checked = checked_host(&data, Some(switch), telnet()).unwrap();
         assert_eq!(checked.login_rules, rules);
         assert_eq!(checked.backspace, Backspace::ControlH);
+        assert_eq!(checked.send_delay, delays);
         let fresh = checked_host(&data, None, telnet()).unwrap();
         assert_eq!(fresh.login_rules, []);
         assert_eq!(fresh.backspace, Backspace::Delete);
-        // An SSH host has none, but keeps what Backspace sends.
+        assert_eq!(fresh.send_delay, SendDelay::default());
+        // An SSH host has no rules, but keeps the rest.
         let ssh = HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None);
         let checked = checked_host(&data, Some(switch), ssh).unwrap();
         assert_eq!(checked.login_rules, []);
         assert_eq!(checked.backspace, Backspace::ControlH);
+        assert_eq!(checked.send_delay, delays);
     }
 
     #[test]

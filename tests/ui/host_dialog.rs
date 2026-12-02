@@ -2,7 +2,7 @@
 //! 备注, passwords in the keychain and 测试连接.
 
 use crate::support::*;
-use shellrs::host::{Backspace, SerialSettings};
+use shellrs::host::{Backspace, SendDelay, SerialSettings};
 
 #[gpui_kit::test]
 async fn a_host_without_a_password_says_what_it_tries_and_is_saved_as_such(
@@ -1721,4 +1721,81 @@ async fn login_commands_are_folded_under_advanced_and_come_back_when_edited(
     });
     wait_for_dialog_to_close(cx, handle).await;
     assert_eq!(typed(cx), "");
+}
+
+/// 行延迟 and 字符延迟 under 「高级设置」: refused out of range, the
+/// section unfolded to put them right; kept; and a host that waits opens
+/// with them shown.
+#[gpui_kit::test]
+async fn send_delays_are_set_under_advanced_and_kept(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    let saved = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            workspace
+                .read(cx)
+                .store()
+                .read(cx)
+                .hosts()
+                .first()
+                .map(|host| (host.id, host.send_delay))
+        })
+    };
+    let to_the_end = |cx: &mut TestAppContext| {
+        for _ in 0..2 {
+            in_frame(cx, handle, |window, cx| {
+                scroll_dialog_down(window, "host-notes", cx)
+            });
+        }
+    };
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("host-line-delay").is_none());
+        window.click("host-address", cx);
+        window.input("10.0.0.5", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    to_the_end(cx);
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-line-delay").value(), Some(""));
+        window.click("host-line-delay", cx);
+        window.input("20000", cx);
+        window.click("host-character-delay", cx);
+        window.input("10", cx);
+        window.click("commit", cx);
+    });
+    cx.run_until_parked();
+    // Over the limit: nothing saved, the field still there.
+    assert_eq!(saved(cx), None);
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.find("host-line-delay").visible());
+        window.click("host-line-delay", cx);
+        window.press("secondary-a", cx);
+        window.input("200", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let (id, delay) = saved(cx).unwrap();
+    assert_eq!(delay, SendDelay::new(200, 10));
+
+    // A host that waits opens with 「高级设置」 unfolded; emptied, it waits no
+    // more.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", id.0), cx);
+        window.dispatch_action(Box::new(EditHost(id)), cx)
+    });
+    cx.run_until_parked();
+    to_the_end(cx);
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-line-delay").value(), Some("200"));
+        assert_eq!(window.find("host-character-delay").value(), Some("10"));
+        for field in ["host-line-delay", "host-character-delay"] {
+            window.click(field, cx);
+            window.press("secondary-a", cx);
+            window.press("backspace", cx);
+        }
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    assert_eq!(saved(cx).unwrap().1, SendDelay::default());
 }

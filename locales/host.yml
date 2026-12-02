@@ -385,6 +385,24 @@ host.dialog.backspace_delete:
 host.dialog.backspace_control_h:
   zh-CN: Ctrl+H
   en: Ctrl+H
+host.dialog.line_delay:
+  zh-CN: 行延迟（毫秒）
+  en: Line delay (ms)
+host.dialog.line_delay_note:
+  zh-CN: 粘贴或发送多行时，每行回车后等待。
+  en: Wait after each line’s Enter when pasting or sending lines.
+host.dialog.character_delay:
+  zh-CN: 字符延迟（毫秒）
+  en: Character delay (ms)
+host.dialog.character_delay_note:
+  zh-CN: 每个字符之间等待。粘贴时丢字的设备（如有些交换机）用得上。
+  en: Wait between characters, for devices that drop some of a paste, such as some switches.
+host.dialog.line_delay_invalid:
+  zh-CN: 行延迟必须是 0 到 %{max} 之间的整数
+  en: The line delay must be a whole number from 0 to %{max}
+host.dialog.character_delay_invalid:
+  zh-CN: 字符延迟必须是 0 到 %{max} 之间的整数
+  en: The character delay must be a whole number from 0 to %{max}
 host.dialog.optional:
   zh-CN: 可选
   en: Optional
