@@ -11,6 +11,7 @@
 - 「设置 › 终端 › 终端交互」新增「中键行为」：在终端里按鼠标中键（滚轮按下）时无动作（默认）、粘贴剪贴板或显示菜单，选项同「右键行为」。([#180](https://github.com/since2006/shell-rs/pull/180))
 - Telnet 主机也有「登录后执行的命令」：在「高级设置」里同 SecureCRT、Xshell 写成「等待 / 发送」规则，输出里出现等待的文字就发送这一行，用来登录后自动 `enable`（华为、H3C 是 `super`）、关掉分页等。勾选「密码」的内容只存进系统钥匙串，可以用来回答 enable 的特权密码。([#188](https://github.com/since2006/shell-rs/issues/188), [#102](https://github.com/since2006/shell-rs/issues/102))
 - 主机的「高级设置」新增「退格键发送」：DEL（默认）或 Ctrl+H，给按退格键删不了字的交换机用。SSH、Telnet、串口主机都有。([#102](https://github.com/since2006/shell-rs/issues/102))
+- SSH 主机的「高级设置」新增「网络设备 / 受限 Shell」：给交换机、路由器、防火墙等用，连接只打开终端，不探测系统，右侧栏不在设备上执行命令，适合一多开通道就卡住或断开的设备。([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ### 改进
 
@@ -21,6 +22,7 @@
 
 - 连不上华为 VRP 等使用 ecdsa-sha2-nistp521 主机密钥的设备，输入密码前就报「SshKey: mpint encoding invalid」。([#183](https://github.com/since2006/shell-rs/issues/183))
 - 连接时停在输入密码或确认主机密钥超过 30 秒，ShellRS 会一直占满一个 CPU 核，直到登录完成或取消。
+- 有的设备（如 VTY 线路占满的 H3C 交换机）不回应探测系统用的第二个通道，SSH 终端连上后只有光标闪、什么也不显示；现在终端照常显示，探测不到系统就算了。([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ## [0.1.22-beta.4]
 

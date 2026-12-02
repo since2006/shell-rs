@@ -508,6 +508,7 @@ impl HostData {
                         Backspace::Delete => sync::Backspace::Delete,
                         Backspace::ControlH => sync::Backspace::ControlH,
                     },
+                    shell_only: host.shell_only && host.is_ssh(),
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1229,6 +1230,7 @@ impl HostData {
                 if !draft.protocol.is_telnet() {
                     draft.login_commands = data.login_commands.as_str().into();
                     draft.legacy_algorithms = data.legacy_algorithms;
+                    draft.shell_only = data.shell_only;
                 } else {
                     draft.login_rules = data
                         .login_rules
@@ -2192,6 +2194,28 @@ mod tests {
     }
 
     #[test]
+    fn a_host_opening_its_shell_alone_syncs() {
+        let (vault, keys) = vault();
+        let mut a = Device::new('a');
+        let mut b = Device::new('b');
+        let switch = a.store.insert(
+            HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None)
+                .with_shell_only(true),
+        );
+        a.sync(&vault, &keys);
+        b.sync(&vault, &keys);
+        assert_eq!(b.held(), a.held());
+        let id = b.store.hosts()[0].id;
+        assert!(b.store.host(id).unwrap().shell_only);
+        let off = b.store.host(id).unwrap().draft().with_shell_only(false);
+        b.store.update(id, off);
+        b.sync(&vault, &keys);
+        a.sync(&vault, &keys);
+        assert!(!a.store.host(switch).unwrap().shell_only);
+        assert_eq!(b.held(), a.held());
+    }
+
+    #[test]
     fn a_telnet_host_s_login_rules_sync_with_what_they_hide() {
         use crate::secrets::SecretStore as _;
 
@@ -2486,6 +2510,7 @@ mod tests {
                 legacy_algorithms: false,
                 login_rules: Vec::new(),
                 backspace: sync::Backspace::Delete,
+                shell_only: false,
             }),
         };
         let export = store.sync_export();

@@ -328,6 +328,12 @@ host.dialog.legacy_algorithms:
 host.dialog.legacy_algorithms_note:
   zh-CN: 服务器只支持旧的加密或密钥交换算法（如 aes128-cbc、diffie-hellman-group1-sha1）时才需要；能用新算法的服务器照样用新算法。
   en: Needed only when the server supports nothing but old ciphers or key exchanges, such as aes128-cbc or diffie-hellman-group1-sha1. A server with newer ones still uses them.
+host.dialog.shell_only:
+  zh-CN: 网络设备 / 受限 Shell
+  en: Network device / restricted shell
+host.dialog.shell_only_note:
+  zh-CN: 适用于交换机、路由器、防火墙等：只打开终端，不探测系统，右侧栏不在设备上执行命令。
+  en: "For switches, routers, firewalls and the like: only the terminal opens. The system isn’t detected, and the right sidebar runs no commands on the device."
 host.dialog.login_commands:
   zh-CN: 登录后执行的命令
   en: Commands after login

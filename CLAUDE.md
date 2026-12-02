@@ -117,7 +117,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - **秘密只进钥匙串**，有守卫测试；`SecretStore` 是阻塞的，只在后台调用；秘密不放进派生了 `Debug` 的结构。ShellRS 保存的私钥在 `keys/`；用户自己的私钥文件从不改动或删除。
 - **登录快照在 UI 线程解析**：工作线程拿到的是查好凭据和跳板的 `HostLogin`，不读 store。
 - **对外只给 `PublicId`**，不给内部 id。
-- **改表**：升 `SCHEMA_VERSION`、加一步迁移和「旧库升级后与新库比对」的测试；表都是 `STRICT`；库只往前升，迁移前先备份。
+- **改表**：升 `SCHEMA_VERSION`、加一步迁移和「旧库升级后与新库比对」的测试；表都是 `STRICT`；库只往前升，迁移前先备份。推到 main 的迁移步骤就当已发布、不再改（开发版的库已经跑过它），没发版也一样，再加列另起一步。
 - **发布后不能改的标识**：更新清单地址和平台 key、开始页推荐的清单地址和字段名、统计计数的键和安装类型、凭据的 `keychain_id`、同步密钥和同步位置登录密钥（WebDAV 密码、S3 Secret Key）的钥匙串账户 `sync:keyring`、`sync:login`、`Shortcut` 的 `id`、`ToolKind::key`（含 `assistant`）、主题 key、AI 助手模型服务的钥匙串账户 `ai_key:`、Telnet 登录规则密码的钥匙串账户 `login_rule:`、主机「退格键发送」存的值（`delete` / `control-h`）、批准方式和执行方式的设置值（`ask` / `approve_for_me` / `full_access`、`background` / `terminal`）、模型服务的接口类型（`anthropic`、`openai`、`openai_responses`）、`panel_name()`、目录跟随的标记文本；同步的一切（`crates/shellrs-sync/FORMAT.md`：远程目录和文件名、`SRSY` 信封、`vault.json` 字段、记录的 kind 和字段名、配置码的 `shellrs-sync:` 前缀和 `SRSC` 信封及其载荷的字段名）。
 - **一个数据目录只跑一个 ShellRS**：启动时先连外部 CLI 的套接字，连得上就交给已在运行的那个。CLI 协议只加变体，不升版本。
 
@@ -172,7 +172,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - **关连接走核心的 `hang_up`**（issue #140）：先 ping 一次（服务器按顺序回答，回了就说明它之前发的都读过了；russh 自己关通道不等服务器回的 CLOSE，有没读的数据时关 socket 会发 RST，服务器就丢了 DISCONNECT），再发 DISCONNECT、等会话任务结束。只把 `disconnect` 放进队列不够：终端的单线程 runtime 随即被丢掉，消息根本发不出去。
 - **连接中途断开不是退出码 0**：`channel.wait()` 返回 `None` 且没收到退出码时，终端报 `Lost`，原因从会话任务的结束结果取（`why_lost`，`describe_lost` 翻译）；退出码可能在 EOF 之后才到，读到 `Close` 才算结束。
 - **Windows 上 SSH socket 设 `TCP_MAXRT` 150 秒**（`connection.rs` 的 `tune`）：系统默认重传 5 次、约 20 秒就中止连接，VPN 抖一下就断；由 keepalive（30 秒 × 3）决定何时放弃。
-- 外部连接只开一个通道：用户的堡垒机多开通道就断会话。
+- 外部连接只开一个通道：用户的堡垒机多开通道就断会话。保存的 SSH 主机勾「网络设备 / 受限 Shell」（issue #102，用户定的；主机的 `shell_only`，跟着同步，外部 CLI 不设、手机端保留）也一样（`HostLogin::shell_only`）：不探测系统，右侧栏只留不执行命令的工具。探测系统的通道在终端主循环里开、10 秒超时（`ssh/transport.rs`），不在显示输出之前等：H3C 交换机 VTY 线路占满时不回应第二个通道，以前终端只剩光标。
 - **代理命令**（`proxy_command.rs`）：Unix 上同 OpenSSH 跑 `sh -c "exec <命令>"`、自成进程组，连接结束先给整组发 SIGHUP、1 秒后还在就 SIGKILL（`Drop` 里同步发 SIGHUP，runtime 可能随之被丢掉）；Windows 上 `cmd /S /C "<命令>"` 用 `raw_arg`（`arg` 的转义 cmd 不认），放进关闭即结束的 Job Object；macOS 在 PATH 后补 Homebrew、MacPorts、`~/.local/bin`、`~/go/bin`（从访达启动只有系统目录，用户定的）。stderr 一直读空、留最后 4 KiB，登录失败时命令若已退出，错误换成 `ProxyCommandExited`（退出码和最后几行）。`%h`、`%r` 代入的值有空白或 shell 特殊字符就拒绝（同 OpenSSH 9.6）。手机上不启动进程，报 `ProxyCommandUnsupported`。
 - 右侧栏工具的命令写成一行 `sh -c '…'`，要经得过 bash、zsh、fish、csh；各工具都有用本机 `sh` 真跑脚本的测试。
 

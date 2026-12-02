@@ -1543,11 +1543,11 @@ impl HostData {
         // A temporary host's password is its own, never a saved host's for
         // the same `user@host:port` (a password credential's is still the
         // credential's); and a bastion host that opened a link gets the
-        // terminal alone.
+        // terminal alone, as does a host set to (网络设备 / 受限 Shell).
         if self.is_temporary(host.id) && matches!(login.password, SecretRef::Password { .. }) {
             login.password = SecretRef::temporary(host.id.0);
         }
-        login.shell_only = self.is_external(host.id);
+        login.shell_only = self.is_external(host.id) || (host.shell_only && host.is_ssh());
         login
     }
 
@@ -4433,6 +4433,22 @@ mod tests {
             .filter(|event| matches!(event, HostEvent::Failed(_)))
             .collect();
         assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    /// 网络设备 / 受限 Shell: the host's connections open its shell alone,
+    /// as a bastion host's link does; only an SSH host can.
+    #[test]
+    fn a_host_opening_its_shell_alone_says_so_to_its_connections() {
+        let mut store = HostData::empty();
+        let switch = store.insert(draft("switch", None).with_shell_only(true));
+        let web = store.insert(draft("web", None));
+        assert!(store.login(switch).unwrap().shell_only);
+        assert!(!store.login(web).unwrap().shell_only);
+        let telnet = HostDraft::telnet("core", "10.0.0.5", 23, None)
+            .with_shell_only(true)
+            .validated()
+            .unwrap();
+        assert!(!telnet.shell_only);
     }
 
     #[test]

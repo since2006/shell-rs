@@ -48,7 +48,7 @@ fn from_sql(id: i64) -> u64 {
 /// assistant's model services, 28 their lists of models, 29 同步浏览 per
 /// host, 30 a model service's context size, 31 whether an SSH host offers
 /// the old algorithms too.
-const SCHEMA_VERSION: i64 = 32;
+const SCHEMA_VERSION: i64 = 33;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -99,6 +99,8 @@ const SCHEMA_VERSION: i64 = 32;
 ///     server the old ciphers and key exchanges (允许旧算法, issue #4).
 ///   - `backspace` is what the Backspace key sends in the host's terminal:
 ///     `delete` (DEL) or `control-h`.
+///   - `shell_only` is set for an SSH host whose terminal opens its shell
+///     and nothing beside it (网络设备 / 受限 Shell).
 /// - **login_rules** are what a Telnet host types once logged in, in
 ///   `position` order (issue #188): once the output shows `expect`, `send`
 ///   and Enter. A `hidden` rule's is in the keychain, never here, so its
@@ -222,6 +224,8 @@ CREATE TABLE hosts (
     legacy_algorithms INTEGER NOT NULL DEFAULT 0 CHECK (legacy_algorithms IN (0, 1))
         CHECK (protocol = 'ssh' OR legacy_algorithms = 0),
     backspace         TEXT NOT NULL DEFAULT 'delete' CHECK (backspace IN ('delete', 'control-h')),
+    shell_only        INTEGER NOT NULL DEFAULT 0 CHECK (shell_only IN (0, 1))
+        CHECK (protocol = 'ssh' OR shell_only = 0),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
@@ -373,7 +377,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 19] = [
+const STEPS: [(i64, Step); 20] = [
     (
     13,
     // The command snippets.
@@ -640,6 +644,18 @@ CREATE TABLE login_rules (
     UNIQUE (host_id, rule_id)
 ) STRICT, WITHOUT ROWID;
 PRAGMA user_version = 32;
+COMMIT;",
+        ),
+    ),
+    (
+        32,
+        // 网络设备 / 受限 Shell (issue #102): no host opens its shell alone
+        // yet.
+        Step::Sql(
+            "BEGIN;
+ALTER TABLE hosts ADD COLUMN shell_only        INTEGER NOT NULL DEFAULT 0 CHECK (shell_only IN (0, 1))
+        CHECK (protocol = 'ssh' OR shell_only = 0);
+PRAGMA user_version = 33;
 COMMIT;",
         ),
     ),
@@ -1113,7 +1129,7 @@ impl HostDatabase {
                  serial_stop_bits, serial_flow, telnet_user_prompt, telnet_pass_prompt, \
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
-                 sync_browsing, legacy_algorithms, backspace \
+                 sync_browsing, legacy_algorithms, backspace, shell_only \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1202,6 +1218,7 @@ impl HostDatabase {
                 host.legacy_algorithms = row.get(34)?;
                 host.backspace =
                     Backspace::from_stored(&row.get::<_, String>(35)?).unwrap_or_default();
+                host.shell_only = row.get(36)?;
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1748,10 +1765,10 @@ impl HostDatabase {
              serial_parity, serial_stop_bits, serial_flow, telnet_user_prompt, \
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
-             proxy_command, sync_browsing, legacy_algorithms, backspace) \
+             proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35, ?36)",
+             ?34, ?35, ?36, ?37)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1789,6 +1806,7 @@ impl HostDatabase {
                 host.sync_browsing,
                 row.legacy_algorithms,
                 host.backspace.as_str(),
+                host.shell_only && host.is_ssh(),
             ],
         )?;
             write_jumps(connection, host)?;
@@ -1815,7 +1833,7 @@ impl HostDatabase {
              telnet_pass_prompt = ?22, protocol = ?23, edited_ms = ?24, \
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
              login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30, \
-             backspace = ?31 WHERE id = ?1",
+             backspace = ?31, shell_only = ?32 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1848,6 +1866,7 @@ impl HostDatabase {
                     row.proxy_command,
                     row.legacy_algorithms,
                     host.backspace.as_str(),
+                    host.shell_only && host.is_ssh(),
                 ],
             )?;
             write_jumps(connection, host)?;
@@ -3712,15 +3731,58 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(db.load().unwrap().hosts[3].totp, None);
     }
 
-    /// The schema of version 31, as files of that version have it: today's
-    /// without login rules and what Backspace sends.
+    /// The schema of version 32, as files of that version have it: today's
+    /// without 网络设备 / 受限 Shell.
+    fn schema_32() -> String {
+        let column = "    shell_only        INTEGER NOT NULL DEFAULT 0 \
+                      CHECK (shell_only IN (0, 1))\n        \
+                      CHECK (protocol = 'ssh' OR shell_only = 0),\n";
+        assert!(SCHEMA.contains(column));
+        SCHEMA.replace(column, "")
+    }
+
+    /// The schema of version 31: 32's without login rules and what
+    /// Backspace sends.
     fn schema_31() -> String {
         let column = "    backspace         TEXT NOT NULL DEFAULT 'delete' \
                       CHECK (backspace IN ('delete', 'control-h')),\n";
-        let table = SCHEMA.find("\nCREATE TABLE login_rules").unwrap();
-        let schema = SCHEMA[..table].to_string();
+        let schema = schema_32();
+        let table = schema.find("\nCREATE TABLE login_rules").unwrap();
+        let schema = schema[..table].to_string();
         assert!(schema.contains(column));
         schema.replace(column, "")
+    }
+
+    #[test]
+    fn a_version_32_file_gets_the_shell_only_column_and_keeps_its_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 32;\nCOMMIT;",
+                schema_32()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, backspace, \
+                 edited_ms) VALUES (1, 'switch', '10.0.0.5', 22, 'password', 'admin', \
+                 'control-h', 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v32.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        // The shell and more, as before; nothing else touched.
+        let switch = &db.load().unwrap().hosts[0];
+        assert_eq!(
+            (switch.shell_only, switch.backspace, switch.edited_ms),
+            (false, Backspace::ControlH, 5)
+        );
     }
 
     /// The schema of version 30: 31's without 允许旧算法.
@@ -3764,6 +3826,37 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(
             (switch.backspace, switch.login_rules.len(), switch.edited_ms),
             (Backspace::Delete, 0, 5)
+        );
+    }
+
+    #[test]
+    fn an_ssh_host_may_open_its_shell_alone_and_only_ssh_can() {
+        let db = HostDatabase::in_memory().unwrap();
+        let mut switch = host(1, "switch", None);
+        switch.shell_only = true;
+        db.insert_host(&switch).unwrap();
+        db.insert_host(&host(2, "web", None)).unwrap();
+        let alone = |db: &HostDatabase| -> Vec<bool> {
+            db.load()
+                .unwrap()
+                .hosts
+                .iter()
+                .map(|host| host.shell_only)
+                .collect()
+        };
+        assert_eq!(alone(&db), [true, false]);
+        switch.shell_only = false;
+        db.update_host(&switch).unwrap();
+        assert_eq!(alone(&db), [false, false]);
+        // Whatever reaches the database, a Telnet host stores none.
+        let mut telnet = Host::new(HostId(3), HostDraft::telnet("core", "10.0.0.5", 23, None));
+        telnet.shell_only = true;
+        db.insert_host(&telnet).unwrap();
+        assert_eq!(alone(&db), [false, false, false]);
+        assert!(
+            db.connection
+                .execute("UPDATE hosts SET shell_only = 1 WHERE id = 3", [])
+                .is_err()
         );
     }
 

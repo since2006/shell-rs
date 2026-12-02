@@ -20,7 +20,7 @@ use crate::{
 };
 use anyhow::{Result, anyhow, bail};
 use async_channel::Sender;
-use russh::ChannelMsg;
+use russh::{Channel, ChannelMsg, client};
 use std::{
     collections::VecDeque,
     future::Future,
@@ -37,6 +37,10 @@ const GOODBYE: &str = "ShellRS closed the terminal";
 /// How long a command run beside the shell may take. Generous: a slow disk
 /// can hold `df` up for seconds.
 const EXEC_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long the host-operating-system probe's channel may take to open: a
+/// host that has not answered by then is not asked.
+const PROBE_PATIENCE: Duration = Duration::from_secs(10);
 /// The most output kept from a command run beside the shell; the rest is
 /// dropped.
 const EXEC_OUTPUT_LIMIT: usize = 1 << 20;
@@ -120,20 +124,32 @@ impl SshTerminalTransport {
             .await
             .map_err(|_| anyhow!(t!("ssh.terminal.tab_closed")))?;
 
-        // Ask what the host is running on a channel of its own, then let the
-        // loop below collect the answer alongside the shell's output. Opening
-        // it after `Started` keeps the terminal from waiting on a round trip,
-        // and a host that refuses or ignores the probe simply keeps whatever
-        // mark the host already had.
-        // Not through a bastion host that opened a link: another channel
-        // ends its session (see `HostLogin::shell_only`).
+        // Ask what the host is running on a channel of its own, opened and
+        // read by the loop below alongside the shell's output: a host that
+        // never answers a second channel (an H3C switch out of lines, issue
+        // #102) must not keep the shell from showing. A host that refuses or
+        // ignores the probe simply keeps whatever mark the host already had.
+        // Not on a terminal that carries only its shell: another channel
+        // ends a bastion host's session, and a network device's may hang
+        // (see `HostLogin::shell_only`).
         let shell_only = self.config.shell_only();
         let mut probe = HostOsProbe::new();
-        let mut probe_channel = if shell_only {
+        type Opening<'a> = Pin<Box<dyn Future<Output = Option<Channel<client::Msg>>> + Send + 'a>>;
+        let connection = &handle;
+        let open = move |command| -> Opening<'_> {
+            Box::pin(async move {
+                tokio::time::timeout(PROBE_PATIENCE, open_probe(connection, command))
+                    .await
+                    .ok()
+                    .flatten()
+            })
+        };
+        let mut probe_opening = if shell_only {
             None
         } else {
-            open_probe(&handle, probe.command()).await
+            Some(open(probe.command()))
         };
+        let mut probe_channel: Option<Channel<client::Msg>> = None;
 
         // Round trips are measured with `keepalive@openssh.com`, which every
         // server answers (a refusal is an answer too), so this is the SSH-level
@@ -204,6 +220,12 @@ impl SshTerminalTransport {
                 () = async { side.as_mut().expect("guarded").await }, if side.is_some() => {
                     side = None;
                 },
+                opened = async { probe_opening.as_mut().expect("guarded").await },
+                    if probe_opening.is_some() =>
+                {
+                    probe_opening = None;
+                    probe_channel = opened;
+                },
                 // Only armed while a probe channel is open, so a host that
                 // never answers costs one idle channel and nothing else.
                 message = async { probe_channel.as_mut().expect("guarded").wait().await },
@@ -224,7 +246,7 @@ impl SshTerminalTransport {
                                     }
                                 }
                                 ProbeOutcome::AskWindows => {
-                                    probe_channel = open_probe(&handle, probe.command()).await;
+                                    probe_opening = Some(open(probe.command()));
                                 }
                                 ProbeOutcome::GaveUp => {}
                             }
@@ -263,7 +285,7 @@ impl SshTerminalTransport {
         };
 
         // What borrowed the connection goes before it is let go of.
-        drop((ping, side, side_queue, probe_channel));
+        drop((ping, side, side_queue, probe_opening, probe_channel));
         match ending {
             Ending::Closed => {
                 // The channel first, as OpenSSH closes it, then the
@@ -419,6 +441,14 @@ mod tests {
         password_answered: bool,
         /// How far this connection got through [`TestAuth::Totp`]'s rounds.
         totp_stage: u8,
+        /// Answers only the first session channel of a connection, and
+        /// leaves the others waiting for good, as an H3C switch out of
+        /// lines does (issue #102).
+        answers_one_channel: bool,
+        /// Session channels this connection was asked to open.
+        channels: usize,
+        /// The ones left unanswered, held so they stay so.
+        unanswered: Arc<Mutex<Vec<server::ChannelOpenHandle>>>,
     }
 
     #[derive(Clone)]
@@ -648,7 +678,15 @@ mod tests {
             reply: server::ChannelOpenHandle,
             _: &mut server::Session,
         ) -> Result<(), Self::Error> {
-            reply.accept().await;
+            self.channels += 1;
+            if self.answers_one_channel && self.channels > 1 {
+                self.unanswered
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(reply);
+            } else {
+                reply.accept().await;
+            }
             Ok(())
         }
 
@@ -819,6 +857,14 @@ mod tests {
         auth: TestAuth,
         probe_reply: fn(&str) -> Option<&'static str>,
     ) -> Option<RunningTestServer> {
+        start_server_with(auth, probe_reply, false)
+    }
+
+    fn start_server_with(
+        auth: TestAuth,
+        probe_reply: fn(&str) -> Option<&'static str>,
+        answers_one_channel: bool,
+    ) -> Option<RunningTestServer> {
         let state = Arc::new(Mutex::new(ServerState::default()));
         let server_state = state.clone();
         let methods = auth.methods();
@@ -854,6 +900,9 @@ mod tests {
                     probe_reply,
                     password_answered: false,
                     totp_stage: 0,
+                    answers_one_channel,
+                    channels: 0,
+                    unanswered: Arc::default(),
                 };
                 let (stop, mut stopped) = tokio::sync::oneshot::channel();
                 ready_tx.send(Ok((port, stop))).unwrap();
@@ -2142,7 +2191,7 @@ mod tests {
         assert_eq!(
             report.execs,
             vec![Err(
-                "这个终端经由堡垒机打开，只能使用终端本身，不能另外执行命令".to_string()
+                "这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外执行命令".to_string()
             )]
         );
         assert_eq!(report.host_os, None);
@@ -2213,7 +2262,7 @@ mod tests {
         assert_eq!(
             report.background,
             vec![Err(
-                "这个终端经由堡垒机打开，只能使用终端本身，不能另外执行命令".to_string()
+                "这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外执行命令".to_string()
             )]
         );
         let execs = server
@@ -2223,6 +2272,75 @@ mod tests {
             .execs
             .clone();
         assert!(execs.is_empty(), "{execs:?}");
+    }
+
+    /// A host that never answers a channel beside the shell (an H3C switch
+    /// out of lines, issue #102) shows its shell at once all the same: the
+    /// probe waits beside it. It used to be waited for first, leaving the
+    /// terminal blank but for its cursor.
+    #[test]
+    fn a_host_that_never_answers_the_probe_still_shows_its_shell() {
+        let Some(server) = start_server_with(TestAuth::Password, alpine_probe_reply, true) else {
+            eprintln!(
+                "loopback sockets are unavailable in this sandbox; skipping integration body"
+            );
+            return;
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let provider = SshTerminalTransportProvider::with_connector(SshConnector::new(
+            directory.path().join("known_hosts"),
+            Arc::new(NoSecretStore),
+        ));
+        let factory = provider.factory_for(&HostLogin::of(&password_host(server.port), None));
+        let (command_tx, command_rx) = mpsc::channel();
+        let (event_tx, event_rx) = async_channel::unbounded();
+        let worker = thread::spawn(move || {
+            factory
+                .create()
+                .run(TerminalSize::DEFAULT, command_rx, event_tx)
+        });
+        let deadline = std::time::Instant::now() + PROBE_PATIENCE / 2;
+        let mut output = Vec::new();
+        while !output.ends_with(b"ready\r\n") {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the shell never showed: {:?}",
+                String::from_utf8_lossy(&output)
+            );
+            match event_rx.try_recv() {
+                Ok(TerminalTransportEvent::Prompt(prompt)) => command_tx
+                    .send(TerminalTransportCommand::PromptReply {
+                        request_id: prompt.request_id(),
+                        reply: trust_and_type_password(prompt.kind()),
+                    })
+                    .unwrap(),
+                Ok(TerminalTransportEvent::Output(bytes)) => output.extend(bytes),
+                Ok(TerminalTransportEvent::Failed(error)) => panic!("SSH failed: {error}"),
+                Ok(_) => {}
+                Err(_) => thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        // And it takes what is typed.
+        command_tx
+            .send(TerminalTransportCommand::Write(b"hi\n".to_vec()))
+            .unwrap();
+        let echoed = std::time::Instant::now() + Duration::from_secs(2);
+        while !output.ends_with(b"hi\n") && std::time::Instant::now() < echoed {
+            match event_rx.try_recv() {
+                Ok(TerminalTransportEvent::Output(bytes)) => output.extend(bytes),
+                Ok(_) => {}
+                Err(_) => thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        assert!(
+            output.ends_with(b"hi\n"),
+            "{:?}",
+            String::from_utf8_lossy(&output)
+        );
+        // The probe never ran.
+        assert!(server.state.lock().unwrap().execs.is_empty());
+        drop(command_tx);
+        let _ = worker.join();
     }
 
     #[test]

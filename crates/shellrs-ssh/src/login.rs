@@ -48,7 +48,8 @@ pub struct HostLogin {
     /// channel of its own for the system probe or the commands run beside
     /// the shell. A bastion host that opened ShellRS with a link serves one
     /// session per connection and ends it when another channel comes and
-    /// goes, as Xshell and OpenSSH never make it do.
+    /// goes, as Xshell and OpenSSH never make it do; and a host set to it
+    /// (a switch or firewall that hangs or hangs up on another channel).
     pub shell_only: bool,
     /// The one-time codes the host fills in when the server asks for one.
     /// Boxed: few hosts have them, and logins are copied about.

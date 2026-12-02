@@ -11,6 +11,7 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 - Settings › Terminal › Interaction has “Middle-click”: what pressing the middle mouse button (the wheel) in a terminal does, with the same choices as “Right-click”: Do nothing (the default), Paste the clipboard or Show menu. ([#180](https://github.com/since2006/shell-rs/pull/180))
 - Telnet hosts have “Commands after login” too: under Advanced, rules as in SecureCRT and Xshell, each sending its line once the output shows the text it waits for, for turning on `enable` once logged in (`super` on Huawei and H3C), turning off paging and the like. With Password checked, what a rule sends is kept only in the system keychain, so it can answer the enable password prompt. ([#188](https://github.com/since2006/shell-rs/issues/188), [#102](https://github.com/since2006/shell-rs/issues/102))
 - Advanced in the host dialog has “Backspace sends”: DEL (the default) or Ctrl+H, for switches on which Backspace doesn’t delete. SSH, Telnet and serial hosts all have it. ([#102](https://github.com/since2006/shell-rs/issues/102))
+- An SSH host’s Advanced has “Network device / restricted shell”, for switches, routers, firewalls and the like: the connection opens only the terminal, the system isn’t detected, and the right sidebar runs no commands on the device, for devices that hang or hang up when another channel opens. ([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ### Improved
 
@@ -21,6 +22,7 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 
 - Devices with an ecdsa-sha2-nistp521 host key, such as Huawei devices running VRP, couldn’t be connected to: “SshKey: mpint encoding invalid” came up before the password was asked for. ([#183](https://github.com/since2006/shell-rs/issues/183))
 - While a connection waited more than 30 seconds for a password or for a host key to be confirmed, ShellRS kept one CPU core busy until you logged in or cancelled.
+- On a device that doesn’t answer the second channel the system detection opens (such as an H3C switch with every VTY line taken), an SSH terminal showed nothing but its cursor once connected. It now shows as usual, and the system just isn’t detected. ([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ## [0.1.22-beta.4]
 

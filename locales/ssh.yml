@@ -343,11 +343,11 @@ ssh.test.host_key_declined:
 
 # Remote terminal
 ssh.terminal.shell_only:
-  zh-CN: 这个终端经由堡垒机打开，只能使用终端本身，不能另外执行命令
-  en: This terminal was opened by a bastion host and can’t run commands beside the shell
+  zh-CN: 这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外执行命令
+  en: This terminal carries only its shell (an external connection from a bastion host, or a host set to Network device / restricted shell) and can’t run commands beside it
 ssh.terminal.shell_only_sftp:
-  zh-CN: 这个终端经由堡垒机打开，只能使用终端本身，不能另外打开文件
-  en: This terminal was opened by a bastion host and can’t open files beside the shell
+  zh-CN: 这个终端只能使用终端本身（堡垒机拉起的外部连接，或设了「网络设备 / 受限 Shell」的主机），不能另外打开文件
+  en: This terminal carries only its shell (an external connection from a bastion host, or a host set to Network device / restricted shell) and can’t open files beside it
 ssh.terminal.sftp_refused:
   zh-CN: 服务器没有开启 SFTP
   en: The server doesn’t offer SFTP

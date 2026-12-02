@@ -1615,6 +1615,46 @@ async fn old_algorithms_are_allowed_under_advanced_tested_and_kept(cx: &mut Test
     assert!(!allowed(cx));
 }
 
+/// 网络设备 / 受限 Shell under 「高级设置」, kept, and its host's
+/// connections told (issue #102).
+#[gpui_kit::test]
+async fn a_network_device_opens_its_shell_alone(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("host-shell-only").is_none());
+        window.click("host-address", cx);
+        window.input("10.0.0.5", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-shell-only").checked(), Some(false));
+        window.click("host-shell-only", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    assert!(host.shell_only);
+    let login = cx.update(|cx| workspace.read(cx).store().read(cx).login(host.id).unwrap());
+    assert!(login.shell_only);
+
+    // It opens unfolded, ticked.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", host.id.0), cx);
+        window.dispatch_action(Box::new(EditHost(host.id)), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("host-shell-only").checked(), Some(true));
+    });
+}
+
 #[gpui_kit::test]
 async fn login_commands_are_folded_under_advanced_and_come_back_when_edited(
     cx: &mut TestAppContext,

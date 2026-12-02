@@ -778,6 +778,9 @@ pub(crate) fn checked_host(
     draft.legacy_algorithms = old
         .filter(|_| draft.protocol.is_ssh())
         .is_some_and(|old| old.legacy_algorithms);
+    draft.shell_only = old
+        .filter(|_| draft.protocol.is_ssh())
+        .is_some_and(|old| old.shell_only);
     // Nor a Telnet host's login rules, or what Backspace sends.
     draft.login_rules = old
         .filter(|_| draft.protocol.is_telnet())
@@ -1133,6 +1136,18 @@ mod tests {
         let checked = checked_host(&data, Some(switch), ssh).unwrap();
         assert_eq!(checked.login_rules, []);
         assert_eq!(checked.backspace, Backspace::ControlH);
+    }
+
+    #[test]
+    fn an_edit_on_the_phone_keeps_a_host_opening_its_shell_alone() {
+        let mut data = HostData::empty();
+        let draft = || HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None);
+        let switch = data.insert_unnotified(draft().with_shell_only(true));
+        let alone = |id, draft| checked_host(&data, id, draft).unwrap().shell_only;
+        assert!(alone(Some(switch), draft()));
+        assert!(!alone(None, draft()));
+        let telnet = HostDraft::telnet("switch", "10.0.0.5", 23, None);
+        assert!(!alone(Some(switch), telnet));
     }
 
     #[test]

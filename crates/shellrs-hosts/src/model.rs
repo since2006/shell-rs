@@ -405,6 +405,11 @@ pub struct Host {
     pub login_rules: Vec<LoginRule>,
     /// What the Backspace key sends in its terminal.
     pub backspace: Backspace,
+    /// 网络设备 / 受限 Shell: an SSH host's terminal opens its shell and
+    /// nothing beside it, no system probe and no commands of the right
+    /// sidebar, for a switch or firewall that hangs or hangs up on another
+    /// channel (issue #102). Never another host.
+    pub shell_only: bool,
     /// Order among hosts in the same group.
     pub sort_order: i64,
     /// Detected on every successful connection and persisted, so the tree can
@@ -455,6 +460,7 @@ impl Host {
             legacy_algorithms: draft.legacy_algorithms,
             login_rules: draft.login_rules,
             backspace: draft.backspace,
+            shell_only: draft.shell_only,
             sort_order: 0,
             os: None,
             sidebar_tool: None,
@@ -544,6 +550,7 @@ impl Host {
             legacy_algorithms: self.legacy_algorithms,
             login_rules: self.login_rules.clone(),
             backspace: self.backspace,
+            shell_only: self.shell_only,
         }
     }
 
@@ -729,6 +736,8 @@ pub struct HostDraft {
     pub login_rules: Vec<LoginRule>,
     /// See [`Host::backspace`].
     pub backspace: Backspace,
+    /// See [`Host::shell_only`].
+    pub shell_only: bool,
 }
 
 impl HostDraft {
@@ -756,6 +765,7 @@ impl HostDraft {
             legacy_algorithms: false,
             login_rules: Vec::new(),
             backspace: Backspace::Delete,
+            shell_only: false,
         }
     }
 
@@ -835,6 +845,12 @@ impl HostDraft {
         self
     }
 
+    /// Open the shell alone, for an SSH host.
+    pub fn with_shell_only(mut self, shell_only: bool) -> Self {
+        self.shell_only = shell_only;
+        self
+    }
+
     /// The keychain entry this draft would log in with. Matches
     /// [`Host::password_secret`] once the draft is applied.
     pub fn password_secret(&self) -> SecretRef {
@@ -864,6 +880,7 @@ impl HostDraft {
             self.totp = None;
             self.login_commands = SharedString::default();
             self.legacy_algorithms = false;
+            self.shell_only = false;
         } else {
             // Only a Telnet host logs in by what its terminal shows.
             self.login_rules = Vec::new();

@@ -142,6 +142,11 @@ pub struct HostData {
     /// copy an older version wrote has none, which reads as DEL, and an
     /// older version keeps it as it is.
     pub backspace: Backspace,
+    /// Whether an SSH host's terminal opens its shell alone (网络设备 /
+    /// 受限 Shell). It came after ShellRS 0.1.22-beta.4: a copy an older
+    /// version wrote has none, which reads as `false`, and an older version
+    /// keeps it as it is.
+    pub shell_only: bool,
 }
 
 /// One of a Telnet host's login rules: once `expect` shows (any text, of
@@ -544,6 +549,8 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         "backspace",
         Backspace::Delete,
     )?;
+    let shell_only =
+        r.later(|r| r.flag("shell_only"), "shell_only", false)? && protocol == Protocol::Ssh;
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -596,6 +603,7 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         legacy_algorithms,
         login_rules,
         backspace,
+        shell_only,
     })
 }
 
@@ -704,6 +712,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "legacy_algorithms",
             "login_rules",
             "backspace",
+            "shell_only",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -830,6 +839,7 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
                 ),
             ));
             out.push(("backspace", json!(host.backspace.as_str())));
+            out.push(("shell_only", json!(host.shell_only)));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -1048,6 +1058,7 @@ pub(crate) mod tests {
             legacy_algorithms: false,
             login_rules: Vec::new(),
             backspace: Backspace::Delete,
+            shell_only: false,
         }
     }
 
@@ -1278,6 +1289,7 @@ pub(crate) mod tests {
         host.totp = Some(TotpData { prompt: None });
         host.login_commands = "cd /srv".into();
         host.legacy_algorithms = true;
+        host.shell_only = true;
         let provider = AiProviderData {
             name: "DeepSeek".into(),
             protocol: AiProtocol::OpenAi,
@@ -1358,7 +1370,8 @@ pub(crate) mod tests {
                 "sort_order": 0, "protocol": "ssh", "auth": "password",
                 "username": "root", "credential": null, "credential_username": null,
                 "route": "direct", "notes": "", "totp": null, "login_commands": "",
-                "legacy_algorithms": false, "login_rules": [], "backspace": "delete"
+                "legacy_algorithms": false, "login_rules": [], "backspace": "delete",
+                "shell_only": false
             })
         );
     }
@@ -1706,6 +1719,31 @@ pub(crate) mod tests {
             fields.insert("login_rules".into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn an_ssh_host_may_open_its_shell_alone() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        let alone = HostData {
+            shell_only: true,
+            ..ssh_host("switch")
+        };
+        let written = write_into(&RecordData::Host(alone.clone()), None);
+        assert_eq!(written["shell_only"], json!(true));
+        assert_eq!(parse(&key, &written), Ok(RecordData::Host(alone)));
+        // An older copy has none; a Telnet host never.
+        let mut old = written.clone();
+        old.remove("shell_only");
+        assert_eq!(parse(&key, &old), Ok(RecordData::Host(ssh_host("switch"))));
+        let mut telnet = write_into(&RecordData::Host(enabling_switch()), None);
+        telnet.insert("shell_only".into(), json!(true));
+        let Ok(RecordData::Host(telnet)) = parse(&key, &telnet) else {
+            panic!("a Telnet host opening its shell alone is damaged");
+        };
+        assert!(!telnet.shell_only);
+        let mut wrong = written;
+        wrong.insert("shell_only".into(), json!("yes"));
+        assert!(parse(&key, &wrong).is_err());
     }
 
     #[test]

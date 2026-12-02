@@ -349,6 +349,8 @@ pub struct HostForm {
     login_commands: Entity<TextareaState>,
     /// 允许旧算法: an SSH host also offers the old algorithms (issue #4).
     legacy_algorithms: bool,
+    /// 网络设备 / 受限 Shell: an SSH host's terminal opens its shell alone.
+    shell_only: bool,
     /// What a Telnet host types once logged in, a row per rule.
     login_rules: Vec<RuleRow>,
     /// Names the next rule row.
@@ -915,13 +917,15 @@ impl HostForm {
                 || !draft.login_commands.is_empty()
                 || draft.legacy_algorithms
                 || !draft.login_rules.is_empty()
-                || draft.backspace != Backspace::Delete,
+                || draft.backspace != Backspace::Delete
+                || draft.shell_only,
             totp: draft.totp.is_some(),
             totp_secret,
             saved_totp,
             totp_prompt,
             login_commands,
             legacy_algorithms: draft.legacy_algorithms,
+            shell_only: draft.shell_only,
             login_rules,
             next_rule_row,
             backspace,
@@ -1275,6 +1279,10 @@ impl HostForm {
     /// 临时连接's, which has no 高级设置.
     fn committed_legacy_algorithms(&self) -> bool {
         self.legacy_algorithms && !self.temporary && self.protocol == ProtocolKind::Ssh
+    }
+
+    fn committed_shell_only(&self) -> bool {
+        self.shell_only && !self.temporary && self.protocol == ProtocolKind::Ssh
     }
 
     /// The one-time codes the form has an SSH host fill in, `None` for
@@ -1656,6 +1664,7 @@ impl HostForm {
             .with_totp(totp)
             .with_login_commands(&login_commands)
             .with_legacy_algorithms(self.committed_legacy_algorithms())
+            .with_shell_only(self.committed_shell_only())
             .with_backspace(self.committed_backspace(cx));
 
         let editing = self.editing;
@@ -2953,6 +2962,22 @@ impl HostForm {
                         .text_xs()
                         .text_color(muted)
                         .child(t!("host.dialog.legacy_algorithms_note")),
+                ),
+        )
+        .child(
+            Checkbox::new("host-shell-only")
+                .label(t!("host.dialog.shell_only"))
+                .checked(self.shell_only)
+                .small()
+                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                    this.shell_only = *checked;
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(t!("host.dialog.shell_only_note")),
                 ),
         )
     }
