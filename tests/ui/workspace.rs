@@ -683,6 +683,9 @@ fn the_title_bar_keeps_its_size_at_any_interface_font_size(cx: &mut TestAppConte
             }
             let tool = window.find("tool-snippets").bounds();
             assert_eq!(tool.size, size(px(32.), px(32.)), "tool at {font_size}");
+            // Two pixels either side of the buttons, and its border.
+            let switch = window.find("tool-switch").bounds();
+            assert_eq!(switch.size.width, px(37.), "tool switch at {font_size}");
             searches.push(window.find("host-search").bounds().size.height);
         });
     }

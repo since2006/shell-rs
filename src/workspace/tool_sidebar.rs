@@ -642,7 +642,7 @@ pub fn render_tool_switch(
         .flex_shrink_0()
         .h_full()
         .when(compact, |switch| switch.p_0p5().gap_0p5())
-        .when(!compact, |switch| switch.p_1().gap_1())
+        .when(!compact, |switch| switch.py_1().px_0p5().gap_1())
         .bg(cx.theme().sidebar)
         .border_l_1()
         .border_color(cx.theme().sidebar_border)
