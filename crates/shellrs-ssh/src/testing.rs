@@ -116,13 +116,20 @@ impl TestServer {
             directory,
             russh::Preferred::default(),
             PasswordBy::default(),
+            Algorithm::Ed25519,
         )
         .await
     }
 
     /// [`Self::start`], taking the password as `by` says.
     pub async fn start_taking(directory: PathBuf, by: PasswordBy) -> std::io::Result<Self> {
-        Self::start_with(directory, russh::Preferred::default(), by).await
+        Self::start_with(
+            directory,
+            russh::Preferred::default(),
+            by,
+            Algorithm::Ed25519,
+        )
+        .await
     }
 
     /// [`Self::start`], agreeing only on the algorithms `preferred` lists:
@@ -131,18 +138,36 @@ impl TestServer {
         directory: PathBuf,
         preferred: russh::Preferred,
     ) -> std::io::Result<Self> {
-        Self::start_with(directory, preferred, PasswordBy::default()).await
+        Self::start_with(
+            directory,
+            preferred,
+            PasswordBy::default(),
+            Algorithm::Ed25519,
+        )
+        .await
+    }
+
+    /// [`Self::start`], with a host key of type `host_key`.
+    pub async fn start_keyed(directory: PathBuf, host_key: Algorithm) -> std::io::Result<Self> {
+        Self::start_with(
+            directory,
+            russh::Preferred::default(),
+            PasswordBy::default(),
+            host_key,
+        )
+        .await
     }
 
     async fn start_with(
         directory: PathBuf,
         preferred: russh::Preferred,
         by: PasswordBy,
+        host_key: Algorithm,
     ) -> std::io::Result<Self> {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
         let seen = Arc::new(Mutex::new(Seen::default()));
-        let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519)
+        let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), host_key)
             .map_err(std::io::Error::other)?;
         let config = Arc::new(server::Config {
             methods: by.methods(),

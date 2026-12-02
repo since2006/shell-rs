@@ -195,6 +195,116 @@ mod tests {
         log_in(data.path(), &login).await.unwrap();
     }
 
+    /// Issue #183: Huawei VRP pads both scalars of its P-521 signature with
+    /// a zero byte, which OpenSSH takes and a strict decoder refuses.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_server_padding_its_p521_signature_is_reached() {
+        let data = tempfile::tempdir().unwrap();
+        let p521 = russh::keys::Algorithm::Ecdsa {
+            curve: russh::keys::EcdsaCurve::NistP521,
+        };
+        let server = TestServer::start_keyed(data.path().into(), p521)
+            .await
+            .unwrap();
+        let port = padding_signatures(server.port).await;
+        let login = HostLogin::new("127.0.0.1", port, TEST_USER, LoginMethod::Password);
+        log_in(data.path(), &login).await.unwrap();
+    }
+
+    /// A proxy in front of the server on `server_port` that pads the
+    /// scalars of the signature in the first key exchange's reply, as
+    /// Huawei VRP does: that packet is sent before encryption, and the
+    /// exchange hash the signature signs leaves the signature out.
+    async fn padding_signatures(server_port: u16) -> u16 {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::{TcpListener, TcpStream};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((client, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let server = TcpStream::connect(("127.0.0.1", server_port)).await?;
+                    let (mut from_client, mut to_client) = client.into_split();
+                    let (from_server, mut to_server) = server.into_split();
+                    tokio::spawn(
+                        async move { tokio::io::copy(&mut from_client, &mut to_server).await },
+                    );
+                    let mut from_server = BufReader::new(from_server);
+                    let mut version = Vec::new();
+                    from_server.read_until(b'\n', &mut version).await?;
+                    to_client.write_all(&version).await?;
+                    loop {
+                        let length = from_server.read_u32().await?;
+                        let mut packet = vec![0; length as usize];
+                        from_server.read_exact(&mut packet).await?;
+                        let payload = &packet[1..packet.len() - usize::from(packet[0])];
+                        // SSH_MSG_KEX_ECDH_REPLY
+                        if payload[0] != 31 {
+                            to_client.write_all(&length.to_be_bytes()).await?;
+                            to_client.write_all(&packet).await?;
+                            continue;
+                        }
+                        to_client.write_all(&framed(&padded(payload))).await?;
+                        break;
+                    }
+                    tokio::io::copy(&mut from_server, &mut to_client).await?;
+                    anyhow::Ok(())
+                });
+            }
+        });
+        port
+    }
+
+    /// The key exchange reply `payload` with a zero byte before each of
+    /// its signature's scalars.
+    fn padded(payload: &[u8]) -> Vec<u8> {
+        fn take<'a>(data: &mut &'a [u8]) -> &'a [u8] {
+            let length = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
+            let (taken, rest) = data[4..].split_at(length);
+            *data = rest;
+            taken
+        }
+        fn put(out: &mut Vec<u8>, field: &[u8]) {
+            out.extend((field.len() as u32).to_be_bytes());
+            out.extend(field);
+        }
+        let mut rest = &payload[1..];
+        let host_key = take(&mut rest);
+        let ephemeral = take(&mut rest);
+        let mut signature = take(&mut rest);
+        let algorithm = take(&mut signature);
+        assert_eq!(algorithm, b"ecdsa-sha2-nistp521");
+        let mut scalars = take(&mut signature);
+        let mut padded_scalars = Vec::new();
+        for _ in 0..2 {
+            put(&mut padded_scalars, &[&[0], take(&mut scalars)].concat());
+        }
+        let mut padded_signature = Vec::new();
+        put(&mut padded_signature, algorithm);
+        put(&mut padded_signature, &padded_scalars);
+        let mut out = vec![payload[0]];
+        put(&mut out, host_key);
+        put(&mut out, ephemeral);
+        put(&mut out, &padded_signature);
+        out
+    }
+
+    /// `payload` as an unencrypted packet: padded to a multiple of 8 bytes,
+    /// with at least 4 bytes of padding.
+    fn framed(payload: &[u8]) -> Vec<u8> {
+        let mut padding = 8 - (5 + payload.len()) % 8;
+        if padding < 4 {
+            padding += 8;
+        }
+        let length = (1 + payload.len() + padding) as u32;
+        let mut out = length.to_be_bytes().to_vec();
+        out.push(padding as u8);
+        out.extend(payload);
+        out.extend(std::iter::repeat_n(0, padding));
+        out
+    }
+
     fn names<T: AsRef<str>>(list: &[T]) -> Vec<&str> {
         list.iter().map(AsRef::as_ref).collect()
     }
