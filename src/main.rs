@@ -65,8 +65,12 @@ fn main() {
         cx.activate(true);
 
         let saved = shellrs::workspace::WindowState::load(&shellrs::app::window_state_path());
-        let options =
-            shellrs::workspace::window_options(saved.as_ref(), settings.settings().window, cx);
+        let options = shellrs::workspace::window_options(
+            saved.as_ref(),
+            settings.settings().window,
+            settings.settings().interface.compact_mode,
+            cx,
+        );
         cx.spawn(async move |cx| {
             let window = cx
                 .open_window(options, |window, cx| {

@@ -176,10 +176,11 @@ impl RenderOnce for WorkspaceStatus {
         };
 
         let danger = cx.theme().danger;
-        // 紧凑模式: less padding above and below, so a shorter bar that still
-        // follows 界面字号 (PR #182).
+        // 紧凑模式: a pixel of padding above and below rather than 4, 22.5
+        // pixels at the default 界面字号 rather than 28.5, and still following
+        // it (PR #182).
         StatusBar::new()
-            .when(CompactMode::get(cx), |bar| bar.py_0p5())
+            .when(CompactMode::get(cx), |bar| bar.py_px())
             .left(
                 div()
                     .id("status-connection")

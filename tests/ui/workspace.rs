@@ -637,9 +637,10 @@ fn compact_mode_shortens_the_bars_and_narrows_the_tool_switch(cx: &mut TestAppCo
     let usual = measure(cx);
     compact(true, cx);
     let tight = measure(cx);
-    // 34 pixels down to 32, and small buttons of 24 in the chrome.
-    assert_eq!(usual.0 - tight.0, px(2.), "{usual:?} {tight:?}");
-    assert!(tight.1 < usual.1, "{usual:?} {tight:?}");
+    // 34 pixels down to 28, the status bar 6 shorter, and small buttons of
+    // 24 in the chrome.
+    assert_eq!(usual.0 - tight.0, px(6.), "{usual:?} {tight:?}");
+    assert_eq!(usual.1 - tight.1, px(6.), "{usual:?} {tight:?}");
     assert!(tight.2 < usual.2, "{usual:?} {tight:?}");
     assert_eq!((tight.3, tight.4), (px(24.), px(24.)), "{tight:?}");
     compact(false, cx);

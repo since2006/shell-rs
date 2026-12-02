@@ -121,13 +121,19 @@ pub fn notify_once_open(notification: Notification, window: &mut Window, cx: &mu
 }
 
 /// Window options for the main workspace window: where it was last, as much
-/// of it as 设置 › 应用 › 窗口 remembers.
+/// of it as 设置 › 应用 › 窗口 remembers, with macOS's window buttons where
+/// the title bar of 紧凑模式 (`compact`) or not has them from the first frame.
 pub fn window_options(
     saved: Option<&WindowState>,
     settings: WindowSettings,
+    compact: bool,
     cx: &mut App,
 ) -> WindowOptions {
     let (window_bounds, display_id) = window_placement(saved, settings, cx);
+    let mut options = TitleBar::window_options();
+    if let Some(titlebar) = &mut options.titlebar {
+        titlebar.traffic_light_position = Some(super::title_bar::traffic_light_position(compact));
+    }
     WindowOptions {
         window_bounds: Some(window_bounds),
         display_id,
@@ -137,7 +143,7 @@ pub fn window_options(
             height: px(600.),
         }),
         app_id: Some(crate::app::DESKTOP_APP_ID.into()),
-        ..TitleBar::window_options()
+        ..options
     }
 }
 
@@ -558,6 +564,11 @@ impl Workspace {
                 }
                 this.sync_tool_sidebar(window, cx);
                 this.follow_sidebar_widths(window, cx);
+                // macOS's window buttons follow 紧凑模式's title bar at once.
+                #[cfg(target_os = "macos")]
+                window.set_traffic_light_position(super::title_bar::traffic_light_position(
+                    settings.read(cx).settings().interface.compact_mode,
+                ));
             }),
             cx.subscribe_in(
                 &updater,

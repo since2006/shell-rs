@@ -27,9 +27,21 @@ use super::sidebar::SidebarMode;
 /// out at this rem too. A size the rem API takes in pixels.
 pub(super) const CHROME_REM: Pixels = px(16.);
 
-/// The title bar's height in 紧凑模式; gpui-kit's own is 34. Still tall
-/// enough for macOS's window buttons, which sit where they do.
-const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(32.);
+/// The title bar's height in 紧凑模式, two pixels above and below its small
+/// buttons; gpui-kit's own is 34.
+const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(28.);
+
+/// Where macOS puts the window's buttons (close, minimise, zoom), 16 pixels
+/// high: centred in the title bar, gpui-kit's (9, 9) in its 34 pixels, and
+/// 6 down in 紧凑模式's 28. The window opens with it, and the workspace moves
+/// them as 紧凑模式 is switched.
+pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
+    if compact {
+        point(px(9.), px(6.))
+    } else {
+        point(px(9.), px(9.))
+    }
+}
 
 /// The custom title bar (issue #170). On the left the app name, the
 /// sidebar's lists and a new local terminal; on the right the connections
@@ -334,5 +346,24 @@ impl Element for FixedRem {
     ) {
         let child = &mut self.child;
         window.with_rem_size(Some(CHROME_REM), |window| child.paint(window, cx));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Pixels, px};
+
+    use super::{COMPACT_TITLE_BAR_HEIGHT, traffic_light_position};
+
+    /// macOS's window buttons are 16 pixels high: as far from the bottom of
+    /// the title bar as from its top, at either height.
+    #[test]
+    fn the_window_buttons_sit_in_the_middle_of_the_title_bar() {
+        let button: Pixels = px(16.);
+        let bar = gpui_kit::component::TITLE_BAR_HEIGHT;
+        for (compact, bar) in [(false, bar), (true, COMPACT_TITLE_BAR_HEIGHT)] {
+            let top = traffic_light_position(compact).y;
+            assert_eq!(top + button + top, bar, "compact: {compact}");
+        }
     }
 }
