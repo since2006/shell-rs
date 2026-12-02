@@ -4,6 +4,22 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.22-beta.5]
+
+### 新增
+
+- 「设置 › 终端 › 终端交互」新增「中键行为」：在终端里按鼠标中键（滚轮按下）时无动作（默认）、粘贴剪贴板或显示菜单，选项同「右键行为」。([#180](https://github.com/since2006/shell-rs/pull/180))
+
+### 改进
+
+- 程序要了鼠标时（herdr、开了鼠标的 tmux、vim 等），右键交给程序：在 herdr 的标签上右键，弹出的是 herdr 自己的菜单，同 xterm、Ghostty、Windows Terminal；以前总是弹 ShellRS 的菜单。要 ShellRS 的菜单，按住 Shift 再右键。中键也是这样。([#89](https://github.com/since2006/shell-rs/issues/89))
+- SSH 库 russh 升到 0.65.4，对恶意服务器更严格：主机密钥和签名必须是协商好的类型（同 OpenSSH），服务器也不能再没完没了地发扩展信息。
+
+### 修复
+
+- 连不上华为 VRP 等使用 ecdsa-sha2-nistp521 主机密钥的设备，输入密码前就报「SshKey: mpint encoding invalid」。([#183](https://github.com/since2006/shell-rs/issues/183))
+- 连接时停在输入密码或确认主机密钥超过 30 秒，ShellRS 会一直占满一个 CPU 核，直到登录完成或取消。
+
 ## [0.1.22-beta.4]
 
 ### 新增

@@ -4,6 +4,22 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.5]
+
+### Added
+
+- Settings › Terminal › Interaction has “Middle-click”: what pressing the middle mouse button (the wheel) in a terminal does, with the same choices as “Right-click”: Do nothing (the default), Paste the clipboard or Show menu. ([#180](https://github.com/since2006/shell-rs/pull/180))
+
+### Improved
+
+- A program that uses the mouse (herdr, or tmux and vim with the mouse on) now gets right-clicks: right-clicking herdr’s tabs opens herdr’s own menu, as in xterm, Ghostty and Windows Terminal, where ShellRS’s menu always opened before. Hold Shift as you right-click for ShellRS’s menu. The middle button works the same way. ([#89](https://github.com/since2006/shell-rs/issues/89))
+- The SSH library, russh, is now 0.65.4 and stricter with malicious servers: host keys and signatures must be of the negotiated type, as OpenSSH requires, and a server can no longer flood the connection with extension info.
+
+### Fixed
+
+- Devices with an ecdsa-sha2-nistp521 host key, such as Huawei devices running VRP, couldn’t be connected to: “SshKey: mpint encoding invalid” came up before the password was asked for. ([#183](https://github.com/since2006/shell-rs/issues/183))
+- While a connection waited more than 30 seconds for a password or for a host key to be confirmed, ShellRS kept one CPU core busy until you logged in or cancelled.
+
 ## [0.1.22-beta.4]
 
 ### Added

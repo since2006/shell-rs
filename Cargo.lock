@@ -8358,7 +8358,7 @@ dependencies = [
 
 [[package]]
 name = "shellrs"
-version = "0.1.22-beta.4"
+version = "0.1.22-beta.5"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
