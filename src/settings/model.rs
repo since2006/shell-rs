@@ -223,8 +223,9 @@ pub struct InterfaceSettings {
     /// 界面字号: the base font in pixels, which the interface's text and
     /// spacing follow. Terminals have their own.
     pub font_size: f32,
-    /// 紧凑模式: tighter chrome and narrower sidebars, so the work area
-    /// gets more of the window. Off until the user turns it on.
+    /// 紧凑模式: a shorter title bar and status bar, a narrower tool switch
+    /// and small buttons in them, so the terminal gets more of the window.
+    /// Off until the user turns it on.
     pub compact_mode: bool,
 }
 

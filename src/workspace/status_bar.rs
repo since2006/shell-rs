@@ -176,13 +176,10 @@ impl RenderOnce for WorkspaceStatus {
         };
 
         let danger = cx.theme().danger;
-        let compact = CompactMode::get(cx);
-        // Fixed heights in absolute pixels, independent of 界面字号. The bar
-        // centres its contents on the cross axis, so 紧凑模式 drops the
-        // vertical padding to fit 24 pixels; 30 leaves the default padding.
+        // 紧凑模式: less padding above and below, so a shorter bar that still
+        // follows 界面字号 (PR #182).
         StatusBar::new()
-            .h(if compact { px(24.) } else { px(30.) })
-            .when(compact, |bar| bar.py_0().px_1())
+            .when(CompactMode::get(cx), |bar| bar.py_0p5())
             .left(
                 div()
                     .id("status-connection")

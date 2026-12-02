@@ -10,6 +10,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::title_bar::FixedRem;
 use crate::app::{CatalogIcon, NewSavedTerminal, NewTerminalGroup, ToggleTool, ToolKind};
 use crate::assistant::AssistantPanel;
 use crate::docker::{Container, DockerObject, DockerPanel, ObjectSummary};
@@ -620,9 +621,9 @@ impl Render for ToolSidebar {
 
 /// The switch at the window's right edge: a button per tool `offered` for
 /// the terminal in front, the one the sidebar is showing marked, none while it
-/// is hidden. Its width is fixed in absolute pixels — 40 normally, 32 in
-/// 紧凑模式 — with the buttons centred inside it; 紧凑模式 also shrinks the
-/// padding, gap and button size.
+/// is hidden. Window chrome, as the title bar is: laid out at its rem, so
+/// its buttons are the title bar's size at every 界面字号, and smaller with
+/// less padding in 紧凑模式 (PR #182).
 ///
 /// The workspace draws it beside the dock area rather than in the right
 /// dock, which goes off screen whole when it is hidden. The buttons do not
@@ -635,13 +636,11 @@ pub fn render_tool_switch(
     cx: &App,
 ) -> impl IntoElement {
     let compact = CompactMode::get(cx);
-    v_flex()
+    let switch = v_flex()
         .id("tool-switch")
         .test_support()
         .flex_shrink_0()
         .h_full()
-        .w(if compact { px(32.) } else { px(40.) })
-        .items_center()
         .when(compact, |switch| switch.p_0p5().gap_0p5())
         .when(!compact, |switch| switch.p_1().gap_1())
         .bg(cx.theme().sidebar)
@@ -663,5 +662,6 @@ pub fn render_tool_switch(
                 .on_click(move |_, window, cx| {
                     target.dispatch_action(&ToggleTool(tool), window, cx)
                 })
-        }))
+        }));
+    FixedRem::new(switch)
 }

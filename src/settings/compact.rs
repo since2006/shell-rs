@@ -7,8 +7,9 @@
 
 use gpui_kit::*;
 
-/// 紧凑模式: shorter window chrome, tighter tool switch and narrower
-/// sidebars. Off by default.
+/// 紧凑模式 (PR #182): a shorter title bar and status bar, a narrower tool
+/// switch, and small buttons in the title bar and the tool switch. Off by
+/// default, and then they are as they always were.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CompactMode(pub bool);
 

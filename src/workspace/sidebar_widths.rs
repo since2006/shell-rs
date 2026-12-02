@@ -4,9 +4,6 @@
 //! one is wider while it shows AI 助手, a conversation, and keeps that
 //! width apart from the other tools'.
 //!
-//! 紧凑模式 gives each a narrower default and minimum; a width the user
-//! actually dragged to is kept either way.
-//!
 //! The widths are kept in the settings once a drag settles, and on quitting.
 //! The workspace remembers what it last wrote there, so it tells its own
 //! writes from a reset on the settings page.
@@ -18,7 +15,7 @@ use gpui_kit::*;
 
 use super::Workspace;
 use crate::app::ToolKind;
-use crate::settings::{CompactMode, SidebarWidths};
+use crate::settings::SidebarWidths;
 
 /// How long a drag has to settle before its width is written: the dock
 /// reports every step.
@@ -29,25 +26,15 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 pub(super) const SIDEBAR_WIDTH: Pixels = px(280.);
 /// The narrowest the left sidebar can be dragged.
 pub(super) const SIDEBAR_MIN_WIDTH: Pixels = px(180.);
-/// The left sidebar's width in 紧凑模式.
-pub(super) const COMPACT_SIDEBAR_WIDTH: Pixels = px(230.);
-/// Its narrowest in 紧凑模式.
-pub(super) const COMPACT_SIDEBAR_MIN_WIDTH: Pixels = px(160.);
 
 /// The right sidebar's width on a first launch and after a reset: the
 /// monitor's and the connections' cards are laid out for it.
 pub(super) const TOOL_SIDEBAR_WIDTH: Pixels = px(320.);
 /// The narrowest the right sidebar can be dragged.
 pub(super) const TOOL_SIDEBAR_MIN_WIDTH: Pixels = px(220.);
-/// The right sidebar's width in 紧凑模式.
-pub(super) const COMPACT_TOOL_SIDEBAR_WIDTH: Pixels = px(270.);
-/// Its narrowest in 紧凑模式.
-pub(super) const COMPACT_TOOL_SIDEBAR_MIN_WIDTH: Pixels = px(200.);
 /// The right sidebar's width while it shows AI 助手, on a first launch and
 /// after a reset: room for a conversation beside the terminal.
 pub(super) const ASSISTANT_SIDEBAR_WIDTH: Pixels = px(420.);
-/// The right sidebar's width while it shows AI 助手 in 紧凑模式.
-pub(super) const COMPACT_ASSISTANT_SIDEBAR_WIDTH: Pixels = px(360.);
 
 /// One sidebar's place and widths.
 #[derive(Clone, Copy)]
@@ -77,26 +64,6 @@ const ASSISTANT: Sidebar = Sidebar {
 };
 
 impl Sidebar {
-    /// This sidebar's geometry at the chosen density.
-    fn at(self, compact: bool) -> Self {
-        let (default, min) = match (self.placement, compact) {
-            (DockPlacement::Left, true) => (COMPACT_SIDEBAR_WIDTH, COMPACT_SIDEBAR_MIN_WIDTH),
-            (DockPlacement::Right, true) if self.default == ASSISTANT_SIDEBAR_WIDTH => (
-                COMPACT_ASSISTANT_SIDEBAR_WIDTH,
-                COMPACT_TOOL_SIDEBAR_MIN_WIDTH,
-            ),
-            (DockPlacement::Right, true) => {
-                (COMPACT_TOOL_SIDEBAR_WIDTH, COMPACT_TOOL_SIDEBAR_MIN_WIDTH)
-            }
-            _ => (self.default, self.min),
-        };
-        Self {
-            placement: self.placement,
-            default,
-            min,
-        }
-    }
-
     /// The width it opens at from a saved one.
     fn opening(self, saved: Option<f32>) -> Pixels {
         saved.map_or(self.default, px).max(self.min)
@@ -111,17 +78,13 @@ impl Sidebar {
 
 /// The widths the sidebars open at, from the ones saved; the right one's
 /// as it shows AI 助手 or as it shows another tool.
-pub(super) fn opening_widths(
-    saved: SidebarWidths,
-    assistant: bool,
-    compact: bool,
-) -> (Pixels, Pixels) {
+pub(super) fn opening_widths(saved: SidebarWidths, assistant: bool) -> (Pixels, Pixels) {
     let right = if assistant {
-        ASSISTANT.at(compact).opening(saved.assistant)
+        ASSISTANT.opening(saved.assistant)
     } else {
-        RIGHT.at(compact).opening(saved.right)
+        RIGHT.opening(saved.right)
     };
-    (LEFT.at(compact).opening(saved.left), right)
+    (LEFT.opening(saved.left), right)
 }
 
 impl Workspace {
@@ -130,10 +93,7 @@ impl Workspace {
     /// callback is not ours to wrap. Set back within the same update, so no
     /// frame shows it narrower.
     pub(super) fn hold_sidebar_widths(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for sidebar in [
-            LEFT.at(self.compact_mode),
-            self.right_sidebar().at(self.compact_mode),
-        ] {
+        for sidebar in [LEFT, self.right_sidebar()] {
             let narrower = self
                 .dock_area
                 .read(cx)
@@ -163,7 +123,7 @@ impl Workspace {
         let area = self.dock_area.read(cx);
         let width = |sidebar: Sidebar, kept: Option<f32>| {
             area.dock_size(sidebar.placement)
-                .map_or(kept, |width| sidebar.at(self.compact_mode).saved(width))
+                .map_or(kept, |width| sidebar.saved(width))
         };
         let kept = self.sidebar_widths;
         SidebarWidths {
@@ -191,7 +151,7 @@ impl Workspace {
         }
         self.save_sidebar_widths(cx);
         self.assistant_width = assistant;
-        let (_, right) = opening_widths(self.sidebar_widths, assistant, self.compact_mode);
+        let (_, right) = opening_widths(self.sidebar_widths, assistant);
         self.dock_area.update(cx, |area, cx| {
             area.set_dock_size(DockPlacement::Right, right, window, cx);
         });
@@ -228,29 +188,16 @@ impl Workspace {
     /// them. Runs whenever the settings change.
     pub(super) fn follow_sidebar_widths(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let saved = self.settings().read(cx).settings().sidebar_widths;
-        if saved == self.sidebar_widths && !self.compact_widths_dirty {
+        if saved == self.sidebar_widths {
             return;
         }
         self.sidebar_widths = saved;
-        self.compact_widths_dirty = false;
         self.sidebar_widths_save = None;
-        let (left, right) = opening_widths(saved, self.assistant_width, self.compact_mode);
+        let (left, right) = opening_widths(saved, self.assistant_width);
         self.dock_area.update(cx, |area, cx| {
             area.set_dock_size(DockPlacement::Left, left, window, cx);
             area.set_dock_size(DockPlacement::Right, right, window, cx);
         });
-    }
-
-    /// Follow 紧凑模式: when it changes, the docks open at the compact
-    /// defaults unless a drag gave them their own width.
-    pub(super) fn follow_compact_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let compact = CompactMode::get(cx);
-        if compact == self.compact_mode {
-            return;
-        }
-        self.compact_mode = compact;
-        self.compact_widths_dirty = true;
-        self.follow_sidebar_widths(window, cx);
     }
 }
 
@@ -269,17 +216,6 @@ mod tests {
         assert_eq!(RIGHT.opening(Some(480.)), px(480.));
         assert_eq!(ASSISTANT.opening(None), px(420.));
         assert_eq!(ASSISTANT.opening(Some(200.)), px(220.));
-    }
-
-    #[test]
-    fn compact_mode_gives_the_sidebars_narrower_defaults_and_minima() {
-        assert_eq!(LEFT.at(true).opening(None), px(230.));
-        assert_eq!(LEFT.at(true).opening(Some(120.)), px(160.));
-        assert_eq!(RIGHT.at(true).opening(None), px(270.));
-        assert_eq!(ASSISTANT.at(true).opening(None), px(360.));
-        // A width the user chose is kept at either density.
-        assert_eq!(LEFT.at(true).opening(Some(250.)), px(250.));
-        assert_eq!(RIGHT.at(true).opening(Some(500.)), px(500.));
     }
 
     #[test]

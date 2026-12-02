@@ -11,27 +11,24 @@ use crate::app::{
     ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleHostPanel, ToggleTheme,
 };
 use crate::i18n::t;
-use crate::settings::{CompactMode, DEFAULT_INTERFACE_FONT_SIZE};
+use crate::settings::CompactMode;
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
 
 use super::sidebar::SidebarMode;
 
-/// The title bar's rem, independent of the user's 界面字号: the bar's height
-/// is fixed in pixels, so what it holds is too. gpui-kit draws the window
-/// buttons (最小化/最大化/关闭) itself at a rem-based icon size and a fixed
-/// 34px width we cannot reach; scaling this rem is the one lever we have to
-/// grow their icons with the taller bar. Normal mode uses a larger rem so
-/// those icons — and the other buttons' — fill the 40px bar; 紧凑模式 keeps
-/// the platform default for the 32px bar.
-const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE + 2.);
-const COMPACT_TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
+/// The window chrome's rem, the title bar's and the right tool switch's,
+/// whatever the user sets 界面字号 to: medium buttons of 32 pixels with
+/// 16-pixel icons on every platform, small ones of 24 with 14-pixel icons in
+/// 紧凑模式. Windows once had 28 and 14 to match its smaller default
+/// 界面字号; since PR #182 it has macOS's, and 紧凑模式 for whoever finds them
+/// large. The title bar is 34 pixels high, so a larger interface size drew
+/// buttons taller than it; the window buttons on Windows and Linux are laid
+/// out at this rem too. A size the rem API takes in pixels.
+pub(super) const CHROME_REM: Pixels = px(16.);
 
-/// Bar height, in absolute pixels: 40 normally, 32 in 紧凑模式. The rem does
-/// not follow 界面字号, so neither does this. The window buttons gpui-kit
-/// draws on Windows and Linux keep their fixed 34px hit area; only their
-/// icons scale with the bar's rem.
-const TITLE_BAR_HEIGHT: Pixels = px(40.);
+/// The title bar's height in 紧凑模式; gpui-kit's own is 34. Still tall
+/// enough for macOS's window buttons, which sit where they do.
 const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(32.);
 
 /// The custom title bar (issue #170). On the left the app name, the
@@ -41,10 +38,10 @@ const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(32.);
 /// focus handle) so the workspace handles it even when nothing is focused.
 ///
 /// The buttons keep their default, medium size, as the right sidebar's
-/// tool switch does: small ones drew the icons too small. 紧凑模式 is the
-/// exception: it shortens the bar and uses small buttons throughout. The
-/// whole bar, the window buttons gpui-kit draws on Windows and Linux
-/// included, is laid out at [`TITLE_BAR_REM`]: window chrome the same at
+/// tool switch does: small ones drew the icons too small. 紧凑模式, which the
+/// user turns on, is the exception: a shorter bar of small buttons (PR
+/// #182). The whole bar, the window buttons gpui-kit draws on Windows and
+/// Linux included, is laid out at [`CHROME_REM`]: window chrome the same at
 /// every 界面字号, as the bar's height is.
 ///
 /// `sidebar` is what the left dock is showing, or `None` while it is hidden;
@@ -91,17 +88,8 @@ pub fn render_title_bar(
     // controls from starting a drag.
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
     FixedRem::new(
-        if compact {
-            COMPACT_TITLE_BAR_REM
-        } else {
-            TITLE_BAR_REM
-        },
         TitleBar::new()
-            .h(if compact {
-                COMPACT_TITLE_BAR_HEIGHT
-            } else {
-                TITLE_BAR_HEIGHT
-            })
+            .when(compact, |bar| bar.h(COMPACT_TITLE_BAR_HEIGHT))
             .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(
                 h_flex()
@@ -279,19 +267,16 @@ pub fn render_title_bar(
     )
 }
 
-/// `child` laid out and drawn with `rem` as its rem instead of the window's
-/// (界面字号). It adds no box of its own: the child's layout is its layout,
-/// as with `deferred`. The caller picks the rem per 紧凑模式 so the bar's
-/// contents — including gpui-kit's own window buttons — scale with its height.
-struct FixedRem {
-    rem: Pixels,
+/// `child` laid out and drawn with [`CHROME_REM`] as its rem instead of
+/// the window's (界面字号). It adds no box of its own: the child's layout
+/// is its layout, as with `deferred`.
+pub(super) struct FixedRem {
     child: AnyElement,
 }
 
 impl FixedRem {
-    fn new(rem: Pixels, child: impl IntoElement) -> Self {
+    pub(super) fn new(child: impl IntoElement) -> Self {
         Self {
-            rem,
             child: child.into_any_element(),
         }
     }
@@ -316,9 +301,9 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let rem = self.rem;
         let child = &mut self.child;
-        let layout_id = window.with_rem_size(Some(rem), |window| child.request_layout(window, cx));
+        let layout_id =
+            window.with_rem_size(Some(CHROME_REM), |window| child.request_layout(window, cx));
         (layout_id, ())
     }
 
@@ -331,9 +316,8 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let rem = self.rem;
         let child = &mut self.child;
-        window.with_rem_size(Some(rem), |window| {
+        window.with_rem_size(Some(CHROME_REM), |window| {
             child.prepaint(window, cx);
         });
     }
@@ -348,8 +332,7 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let rem = self.rem;
         let child = &mut self.child;
-        window.with_rem_size(Some(rem), |window| child.paint(window, cx));
+        window.with_rem_size(Some(CHROME_REM), |window| child.paint(window, cx));
     }
 }

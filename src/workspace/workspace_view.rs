@@ -259,10 +259,6 @@ pub struct Workspace {
     pub(super) sidebar_widths_save: Option<Task<()>>,
     /// The right sidebar is sized for AI 助手, which is wider.
     pub(super) assistant_width: bool,
-    /// 紧凑模式: the docks open at the compact widths. Tracked here so a
-    /// change resizes them even when the saved widths did not change.
-    pub(super) compact_mode: bool,
-    pub(super) compact_widths_dirty: bool,
     /// Where 导入 reads `~/.ssh/config` and `known_hosts`. Production only:
     /// UI tests hand in a temporary one, so nothing reads the home
     /// directory.
@@ -561,7 +557,6 @@ impl Workspace {
                         .update(cx, |tools, cx| tools.disable_kubernetes(cx));
                 }
                 this.sync_tool_sidebar(window, cx);
-                this.follow_compact_mode(window, cx);
                 this.follow_sidebar_widths(window, cx);
             }),
             cx.subscribe_in(
@@ -698,11 +693,7 @@ impl Workspace {
         let center_empty = terminals.is_empty() && local_terminals.is_empty();
         // No tool is shown yet: the right sidebar is sized for AI 助手 as
         // it comes to show it.
-        let (left_width, right_width) = opening_widths(
-            launch_settings.sidebar_widths,
-            false,
-            launch_settings.interface.compact_mode,
-        );
+        let (left_width, right_width) = opening_widths(launch_settings.sidebar_widths, false);
 
         dock_area.update(cx, |area, cx| {
             // With nothing to show, the center keeps the empty layout the
@@ -808,8 +799,6 @@ impl Workspace {
             sidebar_widths: launch_settings.sidebar_widths,
             sidebar_widths_save: None,
             assistant_width: false,
-            compact_mode: launch_settings.interface.compact_mode,
-            compact_widths_dirty: false,
             ssh_dir: None,
             recording_folder: None,
             _subscriptions: subscriptions,

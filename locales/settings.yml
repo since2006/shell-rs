@@ -87,8 +87,8 @@ settings.appearance.compact_mode:
   zh-CN: 紧凑模式
   en: Compact mode
 settings.appearance.compact_mode_description:
-  zh-CN: 缩短标题栏和状态栏、收紧侧边工具栏并缩窄两侧栏，让工作区占用更多屏幕空间。
-  en: Shortens the title and status bars, tightens the tool switch and narrows both sidebars so the work area gets more of the window.
+  zh-CN: 标题栏、状态栏更矮，右侧工具栏更窄，图标更小，终端多出一些空间。
+  en: Shorter title and status bars, a narrower tool switch and smaller icons, leaving more room for the terminal.
 settings.appearance.compact_mode_keywords:
   zh-CN: 紧凑,密度,间距,空间,标题栏,状态栏
   en: compact,density,spacing,space,titlebar,statusbar

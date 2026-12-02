@@ -10,11 +10,13 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 
 - Settings › Terminal › Interaction has “Middle-click”: what pressing the middle mouse button (the wheel) in a terminal does, with the same choices as “Right-click”: Do nothing (the default), Paste the clipboard or Show menu. ([#180](https://github.com/since2006/shell-rs/pull/180))
 - Telnet hosts have “Commands after login” too: under Advanced, rules as in SecureCRT and Xshell, each sending its line once the output shows the text it waits for, for turning on `enable` once logged in (`super` on Huawei and H3C), turning off paging and the like. With Password checked, what a rule sends is kept only in the system keychain, so it can answer the enable password prompt. ([#188](https://github.com/since2006/shell-rs/issues/188), [#102](https://github.com/since2006/shell-rs/issues/102))
+- Appearance › Interface has “Compact mode”: shorter title and status bars, a narrower tool switch and smaller buttons and icons, leaving more room for the terminal. Off by default. ([#182](https://github.com/since2006/shell-rs/pull/182))
 - Advanced in the host dialog has “Backspace sends”: DEL (the default) or Ctrl+H, for switches on which Backspace doesn’t delete. SSH, Telnet and serial hosts all have it. ([#102](https://github.com/since2006/shell-rs/issues/102))
 - An SSH host’s Advanced has “Network device / restricted shell”, for switches, routers, firewalls and the like: the connection opens only the terminal, the system isn’t detected, and the right sidebar runs no commands on the device, for devices that hang or hang up when another channel opens. ([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ### Improved
 
+- On Windows, the title bar’s and the tool switch’s buttons and icons are as large as on macOS (32-pixel buttons with 16-pixel icons) and no longer follow the interface font size; Compact mode makes them smaller. ([#182](https://github.com/since2006/shell-rs/pull/182))
 - A program that uses the mouse (herdr, or tmux and vim with the mouse on) now gets right-clicks: right-clicking herdr’s tabs opens herdr’s own menu, as in xterm, Ghostty and Windows Terminal, where ShellRS’s menu always opened before. Hold Shift as you right-click for ShellRS’s menu. The middle button works the same way. ([#89](https://github.com/since2006/shell-rs/issues/89))
 - The SSH library, russh, is now 0.65.4 and stricter with malicious servers: host keys and signatures must be of the negotiated type, as OpenSSH requires, and a server can no longer flood the connection with extension info.
 

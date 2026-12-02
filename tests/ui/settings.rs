@@ -371,6 +371,21 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
             Some(true)
         );
         assert_eq!(window.find(card(light)).checked(), Some(false));
+        // The cards come below 外观 › 常规, under the fold since 紧凑模式.
+        let page = window.find("settings").bounds();
+        window.dispatch_event(
+            gpui_kit::ScrollEvent {
+                position: point(page.right() - px(6.), page.top() + px(60.)),
+                delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-200.))),
+                modifiers: gpui_kit::Modifiers::default(),
+                touch_phase: gpui_kit::TouchPhase::Moved,
+                source: gpui_kit::ScrollSource::Pointer,
+            }
+            .to_platform_input(),
+            cx,
+        );
+    });
+    in_frame(cx, handle, |window, cx| {
         window.click(card(light), cx);
     });
     cx.update(|cx| {

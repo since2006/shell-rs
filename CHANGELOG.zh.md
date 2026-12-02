@@ -10,11 +10,13 @@
 
 - 「设置 › 终端 › 终端交互」新增「中键行为」：在终端里按鼠标中键（滚轮按下）时无动作（默认）、粘贴剪贴板或显示菜单，选项同「右键行为」。([#180](https://github.com/since2006/shell-rs/pull/180))
 - Telnet 主机也有「登录后执行的命令」：在「高级设置」里同 SecureCRT、Xshell 写成「等待 / 发送」规则，输出里出现等待的文字就发送这一行，用来登录后自动 `enable`（华为、H3C 是 `super`）、关掉分页等。勾选「密码」的内容只存进系统钥匙串，可以用来回答 enable 的特权密码。([#188](https://github.com/since2006/shell-rs/issues/188), [#102](https://github.com/since2006/shell-rs/issues/102))
+- 「外观 › 常规」新增「紧凑模式」：标题栏和状态栏更矮、右侧工具栏更窄、按钮和图标换成小号，终端多出一些空间；默认关闭。([#182](https://github.com/since2006/shell-rs/pull/182))
 - 主机的「高级设置」新增「退格键发送」：DEL（默认）或 Ctrl+H，给按退格键删不了字的交换机用。SSH、Telnet、串口主机都有。([#102](https://github.com/since2006/shell-rs/issues/102))
 - SSH 主机的「高级设置」新增「网络设备 / 受限 Shell」：给交换机、路由器、防火墙等用，连接只打开终端，不探测系统，右侧栏不在设备上执行命令，适合一多开通道就卡住或断开的设备。([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ### 改进
 
+- Windows 上标题栏和右侧工具栏的按钮和图标改为和 macOS 一样大（32 像素按钮配 16 像素图标），不再随界面字号变化；觉得偏大可以打开「紧凑模式」。([#182](https://github.com/since2006/shell-rs/pull/182))
 - 程序要了鼠标时（herdr、开了鼠标的 tmux、vim 等），右键交给程序：在 herdr 的标签上右键，弹出的是 herdr 自己的菜单，同 xterm、Ghostty、Windows Terminal；以前总是弹 ShellRS 的菜单。要 ShellRS 的菜单，按住 Shift 再右键。中键也是这样。([#89](https://github.com/since2006/shell-rs/issues/89))
 - SSH 库 russh 升到 0.65.4，对恶意服务器更严格：主机密钥和签名必须是协商好的类型（同 OpenSSH），服务器也不能再没完没了地发扩展信息。
 
