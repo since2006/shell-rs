@@ -4,7 +4,9 @@
 
 mod auto_login;
 mod local_line;
+mod login_rules;
 mod protocol;
+mod text;
 mod transport;
 
 pub use transport::TelnetTransportProvider;

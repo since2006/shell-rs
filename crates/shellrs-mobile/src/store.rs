@@ -778,6 +778,12 @@ pub(crate) fn checked_host(
     draft.legacy_algorithms = old
         .filter(|_| draft.protocol.is_ssh())
         .is_some_and(|old| old.legacy_algorithms);
+    // Nor a Telnet host's login rules, or what Backspace sends.
+    draft.login_rules = old
+        .filter(|_| draft.protocol.is_telnet())
+        .map(|old| old.login_rules.clone())
+        .unwrap_or_default();
+    draft.backspace = old.map(|old| old.backspace).unwrap_or_default();
     if draft.group.is_some_and(|group| data.group(group).is_none()) {
         return Err(StoreError::GroupNotFound);
     }
@@ -1062,7 +1068,8 @@ impl From<Change> for ChangeKind {
 #[cfg(test)]
 mod tests {
     use shellrs_hosts::{
-        AuthKind, CredentialDraft, CredentialKind, HostData, HostDraft, TotpSettings,
+        AuthKind, Backspace, CredentialDraft, CredentialKind, HostData, HostDraft, LoginRule,
+        TotpSettings,
     };
 
     use super::checked_host;
@@ -1102,6 +1109,30 @@ mod tests {
         // A Telnet host has none.
         let telnet = HostDraft::telnet("web", "10.0.0.1", 23, None);
         assert_eq!(checked_host(&data, Some(web), telnet).unwrap().totp, None);
+    }
+
+    #[test]
+    fn an_edit_on_the_phone_keeps_login_rules_and_backspace() {
+        let mut data = HostData::empty();
+        let telnet = || HostDraft::telnet("switch", "10.0.0.5", 23, None);
+        let rules = vec![LoginRule::new("Switch>", "enable", false)];
+        let switch = data.insert_unnotified(
+            telnet()
+                .with_login_rules(rules.clone())
+                .with_backspace(Backspace::ControlH),
+        );
+        // The app's form says nothing of them.
+        let checked = checked_host(&data, Some(switch), telnet()).unwrap();
+        assert_eq!(checked.login_rules, rules);
+        assert_eq!(checked.backspace, Backspace::ControlH);
+        let fresh = checked_host(&data, None, telnet()).unwrap();
+        assert_eq!(fresh.login_rules, []);
+        assert_eq!(fresh.backspace, Backspace::Delete);
+        // An SSH host has none, but keeps what Backspace sends.
+        let ssh = HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None);
+        let checked = checked_host(&data, Some(switch), ssh).unwrap();
+        assert_eq!(checked.login_rules, []);
+        assert_eq!(checked.backspace, Backspace::ControlH);
     }
 
     #[test]

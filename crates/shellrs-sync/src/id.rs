@@ -79,6 +79,9 @@ pub enum Kind {
     SecretPrivateKey,
     /// The secret of a host's one-time codes; its id is the host's.
     SecretTotp,
+    /// What a Telnet host's login rule sends hidden; its id is the host's
+    /// and the rule's (`login_rule_secret_id`).
+    SecretLoginRule,
     /// A model service's API key; its id is the service's.
     SecretAiKey,
     Secret(String),
@@ -88,7 +91,7 @@ pub enum Kind {
 impl Kind {
     /// Every kind this version knows, in the order the app takes them in:
     /// what a record points at comes before it.
-    pub const KNOWN: [Kind; 15] = [
+    pub const KNOWN: [Kind; 16] = [
         Kind::Group,
         Kind::Credential,
         Kind::Host,
@@ -103,6 +106,7 @@ impl Kind {
         Kind::SecretPassphrase,
         Kind::SecretPrivateKey,
         Kind::SecretTotp,
+        Kind::SecretLoginRule,
         Kind::SecretAiKey,
     ];
 
@@ -132,6 +136,7 @@ impl Kind {
             "secret.passphrase" => Self::SecretPassphrase,
             "secret.private_key" => Self::SecretPrivateKey,
             "secret.totp" => Self::SecretTotp,
+            "secret.login_rule" => Self::SecretLoginRule,
             "secret.ai_key" => Self::SecretAiKey,
             secret if secret == "secret" || secret.starts_with("secret.") => {
                 Self::Secret(secret.to_owned())
@@ -156,6 +161,7 @@ impl Kind {
             Self::SecretPassphrase => "secret.passphrase",
             Self::SecretPrivateKey => "secret.private_key",
             Self::SecretTotp => "secret.totp",
+            Self::SecretLoginRule => "secret.login_rule",
             Self::SecretAiKey => "secret.ai_key",
             Self::Secret(name) | Self::Other(name) => name,
         }
@@ -176,6 +182,7 @@ impl Kind {
                 | Self::SecretPassphrase
                 | Self::SecretPrivateKey
                 | Self::SecretTotp
+                | Self::SecretLoginRule
                 | Self::SecretAiKey
                 | Self::Secret(_)
         )

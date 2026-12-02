@@ -31,6 +31,7 @@ use crate::app::{
     StopRecordingTerminal, ToggleComposePane, parse_keys,
 };
 use crate::connection::{ConnectionPromptReply, Latency};
+use crate::host::Backspace;
 use crate::i18n::{UiLocale, t};
 
 use super::box_drawing::{self, CellMetrics};
@@ -323,6 +324,8 @@ pub struct TerminalView {
     context_menu: Option<(Entity<PopupMenu>, gpui_kit::Point<Pixels>)>,
     context_menu_subscription: Option<Subscription>,
     menu_items: Option<TerminalMenuItems>,
+    /// What the Backspace key sends: the host's choice, DEL for others.
+    backspace: Backspace,
     /// Files dropped on it are for ZMODEM: see [`Self::take_dropped_files`].
     /// Otherwise their paths are pasted.
     takes_dropped_files: bool,
@@ -444,6 +447,7 @@ impl TerminalView {
             context_menu: None,
             context_menu_subscription: None,
             menu_items: None,
+            backspace: Backspace::Delete,
             takes_dropped_files: false,
             reconnect_action: None,
             close_action: None,
@@ -666,6 +670,11 @@ impl TerminalView {
     }
 
     /// Add the owner's items to the terminal's own in the context menu.
+    /// Have the Backspace key send what `backspace` says, as the host does.
+    pub fn set_backspace(&mut self, backspace: Backspace) {
+        self.backspace = backspace;
+    }
+
     pub fn set_menu_items(&mut self, items: TerminalMenuItems) {
         self.menu_items = Some(items);
     }
@@ -1128,7 +1137,7 @@ impl TerminalView {
         let engine = self.engine.read(cx);
         match input {
             TerminalInput::Key(key) => {
-                let Some(bytes) = encode_key(key, engine.mode()) else {
+                let Some(bytes) = encode_key(key, engine.mode(), self.backspace) else {
                     return false;
                 };
                 engine.send_user_input(bytes);
@@ -2612,7 +2621,13 @@ fn pasted(item: &ClipboardItem) -> Option<TerminalInput> {
         .then(|| TerminalInput::Key(parse_keys("ctrl-v").expect("Ctrl+V is a key")))
 }
 
-pub(crate) fn encode_key(keystroke: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
+/// `keystroke` as the terminal sends it in `mode`, Backspace as
+/// `backspace` says: with Ctrl, the other of DEL and Ctrl+H, as xterm.
+pub(crate) fn encode_key(
+    keystroke: &Keystroke,
+    mode: TermMode,
+    backspace: Backspace,
+) -> Option<Vec<u8>> {
     if keystroke.modifiers.platform {
         return None;
     }
@@ -2638,7 +2653,8 @@ pub(crate) fn encode_key(keystroke: &Keystroke, mode: TermMode) -> Option<Vec<u8
         "enter" => vec![b'\r'],
         "tab" if modifiers.shift => b"\x1b[Z".to_vec(),
         "tab" => vec![b'\t'],
-        "backspace" => vec![0x7f],
+        "backspace" if modifiers.control && backspace == Backspace::ControlH => vec![0x7f],
+        "backspace" => vec![backspace.byte()],
         "escape" => vec![0x1b],
         _ if modifiers.control => {
             let character = keystroke.key_char.as_deref().unwrap_or(key);
@@ -2776,7 +2792,7 @@ mod tests {
     use gpui_kit::{Bounds, FontStyle, FontWeight, Keystroke, ScrollDelta, font, point, px, size};
 
     use super::{
-        ScrollAccumulator, ScrollTarget, encode_key, grid_point, painted_cell_text,
+        Backspace, ScrollAccumulator, ScrollTarget, encode_key, grid_point, painted_cell_text,
         preedit_caret_position, preedit_cell_layouts, terminal_font,
     };
 
@@ -2834,18 +2850,40 @@ mod tests {
         assert_eq!(ended_key(&character_input, &stopped), None);
     }
 
+    /// Some network devices take Ctrl+H for Backspace (issue #102); Ctrl
+    /// with it sends the other, as xterm.
+    #[test]
+    fn backspace_sends_what_the_host_says() {
+        let sent = |name: &str, backspace| encode_key(&key(name), TermMode::default(), backspace);
+        assert_eq!(sent("backspace", Backspace::Delete), Some(vec![0x7f]));
+        assert_eq!(sent("ctrl-backspace", Backspace::Delete), Some(vec![0x7f]));
+        assert_eq!(
+            sent("alt-backspace", Backspace::Delete),
+            Some(vec![0x1b, 0x7f])
+        );
+        assert_eq!(sent("backspace", Backspace::ControlH), Some(vec![0x08]));
+        assert_eq!(
+            sent("ctrl-backspace", Backspace::ControlH),
+            Some(vec![0x7f])
+        );
+        assert_eq!(
+            sent("alt-backspace", Backspace::ControlH),
+            Some(vec![0x1b, 0x08])
+        );
+    }
+
     #[test]
     fn encodes_control_and_cursor_keys() {
         assert_eq!(
-            encode_key(&key("ctrl-c"), TermMode::default()),
+            encode_key(&key("ctrl-c"), TermMode::default(), Backspace::Delete),
             Some(vec![3])
         );
         assert_eq!(
-            encode_key(&key("up"), TermMode::APP_CURSOR),
+            encode_key(&key("up"), TermMode::APP_CURSOR, Backspace::Delete),
             Some(b"\x1bOA".to_vec())
         );
         assert_eq!(
-            encode_key(&key("shift-up"), TermMode::default()),
+            encode_key(&key("shift-up"), TermMode::default(), Backspace::Delete),
             Some(b"\x1b[1;2A".to_vec())
         );
     }
@@ -2857,17 +2895,17 @@ mod tests {
             ("end", b"\x1b[F", b"\x1bOF"),
         ] {
             assert_eq!(
-                encode_key(&key(name), TermMode::default()),
+                encode_key(&key(name), TermMode::default(), Backspace::Delete),
                 Some(normal.to_vec())
             );
             assert_eq!(
-                encode_key(&key(name), TermMode::APP_CURSOR),
+                encode_key(&key(name), TermMode::APP_CURSOR, Backspace::Delete),
                 Some(application.to_vec())
             );
         }
         // With a modifier the mode makes no difference, as for the arrows.
         assert_eq!(
-            encode_key(&key("shift-home"), TermMode::APP_CURSOR),
+            encode_key(&key("shift-home"), TermMode::APP_CURSOR, Backspace::Delete),
             Some(b"\x1b[1;2H".to_vec())
         );
     }
@@ -2896,7 +2934,7 @@ mod tests {
             ("alt-up", "\x1b[1;3A"),          // kUP3
         ] {
             assert_eq!(
-                encode_key(&key(name), TermMode::default()),
+                encode_key(&key(name), TermMode::default(), Backspace::Delete),
                 Some(sequence.as_bytes().to_vec()),
                 "{name}"
             );
@@ -2911,7 +2949,7 @@ mod tests {
             ("ctrl-f1", "\x1b[1;5P"),
         ] {
             assert_eq!(
-                encode_key(&key(name), kitty),
+                encode_key(&key(name), kitty, Backspace::Delete),
                 Some(sequence.as_bytes().to_vec()),
                 "{name}"
             );
@@ -2934,7 +2972,7 @@ mod tests {
             ("alt-b", "\x1b[98;3u"),
         ] {
             assert_eq!(
-                encode_key(&key(name), kitty),
+                encode_key(&key(name), kitty, Backspace::Delete),
                 Some(sequence.as_bytes().to_vec()),
                 "{name}"
             );
@@ -2949,29 +2987,36 @@ mod tests {
             ("pagedown", "\x1b[6~"),
         ] {
             assert_eq!(
-                encode_key(&key(name), kitty),
+                encode_key(&key(name), kitty, Backspace::Delete),
                 Some(sequence.as_bytes().to_vec()),
                 "{name}"
             );
         }
         // Text is typed, Shift or not.
         for name in ["a", "shift-a", "space", "shift-space"] {
-            assert_eq!(encode_key(&key(name), kitty), None, "{name}");
+            assert_eq!(
+                encode_key(&key(name), kitty, Backspace::Delete),
+                None,
+                "{name}"
+            );
         }
         // Without the protocol Shift+Enter is Enter, as everywhere.
         assert_eq!(
-            encode_key(&key("shift-enter"), TermMode::default()),
+            encode_key(&key("shift-enter"), TermMode::default(), Backspace::Delete),
             Some(b"\r".to_vec())
         );
         assert_eq!(
-            encode_key(&key("alt-enter"), TermMode::default()),
+            encode_key(&key("alt-enter"), TermMode::default(), Backspace::Delete),
             Some(b"\x1b\r".to_vec())
         );
     }
 
     #[test]
     fn leaves_platform_shortcuts_for_actions() {
-        assert_eq!(encode_key(&key("cmd-t"), TermMode::default()), None);
+        assert_eq!(
+            encode_key(&key("cmd-t"), TermMode::default(), Backspace::Delete),
+            None
+        );
     }
 
     #[test]

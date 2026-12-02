@@ -1365,6 +1365,42 @@ async fn enter_reconnects_stopped_remote(
     assert_eq!(factory.starts(), 2, "connected Enter is ordinary input");
 }
 
+/// A host whose devices take Ctrl+H for Backspace (issue #102) has its
+/// terminal send that.
+#[gpui_kit::test]
+async fn backspace_sends_what_the_host_says(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let mut store = HostStore::empty();
+    let host = store.insert_unnotified(
+        HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None)
+            .with_backspace(shellrs::host::Backspace::ControlH),
+    );
+    let (handle, workspace) = open_workspace_with_remote_factory(cx, store, factory.clone());
+    let terminal = RemoteTerminalId(1);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window
+            .within("host-tree")
+            .double_click(("host-row", host.0), cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        remote_lifecycle(&workspace, terminal, cx) == TerminalLifecycle::Running
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(("terminal", terminal.0), cx);
+        window.press("backspace", cx);
+        window.press("ctrl-backspace", cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_text() == "\x08\x7f"
+    })
+    .await;
+}
+
 #[gpui_kit::test]
 async fn enter_reconnects_failed_remote(cx: &mut TestAppContext) {
     enter_reconnects_stopped_remote(cx, Arc::new(FakeTerminalFactory::fail_first())).await;

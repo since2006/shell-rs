@@ -39,7 +39,8 @@ pub use forward::*;
 pub use gpui_shared_string::SharedString;
 pub use login::{
     DEFAULT_KEY_FILES, HostConnection, HostLogin, HostLoginExt, JumpLogin, LoginMethod, LoginRoute,
-    ProxyCommandLogin, ProxyLogin, SerialLine, TelnetAutoLogin, TelnetLogin, TotpLogin,
+    ProxyCommandLogin, ProxyLogin, RuleSend, SerialLine, TelnetAutoLogin, TelnetLogin, TelnetRule,
+    TotpLogin,
 };
 pub use mark::mark_color;
 pub use model::*;

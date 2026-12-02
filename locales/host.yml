@@ -337,6 +337,48 @@ host.dialog.login_commands_placeholder:
 host.dialog.login_commands_note:
   zh-CN: 每次连上后逐行输入终端，每行等输出停下再发。不要在这里写密码。
   en: Typed into the terminal a line at a time on every connection, each once the output pauses. Don’t put passwords here.
+host.dialog.login_rules_note:
+  zh-CN: 登录后依次执行：出现「等待」的文字就发送，留空则直接发送。
+  en: Run in order after login, each once its text shows, or straight away if it has none.
+host.dialog.login_rules_empty:
+  zh-CN: 还没有命令
+  en: No commands
+host.dialog.login_rule_add:
+  zh-CN: 添加
+  en: Add
+host.dialog.login_rule_expect_placeholder:
+  zh-CN: 等待出现的文字
+  en: Text to wait for
+host.dialog.login_rule_send_placeholder:
+  zh-CN: 要发送的内容
+  en: Text to send
+host.dialog.login_rule_hidden:
+  zh-CN: 密码
+  en: Password
+host.dialog.login_rule_up:
+  zh-CN: 上移
+  en: Move up
+host.dialog.login_rule_down:
+  zh-CN: 下移
+  en: Move down
+host.dialog.login_rule_remove:
+  zh-CN: 删除
+  en: Delete
+host.dialog.login_rule_password_required:
+  zh-CN: 第 %{number} 条命令勾选了「密码」，填写要发送的密码
+  en: Enter the password command %{number} sends
+host.dialog.backspace:
+  zh-CN: 退格键发送
+  en: Backspace sends
+host.dialog.backspace_note:
+  zh-CN: 按退格键删不了字时（如有些交换机），改成 Ctrl+H。
+  en: If Backspace doesn’t delete, as on some switches, choose Ctrl+H.
+host.dialog.backspace_delete:
+  zh-CN: DEL（默认）
+  en: DEL (default)
+host.dialog.backspace_control_h:
+  zh-CN: Ctrl+H
+  en: Ctrl+H
 host.dialog.optional:
   zh-CN: 可选
   en: Optional
@@ -874,6 +916,12 @@ host.store.secret.totp_write:
 host.store.secret.totp_delete:
   zh-CN: 动态验证码的密钥未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the OTP secret from the system keychain: %{error}"
+host.store.secret.login_rule_write:
+  zh-CN: 登录后执行的命令里的密码未能写入系统钥匙串：%{error}
+  en: "Couldn’t save the password in Commands after login to the system keychain: %{error}"
+host.store.secret.login_rule_delete:
+  zh-CN: 登录后执行的命令里的密码未能从系统钥匙串删除：%{error}
+  en: "Couldn’t delete the password in Commands after login from the system keychain: %{error}"
 host.store.secret.ai_key_write:
   zh-CN: 模型服务的 API Key 未能写入系统钥匙串：%{error}
   en: "Couldn’t save the model service’s API key to the system keychain: %{error}"

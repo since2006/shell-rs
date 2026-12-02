@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 /// credential, shared by the hosts that use it. A proxy's password belongs
 /// to the proxy's address and user, shared by the hosts behind it. A
 /// one-time code's secret belongs to the saved host that fills its codes in,
-/// whoever it logs in as.
+/// whoever it logs in as, and so does what a login rule sends hidden.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SecretRef {
     /// The login password of an SSH endpoint.
@@ -40,6 +40,9 @@ pub enum SecretRef {
     /// The secret a saved host's one-time codes come from (TOTP), by the
     /// host's public id.
     Totp { host: String },
+    /// What one of a saved Telnet host's login rules sends hidden (an
+    /// `enable` password), by the host's public id and the rule's id.
+    LoginRule { host: String, rule: String },
     /// The API key of a model service of the AI assistant, by the
     /// service's public id.
     AiKey { provider: String },
@@ -89,6 +92,13 @@ impl SecretRef {
         Self::Totp { host: host.into() }
     }
 
+    pub fn login_rule(host: impl Into<String>, rule: impl Into<String>) -> Self {
+        Self::LoginRule {
+            host: host.into(),
+            rule: rule.into(),
+        }
+    }
+
     pub fn ai_key(provider: impl Into<String>) -> Self {
         Self::AiKey {
             provider: provider.into(),
@@ -109,6 +119,7 @@ impl SecretRef {
             Self::Credential { keychain_id } => format!("credential:{keychain_id}"),
             Self::Proxy { user, host, port } => format!("proxy:{user}@{host}:{port}"),
             Self::Totp { host } => format!("totp:{host}"),
+            Self::LoginRule { host, rule } => format!("login_rule:{host}:{rule}"),
             Self::AiKey { provider } => format!("ai_key:{provider}"),
             Self::Temporary { host } => format!("temporary:{host}"),
             Self::SyncKeyring => "sync:keyring".into(),
@@ -181,6 +192,12 @@ mod tests {
     }
 
     #[test]
+    fn login_rule_accounts_name_the_host_and_the_rule() {
+        let secret = SecretRef::login_rule("Jwg5rHvXCxw89paM", "k3P9xQ2m");
+        assert_eq!(secret.account(), "login_rule:Jwg5rHvXCxw89paM:k3P9xQ2m");
+    }
+
+    #[test]
     fn model_service_accounts_name_the_service() {
         let secret = SecretRef::ai_key("Jwg5rHvXCxw89paM");
         assert_eq!(secret.account(), "ai_key:Jwg5rHvXCxw89paM");
@@ -201,6 +218,7 @@ mod tests {
             SecretRef::credential("root@10.0.1.12:22"),
             SecretRef::proxy("root", "10.0.1.12", 22),
             SecretRef::totp("root@10.0.1.12:22"),
+            SecretRef::login_rule("root@10.0.1.12", "22"),
             SecretRef::ai_key("root@10.0.1.12:22"),
             SecretRef::temporary(22),
             SecretRef::SyncKeyring,

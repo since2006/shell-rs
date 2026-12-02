@@ -957,6 +957,7 @@ impl HostData {
     pub fn update(&mut self, id: HostId, draft: HostDraft) -> bool {
         let previous = self.connection(id);
         let had_codes = self.totp_secret_of(id);
+        let had_hidden = self.hidden_rule_secrets_of(id);
         let updated = self.update_unnotified(id, draft);
         if updated {
             if let Some(host) = self.host(id) {
@@ -972,9 +973,23 @@ impl HostData {
             if let Some(secret) = had_codes.filter(|_| self.totp_secret_of(id).is_none()) {
                 self.save_secret(secret, None);
             }
+            // So does a login rule that no longer hides what it sends.
+            let hidden = self.hidden_rule_secrets_of(id);
+            for secret in had_hidden {
+                if !hidden.contains(&secret) {
+                    self.save_secret(secret, None);
+                }
+            }
             self.changed();
         }
         updated
+    }
+
+    /// The keychain entries of what `id`'s login rules send hidden.
+    fn hidden_rule_secrets_of(&self, id: HostId) -> Vec<SecretRef> {
+        self.saved_host(id)
+            .map(Host::hidden_rule_secrets)
+            .unwrap_or_default()
     }
 
     /// The keychain entry of the one-time codes `id` fills in, for a host
@@ -1032,6 +1047,7 @@ impl HostData {
     pub fn remove(&mut self, id: HostId) -> bool {
         let connection = self.connection(id);
         let codes = self.totp_secret_of(id);
+        let hidden = self.hidden_rule_secrets_of(id);
         let emptied = self.jumping_through(&[id]);
         let removed = self.remove_unnotified(id);
         if removed {
@@ -1040,7 +1056,7 @@ impl HostData {
             if let Some(connection) = connection {
                 self.forget_passwords_of(&connection);
             }
-            if let Some(secret) = codes {
+            for secret in codes.into_iter().chain(hidden) {
                 self.save_secret(secret, None);
             }
             self.changed();
@@ -1089,6 +1105,15 @@ impl HostData {
         }
         // The copy fills in the same codes, from a secret of its own.
         if let Some((original, secret)) = self.totp_secret_of(id).zip(self.totp_secret_of(copy)) {
+            self.copy_secret(original, secret);
+        }
+        // And sends what its rules hide from secrets of its own.
+        let hidden = self
+            .hidden_rule_secrets_of(id)
+            .into_iter()
+            .zip(self.hidden_rule_secrets_of(copy))
+            .collect::<Vec<_>>();
+        for (original, secret) in hidden {
             self.copy_secret(original, secret);
         }
         self.changed();
@@ -1947,7 +1972,11 @@ impl HostData {
         let codes: Vec<SecretRef> = self
             .hosts_under(id)
             .into_iter()
-            .filter_map(|host| self.totp_secret_of(host))
+            .flat_map(|host| {
+                self.totp_secret_of(host)
+                    .into_iter()
+                    .chain(self.hidden_rule_secrets_of(host))
+            })
             .collect();
         let emptied = self.jumping_through(&self.hosts_under(id));
         let removed = self.remove_group_unnotified(id);
@@ -2556,6 +2585,7 @@ mod tests {
         TotpSettings,
     };
     use super::*;
+    use crate::{Backspace, LoginRule, RuleSend, TelnetRule};
 
     fn draft(name: &str, group: Option<GroupId>) -> HostDraft {
         HostDraft::new(name, "10.0.0.1", 22, "root", AuthKind::Password, group)
@@ -4310,6 +4340,151 @@ mod tests {
             .filter(|event| matches!(event, HostEvent::Failed(_)))
             .collect();
         assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
+    fn hidden_login_rules_keep_secrets_of_the_host_s_own() {
+        use crate::secrets::SecretStore as _;
+
+        let secrets = Arc::new(crate::secrets::InMemorySecretStore::default());
+        let mut store = HostData::empty().with_secrets(secrets.clone());
+        let enable = LoginRule::new("Switch>", "enable", false);
+        let password = LoginRule::new("Password:", "", true);
+        let enabling = |name: &str| {
+            HostDraft::telnet(name, "10.0.0.5", 23, None)
+                .with_login_rules(vec![enable.clone(), password.clone()])
+        };
+        let switch = store.insert(enabling("switch"));
+        let secret = store.host(switch).unwrap().login_rule_secret(&password.id);
+        secrets.set(&secret, "hunter2").unwrap();
+        assert_eq!(
+            store.host(switch).unwrap().hidden_rule_secrets(),
+            std::slice::from_ref(&secret)
+        );
+
+        // The connection follows them, reading the hidden one there.
+        let HostConnection::Telnet(login) = store.connection(switch).unwrap() else {
+            panic!("not a Telnet connection");
+        };
+        assert_eq!(
+            login.rules,
+            [
+                TelnetRule {
+                    expect: "Switch>".into(),
+                    send: RuleSend::Text("enable".into()),
+                },
+                TelnetRule {
+                    expect: "Password:".into(),
+                    send: RuleSend::Secret(secret.clone()),
+                },
+            ]
+        );
+
+        // A copy sends the same from a secret of its own.
+        let copy = store.duplicate(switch, "switch copy".into()).unwrap();
+        run_secret_jobs(&mut store);
+        let copy_secret = store.host(copy).unwrap().login_rule_secret(&password.id);
+        assert_ne!(copy_secret, secret);
+        assert_eq!(
+            secrets
+                .get(&copy_secret)
+                .unwrap()
+                .as_deref()
+                .map(String::as_str),
+            Some("hunter2")
+        );
+
+        // A rule that no longer hides takes its secret along; other edits
+        // keep it.
+        let mut renamed = store.host(switch).unwrap().draft();
+        renamed.name = "switch 2".into();
+        store.update(switch, renamed.clone());
+        run_secret_jobs(&mut store);
+        assert!(secrets.get(&secret).unwrap().is_some());
+        let shown = LoginRule {
+            hidden: false,
+            send: "hunter2".into(),
+            ..password.clone()
+        };
+        store.update(
+            switch,
+            renamed.with_login_rules(vec![enable.clone(), shown]),
+        );
+        run_secret_jobs(&mut store);
+        assert!(secrets.get(&secret).unwrap().is_none());
+
+        // So does deleting the host, or its group.
+        store.remove(copy);
+        run_secret_jobs(&mut store);
+        assert!(secrets.get(&copy_secret).unwrap().is_none());
+        let group = store.insert_group(GroupDraft::new("ops", None));
+        let core = store.insert(HostDraft {
+            group: Some(group),
+            ..enabling("core")
+        });
+        let core_secret = store.host(core).unwrap().login_rule_secret(&password.id);
+        secrets.set(&core_secret, "hunter2").unwrap();
+        store.remove_group(group);
+        run_secret_jobs(&mut store);
+        assert!(secrets.get(&core_secret).unwrap().is_none());
+        let failures: Vec<HostEvent> = store
+            .take_events()
+            .into_iter()
+            .filter(|event| matches!(event, HostEvent::Failed(_)))
+            .collect();
+        assert!(failures.is_empty(), "{failures:?}");
+    }
+
+    #[test]
+    fn only_a_telnet_host_has_login_rules_and_the_form_s_are_tidied() {
+        let rule = LoginRule::new("  Switch>  ", "enable", false);
+        let hidden = LoginRule {
+            send: "hunter2".into(),
+            ..LoginRule::new("Password:", "", true)
+        };
+        let blank = LoginRule::new("  ", "", false);
+        let twin = LoginRule {
+            id: rule.id.clone(),
+            ..LoginRule::new("#", "screen-length 0 temporary", false)
+        };
+        let unnamed = LoginRule {
+            id: "not an id".into(),
+            ..LoginRule::new("Press RETURN", "", false)
+        };
+        let rules = vec![rule.clone(), hidden, blank, twin, unnamed];
+        let telnet = HostDraft::telnet("switch", "10.0.0.5", 23, None)
+            .with_login_rules(rules.clone())
+            .validated()
+            .unwrap();
+        let tidy = &telnet.login_rules;
+        // The blank row goes; an Enter alone once a text shows stays.
+        assert_eq!(tidy.len(), 4, "{tidy:?}");
+        assert_eq!(
+            (tidy[0].id.as_ref(), tidy[0].expect.as_ref()),
+            (rule.id.as_ref(), "Switch>")
+        );
+        assert!(tidy[1].hidden && tidy[1].send.is_empty());
+        assert_ne!(tidy[2].id, rule.id);
+        assert_eq!(
+            (tidy[3].expect.as_ref(), tidy[3].send.as_ref()),
+            ("Press RETURN", "")
+        );
+        assert!(tidy.iter().all(|rule| shellrs_sync::is_rule_id(&rule.id)));
+        let ids: std::collections::HashSet<_> = tidy.iter().map(|rule| &rule.id).collect();
+        assert_eq!(ids.len(), 4);
+
+        let ssh = draft("web", None)
+            .with_login_rules(rules.clone())
+            .validated()
+            .unwrap();
+        assert_eq!(ssh.login_rules, []);
+        let serial = HostDraft::serial("console", "/dev/ttyUSB0", SerialSettings::default(), None)
+            .with_login_rules(rules)
+            .with_backspace(Backspace::ControlH)
+            .validated()
+            .unwrap();
+        assert_eq!(serial.login_rules, []);
+        assert_eq!(serial.backspace, Backspace::ControlH);
     }
 
     #[test]

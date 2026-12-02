@@ -14,13 +14,13 @@ use gpui_shared_string::SharedString;
 use rusqlite::{Connection, params};
 
 use super::{
-    AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, BookmarkSide, Credential,
-    CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl, ForwardDraft,
+    AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
+    Credential, CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl, ForwardDraft,
     ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host, HostDraft,
-    HostGroup, HostId, HostOs, Parity, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings,
-    PublicId, Route, SavedTerminal, SavedTerminalId, SavedTerminalTab, SerialSettings, Snippet,
-    SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, StopBits,
-    TelnetSettings, TerminalGroup, TerminalGroupId, TotpSettings,
+    HostGroup, HostId, HostOs, LoginRule, Parity, Protocol, ProxyCommandSettings, ProxyKind,
+    ProxySettings, PublicId, Route, SavedTerminal, SavedTerminalId, SavedTerminalTab,
+    SerialSettings, Snippet, SnippetCategory, SnippetCategoryId, SnippetDraft, SnippetId,
+    SnippetScope, StopBits, TelnetSettings, TerminalGroup, TerminalGroupId, TotpSettings,
 };
 
 /// SQLite's only integer type is `i64`, so the `u64` ids cross the boundary
@@ -48,7 +48,7 @@ fn from_sql(id: i64) -> u64 {
 /// assistant's model services, 28 their lists of models, 29 同步浏览 per
 /// host, 30 a model service's context size, 31 whether an SSH host offers
 /// the old algorithms too.
-const SCHEMA_VERSION: i64 = 31;
+const SCHEMA_VERSION: i64 = 32;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -97,6 +97,12 @@ const SCHEMA_VERSION: i64 = 31;
 ///     in, a line at a time, `''` for nothing and for every other host.
 ///   - `legacy_algorithms` is set for an SSH host that also offers its
 ///     server the old ciphers and key exchanges (允许旧算法, issue #4).
+///   - `backspace` is what the Backspace key sends in the host's terminal:
+///     `delete` (DEL) or `control-h`.
+/// - **login_rules** are what a Telnet host types once logged in, in
+///   `position` order (issue #188): once the output shows `expect`, `send`
+///   and Enter. A `hidden` rule's is in the keychain, never here, so its
+///   `send` is `''`. They go with their host.
 /// - **host_jumps** lists a host's jump hosts in order. A deleted jump
 ///   host leaves its row behind with no `jump_id`, so the host fails to
 ///   connect rather than skip the hop.
@@ -215,6 +221,7 @@ CREATE TABLE hosts (
     sync_browsing     INTEGER NOT NULL DEFAULT 0 CHECK (sync_browsing IN (0, 1)),
     legacy_algorithms INTEGER NOT NULL DEFAULT 0 CHECK (legacy_algorithms IN (0, 1))
         CHECK (protocol = 'ssh' OR legacy_algorithms = 0),
+    backspace         TEXT NOT NULL DEFAULT 'delete' CHECK (backspace IN ('delete', 'control-h')),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
@@ -339,6 +346,16 @@ CREATE TABLE legacy_servers (
     address TEXT NOT NULL CHECK (address <> ''),
     port    INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
     PRIMARY KEY (address, port)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE login_rules (
+    host_id  INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    rule_id  TEXT NOT NULL CHECK (rule_id <> ''),
+    expect   TEXT NOT NULL,
+    send     TEXT NOT NULL,
+    hidden   INTEGER NOT NULL CHECK (hidden IN (0, 1)) CHECK (hidden = 0 OR send = ''),
+    PRIMARY KEY (host_id, position),
+    UNIQUE (host_id, rule_id)
 ) STRICT, WITHOUT ROWID;";
 
 /// One step from a version to the next: one transaction that ends by
@@ -356,7 +373,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 18] = [
+const STEPS: [(i64, Step); 19] = [
     (
     13,
     // The command snippets.
@@ -602,6 +619,27 @@ CREATE TABLE legacy_servers (
     PRIMARY KEY (address, port)
 ) STRICT, WITHOUT ROWID;
 PRAGMA user_version = 31;
+COMMIT;",
+        ),
+    ),
+    (
+        31,
+        // A Telnet host's login rules (issue #188), none so far; and what
+        // Backspace sends, DEL as it always has.
+        Step::Sql(
+            "BEGIN;
+ALTER TABLE hosts ADD COLUMN backspace         TEXT NOT NULL DEFAULT 'delete' CHECK (backspace IN ('delete', 'control-h'));
+CREATE TABLE login_rules (
+    host_id  INTEGER NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    rule_id  TEXT NOT NULL CHECK (rule_id <> ''),
+    expect   TEXT NOT NULL,
+    send     TEXT NOT NULL,
+    hidden   INTEGER NOT NULL CHECK (hidden IN (0, 1)) CHECK (hidden = 0 OR send = ''),
+    PRIMARY KEY (host_id, position),
+    UNIQUE (host_id, rule_id)
+) STRICT, WITHOUT ROWID;
+PRAGMA user_version = 32;
 COMMIT;",
         ),
     ),
@@ -1075,7 +1113,7 @@ impl HostDatabase {
                  serial_stop_bits, serial_flow, telnet_user_prompt, telnet_pass_prompt, \
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
-                 sync_browsing, legacy_algorithms \
+                 sync_browsing, legacy_algorithms, backspace \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1162,6 +1200,8 @@ impl HostDatabase {
                 host.login_commands = row.get::<_, String>(31)?.into();
                 host.sync_browsing = row.get(33)?;
                 host.legacy_algorithms = row.get(34)?;
+                host.backspace =
+                    Backspace::from_stored(&row.get::<_, String>(35)?).unwrap_or_default();
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1171,6 +1211,7 @@ impl HostDatabase {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         self.load_jumps(&mut hosts)?;
+        self.load_login_rules(&mut hosts)?;
 
         let recent = self
             .connection
@@ -1605,6 +1646,40 @@ impl HostDatabase {
         Ok(())
     }
 
+    /// Give each Telnet host among `hosts` its login rules, in order.
+    fn load_login_rules(&self, hosts: &mut [Host]) -> rusqlite::Result<()> {
+        let index: HashMap<HostId, usize> = hosts
+            .iter()
+            .enumerate()
+            .map(|(ix, host)| (host.id, ix))
+            .collect();
+        let rules = self
+            .connection
+            .prepare(
+                "SELECT host_id, rule_id, expect, send, hidden FROM login_rules \
+                 ORDER BY host_id, position",
+            )?
+            .query_map([], |row| {
+                let host: i64 = row.get(0)?;
+                let rule = LoginRule {
+                    id: row.get::<_, String>(1)?.into(),
+                    expect: row.get::<_, String>(2)?.into(),
+                    send: row.get::<_, String>(3)?.into(),
+                    hidden: row.get(4)?,
+                };
+                Ok((HostId(from_sql(host)), rule))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (host, rule) in rules {
+            if let Some(host) = index.get(&host).map(|ix| &mut hosts[*ix])
+                && host.protocol.is_telnet()
+            {
+                host.login_rules.push(rule);
+            }
+        }
+        Ok(())
+    }
+
     pub fn insert_group(&self, group: &HostGroup) -> rusqlite::Result<()> {
         self.connection.execute(
             "INSERT INTO groups (id, name, parent_id, sort_order, expanded, sync_id, edited_ms) \
@@ -1673,10 +1748,10 @@ impl HostDatabase {
              serial_parity, serial_stop_bits, serial_flow, telnet_user_prompt, \
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
-             proxy_command, sync_browsing, legacy_algorithms) \
+             proxy_command, sync_browsing, legacy_algorithms, backspace) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35)",
+             ?34, ?35, ?36)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1713,9 +1788,11 @@ impl HostDatabase {
                 row.proxy_command,
                 host.sync_browsing,
                 row.legacy_algorithms,
+                host.backspace.as_str(),
             ],
         )?;
-            write_jumps(connection, host)
+            write_jumps(connection, host)?;
+            write_login_rules(connection, host)
         })
     }
 
@@ -1737,7 +1814,8 @@ impl HostDatabase {
              serial_stop_bits = ?19, serial_flow = ?20, telnet_user_prompt = ?21, \
              telnet_pass_prompt = ?22, protocol = ?23, edited_ms = ?24, \
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
-             login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30 WHERE id = ?1",
+             login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30, \
+             backspace = ?31 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1769,9 +1847,11 @@ impl HostDatabase {
                     row.login_commands,
                     row.proxy_command,
                     row.legacy_algorithms,
+                    host.backspace.as_str(),
                 ],
             )?;
-            write_jumps(connection, host)
+            write_jumps(connection, host)?;
+            write_login_rules(connection, host)
         })
     }
 
@@ -2450,6 +2530,32 @@ fn write_jumps(connection: &Connection, host: &Host) -> rusqlite::Result<()> {
         for (position, hop) in (0_i64..).zip(hops) {
             insert.execute(params![id, position, hop.map(|hop| to_sql(hop.0))])?;
         }
+    }
+    Ok(())
+}
+
+/// Record a Telnet host's login rules, in place of whatever was recorded.
+/// Another host has none.
+fn write_login_rules(connection: &Connection, host: &Host) -> rusqlite::Result<()> {
+    let id = to_sql(host.id.0);
+    connection.execute("DELETE FROM login_rules WHERE host_id = ?1", params![id])?;
+    if !host.protocol.is_telnet() {
+        return Ok(());
+    }
+    let mut insert = connection.prepare(
+        "INSERT INTO login_rules (host_id, position, rule_id, expect, send, hidden) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for (position, rule) in (0_i64..).zip(&host.login_rules) {
+        let send = if rule.hidden { "" } else { rule.send.as_ref() };
+        insert.execute(params![
+            id,
+            position,
+            rule.id.as_ref(),
+            rule.expect.as_ref(),
+            send,
+            rule.hidden
+        ])?;
     }
     Ok(())
 }
@@ -3606,16 +3712,107 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(db.load().unwrap().hosts[3].totp, None);
     }
 
-    /// The schema of version 30, as files of that version have it: today's
-    /// without 允许旧算法.
+    /// The schema of version 31, as files of that version have it: today's
+    /// without login rules and what Backspace sends.
+    fn schema_31() -> String {
+        let column = "    backspace         TEXT NOT NULL DEFAULT 'delete' \
+                      CHECK (backspace IN ('delete', 'control-h')),\n";
+        let table = SCHEMA.find("\nCREATE TABLE login_rules").unwrap();
+        let schema = SCHEMA[..table].to_string();
+        assert!(schema.contains(column));
+        schema.replace(column, "")
+    }
+
+    /// The schema of version 30: 31's without 允许旧算法.
     fn schema_30() -> String {
         let column = "    legacy_algorithms INTEGER NOT NULL DEFAULT 0 \
                       CHECK (legacy_algorithms IN (0, 1))\n        \
                       CHECK (protocol = 'ssh' OR legacy_algorithms = 0),\n";
-        let table = SCHEMA.find("\nCREATE TABLE legacy_servers").unwrap();
-        let schema = SCHEMA[..table].to_string();
+        let schema = schema_31();
+        let table = schema.find("\nCREATE TABLE legacy_servers").unwrap();
+        let schema = schema[..table].to_string();
         assert!(schema.contains(column));
         schema.replace(column, "")
+    }
+
+    #[test]
+    fn a_version_31_file_gets_login_rules_and_backspace_and_keeps_its_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 31;\nCOMMIT;",
+                schema_31()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, protocol, \
+                 legacy_algorithms, edited_ms) \
+                 VALUES (1, 'switch', '10.0.0.5', 23, 'no-password', '', 'telnet', 0, 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v31.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        // DEL as before, no rules; nothing else touched.
+        let switch = &db.load().unwrap().hosts[0];
+        assert_eq!(
+            (switch.backspace, switch.login_rules.len(), switch.edited_ms),
+            (Backspace::Delete, 0, 5)
+        );
+    }
+
+    #[test]
+    fn a_telnet_host_keeps_its_login_rules_and_none_is_hidden_here() {
+        let db = HostDatabase::in_memory().unwrap();
+        let rules = vec![
+            LoginRule::new("Switch>", "enable", false),
+            LoginRule::new("Password:", "", true),
+        ];
+        let mut switch = Host::new(
+            HostId(1),
+            HostDraft::telnet("switch", "10.0.0.5", 23, None)
+                .with_login_rules(rules.clone())
+                .with_backspace(Backspace::ControlH),
+        );
+        db.insert_host(&switch).unwrap();
+        let mut web = host(2, "web", None);
+        web.login_rules = rules.clone();
+        db.insert_host(&web).unwrap();
+        let data = db.load().unwrap();
+        assert_eq!(data.hosts[0].login_rules, rules);
+        assert_eq!(data.hosts[0].backspace, Backspace::ControlH);
+        // Only a Telnet host has them.
+        assert_eq!(data.hosts[1].login_rules, []);
+        assert_eq!(data.hosts[1].backspace, Backspace::Delete);
+
+        switch.login_rules.truncate(1);
+        switch.backspace = Backspace::Delete;
+        db.update_host(&switch).unwrap();
+        let data = db.load().unwrap();
+        assert_eq!(data.hosts[0].login_rules, rules[..1]);
+        assert_eq!(data.hosts[0].backspace, Backspace::Delete);
+
+        // What a hidden rule sends is never here, and the rules go with
+        // their host.
+        for wrong in [
+            "INSERT INTO login_rules VALUES (1, 5, 'x1', 'Password:', 'hunter2', 1)",
+            "INSERT INTO login_rules VALUES (1, 6, 'x2', '', '', 2)",
+            "UPDATE hosts SET backspace = '^H' WHERE id = 1",
+        ] {
+            assert!(db.connection.execute(wrong, []).is_err(), "{wrong}");
+        }
+        db.remove_host(HostId(1)).unwrap();
+        let left: i64 = db
+            .connection
+            .query_row("SELECT COUNT(*) FROM login_rules", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     /// The schema of version 29: 30's without a model service's 上下文大小.
@@ -5164,6 +5361,7 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
             "sync_state",
             "sync_pending",
             "ai_providers",
+            "login_rules",
         ] {
             assert!(tables.contains(&table.to_string()), "{table}");
         }

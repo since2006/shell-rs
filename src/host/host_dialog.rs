@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, IndexPath, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, IndexPath, Sizable as _, StyledExt as _,
+    WindowExt as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     collapsible::Collapsible,
@@ -10,7 +11,7 @@ use gpui_kit::component::{
     dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter},
     form::{Field, Form},
     h_flex,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{Input, InputContentType, InputEvent, InputState, Textarea, TextareaState},
     menu::{DropdownMenu as _, PopupMenuItem},
     notification::Notification,
     searchable_list::{SearchableListItem, SearchableVec},
@@ -31,11 +32,12 @@ use crate::secrets::SecretRef;
 
 use super::secret_fields::SecretFields;
 use super::{
-    AuthKind, COMMON_BAUD_RATES, Credential, CredentialId, CredentialKind, DEFAULT_USER, DataBits,
-    ErrorMessage as _, FlowControl, GroupId, Host, HostDraft, HostDraftError, HostId, HostLogin,
-    HostLoginExt, HostStore, KindLabel as _, Parity, Protocol, ProtocolKind, ProxyCommandSettings,
-    ProxyKind, ProxySettings, Route, SSH_PORT, SerialLine, SerialSettings, StopBits, TELNET_PORT,
-    TelnetSettings, TotpLogin, TotpSettings, credential_summary, group_options,
+    AuthKind, Backspace, COMMON_BAUD_RATES, Credential, CredentialId, CredentialKind, DEFAULT_USER,
+    DataBits, ErrorMessage as _, FlowControl, GroupId, Host, HostDraft, HostDraftError, HostId,
+    HostLogin, HostLoginExt, HostStore, KindLabel as _, LoginRule, Parity, Protocol, ProtocolKind,
+    ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT, SerialLine, SerialSettings,
+    StopBits, TELNET_PORT, TelnetSettings, TotpLogin, TotpSettings, credential_summary,
+    group_options,
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
@@ -184,6 +186,55 @@ impl RouteChoice {
 }
 
 /// A host the form offers as a jump host, as it was when the form opened.
+/// A row of a Telnet host's 登录后执行的命令 (issue #188): what to wait
+/// for and what to send, which a password row keeps in the keychain.
+struct RuleRow {
+    /// Names the row's elements; never another row's in the form.
+    row: u64,
+    /// The rule's own id, kept through the edit: a password's keychain
+    /// entry is under it.
+    id: SharedString,
+    expect: Entity<InputState>,
+    /// What it sends; masked while `hidden`.
+    send: Entity<InputState>,
+    hidden: bool,
+    /// For a rule saved as a password: whether the keychain has been read
+    /// back, so that an empty field means none. `None` for every other.
+    saved_loaded: Option<bool>,
+}
+
+/// What the password rules of a commit send, by the rule's id.
+type RulePasswords = Vec<(SharedString, Zeroizing<String>)>;
+
+/// A row for `rule`, `row` naming it; `saved_loaded` as [`RuleRow`] says.
+fn rule_row(
+    row: u64,
+    rule: &LoginRule,
+    saved_loaded: Option<bool>,
+    window: &mut Window,
+    cx: &mut Context<HostForm>,
+) -> RuleRow {
+    let expect = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(t!("host.dialog.login_rule_expect_placeholder"))
+            .default_value(rule.expect.clone())
+    });
+    let send = cx.new(|cx| {
+        InputState::new(window, cx)
+            .masked(rule.hidden)
+            .placeholder(t!("host.dialog.login_rule_send_placeholder"))
+            .default_value(rule.send.clone())
+    });
+    RuleRow {
+        row,
+        id: rule.id.clone(),
+        expect,
+        send,
+        hidden: rule.hidden,
+        saved_loaded,
+    }
+}
+
 #[derive(Clone)]
 struct JumpHost {
     id: HostId,
@@ -298,6 +349,13 @@ pub struct HostForm {
     login_commands: Entity<TextareaState>,
     /// 允许旧算法: an SSH host also offers the old algorithms (issue #4).
     legacy_algorithms: bool,
+    /// What a Telnet host types once logged in, a row per rule.
+    login_rules: Vec<RuleRow>,
+    /// Names the next rule row.
+    next_rule_row: u64,
+    /// What the Backspace key sends in the host's terminal (issue #102),
+    /// in [`Backspace::ALL`]'s order.
+    backspace: Entity<SelectState<Vec<SharedString>>>,
     /// A Telnet host's 自动登录: whether it is on, where it takes the
     /// user name and password from, and the prompts it waits for.
     telnet_auto_login: bool,
@@ -343,12 +401,31 @@ impl HostForm {
         cx: &mut Context<Self>,
     ) -> Self {
         let secrets = store.read(cx).secrets();
-        let (draft, saved_totp, credential_user_value, options, credentials, key_dir, jump_hosts) = {
+        let (
+            draft,
+            saved_totp,
+            rule_secrets,
+            credential_user_value,
+            options,
+            credentials,
+            key_dir,
+            jump_hosts,
+        ) = {
             let read = store.read(cx);
             let editing_host = editing.and_then(|id| read.host(id));
             (
                 editing_host.map(Host::draft),
                 editing_host.map(|host| (host.totp_secret(), host.is_ssh() && host.totp.is_some())),
+                // Where the rules saved as passwords keep them.
+                editing_host
+                    .map(|host| {
+                        host.login_rules
+                            .iter()
+                            .filter(|rule| rule.hidden)
+                            .map(|rule| (rule.id.clone(), host.login_rule_secret(&rule.id)))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default(),
                 // The user an SSH host logs in as with its credential, when
                 // not the credential's.
                 editing_host
@@ -697,6 +774,49 @@ impl HostForm {
                 .placeholder(t!("host.dialog.login_commands_placeholder"))
                 .default_value(draft.login_commands.clone())
         });
+        let login_rules: Vec<RuleRow> = (0_u64..)
+            .zip(&draft.login_rules)
+            .map(|(row, rule)| {
+                let saved = rule_secrets.iter().any(|(id, _)| *id == rule.id);
+                rule_row(row, rule, saved.then_some(false), window, cx)
+            })
+            .collect();
+        let next_rule_row = login_rules.len() as u64;
+        let backspace = cx.new(|cx| {
+            let ix = Backspace::ALL
+                .iter()
+                .position(|each| *each == draft.backspace)
+                .unwrap_or(0);
+            SelectState::new(
+                vec![
+                    t!("host.dialog.backspace_delete"),
+                    t!("host.dialog.backspace_control_h"),
+                ],
+                Some(IndexPath::new(ix)),
+                window,
+                cx,
+            )
+        });
+        // What the rules saved as passwords send, read off the UI thread.
+        if !rule_secrets.is_empty() {
+            let secrets = store.read(cx).secrets();
+            cx.spawn_in(window, async move |this, cx| {
+                let read = cx
+                    .background_executor()
+                    .spawn(async move {
+                        rule_secrets
+                            .into_iter()
+                            .map(|(id, secret)| (id, secrets.get(&secret).ok().flatten()))
+                            .collect::<Vec<_>>()
+                    })
+                    .await;
+                this.update_in(cx, |this, window, cx| {
+                    this.fill_rule_secrets(read, window, cx)
+                })
+                .ok();
+            })
+            .detach();
+        }
 
         let subscriptions = vec![
             cx.observe_in(&credential, window, |this, _, window, cx| {
@@ -793,13 +913,18 @@ impl HostForm {
             notes,
             advanced_open: draft.totp.is_some()
                 || !draft.login_commands.is_empty()
-                || draft.legacy_algorithms,
+                || draft.legacy_algorithms
+                || !draft.login_rules.is_empty()
+                || draft.backspace != Backspace::Delete,
             totp: draft.totp.is_some(),
             totp_secret,
             saved_totp,
             totp_prompt,
             login_commands,
             legacy_algorithms: draft.legacy_algorithms,
+            login_rules,
+            next_rule_row,
+            backspace,
             device,
             baud,
             data_bits,
@@ -1453,7 +1578,7 @@ impl HostForm {
         }
         if self.protocol == ProtocolKind::Serial {
             let draft = match self.serial_draft(self.selected_group(cx), cx) {
-                Ok(draft) => draft,
+                Ok(draft) => draft.with_backspace(self.committed_backspace(cx)),
                 Err(error) => {
                     window.push_notification(form_error_notification(error), cx);
                     return false;
@@ -1530,7 +1655,8 @@ impl HostForm {
             .with_notes(notes)
             .with_totp(totp)
             .with_login_commands(&login_commands)
-            .with_legacy_algorithms(self.committed_legacy_algorithms());
+            .with_legacy_algorithms(self.committed_legacy_algorithms())
+            .with_backspace(self.committed_backspace(cx));
 
         let editing = self.editing;
         self.store.update(cx, |store, cx| {
@@ -1563,8 +1689,14 @@ impl HostForm {
     fn commit_telnet(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let checked = self
             .telnet_draft(self.selected_group(cx), cx)
-            .and_then(|draft| Ok((draft, self.committed_route(cx)?)));
-        let (draft, route) = match checked {
+            .and_then(|draft| {
+                Ok((
+                    draft,
+                    self.committed_route(cx)?,
+                    self.committed_login_rules(cx)?,
+                ))
+            });
+        let (draft, route, (rules, rule_passwords)) = match checked {
             Ok(checked) => checked,
             Err(error) => {
                 window.push_notification(form_error_notification(error), cx);
@@ -1573,7 +1705,11 @@ impl HostForm {
         };
         let proxy_change = self.proxy_change(&route, cx);
         let notes = self.notes.read(cx).value().trim().to_string();
-        let draft = draft.with_route(route).with_notes(notes);
+        let draft = draft
+            .with_route(route)
+            .with_notes(notes)
+            .with_login_rules(rules)
+            .with_backspace(self.committed_backspace(cx));
         let password_change = self
             .telnet_password_typed()
             .then(|| self.telnet_fields.read(cx).password_change(cx))
@@ -1581,20 +1717,38 @@ impl HostForm {
             .map(|change| (draft.password_secret(), change));
         let editing = self.editing;
         self.store.update(cx, |store, cx| {
-            match editing {
+            let id = match editing {
                 Some(id) => {
                     store.update(id, draft, cx);
+                    id
                 }
-                None => {
-                    store.insert(draft, cx);
-                }
-            }
+                None => store.insert(draft, cx),
+            };
             for (secret, change) in password_change.into_iter().chain(proxy_change) {
                 store.save_secret(secret, change, cx);
+            }
+            // A rule's password is the host's own: a new host's is named
+            // once it is saved.
+            for (rule, password) in rule_passwords {
+                if let Some(secret) = store.host(id).map(|host| host.login_rule_secret(&rule)) {
+                    store.save_secret(secret, Some(password.to_string()), cx);
+                }
             }
         });
         self.clear_secrets(window, cx);
         true
+    }
+
+    /// What Backspace sends: a 临时连接 has no 高级设置.
+    fn committed_backspace(&self, cx: &App) -> Backspace {
+        if self.temporary {
+            return Backspace::Delete;
+        }
+        self.backspace
+            .read(cx)
+            .selected_index(cx)
+            .and_then(|ix| Backspace::ALL.get(ix.row).copied())
+            .unwrap_or_default()
     }
 
     /// The dialog is about to close and take the form with it; drop the
@@ -1608,6 +1762,117 @@ impl HostForm {
         ] {
             fields.update(cx, |fields, cx| fields.clear(window, cx));
         }
+        for row in self.login_rules.iter().filter(|row| row.hidden) {
+            row.send
+                .update(cx, |input, cx| input.set_value("", window, cx));
+        }
+    }
+
+    /// Put what the keychain had into the rows saved as passwords. A row
+    /// typed into already wins: the read lands late.
+    fn fill_rule_secrets(
+        &mut self,
+        read: Vec<(SharedString, Option<Zeroizing<String>>)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for (id, value) in read {
+            let Some(row) = self.login_rules.iter_mut().find(|row| row.id == id) else {
+                continue;
+            };
+            if let Some(value) = value
+                && row.send.read(cx).value().is_empty()
+            {
+                row.send
+                    .update(cx, |input, cx| input.set_value(&*value, window, cx));
+            }
+            row.saved_loaded = row.saved_loaded.map(|_| true);
+        }
+        cx.notify();
+    }
+
+    fn add_login_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let row = rule_row(
+            self.next_rule_row,
+            &LoginRule::new("", "", false),
+            None,
+            window,
+            cx,
+        );
+        self.next_rule_row += 1;
+        let expect = row.expect.clone();
+        self.login_rules.push(row);
+        expect.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    fn remove_login_rule(&mut self, row: u64, cx: &mut Context<Self>) {
+        self.login_rules.retain(|each| each.row != row);
+        cx.notify();
+    }
+
+    /// Move a rule one place up, or down.
+    fn move_login_rule(&mut self, row: u64, up: bool, cx: &mut Context<Self>) {
+        let Some(ix) = self.login_rules.iter().position(|each| each.row == row) else {
+            return;
+        };
+        let other = if up { ix.checked_sub(1) } else { Some(ix + 1) };
+        if let Some(other) = other.filter(|other| *other < self.login_rules.len()) {
+            self.login_rules.swap(ix, other);
+            cx.notify();
+        }
+    }
+
+    fn set_login_rule_hidden(
+        &mut self,
+        row: u64,
+        hidden: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(row) = self.login_rules.iter_mut().find(|each| each.row == row) {
+            row.hidden = hidden;
+            row.send
+                .update(cx, |input, cx| input.set_masked(hidden, window, cx));
+            cx.notify();
+        }
+    }
+
+    /// The rules as the form has them, and what the password rules send,
+    /// to write to the keychain once the host is saved; or why not. A
+    /// password row left empty keeps what was saved, while that is still
+    /// being read back; otherwise it needs one.
+    fn committed_login_rules(
+        &self,
+        cx: &App,
+    ) -> Result<(Vec<LoginRule>, RulePasswords), SharedString> {
+        let mut rules = Vec::with_capacity(self.login_rules.len());
+        let mut passwords = Vec::new();
+        for (number, row) in (1_usize..).zip(&self.login_rules) {
+            let send = row.send.read(cx).value();
+            let expect = row.expect.read(cx).value();
+            if row.hidden {
+                if !send.is_empty() {
+                    passwords.push((row.id.clone(), Zeroizing::new(send.to_string())));
+                } else if row.saved_loaded != Some(false) {
+                    return Err(t!(
+                        "host.dialog.login_rule_password_required",
+                        number = number
+                    ));
+                }
+            }
+            rules.push(LoginRule {
+                id: row.id.clone(),
+                expect,
+                send: if row.hidden {
+                    SharedString::default()
+                } else {
+                    send
+                },
+                hidden: row.hidden,
+            });
+        }
+        Ok((rules, passwords))
     }
 
     /// Validate and connect without saving: the host goes into the store's
@@ -2306,9 +2571,7 @@ impl Render for HostForm {
                             .child(Textarea::new(&self.notes).text_sm()),
                     ),
             )
-            .when(self.protocol == ProtocolKind::Ssh, |form| {
-                form.child(self.advanced_field(cx))
-            })
+            .child(self.advanced_field(cx))
         };
         v_flex()
             .gap_3()
@@ -2477,11 +2740,11 @@ impl HostForm {
         )
     }
 
-    /// What 「高级设置」 unfolds: 启用动态验证码 and, once on, the secret and
-    /// the question it answers; what the terminal types once logged in; and
-    /// 允许旧算法.
+    /// What 「高级设置」 unfolds: for an SSH host, 启用动态验证码 and, once
+    /// on, the secret and the question it answers, what the terminal types
+    /// once logged in, and 允许旧算法; for a Telnet host, its login rules;
+    /// and for every host, what Backspace sends.
     fn advanced_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
         let body = v_flex()
             .id("host-advanced-box")
             .w_full()
@@ -2489,23 +2752,162 @@ impl HostForm {
             .p_3()
             .rounded(cx.theme().radius)
             .border_1()
-            .border_color(cx.theme().border)
+            .border_color(cx.theme().border);
+        let body = match self.protocol {
+            ProtocolKind::Ssh => self.ssh_advanced(body, cx),
+            ProtocolKind::Telnet => body.child(self.login_rules_field(cx)),
+            ProtocolKind::Serial => body,
+        };
+        body.child(self.backspace_field())
+    }
+
+    /// 「退格键发送」: DEL, or Ctrl+H for the devices that want it.
+    fn backspace_field(&self) -> impl IntoElement {
+        Form::new().columns(2).child(
+            Field::new()
+                .label(t!("host.dialog.backspace"))
+                .child(Select::new(&self.backspace).id("host-backspace").small())
+                .description(t!("host.dialog.backspace_note")),
+        )
+    }
+
+    /// A Telnet host's 登录后执行的命令: its label with 添加 at the right,
+    /// a row per rule (what to wait for, what to send, whether that is a
+    /// password, and moving or deleting it), and what they do.
+    fn login_rules_field(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let keychain = self.store.read(cx).secrets().is_available();
+        let header = h_flex()
+            .w_full()
+            .justify_between()
+            .items_center()
             .child(
-                Checkbox::new("host-totp")
-                    .label(t!("host.dialog.totp"))
-                    .checked(self.totp)
-                    .small()
-                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                        this.totp = *checked;
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(t!("host.dialog.totp_note")),
-                    ),
+                // Drawn as a field's label is.
+                div()
+                    .text_sm()
+                    .font_medium()
+                    .child(t!("host.dialog.login_commands")),
+            )
+            .child(
+                Button::new("host-login-rule-add")
+                    .xsmall()
+                    .ghost()
+                    .icon(IconName::Plus)
+                    .label(t!("host.dialog.login_rule_add"))
+                    .on_click(cx.listener(|this, _, window, cx| this.add_login_rule(window, cx))),
             );
+        let count = self.login_rules.len();
+        let rows = self.login_rules.iter().enumerate().map(|(ix, row)| {
+            let (id, hidden) = (row.row, row.hidden);
+            h_flex()
+                .id(("host-login-rule", id))
+                .w_full()
+                .gap_1()
+                .child(
+                    div().flex_1().min_w_0().child(
+                        Input::new(&row.expect)
+                            .id(("host-login-rule-expect", id))
+                            .small(),
+                    ),
+                )
+                .child(
+                    div().flex_1().min_w_0().child(
+                        Input::new(&row.send)
+                            .id(("host-login-rule-send", id))
+                            .small()
+                            .when(hidden, |input| {
+                                input.mask_toggle().content_type(InputContentType::Password)
+                            }),
+                    ),
+                )
+                .child(
+                    Checkbox::new(("host-login-rule-hidden", id))
+                        .label(t!("host.dialog.login_rule_hidden"))
+                        .checked(hidden)
+                        .small()
+                        .disabled(!keychain && !hidden)
+                        .on_click(cx.listener(move |this, checked: &bool, window, cx| {
+                            this.set_login_rule_hidden(id, *checked, window, cx)
+                        })),
+                )
+                .child(
+                    Button::new(("host-login-rule-up", id))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::ArrowUp)
+                        .tooltip(t!("host.dialog.login_rule_up"))
+                        .disabled(ix == 0)
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.move_login_rule(id, true, cx)),
+                        ),
+                )
+                .child(
+                    Button::new(("host-login-rule-down", id))
+                        .xsmall()
+                        .ghost()
+                        .icon(IconName::ArrowDown)
+                        .tooltip(t!("host.dialog.login_rule_down"))
+                        .disabled(ix + 1 == count)
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.move_login_rule(id, false, cx)),
+                        ),
+                )
+                .child(
+                    Button::new(("host-login-rule-remove", id))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(crate::app::CatalogIcon::Trash))
+                        .tooltip(t!("host.dialog.login_rule_remove"))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.remove_login_rule(id, cx)),
+                        ),
+                )
+        });
+        let list = if self.login_rules.is_empty() {
+            let empty = t!("host.dialog.login_rules_empty");
+            div()
+                .id("host-login-rules-empty")
+                .test_support()
+                .aria_label(empty.clone())
+                .text_sm()
+                .text_color(muted)
+                .child(empty)
+                .into_any_element()
+        } else {
+            v_flex()
+                .id("host-login-rules")
+                .w_full()
+                .gap_1()
+                .children(rows)
+                .into_any_element()
+        };
+        v_flex().w_full().gap_2().child(header).child(list).child(
+            div()
+                .text_xs()
+                .text_color(muted)
+                .child(t!("host.dialog.login_rules_note")),
+        )
+    }
+
+    /// 「高级设置」 of an SSH host, in `body`.
+    fn ssh_advanced(&self, body: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let muted = cx.theme().muted_foreground;
+        let body = body.child(
+            Checkbox::new("host-totp")
+                .label(t!("host.dialog.totp"))
+                .checked(self.totp)
+                .small()
+                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                    this.totp = *checked;
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(t!("host.dialog.totp_note")),
+                ),
+        );
         body.when(self.totp, |body| {
             body.child(
                 Form::new()

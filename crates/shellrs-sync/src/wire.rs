@@ -38,6 +38,9 @@ pub enum RecordData {
     PrivateKey(Secret),
     /// The secret of the one-time codes of the host with the record's id.
     Totp(Secret),
+    /// What a login rule of a Telnet host sends hidden; its id is
+    /// [`login_rule_secret_id`].
+    LoginRulePassword(Secret),
     /// A model service of the AI assistant.
     AiProvider(AiProviderData),
     /// The API key of the model service with the record's id.
@@ -130,6 +133,54 @@ pub struct HostData {
     /// version wrote has none, which reads as `false`, and an older version
     /// keeps it as it is.
     pub legacy_algorithms: bool,
+    /// What a Telnet host types once logged in, as rules (issue #188);
+    /// empty for nothing, and always for an SSH host. It came after ShellRS
+    /// 0.1.22-beta.4: a copy an older version wrote has none, which reads
+    /// as empty, and an older version keeps it as it is.
+    pub login_rules: Vec<LoginRuleData>,
+    /// What the Backspace key sends. It came after ShellRS 0.1.22-beta.4: a
+    /// copy an older version wrote has none, which reads as DEL, and an
+    /// older version keeps it as it is.
+    pub backspace: Backspace,
+}
+
+/// One of a Telnet host's login rules: once `expect` shows (any text, of
+/// any case; empty for once the output pauses), type `send` and Enter.
+/// What a `hidden` rule sends is a secret record of its own, never here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LoginRuleData {
+    /// 1 to 16 letters and digits, none of the host's other rules'.
+    pub id: String,
+    pub expect: String,
+    /// Empty for a hidden rule.
+    pub send: String,
+    pub hidden: bool,
+}
+
+/// What the Backspace key sends: DEL, as most terminals do, or Ctrl+H,
+/// which some network devices want.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Backspace {
+    #[default]
+    Delete,
+    ControlH,
+}
+
+/// The id of the record holding what the rule `rule` of the host `host`
+/// sends hidden.
+pub fn login_rule_secret_id(host: &str, rule: &str) -> String {
+    format!("{host}_{rule}")
+}
+
+/// The host and the rule of [`login_rule_secret_id`]'s `id`.
+pub fn login_rule_secret_owner(id: &str) -> Option<(&str, &str)> {
+    id.rsplit_once('_')
+        .filter(|(host, rule)| !host.is_empty() && is_rule_id(rule))
+}
+
+/// A login rule's id: 1 to 16 letters and digits.
+pub fn is_rule_id(id: &str) -> bool {
+    (1..=16).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
 /// What the question for a one-time code says; `None` for the usual.
@@ -287,6 +338,7 @@ spelled!(CredentialKind { Password = "password", Key = "key", Agent = "agent" })
 spelled!(Auth { Password = "password", NoPassword = "no-password", Credential = "credential" });
 spelled!(ProxyKind { Http = "http", Socks5 = "socks5" });
 spelled!(ForwardKind { Local = "local", Remote = "remote", Dynamic = "dynamic" });
+spelled!(Backspace { Delete = "delete", ControlH = "control-h" });
 spelled!(AiProtocol {
     Anthropic = "anthropic",
     OpenAi = "openai",
@@ -309,6 +361,7 @@ impl RecordData {
             Self::Passphrase(_) => Kind::SecretPassphrase,
             Self::PrivateKey(_) => Kind::SecretPrivateKey,
             Self::Totp(_) => Kind::SecretTotp,
+            Self::LoginRulePassword(_) => Kind::SecretLoginRule,
             Self::AiProvider(_) => Kind::AiProvider,
             Self::AiKey(_) => Kind::SecretAiKey,
         }
@@ -378,6 +431,12 @@ pub(crate) fn parse(key: &RecordKey, data: &Map) -> Result<RecordData, String> {
         Kind::SecretPassphrase => RecordData::Passphrase(r.secret()?),
         Kind::SecretPrivateKey => RecordData::PrivateKey(r.secret()?),
         Kind::SecretTotp => RecordData::Totp(r.secret()?),
+        Kind::SecretLoginRule => {
+            if login_rule_secret_owner(&key.id).is_none() {
+                return Err("the id is not a login rule's".into());
+            }
+            RecordData::LoginRulePassword(r.secret()?)
+        }
         Kind::AiProvider => RecordData::AiProvider(AiProviderData {
             name: r.name("name")?,
             protocol: r.spelled("protocol", AiProtocol::parse)?,
@@ -474,6 +533,17 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
     };
     let legacy_algorithms = r.later(|r| r.flag("legacy_algorithms"), "legacy_algorithms", false)?
         && protocol == Protocol::Ssh;
+    let login_rules = r.later(parse_login_rules, "login_rules", Vec::new())?;
+    let login_rules = if matches!(protocol, Protocol::Telnet(_)) {
+        login_rules
+    } else {
+        Vec::new()
+    };
+    let backspace = r.later(
+        |r| r.spelled("backspace", Backspace::parse),
+        "backspace",
+        Backspace::Delete,
+    )?;
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -524,7 +594,38 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         totp,
         login_commands,
         legacy_algorithms,
+        login_rules,
+        backspace,
     })
+}
+
+/// A Telnet host's login rules, in order: each an id none of the others
+/// has, and a hidden one sends nothing here.
+fn parse_login_rules(r: &Reader) -> Result<Vec<LoginRuleData>, String> {
+    let Some(Value::Array(items)) = r.0.get("login_rules") else {
+        return Err("login_rules is not a list".into());
+    };
+    let mut rules: Vec<LoginRuleData> = Vec::with_capacity(items.len());
+    for item in items {
+        let Value::Object(fields) = item else {
+            return Err("a login rule is not an object".into());
+        };
+        let rule = Reader(fields);
+        let rule = LoginRuleData {
+            id: rule.string("id")?,
+            expect: rule.string("expect")?,
+            send: rule.string("send")?,
+            hidden: rule.flag("hidden")?,
+        };
+        if !is_rule_id(&rule.id) || rules.iter().any(|other| other.id == rule.id) {
+            return Err("a login rule's id is not its own".into());
+        }
+        if rule.hidden && !rule.send.is_empty() {
+            return Err("a hidden login rule sends what it hides".into());
+        }
+        rules.push(rule);
+    }
+    Ok(rules)
 }
 
 fn parse_forward(r: &Reader) -> Result<ForwardData, String> {
@@ -601,6 +702,8 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "login_commands",
             "command",
             "legacy_algorithms",
+            "login_rules",
+            "backspace",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -636,6 +739,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
         | Kind::SecretPassphrase
         | Kind::SecretPrivateKey
         | Kind::SecretTotp
+        | Kind::SecretLoginRule
         | Kind::SecretAiKey => &["value"],
         Kind::Secret(_) | Kind::Other(_) => &[],
     }
@@ -709,6 +813,23 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             ));
             out.push(("login_commands", json!(host.login_commands)));
             out.push(("legacy_algorithms", json!(host.legacy_algorithms)));
+            out.push((
+                "login_rules",
+                Value::Array(
+                    host.login_rules
+                        .iter()
+                        .map(|rule| {
+                            json!({
+                                "id": rule.id,
+                                "expect": rule.expect,
+                                "send": rule.send,
+                                "hidden": rule.hidden,
+                            })
+                        })
+                        .collect(),
+                ),
+            ));
+            out.push(("backspace", json!(host.backspace.as_str())));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -771,6 +892,7 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
         | RecordData::Passphrase(value)
         | RecordData::PrivateKey(value)
         | RecordData::Totp(value)
+        | RecordData::LoginRulePassword(value)
         | RecordData::AiKey(value) => vec![("value", json!(value.expose()))],
     }
 }
@@ -924,6 +1046,33 @@ pub(crate) mod tests {
             totp: None,
             login_commands: String::new(),
             legacy_algorithms: false,
+            login_rules: Vec::new(),
+            backspace: Backspace::Delete,
+        }
+    }
+
+    /// A Telnet switch that turns `enable` on once logged in, its password
+    /// hidden.
+    pub(crate) fn enabling_switch() -> HostData {
+        HostData {
+            protocol: Protocol::Telnet(TelnetData::default()),
+            port: 23,
+            login_rules: vec![
+                LoginRuleData {
+                    id: "r1".into(),
+                    expect: "Switch>".into(),
+                    send: "enable".into(),
+                    hidden: false,
+                },
+                LoginRuleData {
+                    id: "r2".into(),
+                    expect: "Password:".into(),
+                    send: String::new(),
+                    hidden: true,
+                },
+            ],
+            backspace: Backspace::ControlH,
+            ..ssh_host("switch")
         }
     }
 
@@ -1116,7 +1265,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_record_holding_a_secret_does_not_show_it() {
-        for (_, data) in samples() {
+        for (_, data) in every_field() {
             assert!(!format!("{data:?}").contains("test "), "{data:?}");
         }
     }
@@ -1139,6 +1288,14 @@ pub(crate) mod tests {
         };
         let mut records = samples();
         records.push((RecordKey::new(Kind::Host, "h9"), RecordData::Host(host)));
+        records.push((
+            RecordKey::new(Kind::Host, "h8"),
+            RecordData::Host(enabling_switch()),
+        ));
+        records.push((
+            RecordKey::new(Kind::SecretLoginRule, login_rule_secret_id("h8", "r2")),
+            RecordData::LoginRulePassword(Secret::new("test enable password")),
+        ));
         records.push((
             RecordKey::new(Kind::AiProvider, "p1"),
             RecordData::AiProvider(provider),
@@ -1201,7 +1358,7 @@ pub(crate) mod tests {
                 "sort_order": 0, "protocol": "ssh", "auth": "password",
                 "username": "root", "credential": null, "credential_username": null,
                 "route": "direct", "notes": "", "totp": null, "login_commands": "",
-                "legacy_algorithms": false
+                "legacy_algorithms": false, "login_rules": [], "backspace": "delete"
             })
         );
     }
@@ -1501,6 +1658,93 @@ pub(crate) mod tests {
             fields.insert("login_commands".into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_telnet_host_has_its_login_rules() {
+        let key = RecordKey::new(Kind::Host, "h8");
+        let switch = enabling_switch();
+        let written = write_into(&RecordData::Host(switch.clone()), None);
+        assert_eq!(
+            written["login_rules"],
+            json!([
+                {"id": "r1", "expect": "Switch>", "send": "enable", "hidden": false},
+                {"id": "r2", "expect": "Password:", "send": "", "hidden": true},
+            ])
+        );
+        assert_eq!(parse(&key, &written), Ok(RecordData::Host(switch.clone())));
+
+        // A copy an older version wrote has none, and types DEL.
+        let mut old = written.clone();
+        old.remove("login_rules");
+        old.remove("backspace");
+        let Ok(RecordData::Host(older)) = parse(&key, &old) else {
+            panic!("an older copy is damaged");
+        };
+        assert_eq!(older.login_rules, []);
+        assert_eq!(older.backspace, Backspace::Delete);
+
+        // Only a Telnet host has them.
+        let mut ssh = write_into(&RecordData::Host(ssh_host("web")), None);
+        ssh.insert("login_rules".into(), written["login_rules"].clone());
+        let Ok(RecordData::Host(ssh)) = parse(&key, &ssh) else {
+            panic!("an SSH host with login rules is damaged");
+        };
+        assert_eq!(ssh.login_rules, []);
+
+        let rule = |id: &str, send: &str, hidden: bool| json!({"id": id, "expect": "", "send": send, "hidden": hidden});
+        for wrong in [
+            json!(null),
+            json!("enable"),
+            json!([{"id": "r1"}]),
+            json!([rule("r1", "x", false), rule("r1", "y", false)]),
+            json!([rule("", "x", false)]),
+            json!([rule("r_1", "x", false)]),
+            json!([rule("r1", "hunter2", true)]),
+        ] {
+            let mut fields = written.clone();
+            fields.insert("login_rules".into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_host_says_what_backspace_sends() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        let sending = HostData {
+            backspace: Backspace::ControlH,
+            ..ssh_host("web")
+        };
+        let written = write_into(&RecordData::Host(sending.clone()), None);
+        assert_eq!(written["backspace"], json!("control-h"));
+        assert_eq!(parse(&key, &written), Ok(RecordData::Host(sending)));
+        for wrong in [json!(null), json!("^H"), json!(8)] {
+            let mut fields = written.clone();
+            fields.insert("backspace".into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn what_a_login_rule_hides_is_a_secret_of_its_own() {
+        assert_eq!(login_rule_secret_id("h8", "r2"), "h8_r2");
+        assert_eq!(login_rule_secret_owner("h8_r2"), Some(("h8", "r2")));
+        assert_eq!(login_rule_secret_owner("h8"), None);
+        assert_eq!(login_rule_secret_owner("_r2"), None);
+        let mut fields = Map::new();
+        fields.insert("value".into(), json!("hunter2"));
+        let secret = RecordKey::new(Kind::SecretLoginRule, "h8_r2");
+        let Ok(RecordData::LoginRulePassword(value)) = parse(&secret, &fields) else {
+            panic!("the secret does not read");
+        };
+        assert_eq!(value.expose(), "hunter2");
+        let unowned = RecordKey::new(Kind::SecretLoginRule, "h8");
+        assert!(parse(&unowned, &fields).is_err());
+        assert_eq!(
+            Kind::parse("secret.login_rule"),
+            Some(Kind::SecretLoginRule)
+        );
+        assert!(Kind::SecretLoginRule.is_secret());
     }
 
     #[test]

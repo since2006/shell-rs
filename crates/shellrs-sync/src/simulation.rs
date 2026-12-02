@@ -317,6 +317,7 @@ impl Sim {
             | RecordData::Passphrase(s)
             | RecordData::PrivateKey(s)
             | RecordData::Totp(s)
+            | RecordData::LoginRulePassword(s)
             | RecordData::AiKey(s) => *s = value,
         }
         self.save(d, &key.id, data);

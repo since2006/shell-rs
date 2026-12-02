@@ -290,6 +290,12 @@ fn secret_failure(secret: &SecretRef, writing: bool) -> fn(&str) -> SharedString
         (SecretRef::Totp { .. }, false) => {
             |error| t!("host.store.secret.totp_delete", error = error)
         }
+        (SecretRef::LoginRule { .. }, true) => {
+            |error| t!("host.store.secret.login_rule_write", error = error)
+        }
+        (SecretRef::LoginRule { .. }, false) => {
+            |error| t!("host.store.secret.login_rule_delete", error = error)
+        }
         (SecretRef::AiKey { .. }, true) => {
             |error| t!("host.store.secret.ai_key_write", error = error)
         }

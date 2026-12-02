@@ -58,6 +58,24 @@ pub struct TelnetLogin {
     pub route: LoginRoute,
     /// Telnet 自动登录, when it is on.
     pub auto_login: Option<TelnetAutoLogin>,
+    /// What it types once logged in, in order (the host's login rules).
+    pub rules: Vec<TelnetRule>,
+}
+
+/// One of a Telnet host's login rules, as its connection follows it: once
+/// the output shows `expect` (empty: once it pauses), type `send` and Enter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TelnetRule {
+    pub expect: String,
+    pub send: RuleSend,
+}
+
+/// What a login rule types.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuleSend {
+    Text(String),
+    /// What the keychain holds there, read on the connection's own thread.
+    Secret(SecretRef),
 }
 
 /// What Telnet 自动登录 types, and the prompts it waits for.
@@ -82,6 +100,7 @@ impl TelnetLogin {
             port,
             route: LoginRoute::Direct,
             auto_login: None,
+            rules: Vec::new(),
         }
     }
 
@@ -111,8 +130,21 @@ impl TelnetLogin {
             )),
             None => None,
         };
+        let rules = host
+            .login_rules
+            .iter()
+            .map(|rule| TelnetRule {
+                expect: rule.expect.to_string(),
+                send: if rule.hidden {
+                    RuleSend::Secret(host.login_rule_secret(&rule.id))
+                } else {
+                    RuleSend::Text(rule.send.to_string())
+                },
+            })
+            .collect();
         Self {
             auto_login,
+            rules,
             ..Self::new(address, host.port)
         }
     }

@@ -399,6 +399,12 @@ pub struct Host {
     /// key exchanges OpenSSH has dropped, last (issue #4). Never another
     /// host.
     pub legacy_algorithms: bool,
+    /// What a Telnet host types once logged in, as rules (issue #188), in
+    /// order; empty for nothing, and always for every other host. What a
+    /// hidden rule sends is in the keychain ([`Self::login_rule_secret`]).
+    pub login_rules: Vec<LoginRule>,
+    /// What the Backspace key sends in its terminal.
+    pub backspace: Backspace,
     /// Order among hosts in the same group.
     pub sort_order: i64,
     /// Detected on every successful connection and persisted, so the tree can
@@ -447,6 +453,8 @@ impl Host {
             totp: draft.totp,
             login_commands: draft.login_commands,
             legacy_algorithms: draft.legacy_algorithms,
+            login_rules: draft.login_rules,
+            backspace: draft.backspace,
             sort_order: 0,
             os: None,
             sidebar_tool: None,
@@ -499,6 +507,25 @@ impl Host {
         SecretRef::totp(self.public_id.as_str())
     }
 
+    /// Where what the login rule `rule` sends hidden lives in the keychain:
+    /// keyed by the host and the rule, so a copy of the host gets its own.
+    pub fn login_rule_secret(&self, rule: &str) -> SecretRef {
+        SecretRef::login_rule(self.public_id.as_str(), rule)
+    }
+
+    /// The keychain entries of what its login rules send hidden, for a
+    /// Telnet host that has such rules.
+    pub fn hidden_rule_secrets(&self) -> Vec<SecretRef> {
+        if !self.protocol.is_telnet() {
+            return Vec::new();
+        }
+        self.login_rules
+            .iter()
+            .filter(|rule| rule.hidden)
+            .map(|rule| self.login_rule_secret(&rule.id))
+            .collect()
+    }
+
     /// The editable fields, for pre-filling the host form.
     pub fn draft(&self) -> HostDraft {
         HostDraft {
@@ -515,6 +542,8 @@ impl Host {
             totp: self.totp.clone(),
             login_commands: self.login_commands.clone(),
             legacy_algorithms: self.legacy_algorithms,
+            login_rules: self.login_rules.clone(),
+            backspace: self.backspace,
         }
     }
 
@@ -537,6 +566,92 @@ pub struct TotpSettings {
     /// What the server's question says, matched without regard to case;
     /// `None` for the usual wordings, such as `Verification code`.
     pub prompt: Option<SharedString>,
+}
+
+/// One of a Telnet host's login rules (issue #188, as SecureCRT's and
+/// Xshell's expect and send): once its terminal shows `expect`, type `send`
+/// and Enter. They run in order, from when 自动登录 is done (or the
+/// connection is up, without it).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoginRule {
+    /// Names the rule's keychain entry when it is hidden: 1 to 16 letters
+    /// and digits, none of the host's other rules'. Kept through edits,
+    /// moves and copies of the host.
+    pub id: SharedString,
+    /// What to wait for, matched anywhere in the output since the rule
+    /// before, without regard to case; empty to wait for the output to
+    /// pause.
+    pub expect: SharedString,
+    /// What to type before Enter; empty for Enter alone, and always for a
+    /// hidden rule, whose is in the keychain.
+    pub send: SharedString,
+    /// Whether what it types is a secret (an `enable` password), kept in
+    /// the keychain and never shown.
+    pub hidden: bool,
+}
+
+impl LoginRule {
+    const ID_LEN: usize = 8;
+
+    /// A rule with a new id.
+    pub fn new(
+        expect: impl Into<SharedString>,
+        send: impl Into<SharedString>,
+        hidden: bool,
+    ) -> Self {
+        let id: String = rand::rng()
+            .sample_iter(&Alphanumeric)
+            .take(Self::ID_LEN)
+            .map(char::from)
+            .collect();
+        Self {
+            id: id.into(),
+            expect: expect.into(),
+            send: send.into(),
+            hidden,
+        }
+    }
+
+    /// Whether it does nothing: a row of the form left blank.
+    fn is_blank(&self) -> bool {
+        !self.hidden && self.expect.trim().is_empty() && self.send.is_empty()
+    }
+}
+
+/// What the Backspace key sends in a host's terminal: DEL, as most
+/// terminals do, or Ctrl+H, which some network devices want (an H3C switch
+/// reached with old algorithms, issue #102).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Backspace {
+    #[default]
+    Delete,
+    ControlH,
+}
+
+impl Backspace {
+    pub const ALL: [Backspace; 2] = [Backspace::Delete, Backspace::ControlH];
+
+    /// How the database and sync spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Delete => "delete",
+            Self::ControlH => "control-h",
+        }
+    }
+
+    pub fn from_stored(text: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|backspace| backspace.as_str() == text)
+    }
+
+    /// The byte the key sends.
+    pub fn byte(self) -> u8 {
+        match self {
+            Self::Delete => 0x7f,
+            Self::ControlH => 0x08,
+        }
+    }
 }
 
 /// IPv6 literals are accepted with or without the brackets a URL puts around
@@ -610,6 +725,10 @@ pub struct HostDraft {
     pub login_commands: SharedString,
     /// See [`Host::legacy_algorithms`].
     pub legacy_algorithms: bool,
+    /// See [`Host::login_rules`].
+    pub login_rules: Vec<LoginRule>,
+    /// See [`Host::backspace`].
+    pub backspace: Backspace,
 }
 
 impl HostDraft {
@@ -635,6 +754,8 @@ impl HostDraft {
             totp: None,
             login_commands: SharedString::default(),
             legacy_algorithms: false,
+            login_rules: Vec::new(),
+            backspace: Backspace::Delete,
         }
     }
 
@@ -703,6 +824,17 @@ impl HostDraft {
         self
     }
 
+    /// Type as `rules` say once logged in, for a Telnet host.
+    pub fn with_login_rules(mut self, rules: Vec<LoginRule>) -> Self {
+        self.login_rules = rules;
+        self
+    }
+
+    pub fn with_backspace(mut self, backspace: Backspace) -> Self {
+        self.backspace = backspace;
+        self
+    }
+
     /// The keychain entry this draft would log in with. Matches
     /// [`Host::password_secret`] once the draft is applied.
     pub fn password_secret(&self) -> SecretRef {
@@ -732,7 +864,11 @@ impl HostDraft {
             self.totp = None;
             self.login_commands = SharedString::default();
             self.legacy_algorithms = false;
+        } else {
+            // Only a Telnet host logs in by what its terminal shows.
+            self.login_rules = Vec::new();
         }
+        self.login_rules = tidy_rules(std::mem::take(&mut self.login_rules));
         if let Some(totp) = &mut self.totp {
             let prompt = totp.prompt.as_deref().map(str::trim).unwrap_or_default();
             totp.prompt = (!prompt.is_empty()).then(|| prompt.to_string().into());
@@ -801,8 +937,38 @@ impl HostDraft {
             self.name.clone()
         };
         let notes = self.notes.trim().to_string();
-        Ok(Self::serial(name, self.address, settings, self.group).with_notes(notes))
+        Ok(Self::serial(name, self.address, settings, self.group)
+            .with_notes(notes)
+            .with_backspace(self.backspace))
     }
+}
+
+/// Rules as the form took them: no blank rows, what to wait for without
+/// blanks around it, nothing in what a hidden rule sends, and an id of its
+/// own for each.
+fn tidy_rules(rules: Vec<LoginRule>) -> Vec<LoginRule> {
+    let mut tidy: Vec<LoginRule> = Vec::with_capacity(rules.len());
+    for mut rule in rules {
+        if rule.is_blank() {
+            continue;
+        }
+        rule.expect = rule.expect.trim().to_string().into();
+        if rule.hidden {
+            rule.send = SharedString::default();
+        }
+        let taken = |id: &SharedString| tidy.iter().any(|other| &other.id == id);
+        if !shellrs_sync::is_rule_id(&rule.id) || taken(&rule.id) {
+            loop {
+                let fresh = LoginRule::new("", "", false).id;
+                if !taken(&fresh) {
+                    rule.id = fresh;
+                    break;
+                }
+            }
+        }
+        tidy.push(rule);
+    }
+    tidy
 }
 
 /// Commands to type as the form took them: one line end, and none of the

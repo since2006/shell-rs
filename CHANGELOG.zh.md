@@ -9,6 +9,8 @@
 ### 新增
 
 - 「设置 › 终端 › 终端交互」新增「中键行为」：在终端里按鼠标中键（滚轮按下）时无动作（默认）、粘贴剪贴板或显示菜单，选项同「右键行为」。([#180](https://github.com/since2006/shell-rs/pull/180))
+- Telnet 主机也有「登录后执行的命令」：在「高级设置」里同 SecureCRT、Xshell 写成「等待 / 发送」规则，输出里出现等待的文字就发送这一行，用来登录后自动 `enable`（华为、H3C 是 `super`）、关掉分页等。勾选「密码」的内容只存进系统钥匙串，可以用来回答 enable 的特权密码。([#188](https://github.com/since2006/shell-rs/issues/188), [#102](https://github.com/since2006/shell-rs/issues/102))
+- 主机的「高级设置」新增「退格键发送」：DEL（默认）或 Ctrl+H，给按退格键删不了字的交换机用。SSH、Telnet、串口主机都有。([#102](https://github.com/since2006/shell-rs/issues/102))
 
 ### 改进
 

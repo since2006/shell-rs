@@ -5,6 +5,8 @@
 
 use zeroize::Zeroizing;
 
+use super::text::Unescape;
+
 /// What devices print for a username: Linux's `login:`, Cisco's and
 /// Huawei's `Username:`, and the odd `User Name:`.
 const USER_PROMPTS: [&str; 3] = ["login:", "username:", "user name:"];
@@ -28,17 +30,6 @@ enum Prompt {
     Password,
 }
 
-/// Where the output is in an escape sequence, which is not text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Escape {
-    None,
-    Esc,
-    Csi,
-    /// OSC, DCS and the like, up to BEL or ST.
-    String,
-    StringEsc,
-}
-
 pub(crate) struct AutoLogin {
     user: String,
     password: Option<Zeroizing<String>>,
@@ -46,7 +37,7 @@ pub(crate) struct AutoLogin {
     password_prompts: Vec<String>,
     /// The line the cursor is on, without escape sequences.
     line: Vec<u8>,
-    escape: Escape,
+    unescape: Unescape,
     stage: Stage,
 }
 
@@ -73,7 +64,7 @@ impl AutoLogin {
             user_prompts: prompts(user_prompt, &USER_PROMPTS),
             password_prompts: prompts(password_prompt, &PASSWORD_PROMPTS),
             line: Vec::new(),
-            escape: Escape::None,
+            unescape: Unescape::default(),
             stage: Stage::User,
         }
     }
@@ -84,42 +75,14 @@ impl AutoLogin {
             return;
         }
         for &byte in data {
-            match self.escape {
-                Escape::None => match byte {
-                    0x1b => self.escape = Escape::Esc,
-                    b'\r' | b'\n' => self.line.clear(),
-                    0x08 => {
-                        self.line.pop();
-                    }
-                    0x00..=0x1f | 0x7f => {}
-                    _ => self.line.push(byte),
-                },
-                Escape::Esc => {
-                    self.escape = match byte {
-                        b'[' => Escape::Csi,
-                        b']' | b'P' | b'X' | b'^' | b'_' => Escape::String,
-                        // `ESC ( B` and the like: more to come.
-                        0x20..=0x2f => Escape::Esc,
-                        _ => Escape::None,
-                    }
+            match self.unescape.text(byte) {
+                None => {}
+                Some(b'\r' | b'\n') => self.line.clear(),
+                Some(0x08) => {
+                    self.line.pop();
                 }
-                Escape::Csi => {
-                    if (0x40..=0x7e).contains(&byte) {
-                        self.escape = Escape::None;
-                    }
-                }
-                Escape::String => match byte {
-                    0x07 => self.escape = Escape::None,
-                    0x1b => self.escape = Escape::StringEsc,
-                    _ => {}
-                },
-                Escape::StringEsc => {
-                    self.escape = if byte == b'\\' {
-                        Escape::None
-                    } else {
-                        Escape::String
-                    }
-                }
+                Some(0x00..=0x1f | 0x7f) => {}
+                Some(byte) => self.line.push(byte),
             }
         }
         if self.line.len() > LINE_LIMIT {
@@ -191,7 +154,7 @@ impl AutoLogin {
 }
 
 /// A line typed into the device: Enter is CR, which Telnet sends as CR LF.
-fn line_of(text: &[u8]) -> Zeroizing<Vec<u8>> {
+pub(super) fn line_of(text: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut line = Zeroizing::new(Vec::with_capacity(text.len() + 1));
     line.extend_from_slice(text);
     line.push(b'\r');

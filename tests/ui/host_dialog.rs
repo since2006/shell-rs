@@ -2,7 +2,7 @@
 //! 备注, passwords in the keychain and 测试连接.
 
 use crate::support::*;
-use shellrs::host::SerialSettings;
+use shellrs::host::{Backspace, SerialSettings};
 
 #[gpui_kit::test]
 async fn a_host_without_a_password_says_what_it_tries_and_is_saved_as_such(
@@ -1388,22 +1388,180 @@ async fn a_host_with_one_time_codes_opens_unfolded_and_turning_them_off_forgets_
     assert!(secrets.get(&secret).unwrap().is_none());
 }
 
+/// 「高级设置」 holds what the protocol has: one-time codes and login
+/// commands for SSH, login rules for Telnet, and what Backspace sends for
+/// every host.
 #[gpui_kit::test]
-async fn only_an_ssh_host_has_one_time_codes(cx: &mut TestAppContext) {
+async fn advanced_settings_are_the_protocol_s(cx: &mut TestAppContext) {
     let (handle, _) = open_workspace_with_store(cx, HostStore::empty());
-    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
-    for (protocol, shown) in [(1usize, false), (2usize, false), (0usize, true)] {
+    for (protocol, codes, rules) in [
+        (1usize, false, true),
+        (2usize, false, false),
+        (0usize, true, false),
+    ] {
+        in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
         in_frame(cx, handle, |window, cx| {
             window.within("host-protocol").click(protocol, cx)
         });
+        in_frame(cx, handle, |window, cx| {
+            scroll_dialog_down(window, "host-notes", cx)
+        });
+        in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+        in_frame(cx, handle, |window, cx| {
+            scroll_dialog_down(window, "host-notes", cx)
+        });
         in_frame(cx, handle, |window, _| {
+            assert!(window.try_find("host-advanced").is_some(), "{protocol}");
+            // DEL to begin with.
             assert_eq!(
-                window.try_find("host-advanced").is_some(),
-                shown,
+                window.find("host-backspace").value(),
+                Some("DEL（默认）"),
+                "{protocol}"
+            );
+            assert_eq!(window.try_find("host-totp").is_some(), codes, "{protocol}");
+            assert_eq!(
+                window.try_find("host-login-commands").is_some(),
+                codes,
+                "{protocol}"
+            );
+            assert_eq!(
+                window.try_find("host-login-rule-add").is_some(),
+                rules,
                 "{protocol}"
             );
         });
+        in_frame(cx, handle, |window, cx| window.press("escape", cx));
+        wait_for_dialog_to_close(cx, handle).await;
     }
+}
+
+/// Issue #188 and #102: a Telnet switch's `enable`, its password kept in
+/// the keychain only, and Backspace as Ctrl+H.
+#[gpui_kit::test]
+async fn a_telnet_host_s_login_rules_wait_send_and_keep_a_password_in_the_keychain(
+    cx: &mut TestAppContext,
+) {
+    let secrets = Arc::new(InMemorySecretStore::default());
+    let (handle, workspace) =
+        open_workspace_with_store(cx, HostStore::empty().with_secrets(secrets.clone()));
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.within("host-protocol").click(1usize, cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click("host-address", cx);
+        window.input("10.0.0.5", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(
+            window.find("host-login-rules-empty").label(),
+            Some("还没有命令")
+        );
+        window.click("host-login-rule-add", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click("host-login-rule-add", cx)
+    });
+    // Typed in the wrong order, then the second moved up.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-login-rule-expect", 0_u64), cx);
+        window.input("Password:", cx);
+        window.click(("host-login-rule-hidden", 0_u64), cx);
+        window.click(("host-login-rule-expect", 1_u64), cx);
+        window.input("Switch>", cx);
+        window.click(("host-login-rule-send", 1_u64), cx);
+        window.input("enable", cx);
+        window.click(("host-login-rule-up", 1_u64), cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("host-backspace").click("input", cx)
+    });
+    for key in ["down", "enter"] {
+        in_frame(cx, handle, |window, cx| window.press(key, cx));
+    }
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-backspace").value(), Some("Ctrl+H"));
+        window.click("commit", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(
+            window.find("form-error").label(),
+            Some("第 2 条命令勾选了「密码」，填写要发送的密码")
+        );
+        window.click(("host-login-rule-send", 0_u64), cx);
+        window.input("en4ble", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    let rules: Vec<_> = host
+        .login_rules
+        .iter()
+        .map(|rule| (rule.expect.to_string(), rule.send.to_string(), rule.hidden))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            ("Switch>".to_string(), "enable".to_string(), false),
+            ("Password:".to_string(), String::new(), true),
+        ]
+    );
+    assert_eq!(host.backspace, Backspace::ControlH);
+    // Only in the keychain.
+    let secret = host.login_rule_secret(&host.login_rules[1].id);
+    assert_eq!(
+        secrets.get(&secret).unwrap().as_deref().map(String::as_str),
+        Some("en4ble")
+    );
+    assert!(!format!("{host:?}").contains("en4ble"));
+
+    // It opens unfolded with the rules; an edit keeps the password, and
+    // deleting its rule takes it from the keychain.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", host.id.0), cx);
+        window.dispatch_action(Box::new(EditHost(host.id)), cx)
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(
+            window.find(("host-login-rule-hidden", 1_u64)).checked(),
+            Some(true)
+        );
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    assert!(secrets.get(&secret).unwrap().is_some());
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", host.id.0), cx);
+        window.dispatch_action(Box::new(EditHost(host.id)), cx)
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-backspace").value(), Some("Ctrl+H"));
+        window.click(("host-login-rule-remove", 1_u64), cx);
+        window.within("host-backspace").click("input", cx);
+    });
+    for key in ["up", "enter"] {
+        in_frame(cx, handle, |window, cx| window.press(key, cx));
+    }
+    in_frame(cx, handle, |window, cx| window.click("commit", cx));
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    assert_eq!(host.login_rules.len(), 1);
+    assert_eq!(host.backspace, Backspace::Delete);
+    cx.run_until_parked();
+    assert!(secrets.get(&secret).unwrap().is_none());
 }
 
 #[gpui_kit::test]

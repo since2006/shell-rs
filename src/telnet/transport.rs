@@ -10,11 +10,13 @@ use async_channel::Sender;
 use tokio::io::{AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::sync::mpsc as tokio_mpsc;
 use tokio::time::Instant;
+use zeroize::Zeroizing;
 
 use super::auto_login::AutoLogin;
 use super::local_line::LocalLine;
+use super::login_rules::{GiveUp, LoginRules, PATIENCE, Rule, Step};
 use super::protocol::TelnetSession;
-use crate::host::TelnetLogin;
+use crate::host::{RuleSend, TelnetLogin};
 use crate::i18n::t;
 use crate::ssh::{SshConnector, SshPrompts, describe_login_error, run_terminal_worker};
 use crate::terminal::{
@@ -86,8 +88,28 @@ impl TerminalTransport for TelnetTransport {
                 &auto_login.password_prompt,
             )
         });
+        // What the login rules hide is read here too.
+        let rules = self
+            .login
+            .rules
+            .iter()
+            .map(|rule| {
+                let send = match &rule.send {
+                    RuleSend::Text(text) => Some(Zeroizing::new(text.clone())),
+                    RuleSend::Secret(secret) => self
+                        .connector
+                        .secrets()
+                        .secret(secret)
+                        .ok()
+                        .flatten()
+                        .filter(|value| !value.is_empty()),
+                };
+                Rule::new(&rule.expect, send)
+            })
+            .collect::<Vec<_>>();
+        let rules = (!rules.is_empty()).then(|| LoginRules::new(rules));
         run_terminal_worker(commands, events.clone(), |broker, commands| {
-            self.run_async(initial_size, auto_login, broker, commands, events)
+            self.run_async(initial_size, auto_login, rules, broker, commands, events)
         })
     }
 }
@@ -97,6 +119,7 @@ impl TelnetTransport {
         &self,
         size: TerminalSize,
         mut auto_login: Option<AutoLogin>,
+        mut rules: Option<LoginRules>,
         broker: Arc<SshPrompts>,
         mut commands: tokio_mpsc::UnboundedReceiver<TerminalTransportCommand>,
         events: Sender<TerminalTransportEvent>,
@@ -126,7 +149,20 @@ impl TelnetTransport {
         // When 自动登录 answers the prompt the output ends with, unless more
         // output comes first.
         let mut settle: Option<Instant> = None;
+        // The login rules start once 自动登录 is done, or now without it.
+        let start_rules = |rules: &mut Option<LoginRules>| {
+            if let Some(rules) = rules {
+                rules.start(std::time::Instant::now());
+            }
+        };
+        if auto_login.is_none() {
+            start_rules(&mut rules);
+        }
         loop {
+            let rules_due = rules
+                .as_ref()
+                .and_then(LoginRules::deadline)
+                .map(Instant::from_std);
             tokio::select! {
                 read = reader.read(&mut buffer) => match read {
                     Ok(0) => break,
@@ -143,6 +179,9 @@ impl TelnetTransport {
                             auto_login.output(&received.data);
                             settle = auto_login.waiting().then(|| Instant::now() + SETTLE);
                         }
+                        if let Some(rules) = &mut rules {
+                            rules.output(&received.data, std::time::Instant::now());
+                        }
                         let output = TerminalTransportEvent::Output(received.data);
                         if events.send(output).await.is_err() {
                             break;
@@ -157,6 +196,33 @@ impl TelnetTransport {
                     }
                     if auto_login.as_ref().is_some_and(AutoLogin::is_done) {
                         auto_login = None;
+                        start_rules(&mut rules);
+                    }
+                },
+                () = tokio::time::sleep_until(rules_due.unwrap_or_else(Instant::now)), if rules_due.is_some() => {
+                    let step = rules.as_mut().and_then(|rules| rules.poll(std::time::Instant::now()));
+                    match step {
+                        Some(Step::Type(line)) => send(&mut writer, &session.send(&line)).await?,
+                        Some(Step::GaveUp(why)) => {
+                            let said = match why {
+                                GiveUp::NotShown(expect) => t!(
+                                    "telnet.login_rules.not_shown",
+                                    expect = expect,
+                                    seconds = PATIENCE.as_secs()
+                                ),
+                                GiveUp::NoPassword(number) => {
+                                    t!("telnet.login_rules.no_password", number = number)
+                                }
+                            };
+                            let note = format!("\r\n{said}\r\n").into_bytes();
+                            if events.send(TerminalTransportEvent::Output(note)).await.is_err() {
+                                break;
+                            }
+                        }
+                        None => {}
+                    }
+                    if rules.as_ref().is_some_and(LoginRules::is_done) {
+                        rules = None;
                     }
                 },
                 command = commands.recv() => match command {
@@ -166,6 +232,7 @@ impl TelnetTransport {
                             if watching.is_done() {
                                 auto_login = None;
                                 settle = None;
+                                start_rules(&mut rules);
                             }
                         }
                         if session.server_echoes() {
@@ -242,7 +309,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::host::{AuthKind, Host, HostDraft, HostId, TelnetSettings};
+    use crate::host::{AuthKind, Host, HostDraft, HostId, LoginRule, TelnetSettings};
     use crate::secrets::{InMemorySecretStore, SecretRef, SecretStore as _};
 
     const IAC: u8 = 255;
@@ -293,13 +360,14 @@ mod tests {
 
     /// The terminal's transport for `draft`, running.
     fn launch(draft: HostDraft, keychain: Arc<InMemorySecretStore>) -> Launched {
+        launch_host(&Host::new(HostId(1), draft), keychain)
+    }
+
+    /// The terminal's transport for `host`, running.
+    fn launch_host(host: &Host, keychain: Arc<InMemorySecretStore>) -> Launched {
         let directory = tempfile::tempdir().unwrap();
         let connector = SshConnector::new(directory.path().join("known_hosts"), keychain);
-        let login = TelnetLogin::of(
-            &Host::new(HostId(1), draft),
-            &TelnetSettings::default(),
-            None,
-        );
+        let login = TelnetLogin::of(host, &TelnetSettings::default(), None);
         let transport = TelnetTransportProvider::new(connector)
             .factory_for(&login)
             .create();
@@ -389,6 +457,78 @@ mod tests {
         }
         device.join().unwrap();
         assert!(String::from_utf8_lossy(&output).contains("Welcome"));
+        drop(commands);
+        runner.join().unwrap().unwrap();
+    }
+
+    /// Issue #188 and #102: once logged in, `super` and its password,
+    /// hidden in the keychain, as an H3C switch asks for them.
+    #[test]
+    fn once_logged_in_the_rules_type_what_the_device_waits_for() {
+        let Some(listener) = listen() else { return };
+        let port = listener.local_addr().unwrap().port();
+        let device = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut seen = Vec::new();
+            socket.write_all(&[IAC, WILL, ECHO]).unwrap();
+            socket.write_all(b"\r\nLogin: ").unwrap();
+            read_until(&mut socket, &mut seen, b"admin\r\n");
+            socket.write_all(b"admin\r\nPassword: ").unwrap();
+            read_until(&mut socket, &mut seen, b"hunter2\r\n");
+            // 自动登录 has typed the password: the rules take over, and
+            // a password prompt is theirs now.
+            socket.write_all(b"\r\n\x1b[1m<H3C>\x1b[0m").unwrap();
+            read_until(&mut socket, &mut seen, b"super\r\n");
+            socket.write_all(b"super\r\n Password:").unwrap();
+            read_until(&mut socket, &mut seen, b"en4ble\r\n");
+            socket
+                .write_all(b"\r\nUser privilege level is 3\r\n<H3C>")
+                .unwrap();
+            read_until(&mut socket, &mut seen, b"screen-length disable\r\n");
+            // And nothing more.
+            socket.write_all(b"\r\n<H3C>").unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_millis(1500)))
+                .unwrap();
+            let mut more = [0; 64];
+            match socket.read(&mut more) {
+                Ok(0) => {}
+                Ok(count) => panic!("typed {:?}", String::from_utf8_lossy(&more[..count])),
+                Err(_) => {}
+            }
+        });
+
+        let keychain = Arc::new(InMemorySecretStore::default());
+        keychain
+            .set(&SecretRef::password("admin", "127.0.0.1", port), "hunter2")
+            .unwrap();
+        let hidden = LoginRule::new("password:", "", true);
+        let mut draft =
+            HostDraft::telnet("switch", "127.0.0.1", port, None).with_login_rules(vec![
+                LoginRule::new("<H3C>", "super", false),
+                hidden.clone(),
+                LoginRule::new("", "screen-length disable", false),
+            ]);
+        draft.auth = AuthKind::Password;
+        draft.user = "admin".into();
+        let host = Host::new(HostId(1), draft);
+        keychain
+            .set(&host.login_rule_secret(&hidden.id), "en4ble")
+            .unwrap();
+        let (commands, received, runner) = launch_host(&host, keychain);
+
+        device.join().unwrap();
+        let mut output = Vec::new();
+        while let Ok(event) = received.try_recv() {
+            if let TerminalTransportEvent::Output(bytes) = event {
+                output.extend(bytes);
+            }
+        }
+        // The password went to the device, never to the screen.
+        assert!(!String::from_utf8_lossy(&output).contains("en4ble"));
         drop(commands);
         runner.join().unwrap().unwrap();
     }
