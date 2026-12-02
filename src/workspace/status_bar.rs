@@ -179,9 +179,9 @@ impl RenderOnce for WorkspaceStatus {
         let compact = CompactMode::get(cx);
         // Fixed heights in absolute pixels, independent of 界面字号. The bar
         // centres its contents on the cross axis, so 紧凑模式 drops the
-        // vertical padding to fit 24 pixels; 32 leaves the default padding.
+        // vertical padding to fit 24 pixels; 30 leaves the default padding.
         StatusBar::new()
-            .h(if compact { px(24.) } else { px(32.) })
+            .h(if compact { px(24.) } else { px(30.) })
             .when(compact, |bar| bar.py_0().px_1())
             .left(
                 div()

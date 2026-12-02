@@ -620,7 +620,7 @@ impl Render for ToolSidebar {
 
 /// The switch at the window's right edge: a button per tool `offered` for
 /// the terminal in front, the one the sidebar is showing marked, none while it
-/// is hidden. Its width is fixed in absolute pixels — 42 normally, 34 in
+/// is hidden. Its width is fixed in absolute pixels — 40 normally, 32 in
 /// 紧凑模式 — with the buttons centred inside it; 紧凑模式 also shrinks the
 /// padding, gap and button size.
 ///
@@ -640,7 +640,7 @@ pub fn render_tool_switch(
         .test_support()
         .flex_shrink_0()
         .h_full()
-        .w(if compact { px(34.) } else { px(42.) })
+        .w(if compact { px(32.) } else { px(40.) })
         .items_center()
         .when(compact, |switch| switch.p_0p5().gap_0p5())
         .when(!compact, |switch| switch.p_1().gap_1())

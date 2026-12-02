@@ -17,18 +17,22 @@ use crate::update::UpdateBadge;
 
 use super::sidebar::SidebarMode;
 
-/// The title bar's rem: this platform's default 界面字号, whatever the user
-/// sets it to. The bar's height is fixed in pixels, so all it holds is too:
-/// medium buttons of 2rem with icons in proportion, small ones in 紧凑模式.
-/// The rem stays the default so the fixed bar does not grow with 界面字号;
-/// only the density changes. A size the rem API takes in pixels.
-const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
+/// The title bar's rem, independent of the user's 界面字号: the bar's height
+/// is fixed in pixels, so what it holds is too. gpui-kit draws the window
+/// buttons (最小化/最大化/关闭) itself at a rem-based icon size and a fixed
+/// 34px width we cannot reach; scaling this rem is the one lever we have to
+/// grow their icons with the taller bar. Normal mode uses a larger rem so
+/// those icons — and the other buttons' — fill the 40px bar; 紧凑模式 keeps
+/// the platform default for the 32px bar.
+const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE + 2.);
+const COMPACT_TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
 
-/// Bar height, in absolute pixels: 42 normally, 34 in 紧凑模式. The rem does
+/// Bar height, in absolute pixels: 40 normally, 32 in 紧凑模式. The rem does
 /// not follow 界面字号, so neither does this. The window buttons gpui-kit
-/// draws on Windows and Linux stay their own size inside it.
-const TITLE_BAR_HEIGHT: Pixels = px(42.);
-const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(34.);
+/// draws on Windows and Linux keep their fixed 34px hit area; only their
+/// icons scale with the bar's rem.
+const TITLE_BAR_HEIGHT: Pixels = px(40.);
+const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(32.);
 
 /// The custom title bar (issue #170). On the left the app name, the
 /// sidebar's lists and a new local terminal; on the right the connections
@@ -87,6 +91,11 @@ pub fn render_title_bar(
     // controls from starting a drag.
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
     FixedRem::new(
+        if compact {
+            COMPACT_TITLE_BAR_REM
+        } else {
+            TITLE_BAR_REM
+        },
         TitleBar::new()
             .h(if compact {
                 COMPACT_TITLE_BAR_HEIGHT
@@ -270,16 +279,19 @@ pub fn render_title_bar(
     )
 }
 
-/// `child` laid out and drawn with [`TITLE_BAR_REM`] as its rem instead of
-/// the window's (界面字号). It adds no box of its own: the child's layout
-/// is its layout, as with `deferred`.
+/// `child` laid out and drawn with `rem` as its rem instead of the window's
+/// (界面字号). It adds no box of its own: the child's layout is its layout,
+/// as with `deferred`. The caller picks the rem per 紧凑模式 so the bar's
+/// contents — including gpui-kit's own window buttons — scale with its height.
 struct FixedRem {
+    rem: Pixels,
     child: AnyElement,
 }
 
 impl FixedRem {
-    fn new(child: impl IntoElement) -> Self {
+    fn new(rem: Pixels, child: impl IntoElement) -> Self {
         Self {
+            rem,
             child: child.into_any_element(),
         }
     }
@@ -304,10 +316,9 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
+        let rem = self.rem;
         let child = &mut self.child;
-        let layout_id = window.with_rem_size(Some(TITLE_BAR_REM), |window| {
-            child.request_layout(window, cx)
-        });
+        let layout_id = window.with_rem_size(Some(rem), |window| child.request_layout(window, cx));
         (layout_id, ())
     }
 
@@ -320,8 +331,9 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let rem = self.rem;
         let child = &mut self.child;
-        window.with_rem_size(Some(TITLE_BAR_REM), |window| {
+        window.with_rem_size(Some(rem), |window| {
             child.prepaint(window, cx);
         });
     }
@@ -336,7 +348,8 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let rem = self.rem;
         let child = &mut self.child;
-        window.with_rem_size(Some(TITLE_BAR_REM), |window| child.paint(window, cx));
+        window.with_rem_size(Some(rem), |window| child.paint(window, cx));
     }
 }
