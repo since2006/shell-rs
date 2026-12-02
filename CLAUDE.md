@@ -115,6 +115,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 
 - **内存说了算，写穿。** `HostData` 改内存 → 写库；`HostStore` 调完再 `settle`：失败发 `PersistFailed`、有改动才 `notify`。写失败时内存照样改，绝不静默吞掉。设置同理写穿 `settings.json`。
 - **秘密只进钥匙串**，有守卫测试；`SecretStore` 是阻塞的，只在后台调用；秘密不放进派生了 `Debug` 的结构。ShellRS 保存的私钥在 `keys/`；用户自己的私钥文件从不改动或删除。
+- **Linux 上读不到秘密先解锁 default 钥匙串再读一次**（`secrets/keychain.rs`，issue #190，用户定的）：Fedora 45 起的 Secret Service 是 oo7，它搜不了锁着的钥匙串，里面的秘密回的是「没有」而不是「锁着」，不会弹解锁框（linux-credentials/oo7#614）；自动登录时登录钥匙串开机后一直锁着，保存的 Key、密码看起来每次重启都丢了。解锁框是系统弹的，同保存秘密时。
 - **登录快照在 UI 线程解析**：工作线程拿到的是查好凭据和跳板的 `HostLogin`，不读 store。
 - **对外只给 `PublicId`**，不给内部 id。
 - **改表**：升 `SCHEMA_VERSION`、加一步迁移和「旧库升级后与新库比对」的测试；表都是 `STRICT`；库只往前升，迁移前先备份。推到 main 的迁移步骤就当已发布、不再改（开发版的库已经跑过它），没发版也一样，再加列另起一步。

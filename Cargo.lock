@@ -8394,6 +8394,7 @@ dependencies = [
  "russh",
  "russh-sftp",
  "rust-i18n",
+ "secret-service",
  "semver",
  "serde",
  "serde_json",

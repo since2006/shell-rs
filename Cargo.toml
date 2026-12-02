@@ -156,6 +156,11 @@ global-hotkey = "0.9"
 # `access(2)`: whether the folder ShellRS runs from can take its update.
 libc = "0.2"
 
+# The Secret Service keyring uses, called directly to unlock the default
+# keyring when a secret isn't found: oo7 can't search a locked one (#190).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+secret-service = { version = "5", features = ["crypto-rust"] }
+
 # The Dock icon when running outside an app bundle (`cargo run`), and the
 # menu bar's window menu and about panel. GPUI already builds these crates.
 [target.'cfg(target_os = "macos")'.dependencies]

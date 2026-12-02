@@ -33,10 +33,17 @@ impl KeychainSecretStore {
 
     /// Read a shared application record. Blocking, like the SecretStore API.
     pub(crate) fn read_account(account: &str) -> Result<Option<Zeroizing<String>>> {
-        match Self::account_entry(account)?.get_password() {
+        let entry = Self::account_entry(account)?;
+        let read = || match entry.get_password() {
             Ok(value) => Ok(Some(Zeroizing::new(value))),
             Err(Error::NoEntry) => Ok(None),
             Err(error) => Err(describe(Action::Read, error)),
+        };
+        match read()? {
+            None if unlock_default_keyring().map_err(|error| describe(Action::Read, error))? => {
+                read()
+            }
+            found => Ok(found),
         }
     }
 
@@ -73,6 +80,40 @@ impl SecretStore for KeychainSecretStore {
     fn is_available(&self) -> bool {
         self.available
     }
+}
+
+/// oo7, the Secret Service of Fedora 45 on, can't search a locked keyring:
+/// a secret in one comes back not found rather than locked, so nothing asks
+/// to unlock it (linux-credentials/oo7#614). Logging in automatically leaves
+/// the login keyring locked, and the saved secrets look gone after every
+/// reboot (issue #190). So when one isn't found, the default keyring is
+/// unlocked if it is locked (the system asks for its password, as storing a
+/// secret does) for it to be looked for again. Whether it was unlocked.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn unlock_default_keyring() -> keyring::Result<bool> {
+    use secret_service::{EncryptionType, Error as ServiceError, blocking::SecretService};
+    let failed = |error: ServiceError| match error {
+        ServiceError::Locked | ServiceError::Prompt => Error::NoStorageAccess(Box::new(error)),
+        other => Error::PlatformFailure(Box::new(other)),
+    };
+    let service = SecretService::connect(EncryptionType::Plain).map_err(failed)?;
+    let keyring = match service.get_default_collection() {
+        Ok(keyring) => keyring,
+        Err(ServiceError::NoResult) => return Ok(false),
+        Err(error) => return Err(failed(error)),
+    };
+    if !keyring.is_locked().map_err(failed)? {
+        return Ok(false);
+    }
+    keyring.unlock().map_err(failed)?;
+    Ok(true)
+}
+
+/// Keychain Services and the Windows Credential Manager find a secret
+/// whether or not it is locked.
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn unlock_default_keyring() -> keyring::Result<bool> {
+    Ok(false)
 }
 
 /// 把钥匙串错误说成界面语言的话。`keyring` 的 `Display` 从不打印秘密本身，但仍然只在
