@@ -10,6 +10,7 @@ use alacritty_terminal::vte::{Params, Parser, Perform};
 pub enum ReportButton {
     Left,
     Middle,
+    Right,
     WheelUp,
     WheelDown,
     /// Motion with no button held, which only 1003 asks for.
@@ -53,6 +54,7 @@ pub fn encode(report: MouseReport, mode: TermMode) -> Option<Vec<u8>> {
     let button = match report.button {
         ReportButton::Left => 0,
         ReportButton::Middle => 1,
+        ReportButton::Right => 2,
         ReportButton::None => 3,
         ReportButton::WheelUp => 64,
         ReportButton::WheelDown => 65,
@@ -273,6 +275,10 @@ mod tests {
         assert_eq!(encode(release, sgr()).unwrap(), b"\x1b[<0;3;1m");
         let middle = report(ReportButton::Middle, ReportKind::Press, 0, 4);
         assert_eq!(encode(middle, sgr()).unwrap(), b"\x1b[<1;1;5M");
+        let right = report(ReportButton::Right, ReportKind::Release, 0, 4);
+        assert_eq!(encode(right, sgr()).unwrap(), b"\x1b[<2;1;5m");
+        let right_drag = report(ReportButton::Right, ReportKind::Motion, 0, 4);
+        assert_eq!(encode(right_drag, sgr()).unwrap(), b"\x1b[<34;1;5M");
         let drag = report(ReportButton::Left, ReportKind::Motion, 9, 9);
         assert_eq!(encode(drag, sgr()).unwrap(), b"\x1b[<32;10;10M");
         let wheel = report(ReportButton::WheelDown, ReportKind::Press, 0, 0);
@@ -293,6 +299,8 @@ mod tests {
         let mode = TermMode::MOUSE_REPORT_CLICK;
         let press = report(ReportButton::Left, ReportKind::Press, 2, 0);
         assert_eq!(encode(press, mode).unwrap(), b"\x1b[M #!");
+        let right = report(ReportButton::Right, ReportKind::Press, 2, 0);
+        assert_eq!(encode(right, mode).unwrap(), b"\x1b[M\"#!");
         // A release does not say which button.
         let release = MouseReport {
             control: true,

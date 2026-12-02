@@ -206,8 +206,8 @@ impl TerminalCursorStyle {
 }
 
 /// What clicking a button in a terminal does: 右键行为 or 中键行为. A
-/// program that asked for the mouse hears the middle button instead, unless
-/// Shift is held; the right button it never hears.
+/// program that asked for the mouse hears the button instead, unless Shift
+/// is held, as in xterm (issue #89).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClickAction {

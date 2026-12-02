@@ -1576,10 +1576,14 @@ async fn programs_that_ask_for_the_mouse_hear_clicks_and_the_wheel(cx: &mut Test
     take_written(cx, handle, &factory, "\x1b[<64;5;2M").await;
 }
 
-/// 中键行为 makes way for a program that asked for the mouse: it hears the
-/// middle button and nothing is pasted, unless Shift is held, as in xterm.
+/// 中键行为 and 右键行为 make way for a program that asked for the mouse:
+/// it hears the middle and the right button, and nothing is pasted and no
+/// menu opens, unless Shift is held, as in xterm (issue #89: herdr's own
+/// menu on its tabs).
 #[gpui_kit::test]
-async fn a_program_that_asked_for_the_mouse_hears_the_middle_button(cx: &mut TestAppContext) {
+async fn a_program_that_asked_for_the_mouse_hears_the_middle_and_right_buttons(
+    cx: &mut TestAppContext,
+) {
     let (handle, workspace, factory) =
         terminal_printing(cx, "\x1b[?1000h\x1b[?1006hmouse on", "mouse on").await;
     cx.update(|cx| {
@@ -1592,18 +1596,30 @@ async fn a_program_that_asked_for_the_mouse_hears_the_middle_button(cx: &mut Tes
         });
         cx.write_to_clipboard(ClipboardItem::new_string("剪贴板".into()));
     });
-    let middle_click = |cx: &mut TestAppContext, modifiers: gpui_kit::Modifiers| {
+    let click = |cx: &mut TestAppContext, button: MouseButton, modifiers: gpui_kit::Modifiers| {
         in_frame(cx, handle, |window, cx| {
             let cell = cell_center(window, &factory, 2, 0);
-            button_click_at(window, cell, MouseButton::Middle, modifiers, cx);
+            button_click_at(window, cell, button, modifiers, cx);
         });
     };
 
-    middle_click(cx, gpui_kit::Modifiers::none());
+    click(cx, MouseButton::Middle, gpui_kit::Modifiers::none());
     take_written(cx, handle, &factory, "\x1b[<1;3;1M\x1b[<1;3;1m").await;
 
-    middle_click(cx, gpui_kit::Modifiers::shift());
+    click(cx, MouseButton::Middle, gpui_kit::Modifiers::shift());
     take_written(cx, handle, &factory, "剪贴板").await;
+
+    click(cx, MouseButton::Right, gpui_kit::Modifiers::none());
+    take_written(cx, handle, &factory, "\x1b[<2;3;1M\x1b[<2;3;1m").await;
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("popup-menu").is_none())
+    });
+
+    click(cx, MouseButton::Right, gpui_kit::Modifiers::shift());
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("popup-menu").is_some())
+    });
+    assert_eq!(factory.written_text(), "");
 }
 
 /// A program that turned on every motion (1003) and turns it off as 1000

@@ -1054,7 +1054,11 @@ impl TerminalView {
             self.engine.read(cx).write(bytes);
         }
         self.reported_cell = Some(cell);
-        if kind == ReportKind::Press && matches!(button, ReportButton::Left | ReportButton::Middle)
+        if kind == ReportKind::Press
+            && matches!(
+                button,
+                ReportButton::Left | ReportButton::Middle | ReportButton::Right
+            )
         {
             self.reported_button = Some(button);
         }
@@ -1147,7 +1151,8 @@ impl TerminalView {
         self.engine.read(cx).prepare_for_user_input();
     }
 
-    /// Right-clicking does what 右键行为 says.
+    /// Right-clicking does what 右键行为 says, unless the program asked
+    /// for the mouse: the terminal element tells it and stops the click.
     fn right_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let action = TerminalInteraction::current(cx).right_click;
         self.click(action, event, window, cx);
@@ -2064,7 +2069,9 @@ impl Element for TerminalElement {
         }
 
         // A click opens a link with ⌘ held; otherwise it goes to the program
-        // that asked for the mouse, or selects text.
+        // that asked for the mouse, or selects text. The program hears the
+        // middle and the right button too, as in xterm; when it does not,
+        // they go on to 中键行为 and 右键行为.
         window.on_mouse_event({
             let (hitbox, view, links) = (hitbox.clone(), view.clone(), links.clone());
             move |event: &MouseDownEvent, phase, window, cx| {
@@ -2077,6 +2084,7 @@ impl Element for TerminalElement {
                 let button = match event.button {
                     MouseButton::Left => ReportButton::Left,
                     MouseButton::Middle => ReportButton::Middle,
+                    MouseButton::Right => ReportButton::Right,
                     _ => return,
                 };
                 if button == ReportButton::Left
@@ -2158,6 +2166,7 @@ impl Element for TerminalElement {
                 let button = match event.button {
                     MouseButton::Left => ReportButton::Left,
                     MouseButton::Middle => ReportButton::Middle,
+                    MouseButton::Right => ReportButton::Right,
                     _ => return,
                 };
                 let cell = viewport.nearest_cell(event.position);
