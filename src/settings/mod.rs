@@ -4,6 +4,7 @@ mod app_theme;
 mod apply;
 mod assistant_page;
 mod background_images;
+mod compact;
 mod highlight_rules;
 mod local_shell_editor;
 mod model;
@@ -15,6 +16,7 @@ mod sync_page;
 mod terminal_themes;
 
 pub use apply::apply;
+pub use compact::CompactMode;
 pub use model::{
     AnalyticsSettings, AppSettings, Appearance, AssistantApproval, AssistantRunIn,
     AssistantSettings, BackgroundImageSettings, Choice, DEFAULT_BACKGROUND_OPACITY,

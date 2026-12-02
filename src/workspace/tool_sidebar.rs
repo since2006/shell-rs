@@ -24,6 +24,7 @@ use crate::netstat::NetstatPanel;
 use crate::processes::{Process, ProcessDetails, ProcessPanel, ProcessSort};
 use crate::project::ProjectPanel;
 use crate::services::{Service, ServicePanel};
+use crate::settings::CompactMode;
 use crate::snippets::SnippetPanel;
 use crate::terminal::{ExecTarget, LocalTerminalId, RemoteTerminalId, TerminalView};
 use crate::tmux::{TmuxPanel, TmuxTable};
@@ -619,7 +620,9 @@ impl Render for ToolSidebar {
 
 /// The switch at the window's right edge: a button per tool `offered` for
 /// the terminal in front, the one the sidebar is showing marked, none while it
-/// is hidden.
+/// is hidden. Its width is fixed in absolute pixels — 40 normally, 32 in
+/// 紧凑模式 — with the buttons centred inside it; 紧凑模式 also shrinks the
+/// padding, gap and button size.
 ///
 /// The workspace draws it beside the dock area rather than in the right
 /// dock, which goes off screen whole when it is hidden. The buttons do not
@@ -631,19 +634,23 @@ pub fn render_tool_switch(
     target: &FocusHandle,
     cx: &App,
 ) -> impl IntoElement {
+    let compact = CompactMode::get(cx);
     v_flex()
         .id("tool-switch")
         .test_support()
         .flex_shrink_0()
         .h_full()
-        .p_1()
-        .gap_1()
+        .w(if compact { px(32.) } else { px(40.) })
+        .items_center()
+        .when(compact, |switch| switch.p_0p5().gap_0p5())
+        .when(!compact, |switch| switch.p_1().gap_1())
         .bg(cx.theme().sidebar)
         .border_l_1()
         .border_color(cx.theme().sidebar_border)
         .children(offered.iter().map(|&tool| {
             let target = target.clone();
             Button::new(tool.button_id())
+                .when(compact, |button| button.small())
                 .ghost()
                 .icon(tool.icon())
                 .selected(showing == Some(tool))

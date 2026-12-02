@@ -1,8 +1,9 @@
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Selectable as _, TitleBar,
+    ActiveTheme as _, IconName, Selectable as _, Sizable as _, TitleBar,
     button::{Button, ButtonGroup, ButtonVariants as _},
     h_flex,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
@@ -10,19 +11,28 @@ use crate::app::{
     ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleHostPanel, ToggleTheme,
 };
 use crate::i18n::t;
-use crate::settings::DEFAULT_INTERFACE_FONT_SIZE;
+use crate::settings::{CompactMode, DEFAULT_INTERFACE_FONT_SIZE};
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
 
 use super::sidebar::SidebarMode;
 
-/// The title bar's rem: this platform's default 界面字号, whatever the user
-/// sets it to. The bar is a fixed 34 pixels high, so all it holds is too:
-/// medium buttons of 32 pixels with 16-pixel icons on macOS and Linux, 28
-/// and 14 on Windows (16 looked too large there), where a larger interface
-/// size drew buttons taller than the bar; the window buttons on Windows and
-/// Linux along with them. A size the rem API takes in pixels.
-const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
+/// The title bar's rem, independent of the user's 界面字号: the bar's height
+/// is fixed in pixels, so what it holds is too. gpui-kit draws the window
+/// buttons (最小化/最大化/关闭) itself at a rem-based icon size and a fixed
+/// 34px width we cannot reach; scaling this rem is the one lever we have to
+/// grow their icons with the taller bar. Normal mode uses a larger rem so
+/// those icons — and the other buttons' — fill the 40px bar; 紧凑模式 keeps
+/// the platform default for the 32px bar.
+const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE + 2.);
+const COMPACT_TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
+
+/// Bar height, in absolute pixels: 40 normally, 32 in 紧凑模式. The rem does
+/// not follow 界面字号, so neither does this. The window buttons gpui-kit
+/// draws on Windows and Linux keep their fixed 34px hit area; only their
+/// icons scale with the bar's rem.
+const TITLE_BAR_HEIGHT: Pixels = px(40.);
+const COMPACT_TITLE_BAR_HEIGHT: Pixels = px(32.);
 
 /// The custom title bar (issue #170). On the left the app name, the
 /// sidebar's lists and a new local terminal; on the right the connections
@@ -31,10 +41,11 @@ const TITLE_BAR_REM: Pixels = px(DEFAULT_INTERFACE_FONT_SIZE);
 /// focus handle) so the workspace handles it even when nothing is focused.
 ///
 /// The buttons keep their default, medium size, as the right sidebar's
-/// tool switch does: small ones drew the icons too small. The whole bar,
-/// the window buttons gpui-kit draws on Windows and Linux included, is laid
-/// out at [`TITLE_BAR_REM`]: window chrome the same at every 界面字号, as
-/// the bar's height is.
+/// tool switch does: small ones drew the icons too small. 紧凑模式 is the
+/// exception: it shortens the bar and uses small buttons throughout. The
+/// whole bar, the window buttons gpui-kit draws on Windows and Linux
+/// included, is laid out at [`TITLE_BAR_REM`]: window chrome the same at
+/// every 界面字号, as the bar's height is.
 ///
 /// `sidebar` is what the left dock is showing, or `None` while it is hidden;
 /// `forwards` is how many port forwards are running, which only assistive
@@ -48,6 +59,7 @@ pub fn render_title_bar(
     cx: &App,
 ) -> impl IntoElement {
     let dark = cx.theme().is_dark();
+    let compact = CompactMode::get(cx);
     let (lists, new_local, quick, temporary, theme, show_update, settings) = (
         target.clone(),
         target.clone(),
@@ -64,6 +76,7 @@ pub fn render_title_bar(
         |id: &'static str, icon: CatalogIcon, mode: SidebarMode, name: SharedString| {
             let showing = sidebar == Some(mode);
             let button = Button::new(id).icon(icon).selected(showing);
+            let button = if compact { button.small() } else { button };
             if showing {
                 button.tooltip_with_action(
                     t!("workspace.title_bar.hide_sidebar"),
@@ -78,11 +91,22 @@ pub fn render_title_bar(
     // controls from starting a drag.
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
     FixedRem::new(
+        if compact {
+            COMPACT_TITLE_BAR_REM
+        } else {
+            TITLE_BAR_REM
+        },
         TitleBar::new()
+            .h(if compact {
+                COMPACT_TITLE_BAR_HEIGHT
+            } else {
+                TITLE_BAR_HEIGHT
+            })
             .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(
                 h_flex()
-                    .gap_3()
+                    .when(compact, |flex| flex.gap_2())
+                    .when(!compact, |flex| flex.gap_3())
                     .child(
                         div()
                             .text_sm()
@@ -98,6 +122,7 @@ pub fn render_title_bar(
                                 // marked while that list is up, and a hidden
                                 // sidebar marks none.
                                 ButtonGroup::new("sidebar-mode")
+                                    .when(compact, |group| group.small())
                                     .ghost()
                                     .child(
                                         list_button(
@@ -155,6 +180,7 @@ pub fn render_title_bar(
                                 // A command beside the lists, not one of them:
                                 // outside their group, so it is never marked.
                                 Button::new("new-local-terminal")
+                                    .when(compact, |button| button.small())
                                     .ghost()
                                     .icon(CatalogIcon::Terminal)
                                     .accessibility_label(t!("workspace.title_bar.local_terminal"))
@@ -172,11 +198,13 @@ pub fn render_title_bar(
             .child(
                 h_flex()
                     .justify_end()
-                    .px_2()
+                    .when(compact, |flex| flex.px_1())
+                    .when(!compact, |flex| flex.px_2())
                     .gap_1()
                     .on_mouse_down(MouseButton::Left, no_drag)
                     .child(
                         Button::new("title-quick-connect")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(IconName::Search)
                             .tooltip(t!("workspace.title_bar.quick_connect"))
@@ -189,6 +217,7 @@ pub fn render_title_bar(
                         // Saved hosts are made in the host list; up here is the
                         // quick way in, to a host that is not saved.
                         Button::new("temporary-connection")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(CatalogIcon::Zap)
                             .accessibility_label(t!("workspace.title_bar.temporary_connection"))
@@ -201,6 +230,7 @@ pub fn render_title_bar(
                         // The one coloured button up here, in the colour of
                         // what it says: the only sign that an update waits.
                         Button::new("update-available")
+                            .when(compact, |button| button.small())
                             .custom(tinted(
                                 if update.trouble {
                                     cx.theme().warning
@@ -218,6 +248,7 @@ pub fn render_title_bar(
                     }))
                     .child(
                         Button::new("theme-toggle")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(if dark { IconName::Sun } else { IconName::Moon })
                             .tooltip(if dark {
@@ -231,6 +262,7 @@ pub fn render_title_bar(
                     )
                     .child(
                         Button::new("open-settings")
+                            .when(compact, |button| button.small())
                             .ghost()
                             .icon(CatalogIcon::Settings)
                             .accessibility_label(t!("workspace.title_bar.settings"))
@@ -247,16 +279,19 @@ pub fn render_title_bar(
     )
 }
 
-/// `child` laid out and drawn with [`TITLE_BAR_REM`] as its rem instead of
-/// the window's (界面字号). It adds no box of its own: the child's layout
-/// is its layout, as with `deferred`.
+/// `child` laid out and drawn with `rem` as its rem instead of the window's
+/// (界面字号). It adds no box of its own: the child's layout is its layout,
+/// as with `deferred`. The caller picks the rem per 紧凑模式 so the bar's
+/// contents — including gpui-kit's own window buttons — scale with its height.
 struct FixedRem {
+    rem: Pixels,
     child: AnyElement,
 }
 
 impl FixedRem {
-    fn new(child: impl IntoElement) -> Self {
+    fn new(rem: Pixels, child: impl IntoElement) -> Self {
         Self {
+            rem,
             child: child.into_any_element(),
         }
     }
@@ -281,10 +316,9 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
+        let rem = self.rem;
         let child = &mut self.child;
-        let layout_id = window.with_rem_size(Some(TITLE_BAR_REM), |window| {
-            child.request_layout(window, cx)
-        });
+        let layout_id = window.with_rem_size(Some(rem), |window| child.request_layout(window, cx));
         (layout_id, ())
     }
 
@@ -297,8 +331,9 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let rem = self.rem;
         let child = &mut self.child;
-        window.with_rem_size(Some(TITLE_BAR_REM), |window| {
+        window.with_rem_size(Some(rem), |window| {
             child.prepaint(window, cx);
         });
     }
@@ -313,7 +348,8 @@ impl Element for FixedRem {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let rem = self.rem;
         let child = &mut self.child;
-        window.with_rem_size(Some(TITLE_BAR_REM), |window| child.paint(window, cx));
+        window.with_rem_size(Some(rem), |window| child.paint(window, cx));
     }
 }

@@ -223,12 +223,16 @@ pub struct InterfaceSettings {
     /// 界面字号: the base font in pixels, which the interface's text and
     /// spacing follow. Terminals have their own.
     pub font_size: f32,
+    /// 紧凑模式: tighter chrome and narrower sidebars, so the work area
+    /// gets more of the window. Off until the user turns it on.
+    pub compact_mode: bool,
 }
 
 impl Default for InterfaceSettings {
     fn default() -> Self {
         Self {
             font_size: DEFAULT_INTERFACE_FONT_SIZE,
+            compact_mode: false,
         }
     }
 }
@@ -1193,11 +1197,26 @@ mod tests {
             (f32::NAN, default),
         ] {
             let settings = AppSettings {
-                interface: InterfaceSettings { font_size: written },
+                interface: InterfaceSettings {
+                    font_size: written,
+                    ..InterfaceSettings::default()
+                },
                 ..AppSettings::default()
             };
             assert_eq!(settings.normalized().interface.font_size, kept, "{written}");
         }
+    }
+
+    /// 紧凑模式: off on a fresh install and on settings written by a
+    /// version that did not have it; on only when asked for.
+    #[test]
+    fn compact_mode_is_off_until_turned_on() {
+        assert!(!AppSettings::default().interface.compact_mode);
+        let settings: AppSettings = serde_json::from_str(r#"{"interface":{}}"#).unwrap();
+        assert!(!settings.interface.compact_mode);
+        let settings: AppSettings =
+            serde_json::from_str(r#"{"interface":{"compact_mode":true}}"#).unwrap();
+        assert!(settings.interface.compact_mode);
     }
 
     /// 最大同时传输数量: three unless the file says otherwise, and never

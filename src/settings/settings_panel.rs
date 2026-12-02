@@ -366,6 +366,7 @@ impl Category {
 /// 外观.
 fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     let store = &panel.store;
+    let (compact_reader, compact_writer) = (store.clone(), store.clone());
     vec![
         SettingGroup::new()
             .title(t!("settings.appearance.interface"))
@@ -397,6 +398,20 @@ fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
                 )
                 .description(t!("settings.appearance.font_size_description"))
                 .keywords(keywords(t!("settings.appearance.font_size_keywords"))),
+                SettingItem::new(
+                    t!("settings.appearance.compact_mode"),
+                    SettingField::switch(
+                        move |cx| compact_reader.read(cx).settings().interface.compact_mode,
+                        move |on, cx| {
+                            compact_writer.update(cx, |store, cx| {
+                                store.update(|settings| settings.interface.compact_mode = on, cx)
+                            });
+                        },
+                    )
+                    .default_value(false),
+                )
+                .description(t!("settings.appearance.compact_mode_description"))
+                .keywords(keywords(t!("settings.appearance.compact_mode_keywords"))),
             ]),
         SettingGroup::new()
             .title(t!("settings.appearance.theme"))
