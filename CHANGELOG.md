@@ -4,6 +4,17 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.6]
+
+### Improved
+
+- The tool switch is a little narrower: 2 pixels of space beside its buttons instead of 4, as in Compact mode. The buttons keep their size.
+- When the AI assistant can’t read an API key from the system keychain (the keychain is locked, its unlock prompt was dismissed and the like), the conversation says why. The request used to go out anyway and come back as “The API key was rejected”. ([#190](https://github.com/since2006/shell-rs/issues/190))
+
+### Fixed
+
+- On Linux, when logging in doesn’t unlock the keychain (with automatic login, say) on Fedora 45 and other distributions whose system keychain is oo7, the AI assistant’s API keys, host passwords and other saved secrets seemed to be gone after every restart and had to be entered again. ShellRS now asks the system to unlock the keychain when one isn’t found, so its unlock prompt comes up once, the first time one is needed after logging in. ([#190](https://github.com/since2006/shell-rs/issues/190))
+
 ## [0.1.22-beta.5]
 
 ### Added
