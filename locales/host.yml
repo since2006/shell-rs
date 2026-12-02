@@ -332,8 +332,8 @@ host.dialog.shell_only:
   zh-CN: 网络设备 / 受限 Shell
   en: Network device / restricted shell
 host.dialog.shell_only_note:
-  zh-CN: 适用于交换机、路由器、防火墙等：只打开终端，不探测系统，右侧栏不在设备上执行命令。
-  en: "For switches, routers, firewalls and the like: only the terminal opens. The system isn’t detected, and the right sidebar runs no commands on the device."
+  zh-CN: 适用于交换机、路由器、防火墙等：只打开终端，不探测系统等。
+  en: "For switches, routers, firewalls and the like: opens only the terminal, without detecting the system and so on."
 host.dialog.login_commands:
   zh-CN: 登录后执行的命令
   en: Commands after login
