@@ -42,7 +42,7 @@ use super::recording::RecordingOutcome;
 use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
 use super::{
-    RightClick, SearchDirection, SharedTerminalTransportFactory, TerminalBackground,
+    MiddleClick, RightClick, SearchDirection, SharedTerminalTransportFactory, TerminalBackground,
     TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput, TerminalInputEvent,
     TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalSnapshot, TerminalStatus,
     TerminalTheme, ZmodemReply,
@@ -1159,6 +1159,23 @@ impl TerminalView {
         }
     }
 
+    /// Middle-clicking does what 中键行为 says.
+    fn middle_click(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match TerminalInteraction::current(cx).middle_click {
+            MiddleClick::Nothing => {}
+            MiddleClick::Paste => {
+                self.focus(window, cx);
+                self.paste_clipboard(cx);
+            }
+            MiddleClick::Menu => self.open_context_menu(event, window, cx),
+        }
+    }
+
     fn open_context_menu(
         &mut self,
         event: &MouseDownEvent,
@@ -1439,6 +1456,7 @@ impl Render for TerminalView {
             }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::right_click))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::middle_click))
             .on_drop(cx.listener(Self::drop_files))
             .child(element)
             .when_some(context_menu, |terminal, (menu, position)| {
