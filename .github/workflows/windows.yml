@@ -71,6 +71,7 @@ on:
       - "build.rs"
       - ".cargo/config.toml"
       - "scripts/windows-runtime.ps1"
+      - "scripts/windows-conpty.ps1"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -93,6 +94,10 @@ jobs:
       - uses: ilammy/setup-nasm@v1
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      # The ConPTY the release puts beside shellrs.exe (issue #189), beside
+      # the test programs: the local terminals below start on it too.
+      - run: ./scripts/windows-conpty.ps1 target/debug/deps
+        shell: pwsh
       - run: "cargo test --locked --lib ssh::"
       - run: "cargo test --locked -p shellrs-ssh -- --skip sftp::"
       - run: "cargo test --locked --test ui connection::"
