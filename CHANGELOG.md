@@ -4,6 +4,17 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.7]
+
+### Added
+
+- Line delay and character delay (in milliseconds) in a host’s Advanced settings, as in Xshell and SecureCRT, for devices that drop characters from a paste (a switch on a serial line, say): pastes, the compose pane, snippets and history commands go line by line and character by character, waiting the line delay after each line’s Enter and the character delay between the characters of a line. With both at 0 (the default), everything goes at once, as before; pressing a key such as Ctrl+C meanwhile stops the rest. SSH, Telnet and serial hosts have them. ([#55](https://github.com/since2006/shell-rs/pull/55))
+
+### Fixed
+
+- On Windows, the mouse wheel didn’t scroll full-screen programs such as Pi in a local terminal (Git Bash, PowerShell) and went to them as the Up and Down keys instead. The installer and the portable version now come with Microsoft’s ConPTY (the console host Windows Terminal uses), and local terminals no longer run on the older one built into Windows. ([#189](https://github.com/since2006/shell-rs/issues/189))
+- Uploading with `rz` after you ssh on to another machine from the server, the ssh in between took a `~` after a line break in the file for its escape and ate it, so the upload stopped at some percentage, and after cancelling, some of the data could land in the shell. It now works without `ssh -e none`. `rz -e` (every control character escaped) used to fail for almost any file and now works too; use it when telnet is in between. When the same data keeps arriving wrong, ShellRS cancels the transfer and says why instead of waiting forever. ([#193](https://github.com/since2006/shell-rs/issues/193))
+
 ## [0.1.22-beta.6]
 
 ### Improved
