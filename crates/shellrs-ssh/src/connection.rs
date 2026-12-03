@@ -38,7 +38,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use zeroize::Zeroizing;
 
 use super::proxy::{ProxyAuth, handshake};
-use super::secret::{SecretRef, SharedSecretSource, read_secret};
+use super::secret::{RememberedSecrets, SecretRef, SharedSecretSource, read_secret};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long the SSH handshake over a proxy command may take: such a
 /// command may first have the user sign in in the browser (`cloudflared
@@ -149,6 +149,16 @@ impl SshConnector {
     pub fn with_nat64(mut self, nat64: bool) -> Self {
         self.nat64 = nat64;
         self
+    }
+
+    /// The same connector, reading what `remembered` keeps before its saved
+    /// secrets and keeping there what the user types and is accepted: one
+    /// tab's connections (issue #156).
+    pub fn remembering(&self, remembered: &RememberedSecrets) -> Self {
+        Self {
+            secrets: remembered.over(self.secrets.clone()),
+            ..self.clone()
+        }
     }
     /// Must run on a worker: keychain and private-key reads are blocking.
     pub async fn connect(
@@ -1029,12 +1039,33 @@ fn read_known_keys(host: &str, port: u16, path: &Path) -> Result<Vec<(usize, Pub
     })
 }
 
+/// Log in as `login`. A password the user typed is told to `secrets` once
+/// the login is in, for the next connection to take unasked
+/// ([`crate::SecretSource::accepted`]).
 async fn authenticate(
     handle: &mut SshHandle,
     login: &HostLogin,
     secrets: &SharedSecretSource,
     connector: &SshConnector,
     broker: Asker<'_>,
+) -> Result<()> {
+    let mut typed = None;
+    authenticate_steps(handle, login, secrets, connector, broker, &mut typed).await?;
+    if let Some(password) = typed {
+        secrets.accepted(&login.password, &password);
+    }
+    Ok(())
+}
+
+/// [`authenticate`], `typed` set to the password the user typed that the
+/// server took, if any.
+async fn authenticate_steps(
+    handle: &mut SshHandle,
+    login: &HostLogin,
+    secrets: &SharedSecretSource,
+    connector: &SshConnector,
+    broker: Asker<'_>,
+    typed: &mut Option<Zeroizing<String>>,
 ) -> Result<()> {
     let user = login.user.as_str();
     let method = login.method;
@@ -1145,6 +1176,7 @@ async fn authenticate(
             saved: read_secret(secrets, &login.password).await,
             sent: None,
             rejected: false,
+            typed: None,
         };
         for _ in 0..AUTH_RETRIES {
             let end = keyboard_interactive(
@@ -1157,13 +1189,19 @@ async fn authenticate(
             )
             .await;
             match end {
-                Ok(KeyboardEnd::Success) => return Ok(()),
+                Ok(KeyboardEnd::Success) => {
+                    *typed = password.typed.take();
+                    return Ok(());
+                }
                 Ok(KeyboardEnd::Failure {
                     methods: remaining,
                     partial: partway,
                 }) => {
                     methods = remaining;
                     partial = partway;
+                    if partial {
+                        *typed = password.typed.take();
+                    }
                     if partial || !methods.contains(&MethodKind::KeyboardInteractive) {
                         break;
                     }
@@ -1203,14 +1241,19 @@ async fn authenticate(
                     AuthenticationRequest::Password { saved_rejected },
                 )
                 .await?;
+                let answer = Zeroizing::new(answer.into_inner());
                 let result = handle
-                    .authenticate_password(user, answer.into_inner())
+                    .authenticate_password(user, answer.to_string())
                     .await
                     .map_err(|_| anyhow!(AuthError::PasswordFailed))?;
                 if result.success() {
+                    *typed = Some(answer);
                     return Ok(());
                 }
                 partial = is_partial(&result);
+                if partial {
+                    *typed = Some(answer);
+                }
                 methods = remaining_methods(result);
                 if partial || !methods.contains(&MethodKind::Password) {
                     break;
@@ -1235,6 +1278,7 @@ async fn authenticate(
                 },
                 sent: None,
                 rejected: saved_rejected,
+                typed: None,
             })
         } else {
             None
@@ -1250,6 +1294,10 @@ async fn authenticate(
             )
             .await?;
             if end == KeyboardEnd::Success {
+                if let Some(password) = password.as_mut().and_then(|password| password.typed.take())
+                {
+                    *typed = Some(password);
+                }
                 return Ok(());
             }
         }
@@ -1278,6 +1326,12 @@ struct KeyboardPassword {
     sent: Option<Zeroizing<String>>,
     /// The server refused the saved password.
     rejected: bool,
+    /// What the user typed for the password in this exchange, for
+    /// [`crate::SecretSource::accepted`] once the login is in. Not when the
+    /// question reads as one for a one-time code: the password question is
+    /// only the first lone hidden one, and a code kept would be sent as the
+    /// password next time.
+    typed: Option<Zeroizing<String>>,
 }
 
 /// The one-time codes of a host that fills them in ([`TotpLogin`]).
@@ -1476,7 +1530,8 @@ async fn load_private_key(
     // Passphrases are saved per key file, so one saved answer unlocks the same
     // key for every host that uses it.
     let mut saved_rejected = false;
-    if let Some(saved) = read_secret(secrets, &SecretRef::passphrase(path)).await {
+    let secret = SecretRef::passphrase(path);
+    if let Some(saved) = read_secret(secrets, &secret).await {
         if let Ok(key) = load_secret_key(path, Some(saved.as_str())) {
             return Ok(Some(key));
         }
@@ -1495,6 +1550,7 @@ async fn load_private_key(
         )
         .await?;
         if let Ok(key) = load_secret_key(path, Some(answer.expose())) {
+            secrets.accepted(&secret, answer.expose());
             return Ok(Some(key));
         }
     }
@@ -1535,6 +1591,10 @@ async fn keyboard_interactive(
         .authenticate_keyboard_interactive_start(user, None)
         .await
         .map_err(|_| anyhow!(AuthError::KeyboardStartFailed))?;
+    // What was typed in an exchange before this one was refused with it.
+    if let Some(password) = password.as_deref_mut() {
+        password.typed = None;
+    }
     let mut password_asked = false;
     let mut saved_sent = false;
     let mut code_sent = false;
@@ -1619,6 +1679,7 @@ async fn keyboard_interactive(
                         let answer = saved.to_string();
                         if let Some(password) = password.as_deref_mut() {
                             password.sent = Some(saved);
+                            password.typed = None;
                         }
                         vec![answer]
                     } else {
@@ -1657,10 +1718,20 @@ async fn keyboard_interactive(
                         let ConnectionPromptReply::Answers(answers) = reply else {
                             bail!(AuthError::KeyboardCancelled)
                         };
-                        answers
+                        let filled: Vec<String> = answers
                             .into_iter()
                             .map(|answer| answer.into_inner())
-                            .collect()
+                            .collect();
+                        if asks_password && let Some(password) = password.as_deref_mut() {
+                            let code = rest.first().is_some_and(|(_, prompt)| {
+                                totp::prompt_matches(None, &prompt.prompt)
+                            });
+                            password.typed = filled
+                                .first()
+                                .filter(|_| !code)
+                                .map(|answer| Zeroizing::new(answer.clone()));
+                        }
+                        filled
                     };
                     for ((ix, _), answer) in rest.iter().zip(filled) {
                         answers[*ix] = Some(answer);
@@ -1882,8 +1953,8 @@ mod sign_in_tests {
     use crate::testing::{PasswordBy, TEST_PASSWORD, TEST_USER, TestServer};
     use crate::{
         AuthenticationRequest, ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret,
-        HostLogin, LoginMethod, MissingCredential, SecretRef, SecretSource, SshConnectionConfig,
-        SshConnector, SshPrompts, find_cause,
+        HostLogin, LoginMethod, MissingCredential, RememberedSecrets, SecretRef, SecretSource,
+        SshConnectionConfig, SshConnector, SshPrompts, find_cause,
     };
 
     /// The password the host has saved, or none.
@@ -1911,12 +1982,46 @@ mod sign_in_tests {
         saved: Option<&'static str>,
         asked: Asked,
     ) -> (Result<()>, Vec<AuthenticationRequest>, Vec<&'static str>) {
-        let data = tempfile::tempdir().unwrap();
-        let server = TestServer::start_taking(data.path().into(), by)
-            .await
-            .unwrap();
-        let connector = SshConnector::new(data.path().join("known_hosts"), Arc::new(Saved(saved)));
-        let login = HostLogin::new("127.0.0.1", server.port, TEST_USER, LoginMethod::Password);
+        let bench = Bench::start(by).await;
+        let (result, questions) = bench.sign_in(Arc::new(Saved(saved)), asked).await;
+        (result, questions, bench.server.seen().sign_ins)
+    }
+
+    /// A server taking the password as `by` says, to sign in to again and
+    /// again.
+    struct Bench {
+        data: tempfile::TempDir,
+        server: TestServer,
+    }
+
+    impl Bench {
+        async fn start(by: PasswordBy) -> Self {
+            let data = tempfile::tempdir().unwrap();
+            let server = TestServer::start_taking(data.path().into(), by)
+                .await
+                .unwrap();
+            Self { data, server }
+        }
+
+        /// Sign in once, reading saved secrets from `secrets`; what was
+        /// asked of the person.
+        async fn sign_in(
+            &self,
+            secrets: crate::SharedSecretSource,
+            asked: Asked,
+        ) -> (Result<()>, Vec<AuthenticationRequest>) {
+            sign_in_at(self.data.path(), self.server.port, secrets, asked).await
+        }
+    }
+
+    async fn sign_in_at(
+        data: &std::path::Path,
+        port: u16,
+        secrets: crate::SharedSecretSource,
+        asked: Asked,
+    ) -> (Result<()>, Vec<AuthenticationRequest>) {
+        let connector = SshConnector::new(data.join("known_hosts"), secrets);
+        let login = HostLogin::new("127.0.0.1", port, TEST_USER, LoginMethod::Password);
         let questions = Arc::new(Mutex::new(Vec::new()));
         let (_shutdown, shutdown) = watch::channel(false);
         let broker = Arc::new_cyclic(|broker: &Weak<SshPrompts>| {
@@ -1960,7 +2065,153 @@ mod sign_in_tests {
             Err(error) => Err(error),
         };
         let questions = questions.lock().unwrap().clone();
-        (result, questions, server.seen().sign_ins)
+        (result, questions)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_typed_password_the_server_takes_is_kept_for_the_next_connection() {
+        // Issue #156: a host that saves no password, whose terminal was
+        // asked; SFTP opened from it, and its reconnections, are not. By
+        // either method the server asks it.
+        for by in [
+            PasswordBy::PasswordMethod,
+            PasswordBy::Either,
+            PasswordBy::KeyboardOnly,
+        ] {
+            let bench = Bench::start(by).await;
+            let typed = RememberedSecrets::default();
+            let secrets = typed.over(Arc::new(Saved(None)));
+            let (result, asked) = bench
+                .sign_in(secrets.clone(), Asked::Typing(TEST_PASSWORD))
+                .await;
+            result.unwrap();
+            assert_eq!(asked.len(), 1, "{by:?}");
+            let (result, asked) = bench.sign_in(secrets, Asked::Nobody).await;
+            result.unwrap();
+            assert!(asked.is_empty(), "{by:?}");
+            // A copy, as a tab opened from this one takes, signs in alike.
+            let secrets = typed.copy().over(Arc::new(Saved(None)));
+            let (result, _) = bench.sign_in(secrets, Asked::Nobody).await;
+            result.unwrap();
+            // Nothing else was: a connection without the memory is asked.
+            let (result, _) = bench.sign_in(Arc::new(Saved(None)), Asked::Nobody).await;
+            assert!(result.is_err(), "{by:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_typed_password_kept_wins_over_a_saved_one_refused() {
+        // The saved password is out of date; the one typed is used next.
+        let bench = Bench::start(PasswordBy::PasswordMethod).await;
+        let typed = RememberedSecrets::default();
+        let secrets = typed.over(Arc::new(Saved(Some("wrong"))));
+        let (result, asked) = bench
+            .sign_in(secrets.clone(), Asked::Typing(TEST_PASSWORD))
+            .await;
+        result.unwrap();
+        assert_eq!(
+            asked,
+            [AuthenticationRequest::Password {
+                saved_rejected: true
+            }]
+        );
+        let (result, asked) = bench.sign_in(secrets, Asked::Nobody).await;
+        result.unwrap();
+        assert!(asked.is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn what_the_server_refuses_or_a_code_is_not_kept() {
+        for by in [PasswordBy::PasswordMethod, PasswordBy::KeyboardOnly] {
+            let bench = Bench::start(by).await;
+            let typed = RememberedSecrets::default();
+            let secrets = typed.over(Arc::new(Saved(None)));
+            let (result, _) = bench.sign_in(secrets, Asked::Typing("wrong")).await;
+            assert!(result.is_err(), "{by:?}");
+            assert!(typed.is_empty(), "{by:?}");
+        }
+        // The lone hidden question asks for a one-time code: what is typed
+        // signs in, and is no password to send next time.
+        let bench = Bench::start(PasswordBy::KeyboardAsksCode).await;
+        let typed = RememberedSecrets::default();
+        let secrets = typed.over(Arc::new(Saved(None)));
+        let (result, asked) = bench
+            .sign_in(secrets, Asked::Typing(crate::testing::TEST_CODE))
+            .await;
+        result.unwrap();
+        assert_eq!(asked.len(), 1);
+        assert!(typed.is_empty());
+    }
+
+    /// Load the private key at `path` as a login does, the person typing
+    /// `answers` in turn when asked for its passphrase (nobody may be asked
+    /// when there are none); whether it loaded, and how many times they
+    /// were asked.
+    async fn load_key(
+        path: &std::path::Path,
+        secrets: &crate::SharedSecretSource,
+        answers: &'static [&'static str],
+    ) -> (bool, usize) {
+        let count = Arc::new(Mutex::new(0));
+        let (_shutdown, shutdown) = watch::channel(false);
+        let broker = Arc::new_cyclic(|broker: &Weak<SshPrompts>| {
+            let (broker, count) = (broker.clone(), count.clone());
+            let prompts = SshPrompts::new(
+                Arc::new(move |prompt| {
+                    let Some(broker) = broker.upgrade() else {
+                        return false;
+                    };
+                    let mut count = count.lock().unwrap();
+                    let Some(answer) = answers.get(*count) else {
+                        return false;
+                    };
+                    *count += 1;
+                    let reply =
+                        ConnectionPromptReply::Answers(vec![ConnectionSecret::new(*answer)]);
+                    broker.respond(prompt.request_id(), reply);
+                    true
+                }),
+                shutdown,
+            );
+            if answers.is_empty() {
+                prompts.non_interactive()
+            } else {
+                prompts
+            }
+        });
+        let asker = super::Asker {
+            prompts: &broker,
+            jump_host: None,
+        };
+        let loaded = super::load_private_key(path, secrets, asker).await;
+        let asked = *count.lock().unwrap();
+        (matches!(loaded, Ok(Some(_))), asked)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_typed_passphrase_that_unlocks_the_key_is_kept() {
+        let data = tempfile::tempdir().unwrap();
+        let path = data.path().join("id_ed25519");
+        let mut rng = russh::keys::key::safe_rng();
+        let key = russh::keys::PrivateKey::random(&mut rng, russh::keys::Algorithm::Ed25519)
+            .unwrap()
+            .encrypt(&mut rng, "right")
+            .unwrap();
+        let text = key
+            .to_openssh(russh::keys::ssh_key::LineEnding::LF)
+            .unwrap();
+        std::fs::write(&path, text.as_bytes()).unwrap();
+
+        let typed = RememberedSecrets::default();
+        let secrets = typed.over(Arc::new(Saved(None)));
+        assert_eq!(
+            load_key(&path, &secrets, &["wrong", "right"]).await,
+            (true, 2)
+        );
+        assert_eq!(load_key(&path, &secrets, &[]).await, (true, 0));
+        // Nothing kept, nothing to unlock it with.
+        let nothing: crate::SharedSecretSource = Arc::new(Saved(None));
+        assert_eq!(load_key(&path, &nothing, &[]).await, (false, 0));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

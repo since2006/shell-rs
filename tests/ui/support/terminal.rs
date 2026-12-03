@@ -448,11 +448,12 @@ pub fn remote_lifecycle(
 }
 
 /// Hands every remote terminal the same fake, recording the login each one
-/// was started with.
+/// was started with, and what its tab had typed and kept.
 #[derive(Default)]
 pub struct RecordingRemoteProvider {
     pub factory: Arc<FakeTerminalFactory>,
     pub logins: Mutex<Vec<HostLogin>>,
+    pub remembered: Mutex<Vec<RememberedSecrets>>,
 }
 
 impl RecordingRemoteProvider {
@@ -462,14 +463,31 @@ impl RecordingRemoteProvider {
             .unwrap_or_else(|error| error.into_inner())
             .clone()
     }
+
+    /// What each terminal started was given of its tab's typed secrets,
+    /// in order.
+    pub fn remembered(&self) -> Vec<RememberedSecrets> {
+        self.remembered
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
 }
 
 impl RemoteTerminalTransportProvider for RecordingRemoteProvider {
-    fn factory_for(&self, login: &HostLogin) -> SharedTerminalTransportFactory {
+    fn factory_for(
+        &self,
+        login: &HostLogin,
+        remembered: &RememberedSecrets,
+    ) -> SharedTerminalTransportFactory {
         self.logins
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push(login.clone());
+        self.remembered
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(remembered.clone());
         self.factory.clone()
     }
 }

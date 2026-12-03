@@ -5,7 +5,7 @@ sidebar:
   order: 120
 ---
 
-Open a host’s “SFTP” tab to browse local and remote folders. As with terminals, each “Open SFTP” opens a new tab, so one host can have several, each with its own connection, each showing its own folders. It works like WinSCP’s Commander interface. SFTP uses a separate SSH connection that asks only for the SFTP subsystem, so the server doesn’t need to provide a shell; closing the terminal doesn’t stop transfers. The right sidebar’s Files is different: it uses the terminal’s own connection and closes with the terminal (see “Right sidebar”).
+Open a host’s “SFTP” tab to browse local and remote folders. As with terminals, each “Open SFTP” opens a new tab, so one host can have several, each with its own connection, each showing its own folders. It works like WinSCP’s Commander interface. One opened from a terminal tab or another SFTP tab doesn’t ask again for a password typed in that tab (see [Hosts](hosts.md#authentication)). SFTP uses a separate SSH connection that asks only for the SFTP subsystem, so the server doesn’t need to provide a shell; closing the terminal doesn’t stop transfers. The right sidebar’s Files is different: it uses the terminal’s own connection and closes with the terminal (see “Right sidebar”).
 
 ## Toolbars
 

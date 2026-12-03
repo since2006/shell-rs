@@ -8,7 +8,7 @@ use super::{
     TransferProgress, TransferQuestion, describe_disconnect, describe_reason, describe_reason_link,
 };
 use crate::{
-    connection::{ConnectionPrompt, Latency},
+    connection::{ConnectionPrompt, Latency, RememberedSecrets},
     host::HostLogin,
     ssh::{SftpChannel, SshConnector},
     terminal::TerminalChannels,
@@ -73,8 +73,10 @@ pub trait SftpTransport: Send + 'static {
 /// Where a worker's SFTP channel comes from.
 #[derive(Clone)]
 pub enum SftpRoute {
-    /// A connection of its own, logged in for the SFTP tab.
-    Login,
+    /// A connection of its own, logged in for the SFTP tab with what the tab
+    /// was typed and kept: given what the tab it was opened from was, and
+    /// keeping what it is typed itself (issue #156).
+    Login(RememberedSecrets),
     /// A channel beside the shell of a remote terminal, on whichever
     /// connection the terminal has: the right sidebar's 文件. No login and
     /// no questions; it is up when the terminal is.
@@ -104,15 +106,21 @@ impl SshSftpTransportProvider {
 }
 impl SftpTransportProvider for SshSftpTransportProvider {
     fn create(&self, login: &HostLogin, route: SftpRoute) -> Box<dyn SftpTransport> {
-        let route = match route {
-            SftpRoute::Login => engine::SftpRoute::Login(login.clone()),
-            SftpRoute::Terminal(channels) => engine::SftpRoute::Channel {
-                endpoint: login.endpoint(),
-                opener: Arc::new(channels),
-            },
+        let (route, connector) = match route {
+            SftpRoute::Login(remembered) => (
+                engine::SftpRoute::Login(login.clone()),
+                self.connector.remembering(&remembered),
+            ),
+            SftpRoute::Terminal(channels) => (
+                engine::SftpRoute::Channel {
+                    endpoint: login.endpoint(),
+                    opener: Arc::new(channels),
+                },
+                self.connector.clone(),
+            ),
         };
         Box::new(SshSftpTransport(SftpWorker::new(
-            self.connector.clone(),
+            connector,
             route,
             self.resume_dir.clone(),
             self.download_resume_dir.clone(),

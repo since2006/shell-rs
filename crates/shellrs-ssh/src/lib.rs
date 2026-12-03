@@ -52,7 +52,7 @@ pub use prompt::{
     ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret, HostKeyChangedPrompt,
     UnknownHostPrompt,
 };
-pub use secret::{SecretRef, SecretSource, SharedSecretSource, read_secret};
+pub use secret::{RememberedSecrets, SecretRef, SecretSource, SharedSecretSource, read_secret};
 pub use session::{
     ChannelStream, ExecChannel, ExecEnd, ExecLimits, ExecOutcome, KeptBytes, PtySize, SftpChannel,
     open_exec, open_probe, open_sftp_channel, open_shell, resize_pty, run_exec, write_shell,

@@ -10,6 +10,7 @@ use gpui_kit::*;
 
 use crate::analytics::Counter;
 use crate::cli::OpenLink;
+use crate::connection::RememberedSecrets;
 use crate::host::{HostId, LinkKind, SshLink};
 use crate::i18n::t;
 
@@ -37,7 +38,9 @@ impl Workspace {
                     .update(cx, |store, cx| store.insert_external(link, cx));
                 match kind {
                     LinkKind::Ssh => self.connect_host(host, window, cx),
-                    LinkKind::Sftp => self.open_explorer(host, window, cx),
+                    LinkKind::Sftp => {
+                        self.open_explorer(host, RememberedSecrets::default(), window, cx)
+                    }
                 }
                 // The tab is what the bastion host opened ShellRS for: the
                 // hosts make way, as with ⌘B, which brings them back.

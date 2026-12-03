@@ -11,9 +11,9 @@ use crate::app::ExplorerDispatch as _;
 use crate::{
     app::{
         CatalogIcon, CenterTab, CloseExplorer, CopyHostAddress, ExplorerAction, ExplorerCommand,
-        OpenExplorer, RenameExplorer, RevealHost,
+        OpenSftpFromExplorer, RenameExplorer, RevealHost,
     },
-    connection::{ConnectionPrompt, ConnectionPromptReply, Latency},
+    connection::{ConnectionPrompt, ConnectionPromptReply, Latency, RememberedSecrets},
     host::{
         AuthKind, BookmarkSide, ConnectionState, Host, HostDraft, HostId, HostLogin, HostStore,
     },
@@ -79,6 +79,10 @@ pub struct ExplorerPanel {
     /// logs in, and in again, as it was then too. Editing or deleting the
     /// host leaves the tab alone.
     host: Host,
+    /// What the user typed for this tab's connection and the server took:
+    /// another SFTP tab opened from this one takes a copy (issue #156).
+    /// Nothing in a sidebar, whose connection is a terminal's.
+    remembered: RememberedSecrets,
     generation: u64,
     endpoint: String,
     pub(super) store: Entity<HostStore>,
@@ -172,14 +176,13 @@ impl ExplorerPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let kind = if matches!(route, SftpRoute::Terminal(_)) {
-            Kind::RemoteFiles
-        } else {
-            Kind::Tab
+        let (kind, remembered) = match &route {
+            SftpRoute::Terminal(_) => (Kind::RemoteFiles, RememberedSecrets::default()),
+            SftpRoute::Login(remembered) => (Kind::Tab, remembered.clone()),
         };
         let endpoint = login.endpoint();
         let transport = provider.create(&login, route);
-        Self::build(
+        let mut panel = Self::build(
             id,
             host,
             endpoint,
@@ -191,7 +194,9 @@ impl ExplorerPanel {
             dispatch,
             window,
             cx,
-        )
+        );
+        panel.remembered = remembered;
+        panel
     }
 
     /// A local terminal's 文件: this computer's folders alone, starting in
@@ -395,6 +400,7 @@ impl ExplorerPanel {
             id,
             host_id,
             host,
+            remembered: RememberedSecrets::default(),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             endpoint,
             store,
@@ -449,6 +455,11 @@ impl ExplorerPanel {
     /// The host as the tab took it (see the field).
     pub fn host(&self) -> &Host {
         &self.host
+    }
+    /// What this tab's connection was typed and kept, for a tab opened
+    /// from it to take a copy of (see the field).
+    pub fn remembered(&self) -> &RememberedSecrets {
+        &self.remembered
     }
     pub fn generation(&self) -> u64 {
         self.generation
@@ -1326,14 +1337,14 @@ impl Panel for ExplorerPanel {
     }
     /// A terminal tab's buttons that apply here too.
     fn toolbar_buttons(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<Vec<Button>> {
-        let (id, host_id) = (self.id, self.host_id);
+        let id = self.id;
         Some(vec![
             Button::new(("open-sftp", id.0))
                 .icon(Icon::new(CatalogIcon::FolderTree))
                 .label("SFTP")
                 .tooltip(t!("explorer.tab.open_sftp_tip"))
                 .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(OpenExplorer(host_id)), cx)
+                    window.dispatch_action(Box::new(OpenSftpFromExplorer(id)), cx)
                 }),
             Button::new(("reconnect-sftp", id.0))
                 .icon(Icon::new(CatalogIcon::RefreshCw))
@@ -1499,7 +1510,7 @@ impl TabMenu {
                 menu.menu_with_icon(
                     t!("explorer.tab.open_sftp"),
                     Icon::new(CatalogIcon::FolderTree),
-                    Box::new(OpenExplorer(host_id)),
+                    Box::new(OpenSftpFromExplorer(id)),
                 )
                 .menu_with_icon(
                     copy_host,

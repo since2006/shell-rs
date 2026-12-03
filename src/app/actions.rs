@@ -409,6 +409,10 @@ id_actions! {
     RenameTerminal(RemoteTerminalId);
     /// Copy an open terminal's connection, tab title and working directory.
     DuplicateTerminal(RemoteTerminalId);
+    /// 打开 SFTP from a terminal tab: a new SFTP tab for its host, which
+    /// logs in with what the terminal was typed and kept rather than ask
+    /// again (issue #156).
+    OpenSftpFromTerminal(RemoteTerminalId);
     /// Hold a serial host's line in the break condition for a moment.
     SendBreak(RemoteTerminalId);
     /// 允许旧算法 for a remote terminal's host, whose server has nothing
@@ -422,6 +426,9 @@ id_actions! {
 
     /// Close one SFTP tab.
     CloseExplorer(ExplorerId);
+    /// 打开 SFTP from an SFTP tab: another one for its host, which logs in
+    /// with what this one was typed and kept (issue #156).
+    OpenSftpFromExplorer(ExplorerId);
     /// 允许旧算法 for an SFTP tab's host, whose server has nothing newer
     /// (issue #4), and open the tab again in its place.
     AllowLegacyAlgorithmsInExplorer(ExplorerId);

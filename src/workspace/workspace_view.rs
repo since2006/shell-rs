@@ -37,18 +37,18 @@ use crate::app::{
     ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal,
     InstallAgentSkill, InstallCliCommand, MaximizeWindow, MoveHostNode, NewChildGroup, NewGroup,
     NewHost, NewHostInGroup, NewLocalTerminal, NewTemporaryConnection, OpenExplorer,
-    OpenFrontTerminalSftp, OpenSettings, PasteTerminal, QuickConnect, ReconnectFrontTerminal,
-    ReconnectTerminal, RefreshCliIntegration, RemoveAgentSkill, RemoveCliCommand, RenameExplorer,
-    RenameGroup, RenameTerminal, RestartLocalTerminal, RestoreWindow, RevealHost,
-    ScrollTerminalPageDown, ScrollTerminalPageUp, SelectAllTerminal, SendBreak, SetFileSizeFormat,
-    ShowOrHideApp, ToggleFrontSyncBrowsing, ToggleHiddenFiles, ToggleHostDetails, ToggleHostPanel,
-    ToggleTheme, ToolKind, ZoomIn, ZoomOut, ZoomReset, ZoomTerminalIn, ZoomTerminalOut,
-    ZoomTerminalReset,
+    OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal,
+    QuickConnect, ReconnectFrontTerminal, ReconnectTerminal, RefreshCliIntegration,
+    RemoveAgentSkill, RemoveCliCommand, RenameExplorer, RenameGroup, RenameTerminal,
+    RestartLocalTerminal, RestoreWindow, RevealHost, ScrollTerminalPageDown, ScrollTerminalPageUp,
+    SelectAllTerminal, SendBreak, SetFileSizeFormat, ShowOrHideApp, ToggleFrontSyncBrowsing,
+    ToggleHiddenFiles, ToggleHostDetails, ToggleHostPanel, ToggleTheme, ToolKind, ZoomIn, ZoomOut,
+    ZoomReset, ZoomTerminalIn, ZoomTerminalOut, ZoomTerminalReset,
 };
 use crate::cli::{CliIntegration, CliServer, IntegrationPaths, SshCliBackend};
 use crate::connection::{
     ConnectionPrompt, ConnectionPromptField, ConnectionPromptKind, ConnectionPromptReply,
-    ConnectionSecret, SharedConnectionTester,
+    ConnectionSecret, RememberedSecrets, SharedConnectionTester,
 };
 use crate::credential::CredentialPanel;
 use crate::editor::{EditorId, EditorPanel};
@@ -1574,12 +1574,46 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_explorer(action.0, window, cx);
+        self.open_explorer(action.0, RememberedSecrets::default(), window, cx);
     }
 
+    /// 打开 SFTP from a terminal tab: what the user typed for the terminal
+    /// is not asked again, as Xshell's Xftp does not (issue #156).
+    fn on_open_sftp_from_terminal(
+        &mut self,
+        action: &OpenSftpFromTerminal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(terminal) = self.terminals.get(&action.0) else {
+            return;
+        };
+        let terminal = terminal.read(cx);
+        let (host_id, remembered) = (terminal.host_id(), terminal.remembered().copy());
+        self.open_explorer(host_id, remembered, window, cx);
+    }
+
+    /// 打开 SFTP from an SFTP tab, as from a terminal tab.
+    fn on_open_sftp_from_explorer(
+        &mut self,
+        action: &OpenSftpFromExplorer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(explorer) = self.explorers.get(&action.0) else {
+            return;
+        };
+        let explorer = explorer.read(cx);
+        let (host_id, remembered) = (explorer.host_id(), explorer.remembered().copy());
+        self.open_explorer(host_id, remembered, window, cx);
+    }
+
+    /// Open a new SFTP tab for `host_id`, logging in with `remembered`
+    /// read first: what the tab it was opened from was typed.
     pub(super) fn open_explorer(
         &mut self,
         host_id: HostId,
+        remembered: RememberedSecrets,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1597,8 +1631,8 @@ impl Workspace {
         // terminals: two directories of one host side by side.
         let id = ExplorerId(self.next_explorer_id);
         self.next_explorer_id += 1;
-        let (panel, subscription) =
-            new_explorer_panel(self, id, host, login, SftpRoute::Login, window, cx);
+        let route = SftpRoute::Login(remembered);
+        let (panel, subscription) = new_explorer_panel(self, id, host, login, route, window, cx);
         self._subscriptions.push(subscription);
         let focus = panel.read(cx).focus_handle(cx);
         self._subscriptions
@@ -2524,7 +2558,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some(terminal) = self.tool_terminal(cx) {
-            self.open_explorer(terminal.host, window, cx);
+            self.on_open_sftp_from_terminal(&OpenSftpFromTerminal(terminal.id), window, cx);
         }
     }
 
@@ -3384,6 +3418,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_toggle_front_sync_browsing))
             .on_action(cx.listener(Self::on_send_break))
             .on_action(cx.listener(Self::on_open_explorer))
+            .on_action(cx.listener(Self::on_open_sftp_from_terminal))
+            .on_action(cx.listener(Self::on_open_sftp_from_explorer))
             .on_action(cx.listener(Self::on_explorer_action))
             .on_action(cx.listener(Self::on_explorer_shortcut))
             .on_action(cx.listener(Self::on_close_terminal))

@@ -8,7 +8,7 @@ use super::{
     round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
 };
 use crate::{
-    connection::Latency,
+    connection::{Latency, RememberedSecrets},
     host::{HostLogin, HostOs},
     i18n::t,
     terminal::{
@@ -55,10 +55,14 @@ impl SshTerminalTransportProvider {
     }
 }
 impl RemoteTerminalTransportProvider for SshTerminalTransportProvider {
-    fn factory_for(&self, login: &HostLogin) -> SharedTerminalTransportFactory {
+    fn factory_for(
+        &self,
+        login: &HostLogin,
+        remembered: &RememberedSecrets,
+    ) -> SharedTerminalTransportFactory {
         Arc::new(SshTerminalTransport {
             config: SshConnectionConfig::from(login),
-            connector: self.connector.clone(),
+            connector: self.connector.remembering(remembered),
         })
     }
 }
@@ -1044,7 +1048,7 @@ mod tests {
         let mut report = ConnectionReport::default();
         let provider =
             SshTerminalTransportProvider::with_connector(SshConnector::new(known_hosts, secrets));
-        let factory = provider.factory_for(&login);
+        let factory = provider.factory_for(&login, &RememberedSecrets::default());
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = async_channel::unbounded();
         let (done_tx, done_rx) = mpsc::channel();
@@ -1182,7 +1186,8 @@ mod tests {
             &known_hosts,
             Arc::new(NoSecretStore),
         ));
-        let factory = provider.factory_for(&HostLogin::of(&host, None));
+        let factory =
+            provider.factory_for(&HostLogin::of(&host, None), &RememberedSecrets::default());
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = async_channel::unbounded();
         let worker = thread::spawn(move || {
@@ -1260,7 +1265,8 @@ mod tests {
 
         // A second connection must trust the saved key without prompting and
         // an active close must return the worker within the shutdown bound.
-        let factory = provider.factory_for(&HostLogin::of(&host, None));
+        let factory =
+            provider.factory_for(&HostLogin::of(&host, None), &RememberedSecrets::default());
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = async_channel::unbounded();
         let (done_tx, done_rx) = mpsc::channel();
@@ -1323,7 +1329,10 @@ mod tests {
             directory.path().join("known_hosts"),
             Arc::new(NoSecretStore),
         ));
-        let factory = provider.factory_for(&HostLogin::of(&password_host(server.port), None));
+        let factory = provider.factory_for(
+            &HostLogin::of(&password_host(server.port), None),
+            &RememberedSecrets::default(),
+        );
         let (commands, command_rx) = mpsc::channel();
         let (event_tx, events) = async_channel::unbounded();
         let worker = thread::spawn(move || {
@@ -2291,7 +2300,10 @@ mod tests {
             directory.path().join("known_hosts"),
             Arc::new(NoSecretStore),
         ));
-        let factory = provider.factory_for(&HostLogin::of(&password_host(server.port), None));
+        let factory = provider.factory_for(
+            &HostLogin::of(&password_host(server.port), None),
+            &RememberedSecrets::default(),
+        );
         let (command_tx, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = async_channel::unbounded();
         let worker = thread::spawn(move || {
@@ -2850,7 +2862,8 @@ mod tests {
                 &known_hosts,
                 Arc::new(NoSecretStore),
             ));
-            let factory = provider.factory_for(&HostLogin::of(&host, None));
+            let factory =
+                provider.factory_for(&HostLogin::of(&host, None), &RememberedSecrets::default());
             let (commands, command_rx) = mpsc::channel();
             let (event_tx, events) = async_channel::unbounded();
             let (done_tx, done) = mpsc::channel();

@@ -23,7 +23,7 @@ pub use shellrs::app::{
 pub use shellrs::cli::{AgentKind, IntegrationPaths};
 pub use shellrs::connection::{
     AuthenticationRequest, ConnectionPrompt, ConnectionPromptKind, ConnectionPromptReply,
-    ConnectionTester, Latency, LoginTest, TelnetTest, TrustCallback,
+    ConnectionTester, Latency, LoginTest, RememberedSecrets, TelnetTest, TrustCallback,
 };
 pub use shellrs::explorer::ExplorerId;
 pub use shellrs::forward::{

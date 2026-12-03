@@ -1010,7 +1010,11 @@ impl OldServer {
 }
 
 impl RemoteTerminalTransportProvider for OldServer {
-    fn factory_for(&self, login: &shellrs::host::HostLogin) -> SharedTerminalTransportFactory {
+    fn factory_for(
+        &self,
+        login: &shellrs::host::HostLogin,
+        _: &RememberedSecrets,
+    ) -> SharedTerminalTransportFactory {
         self.logins.lock().unwrap().push(login.clone());
         Arc::new(OldServerLogin(login.legacy_algorithms))
     }
@@ -1819,4 +1823,124 @@ async fn reconnect_toolbar_works_without_window_focus(cx: &mut TestAppContext) {
     })
     .await;
     assert_eq!(factory.starts(), starts + 1);
+}
+
+/// A workspace of the seeded hosts whose remote terminals and SFTP tabs
+/// record what they were given.
+fn open_workspace_recording(
+    cx: &mut TestAppContext,
+    remote: Arc<RecordingRemoteProvider>,
+    sftp: Arc<FakeSftpProvider>,
+) -> (WindowHandle<Root>, Entity<Workspace>) {
+    init_app(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut workspace = None;
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        let store = cx.new(|_| HostStore::seed());
+        let view = cx.new(|cx| {
+            Workspace::new_with_services(
+                store,
+                cx.new(|_| settings_store()),
+                remote.clone(),
+                fake_telnet_terminals(),
+                fake_serial_terminals(),
+                fake_local_terminals(),
+                sftp.clone(),
+                Arc::new(FakeLocalDirectory::default()),
+                Arc::new(FakeConnectionTester::default()),
+                Arc::new(FakeForwardProvider::default()),
+                window,
+                cx,
+            )
+        });
+        workspace = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    (handle, workspace.expect("workspace created"))
+}
+
+/// Issue #156: a host that saves no password is asked for it when its
+/// terminal connects, and not again by what is opened from that tab, as
+/// Xshell's sessions and Xftp do not: 打开 SFTP (and another SFTP tab from
+/// that one), 复制会话, 重新连接, ⌘⇧S. A new connection from the host list
+/// is asked as ever.
+#[gpui_kit::test]
+async fn what_a_terminal_was_typed_goes_to_the_tabs_opened_from_it(cx: &mut TestAppContext) {
+    use shellrs::app::{
+        DuplicateTerminal, OpenFrontTerminalSftp, OpenSftpFromExplorer, OpenSftpFromTerminal,
+    };
+    use shellrs::secrets::KeychainSource;
+
+    let remote = Arc::new(RecordingRemoteProvider::default());
+    let sftp = Arc::new(FakeSftpProvider::default());
+    let (handle, _) = open_workspace_recording(cx, remote.clone(), sftp.clone());
+    let dispatch = |cx: &mut TestAppContext, action: Box<dyn gpui_kit::Action>| {
+        in_frame(cx, handle, |window, cx| window.dispatch_action(action, cx));
+    };
+    // The seeded workspace has web-01's terminal open, and staging's.
+    let terminal = RemoteTerminalId(INITIAL_WEB_TERMINAL);
+    let login = remote.logins()[0].clone();
+    assert_eq!(login.host, "10.0.1.12");
+    // What a tab's memory gives a login for the host's password: the
+    // keychain has none.
+    let over_keychain = |remembered: &RememberedSecrets| {
+        remembered.over(KeychainSource::shared(Arc::new(
+            InMemorySecretStore::default(),
+        )))
+    };
+    let password = |remembered: &RememberedSecrets| {
+        over_keychain(remembered)
+            .secret(&login.password)
+            .unwrap()
+            .map(|password| password.to_string())
+    };
+    let sftp_logins = || sftp.remembered.lock().unwrap().clone();
+
+    // The terminal's login asked, and the server took what was typed.
+    let typed = remote.remembered()[0].clone();
+    assert!(typed.is_empty());
+    over_keychain(&typed).accepted(&login.password, "typed");
+
+    // 打开 SFTP from the terminal: the tab's login has it.
+    dispatch(cx, Box::new(OpenSftpFromTerminal(terminal)));
+    assert_eq!(sftp_logins().len(), 1);
+    assert_eq!(password(&sftp_logins()[0]).as_deref(), Some("typed"));
+    // A copy: what that tab is typed later is its own.
+    over_keychain(&sftp_logins()[0]).accepted(&login.password, "changed");
+    assert_eq!(password(&typed).as_deref(), Some("typed"));
+    // Another SFTP tab opened from that one takes what it has.
+    dispatch(cx, Box::new(OpenSftpFromExplorer(ExplorerId(SFTP_TAB))));
+    assert_eq!(password(&sftp_logins()[1]).as_deref(), Some("changed"));
+    // From the host list, a connection of its own is asked.
+    dispatch(cx, Box::new(OpenExplorer(HostId(WEB_01))));
+    assert_eq!(password(&sftp_logins()[2]), None);
+
+    // 复制会话 and 重新连接 log in with it too.
+    let before = remote.remembered().len();
+    dispatch(cx, Box::new(DuplicateTerminal(terminal)));
+    dispatch(cx, Box::new(ReconnectTerminal(terminal)));
+    let started = remote.remembered()[before..].to_vec();
+    assert_eq!(started.len(), 2);
+    assert_eq!(password(&started[0]).as_deref(), Some("typed"));
+    assert_eq!(password(&started[1]).as_deref(), Some("typed"));
+    // ⌘⇧S opens SFTP from the terminal in front: the copy.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal-tab", FIRST_NEW_TERMINAL), cx)
+    });
+    dispatch(cx, Box::new(OpenFrontTerminalSftp));
+    assert_eq!(sftp_logins().len(), 4);
+    assert_eq!(password(&sftp_logins()[3]).as_deref(), Some("typed"));
+    // And so does the tab's SFTP button.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal-tab", FIRST_NEW_TERMINAL), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click(("sftp", FIRST_NEW_TERMINAL), cx)
+    });
+    assert_eq!(sftp_logins().len(), 5);
+    assert_eq!(password(&sftp_logins()[4]).as_deref(), Some("typed"));
+
+    // Connecting the host anew from the list is asked.
+    dispatch(cx, Box::new(ConnectHost(HostId(WEB_01))));
+    assert_eq!(password(remote.remembered().last().unwrap()), None);
 }

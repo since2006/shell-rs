@@ -9,7 +9,7 @@ use std::{
 
 use super::protocol::{CliError, ErrorCode, TransferCounters, TransferSummary};
 use super::server::{CliBackend, CliTarget};
-use crate::connection::{ConnectionPromptKind, ConnectionPromptReply};
+use crate::connection::{ConnectionPromptKind, ConnectionPromptReply, RememberedSecrets};
 use crate::i18n::t;
 use crate::secrets::{SecretRef, SharedSecretStore};
 use crate::sftp::{
@@ -56,7 +56,11 @@ impl SshCliBackend {
         command: SftpCommand,
         progress: &mut dyn FnMut(TransferCounters) -> io::Result<()>,
     ) -> Result<TransferSummary, CliError> {
-        let transport = self.sftp.create(target.login(), SftpRoute::Login);
+        // Nobody types anything for it: it asks nobody.
+        let transport = self.sftp.create(
+            target.login(),
+            SftpRoute::Login(RememberedSecrets::default()),
+        );
         let (commands, command_receiver) = async_channel::unbounded();
         let (event_sender, events) = async_channel::unbounded();
         let worker = std::thread::Builder::new()

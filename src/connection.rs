@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 pub use crate::ssh::{
     AuthenticationPrompt, AuthenticationRequest, ConnectionPrompt, ConnectionPromptField,
     ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret, HostKeyChangedPrompt, Latency,
-    LatencyLevel, UnknownHostPrompt,
+    LatencyLevel, RememberedSecrets, UnknownHostPrompt,
 };
 
 /// What a connection test logs in with: the host form's current values,

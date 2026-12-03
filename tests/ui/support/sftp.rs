@@ -29,6 +29,9 @@ pub struct FakeSftpProvider {
     pub writes: FakeWrites,
     /// The transports made for a terminal's 文件 rather than an SFTP tab.
     pub on_terminal: Arc<Mutex<usize>>,
+    /// What each SFTP tab's own login was given of the typed secrets of the
+    /// tab it was opened from, in order.
+    pub remembered: Arc<Mutex<Vec<RememberedSecrets>>>,
     /// Folders that are not there until something makes them.
     pub missing: Arc<Mutex<std::collections::HashSet<String>>>,
 }
@@ -66,7 +69,10 @@ pub fn fake_stamp(bytes: &[u8], modified: u32) -> FileStamp {
 impl SftpTransportProvider for FakeSftpProvider {
     fn create(&self, _: &HostLogin, route: SftpRoute) -> Box<dyn SftpTransport> {
         let terminal = match route {
-            SftpRoute::Login => None,
+            SftpRoute::Login(remembered) => {
+                self.remembered.lock().unwrap().push(remembered);
+                None
+            }
             SftpRoute::Terminal(channels) => {
                 *self.on_terminal.lock().unwrap() += 1;
                 Some(channels)

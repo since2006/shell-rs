@@ -13,10 +13,10 @@ use gpui_kit::*;
 
 use crate::app::{
     CatalogIcon, CenterTab, CloseTerminal, CopyHostAddress, CopyHostId, DisconnectTerminal,
-    DuplicateTerminal, EditHost, OpenExplorer, ReconnectTerminal, RenameTerminal, RevealHost,
-    SendBreak,
+    DuplicateTerminal, EditHost, OpenSftpFromTerminal, ReconnectTerminal, RenameTerminal,
+    RevealHost, SendBreak,
 };
-use crate::connection::{ConnectionPrompt, ConnectionPromptReply};
+use crate::connection::{ConnectionPrompt, ConnectionPromptReply, RememberedSecrets};
 use crate::host::{ConnectionState, Host, HostConnection, HostId, HostOs, HostStore, ProtocolKind};
 use crate::i18n::t;
 use crate::shared::{ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items};
@@ -67,6 +67,10 @@ pub struct TerminalPanel {
     /// Only the system this tab's own connections find is written in.
     host: Host,
     connection: HostConnection,
+    /// What the user typed for this tab's connections and the server took
+    /// (a password the host does not save): its reconnections, and the
+    /// tabs opened from it, are not asked again (issue #156).
+    remembered: RememberedSecrets,
     /// Opened from a link (外部连接): nothing beside the terminal.
     external: bool,
     tab_group: Option<WeakEntity<TabGroup>>,
@@ -83,6 +87,7 @@ pub struct TerminalPanel {
 pub(crate) struct TerminalCopy {
     host: Host,
     connection: HostConnection,
+    remembered: RememberedSecrets,
     external: bool,
     title: Option<SharedString>,
     directory: Option<ReportedDirectory>,
@@ -111,6 +116,7 @@ impl TerminalPanel {
             TerminalCopy {
                 host,
                 connection,
+                remembered: RememberedSecrets::default(),
                 external,
                 title: None,
                 directory: None,
@@ -126,6 +132,7 @@ impl TerminalPanel {
         TerminalCopy {
             host: self.host.clone(),
             connection: self.connection.clone(),
+            remembered: self.remembered.copy(),
             external: self.external,
             title: self.custom_title.clone(),
             directory: self
@@ -147,6 +154,7 @@ impl TerminalPanel {
         let TerminalCopy {
             host,
             connection,
+            remembered,
             external,
             title,
             directory,
@@ -169,7 +177,7 @@ impl TerminalPanel {
             let mut terminal = TerminalView::new(
                 ("terminal", id.0),
                 move |_| t!("terminal.remote.label", host = name),
-                typing_on_login(transports.factory_for(&connection), typed),
+                typing_on_login(transports.factory_for(&connection, &remembered), typed),
                 window,
                 cx,
             );
@@ -267,6 +275,7 @@ impl TerminalPanel {
             transports,
             host,
             connection,
+            remembered,
             external,
             tab_group: None,
             broadcast: None,
@@ -291,6 +300,12 @@ impl TerminalPanel {
 
     pub fn connection(&self) -> &HostConnection {
         &self.connection
+    }
+
+    /// What this tab's connections were typed and kept, for a tab opened
+    /// from it to take a copy of (see the field).
+    pub fn remembered(&self) -> &RememberedSecrets {
+        &self.remembered
     }
 
     /// Whether only the terminal runs on its connection: a link's, a
@@ -359,7 +374,8 @@ impl TerminalPanel {
     /// connection's output (issue #162).
     pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let factory = typing_on_login(
-            self.transports.factory_for(&self.connection),
+            self.transports
+                .factory_for(&self.connection, &self.remembered),
             self.host.login_lines(),
         );
         self.terminal.update(cx, |terminal, cx| {
@@ -506,7 +522,6 @@ impl Panel for TerminalPanel {
     }
 
     fn toolbar_buttons(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<Vec<Button>> {
-        let host_id = self.host_id;
         let terminal_id = self.id;
         let reconnect_dispatch = self.focus_handle(cx);
         // SFTP is a new connection to the host as it is now: none once it
@@ -522,7 +537,7 @@ impl Panel for TerminalPanel {
                 .label("SFTP")
                 .tooltip(t!("terminal.remote.sftp_tooltip"))
                 .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(OpenExplorer(host_id)), cx)
+                    window.dispatch_action(Box::new(OpenSftpFromTerminal(terminal_id)), cx)
                 })
         });
         let reconnect = Button::new(("reconnect", terminal_id.0))
@@ -589,7 +604,7 @@ fn remote_menu_items(
             menu.menu_with_icon(
                 t!("terminal.remote.open_sftp"),
                 Icon::new(CatalogIcon::FolderTree),
-                Box::new(OpenExplorer(host_id)),
+                Box::new(OpenSftpFromTerminal(id)),
             )
         })
         .menu_with_icon(
@@ -687,7 +702,7 @@ impl TabMenu {
                 menu.menu_with_icon(
                     t!("terminal.remote.open_sftp"),
                     Icon::new(CatalogIcon::FolderTree),
-                    Box::new(OpenExplorer(host_id)),
+                    Box::new(OpenSftpFromTerminal(id)),
                 )
             })
             .when(protocol.has_address() && exists, |menu| {

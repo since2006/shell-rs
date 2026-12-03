@@ -126,16 +126,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let old = action.0;
-        let Some(host) = self
-            .explorers
-            .get(&old)
-            .map(|panel| panel.read(cx).host_id())
-        else {
+        let Some((host, remembered)) = self.explorers.get(&old).map(|panel| {
+            let panel = panel.read(cx);
+            (panel.host_id(), panel.remembered().copy())
+        }) else {
             return;
         };
         self.allow_legacy_algorithms(LegacyTab::Explorer(old), host, window, cx);
         // Opened first: a temporary host goes with its last tab.
-        self.open_explorer(host, window, cx);
+        self.open_explorer(host, remembered, window, cx);
         self.close_explorer(old, true, window, cx);
     }
 }

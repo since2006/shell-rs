@@ -1,7 +1,9 @@
 //! Loopback-only SSH/SFTP worker tests. No user hosts, credentials or shell.
 use super::*;
 use crate::{
-    connection::{ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret, Latency},
+    connection::{
+        ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret, Latency, RememberedSecrets,
+    },
     host::{AuthKind, Host, HostDraft, HostId, HostLogin, HostLoginExt, HostStore, SshLink},
     i18n::t,
     secrets::{InMemorySecretStore, KeychainSource, SharedSecretSource},
@@ -307,7 +309,12 @@ fn worker(port: u16, data: &std::path::Path) -> Worker {
     )
 }
 fn worker_for(login: &HostLogin, secrets: SharedSecretSource, data: &std::path::Path) -> Worker {
-    worker_on(login, SftpRoute::Login, secrets, data)
+    worker_on(
+        login,
+        SftpRoute::Login(RememberedSecrets::default()),
+        secrets,
+        data,
+    )
 }
 fn worker_on(
     login: &HostLogin,
@@ -879,7 +886,7 @@ impl Terminal {
             Arc::new(InMemorySecretStore::default()),
         );
         let transport = SshTerminalTransportProvider::with_connector(connector)
-            .factory_for(login)
+            .factory_for(login, &RememberedSecrets::default())
             .create();
         let (commands, receiver) = std::sync::mpsc::channel();
         let (sender, events) = async_channel::unbounded();

@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 
 use super::{LocalLaunch, LocalShell, TerminalSize};
 use crate::connection::Latency;
-use crate::connection::{ConnectionPrompt, ConnectionPromptReply};
+use crate::connection::{ConnectionPrompt, ConnectionPromptReply, RememberedSecrets};
 use crate::host::{HostConnection, HostLogin, HostOs, SerialLine, TelnetLogin};
 
 /// Commands accepted by every terminal byte-stream transport.
@@ -266,7 +266,14 @@ pub trait TerminalTransportFactory: Send + Sync + 'static {
 /// Keeping this boundary at the workspace makes reconnects pick up edits
 /// immediately and lets UI tests inject a deterministic fake.
 pub trait RemoteTerminalTransportProvider: Send + Sync + 'static {
-    fn factory_for(&self, login: &HostLogin) -> SharedTerminalTransportFactory;
+    /// `remembered` is the tab's: what the user typed for its connections
+    /// and the server took, read before the saved secrets and kept there
+    /// as more is (issue #156).
+    fn factory_for(
+        &self,
+        login: &HostLogin,
+        remembered: &RememberedSecrets,
+    ) -> SharedTerminalTransportFactory;
 }
 
 pub type SharedRemoteTerminalTransportProvider = Arc<dyn RemoteTerminalTransportProvider>;
@@ -299,9 +306,15 @@ pub struct HostTerminalTransports {
 }
 
 impl HostTerminalTransports {
-    pub fn factory_for(&self, connection: &HostConnection) -> SharedTerminalTransportFactory {
+    /// The factory of a terminal connecting as `connection`; `remembered`
+    /// is the tab's, which only SSH asks of the user and keeps.
+    pub fn factory_for(
+        &self,
+        connection: &HostConnection,
+        remembered: &RememberedSecrets,
+    ) -> SharedTerminalTransportFactory {
         match connection {
-            HostConnection::Ssh(login) => self.ssh.factory_for(login),
+            HostConnection::Ssh(login) => self.ssh.factory_for(login, remembered),
             HostConnection::Telnet(login) => self.telnet.factory_for(login),
             HostConnection::Serial(line) => self.serial.factory_for(line),
         }
@@ -442,7 +455,7 @@ impl FixedRemoteTerminalTransportProvider {
 }
 
 impl RemoteTerminalTransportProvider for FixedRemoteTerminalTransportProvider {
-    fn factory_for(&self, _: &HostLogin) -> SharedTerminalTransportFactory {
+    fn factory_for(&self, _: &HostLogin, _: &RememberedSecrets) -> SharedTerminalTransportFactory {
         self.factory.clone()
     }
 }

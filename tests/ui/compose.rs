@@ -10,7 +10,11 @@ use shellrs::app::{SendCompose, ToggleComposePane};
 struct PerHostTerminals(HashMap<String, Arc<FakeTerminalFactory>>);
 
 impl RemoteTerminalTransportProvider for PerHostTerminals {
-    fn factory_for(&self, login: &HostLogin) -> SharedTerminalTransportFactory {
+    fn factory_for(
+        &self,
+        login: &HostLogin,
+        _: &RememberedSecrets,
+    ) -> SharedTerminalTransportFactory {
         self.0[&login.host].clone()
     }
 }
