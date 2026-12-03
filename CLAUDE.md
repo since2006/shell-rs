@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目是什么
 
-ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH 主机管理工具，基于 `gpui-kit` 0.12.0（GPUI + gpui-base + gpui-component）。界面有简体中文和英文（中文是源语言），标识符用英文。功能说明见使用手册 `docs/manual.zh.md` / `docs/manual.md`；开源首页 `README.md`（英文）/ `README.zh-CN.md`；截图在 `docs/screenshots/`。
+ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH 主机管理工具，基于 `gpui-kit` 0.12.0（GPUI + gpui-base + gpui-component）。界面有简体中文和英文（中文是源语言），标识符用英文。功能说明见使用手册 `docs/manual/zh/` / `docs/manual/en/`（一章一个文件，就是官网 shellrs.com/docs，写法见 `docs/manual/README.md`）；开源首页 `README.md`（英文）/ `README.zh-CN.md`；截图在 `docs/screenshots/`。
 
 - **术语**：保存的一项叫「主机」（量词「台」），代码里叫 host（`Host`、`HostStore`、`hosts` 表）；以前叫「会话」/ `Session`，别再用。IP / 域名字段叫「地址」。SSH 协议层的 session 照旧叫 session。
 - **两种不保存的连接**：「外部连接」是堡垒机用 `ssh://` / `-url` / `sftp://` / 不带 scheme 的 WinSCP 地址 / Xshell 会话文件（`.xsh`）拉起 ShellRS，只开一个标签；「临时连接」从标题栏打开，功能齐全。代码里统称 temporary。
@@ -197,7 +197,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - `exec --terminal` 的细节在 `terminal/run.rs`；真实 shell 的测试在 Docker 里（CI：`shells.yml`）。
 - **Windows** 只在 CI 上编译和测试：`windows.yml` 按路径触发，新加 `cfg(windows)` 代码的文件要加进那个列表。发布版是 GUI 子系统，命令行由 `shellrs-cli.exe` 承担。C 运行库静态链接（`.cargo/config.toml` 的 `+crt-static`）：动态链接要 `VCRUNTIME140.dll`，LTSC 版和没装 VC++ 运行库的系统启动不了；`scripts/windows-runtime.ps1` 在 CI 里查两个 exe 的导入表。
 - **Windows 的本地终端用随附的 ConPTY**（issue #189）：`conpty.dll`、`OpenConsole.exe` 放在 `shellrs.exe` 旁边，进安装程序和便携版 zip。portable-pty 优先加载程序旁的 `conpty.dll`，它再启动旁边的 `OpenConsole.exe`，不用系统的 conhost：系统的落后于 Windows Terminal 的，滚轮到了 Pi 这类全屏程序那里变成上下键，Pi 在本地 Git Bash、PowerShell 里滚不动，SSH 上和 Zed 里正常（用户把 Zed 的这两个文件拷过来就好了）。来自微软的 NuGet 包 `Microsoft.Windows.Console.ConPTY`（MIT），版本和 SHA-256 钉在 `scripts/windows-conpty.ps1`，换版本只改那里；`windows-runtime.ps1` 连它们的导入表一起查；windows CI 把它放进 `target/debug/deps`，测试里的本地终端也跑在它上面。`cargo run` 的开发构建没有，用系统的。
-- 在线升级、统计和开始页推荐在 UI 测试里都没有真实服务，测试从不联网；统计新加计数要同步两份手册「隐私」一节的清单。
+- 在线升级、统计和开始页推荐在 UI 测试里都没有真实服务，测试从不联网；统计新加计数要同步两份手册「隐私」一章（`docs/manual/{zh,en}/privacy.md`）的清单。
 - **发布走 tag**（需人工批准）。更新日志由改版本号的提交写，中英两份（`CHANGELOG.zh.md`、`CHANGELOG.md`）都要有，功能提交不改。
 - macOS 上关窗口是隐藏，⌘Q 才退出。
 
@@ -256,3 +256,16 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - 对话框关闭要淡出约 0.25 秒，期间还挡着下面：要点它盖住的东西，先 `cx.wait_for` 到对话框不在了。`TestWindowExt::click` 会带上窗口记着的修饰键，`support` 里的 `click_at` 点完会松开。设置页下拉框的 `label()` 是「标题: 值」，取值用 `dropdown_value`。
 - 看不见的换个法子查：密码查 `InMemorySecretStore`，按钮禁用看能否取得焦点。
 - 单元测试起子进程一律经 `crate::testing`。
+
+## 使用手册
+
+`docs/manual/` 就是官网的使用手册（shellrs.com/docs）：`zh/` 中文，`en/` 英文（日文页也显示英文），一章一个文件。官网（shellrs-site 仓库）构建时读 `main` 上的这个文件夹，用 Starlight 生成页面、侧栏、「本页目录」和搜索。规则也写在 `docs/manual/README.md`（给人看的）。
+
+- **改功能就改手册**：用户看得到的变化（新功能、设置项、快捷键、默认值、限制、报错）在同一个提交里改两种语言对应的章，两边说的要一样。`docs/manual.md`、`docs/manual.zh.md` 只是给旧链接的跳转说明，不往里写内容。
+- **文件名就是网址**：`zh/hosts.md` 是 `/zh/docs/hosts`，`en/hosts.md` 是 `/docs/hosts`，`index.md` 是概览 `/docs`。不改文件名：旧地址会 404，官网文章链到的页没了，官网构建会失败。加一章就 `zh/`、`en/` 各加一个同名文件，两种语言的文件对不上，官网构建也会失败。
+- **frontmatter** 三项：`title`（页面标题，也是侧栏里的名字）；`description`（一两句，用在搜索结果和链接预览里，中文 90 字、英文 160 个字符以内，章的开头改了它也跟着改）；`sidebar.order`（侧栏顺序，按 10 递增，插到两章之间就取中间的数，两种语言一样）。
+- **小节**：正文不写 `#`，从 `##` 开始，`##` 和 `###` 进页面右侧的「本页目录」。每章开头一两段引言，不加标题；后面按话题分 `##` 小节，一节通常是几段，或者一段加它的列表、表格；`###` 只用在长小节里明显的子部分。标题用短名词短语，不加标点和编号，英文句首大写（`Editing files` / `编辑文件`），两种语言的小节一一对应。新内容放进合适的小节，没有就加一节，两种语言一起加。
+- **小节标题就是锚点**（`#editing-files`、`#编辑文件`，同 GitHub 的规则），外面有人链：官网文章（shellrs-site 的 `src/content/articles/`，构建时检查，链不到就失败）、`README.md` / `README.zh-CN.md`（如 `#windows-portable`、`#kubernetes`）。改小节标题先搜一下谁在链，一起改。
+- **链接和图片**：章与章之间写相对路径（`hosts.md#认证方式`），链到仓库里别的文件也写相对路径（`../../kubernetes.md`）。官网把它们换成本站的页或 GitHub 上的地址，GitHub 上也能直接点。不要写 `https://shellrs.com/docs/...` 指回手册自己。图片放 `docs/manual/images/`，用相对路径（`../images/xxx.png`）：官网构建时只取这个文件夹，放在别处（如 `docs/screenshots/`）构建会失败。只用普通 Markdown（GitHub 上也要能读），不用 Starlight 的 `:::note` 这类写法。
+- **写法**：写用户看到什么、要怎么做，不讲实现。界面上的文字照界面原样引用，中文用「」，英文用 “”；快捷键写成 `⌘B（其他平台 Ctrl+Shift+B）` / `⌘B (Ctrl+Shift+B on Windows and Linux)`。
+- **上线和预览**：发版时发布流程调用官网的部署挂钩，官网重建后手册就上线，推送 shellrs-site 也会重建。推送之前想看效果，在 shellrs-site 里运行 `SHELLRS_DOCS_DIR=../shell-rs/docs npm run dev`。
