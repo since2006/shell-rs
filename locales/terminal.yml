@@ -298,6 +298,9 @@ terminal.zmodem.peer_cancelled:
 terminal.zmodem.corrupt:
   zh-CN: 传输失败：收到的数据有误
   en: "Transfer failed: the data arrived corrupted."
+terminal.zmodem.garbled:
+  zh-CN: 传输失败：同一段数据重发多次，对方仍然收不对。中间如果还经过 telnet 这类会改动字符的程序，可以改用 rz -e
+  en: "Transfer failed: the same data was sent again and again and never arrived intact. If something on the way changes characters, such as telnet, try rz -e."
 terminal.zmodem.read_failed:
   zh-CN: 传输失败：无法读取 %{path}：%{error}
   en: "Transfer failed: couldn’t read %{path}: %{error}"

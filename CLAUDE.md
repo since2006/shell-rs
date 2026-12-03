@@ -237,6 +237,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 ### 终端
 
 - ZMODEM 先于 alacritty 拿到输出；传输期间键只认 Ctrl+C。
+- **ZMODEM 上传比 zmodem2 多转义**（`zmodem.rs` 的 `Escaping`，issue #193）：NUL（busybox 的 telnetd 会丢）、LF（`rz` 前面还有一层 OpenSSH 客户端时，行首的 `~` 是它的转义，`~?` 被吞、`~.` 断开）；`rz -e` 时（它的 ZRINIT 带 ESCCTL，zmodem2 不读，这边自己读，同 lrzsz 的 `sz` 一旦要求就到会话结束）全部控制字符。zmodem2 自己原样写的不动：ZDLE、hex header 的行尾、取消序列。对方要回已发的部分时窗口减半（不当成链路快；没转义 LF 时实测窗口翻到 128 KB，一次发过去的数据里有更多转义，内层 ssh 被挂起，后面的数据全进了外层 shell）；连续 8 次要回同一位置就放弃：lrzsz 的 `rz` 20 次、zmodem2 的 10 次才放弃，抢在它前面，取消序列排在已发的数据后面。
 - 按键照 xterm 编码（`terminal_view.rs` 的 `encode_named_key`），同 `xterm-256color` 的 terminfo：方向键、Home、End、编辑键和 F1–F12 带修饰键时发 `CSI 1;m X` 或 `CSI n;m ~`，Alt 算在 m 里、不另加 ESC（issue #145）；kitty 键盘协议下带修饰键的 F3 发 `CSI 13;m ~`（`CSI 1;m R` 会被当成光标位置的回答）。
 - 查找条是终端 `div` 的兄弟，不是子元素，否则输入会发给 shell。
 - **输入法候选框跟着光标**（issue #72）：终端有焦点、窗口在前台时，光标位置一变就调 `window.invalidate_character_coordinates()`（`terminal_view.rs` 的 `set_viewport`）。X11 上 GPUI 只在窗口获得焦点和预编辑变化时把位置报给输入法，fcitx5 经 XIM 把拼音画在自己的候选框里、不发预编辑，不主动报，候选框就停在窗口获得焦点时的位置。gpui-kit 的输入框自己会报，自己画的输入控件要照做。

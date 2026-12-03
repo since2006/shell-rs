@@ -23,9 +23,16 @@ use crate::shared::format_bytes;
 /// (ZRINIT) from `rz` waiting for files, or `00` (ZRQINIT) from `sz`
 /// offering some.
 const HEADER: &[u8] = b"**\x18B0";
+/// What `rz` opens with and says again after every file: a ZRINIT hex
+/// header. Its fourth byte (ZF0, the last two of the eight hex digits
+/// after the type) has `ESCCTL` when it wants every control character
+/// escaped (`rz -e`).
+const ZRINIT: &[u8] = b"**\x18B01";
+const ESCCTL: u8 = 0x40;
 const CAN: u8 = 0x18;
 /// ZMODEM's escape, the same byte as CAN.
 const ZDLE: u8 = CAN;
+const XON: u8 = 0x11;
 /// lrzsz's `rz` and `sz` give up on five CANs in a row, which is how the
 /// other end cancels; so does this.
 const CANCEL_RUN: usize = 5;
@@ -54,6 +61,14 @@ const FRAME_QUICK: Duration = Duration::from_secs(1);
 const FRAME_SLOW: Duration = Duration::from_secs(3);
 /// Bad headers in a row tolerated before giving up.
 const ERRORS: u32 = 10;
+/// Times in a row the other end may ask for the same part of a file
+/// again before an upload is given up: something on the way changes it
+/// the same way every time. One garbled subpacket can cost several asks
+/// (lrzsz's `rz` asks again for about every 40 KB streamed after it, which
+/// it reads as garbage), and lrzsz's `rz` gives up after 20, zmodem2's
+/// after 10. This side ends it first, so its CANs come after what it sent
+/// and `rz` reads all of it: nothing is left over for the shell.
+const RESENT_AT_MOST: u32 = 8;
 /// After this side stops a download, the sender streams on until it reads
 /// the CANs, which lrzsz's `sz` does only now and then (within a few
 /// hundred milliseconds). Its data is swallowed meanwhile, until the
@@ -170,6 +185,9 @@ pub(crate) enum Failure {
     /// The other end cancelled.
     Peer,
     Corrupt,
+    /// The other end kept asking for the same part of a file: see
+    /// `RESENT_AT_MOST`.
+    Garbled,
     Read {
         path: PathBuf,
         error: String,
@@ -246,6 +264,7 @@ impl Note {
                 Failure::NoAnswer => t!("terminal.zmodem.no_answer"),
                 Failure::Peer => t!("terminal.zmodem.peer_cancelled"),
                 Failure::Corrupt => t!("terminal.zmodem.corrupt"),
+                Failure::Garbled => t!("terminal.zmodem.garbled"),
                 Failure::Read { path, error } => t!(
                     "terminal.zmodem.read_failed",
                     path = path.display().to_string(),
@@ -633,14 +652,17 @@ enum Peer {
         folder: PathBuf,
         file: Option<Incoming>,
     },
-    Sending {
-        sender: Sender,
-        files: VecDeque<PathBuf>,
-        file: Option<Outgoing>,
-        /// The next file is to start, or the session to end.
-        next: bool,
-        pace: Pace,
-    },
+    Sending(Upload),
+}
+
+struct Upload {
+    sender: Sender,
+    files: VecDeque<PathBuf>,
+    file: Option<Outgoing>,
+    /// The next file is to start, or the session to end.
+    next: bool,
+    pace: Pace,
+    escaping: Escaping,
 }
 
 /// The window an upload streams, after how long the last lot of
@@ -686,6 +708,20 @@ impl Pace {
         }
     }
 
+    /// The other end asked for what was sent again: no sign of a quick
+    /// link, and the less streams on past a part garbled on the way, the
+    /// less of it a program between can take for its own (issue #193). The
+    /// window halves, and the next lot is timed afresh.
+    fn rewound(&mut self, sender: &mut Sender) {
+        self.waiting = false;
+        self.started = None;
+        let window = (self.window / 2).max(1);
+        if window != self.window {
+            self.window = window;
+            sender.set_streaming_window(window);
+        }
+    }
+
     /// The sender has nothing to send until the other end answers.
     fn wait(&mut self) {
         self.waiting = true;
@@ -698,19 +734,94 @@ impl Pace {
     }
 }
 
-/// `bytes` from the sender as they go on the wire, with NULs escaped
-/// too: busybox's telnetd drops a NUL that ends what it reads from the
-/// connection, wherever in the data that falls. ZMODEM lets any control
-/// character go as ZDLE and the character with bit 6 flipped (lrzsz's
-/// `sz -e` sends all of them so), and every receiver reads it back.
-fn put_escaped(wire: &mut Vec<u8>, bytes: &[u8]) {
-    for &byte in bytes {
-        if byte == 0 {
-            wire.extend_from_slice(&[ZDLE, 0x40]);
-        } else {
-            wire.push(byte);
+/// How the sender's bytes go on the wire. zmodem2 escapes ZDLE, DLE, XON,
+/// XOFF, CR and DEL, most of them with the high bit set too. ZMODEM lets
+/// any control character go as ZDLE and the character with bit 6 flipped,
+/// and every receiver reads it back (lrzsz's `sz -e` sends all of them
+/// so). This side escapes more:
+///
+/// - NUL: busybox's telnetd drops one that ends what it reads from the
+///   connection, wherever in the data that falls.
+/// - LF: OpenSSH's client, when `rz` runs behind one (ssh on to another
+///   machine there), takes a `~` after a line end as its escape and eats
+///   it with the next byte (`~?`, `~~`; `~.` closes the connection, and
+///   what follows goes to the shell before it as typed text). The CRs are
+///   escaped already (issue #193).
+/// - Every control character, once `rz` asks for it (`rz -e`, `ESCCTL` in
+///   its ZRINIT): lrzsz's then drops any that comes as it is, and a telnet
+///   client on the way takes its escape, Ctrl+], anywhere. It stays asked
+///   for the rest of the session, as lrzsz's `sz` keeps it.
+///
+/// What zmodem2 itself leaves as it is stays so: its ZDLEs, the line end
+/// of a hex header (the only CR and XON it writes as they are, and the
+/// LF after that CR), and the cancel sequence.
+#[derive(Default)]
+struct Escaping {
+    /// `rz` wants every control character escaped.
+    controls: bool,
+    /// The byte before was a CR as it is: the LF after it ends a hex
+    /// header.
+    after_cr: bool,
+    /// The cancel sequence goes: its backspaces stay as they are.
+    cancelling: bool,
+    /// The end of what `rz` said so far, which may hold the start of a
+    /// ZRINIT.
+    heard: Vec<u8>,
+}
+
+impl Escaping {
+    /// Take what `rz` said: a ZRINIT in it may ask for every control
+    /// character escaped.
+    fn hear(&mut self, input: &[u8]) {
+        // The header's start and type, then four bytes as hex digits.
+        const WHOLE: usize = ZRINIT.len() + 8;
+        let mut heard = std::mem::take(&mut self.heard);
+        heard.extend_from_slice(input);
+        let mut from = 0;
+        while let Some(found) = heard[from..]
+            .windows(ZRINIT.len())
+            .position(|window| window == ZRINIT)
+        {
+            let start = from + found;
+            let Some(digits) = heard.get(start + ZRINIT.len()..start + WHOLE) else {
+                break;
+            };
+            if let Some(flags) = zf0(digits) {
+                self.controls |= flags & ESCCTL != 0;
+            }
+            from = start + 1;
+        }
+        heard.drain(..heard.len().saturating_sub(WHOLE - 1));
+        self.heard = heard;
+    }
+
+    /// `bytes` from the sender, as they go on the wire.
+    fn put(&mut self, wire: &mut Vec<u8>, bytes: &[u8]) {
+        for &byte in bytes {
+            let line_end = std::mem::replace(&mut self.after_cr, byte == b'\r') && byte == b'\n';
+            let escape = !self.cancelling
+                && match byte {
+                    0 => true,
+                    b'\n' => !line_end,
+                    ZDLE | b'\r' | XON => false,
+                    _ => self.controls && byte & 0x60 == 0,
+                };
+            if escape {
+                wire.extend_from_slice(&[ZDLE, byte ^ 0x40]);
+            } else {
+                wire.push(byte);
+            }
         }
     }
+}
+
+/// ZF0 of a header whose four bytes are `digits`, eight hex digits.
+fn zf0(digits: &[u8]) -> Option<u8> {
+    if !digits.iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    let last = std::str::from_utf8(digits.get(6..8)?).ok()?;
+    u8::from_str_radix(last, 16).ok()
 }
 
 /// How far a file has come, for the progress line.
@@ -780,7 +891,11 @@ struct Outgoing {
     progress: Progress,
     path: PathBuf,
     file: File,
+    /// Where the next read starts: how far the file has been sent.
     position: u64,
+    /// Where the other end last asked to go back to, and how many times
+    /// in a row: see `RESENT_AT_MOST`.
+    rewound: Option<(u64, u32)>,
 }
 
 impl Transfer {
@@ -826,13 +941,14 @@ impl Transfer {
         sender.set_streaming_window(WINDOW_FIRST);
         fed.note(Note::Started(ZmodemDirection::Upload, None));
         State::Transfer(Box::new(Self::new(
-            Peer::Sending {
+            Peer::Sending(Upload {
                 sender,
                 files: files.into(),
                 file: None,
                 next: true,
                 pace: Pace::new(),
-            },
+                escaping: Escaping::default(),
+            }),
             now,
         )))
     }
@@ -854,7 +970,7 @@ impl Transfer {
         // Only sends the handshake again while it is not answered yet.
         let _ = match &mut self.peer {
             Peer::Receiving { receiver, .. } => receiver.timeout(),
-            Peer::Sending { sender, .. } => sender.timeout(),
+            Peer::Sending(upload) => upload.sender.timeout(),
         };
     }
 
@@ -868,7 +984,10 @@ impl Transfer {
             Peer::Receiving { receiver, .. } => {
                 let _ = receiver.abort();
             }
-            Peer::Sending { sender, .. } => sender.abort(),
+            Peer::Sending(upload) => {
+                upload.escaping.cancelling = true;
+                upload.sender.abort();
+            }
         }
     }
 
@@ -904,6 +1023,9 @@ impl Transfer {
                 drain: false,
             });
         }
+        if let Peer::Sending(upload) = &mut self.peer {
+            upload.escaping.hear(input);
+        }
         let mut input = input;
         loop {
             let step = match &mut self.peer {
@@ -912,13 +1034,7 @@ impl Transfer {
                     folder,
                     file,
                 } => receive_step(receiver, folder, file, now, fed),
-                Peer::Sending {
-                    sender,
-                    files,
-                    file,
-                    next,
-                    pace,
-                } => send_step(sender, files, file, next, pace, now, fed),
+                Peer::Sending(upload) => send_step(upload, now, fed),
             };
             match step {
                 Step::Moved => {
@@ -955,7 +1071,7 @@ impl Transfer {
                     }
                     let submitted = match &mut self.peer {
                         Peer::Receiving { receiver, .. } => receiver.submit_wire(input),
-                        Peer::Sending { sender, .. } => sender.submit_wire(input),
+                        Peer::Sending(upload) => upload.sender.submit_wire(input),
                     };
                     match submitted {
                         Ok(0) => return None,
@@ -1090,9 +1206,9 @@ impl Peer {
                     }
                     _ => return,
                 },
-                Peer::Sending { sender, .. } => match sender.poll() {
+                Peer::Sending(upload) => match upload.sender.poll() {
                     Action::WriteWire(bytes) => {
-                        put_escaped(&mut fed.wire, bytes);
+                        upload.escaping.put(&mut fed.wire, bytes);
                         bytes.len()
                     }
                     _ => return,
@@ -1100,7 +1216,7 @@ impl Peer {
             };
             match self {
                 Peer::Receiving { receiver, .. } => receiver.wire_written(written),
-                Peer::Sending { sender, .. } => sender.wire_written(written),
+                Peer::Sending(upload) => upload.sender.wire_written(written),
             }
         }
     }
@@ -1209,30 +1325,43 @@ fn receive_step(
     }
 }
 
-fn send_step(
-    sender: &mut Sender,
-    files: &mut VecDeque<PathBuf>,
-    file: &mut Option<Outgoing>,
-    next: &mut bool,
-    pace: &mut Pace,
-    now: Instant,
-    fed: &mut Fed,
-) -> Step {
+fn send_step(upload: &mut Upload, now: Instant, fed: &mut Fed) -> Step {
+    let Upload {
+        sender,
+        files,
+        file,
+        next,
+        pace,
+        escaping,
+    } = upload;
     match sender.poll() {
         Action::WriteWire(bytes) => {
-            put_escaped(&mut fed.wire, bytes);
+            escaping.put(&mut fed.wire, bytes);
             let written = bytes.len();
             sender.wire_written(written);
             Step::Wrote
         }
         Action::ReadFile { offset, max_len } => {
-            pace.moved(sender, now);
             let Some(outgoing) = file.as_mut() else {
                 return Step::Abort(Note::Failed(Failure::Protocol(
                     zmodem2::Error::InvalidState.to_string(),
                 )));
             };
             let offset = u64::from(offset.get());
+            // Back to what was sent: the other end asked for it again.
+            if offset < outgoing.position {
+                let times = match outgoing.rewound {
+                    Some((at, times)) if at == offset => times + 1,
+                    _ => 1,
+                };
+                outgoing.rewound = Some((offset, times));
+                if times >= RESENT_AT_MOST {
+                    return Step::Abort(Note::Failed(Failure::Garbled));
+                }
+                pace.rewound(sender);
+            } else {
+                pace.moved(sender, now);
+            }
             let wanted = (max_len as u64).min(outgoing.progress.size.saturating_sub(offset));
             let data = match outgoing.read(offset, wanted as usize) {
                 Ok(data) if !data.is_empty() => data,
@@ -1343,6 +1472,7 @@ fn start_next(
             path,
             file: opened,
             position: 0,
+            rewound: None,
         });
         return Step::Said;
     }
