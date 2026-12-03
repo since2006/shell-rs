@@ -362,7 +362,7 @@ impl Workspace {
             .update(cx, |tools, cx| tools.sort_processes(by, cx));
     }
 
-    /// 历史命令's 刷新: read the host's bash history again.
+    /// 历史命令's 刷新: read the host's command history again.
     pub(super) fn on_refresh_history(
         &mut self,
         _: &RefreshHistory,

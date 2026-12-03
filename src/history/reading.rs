@@ -1,0 +1,639 @@
+//! Reading a host's history file: one command that finds the file of the
+//! shell the login uses and prints its end, and the parsers for what it
+//! prints, one for each shell's way of writing its file.
+
+use super::model::History;
+
+/// The most of the history file a reading takes, from its end: thousands
+/// of commands, well within what a reading's output may hold. A file kept
+/// longer (`HISTFILESIZE` set high) is read for its newest commands.
+pub const LIMIT: u64 = 512 * 1024;
+
+/// The shells whose history files 历史命令 reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shell {
+    Bash,
+    Zsh,
+    Fish,
+}
+
+impl Shell {
+    /// The name the command prints for it.
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "bash" => Some(Self::Bash),
+            "zsh" => Some(Self::Zsh),
+            "fish" => Some(Self::Fish),
+            _ => None,
+        }
+    }
+}
+
+/// What 历史命令 runs on the host: which shell's history file it read, the
+/// home folder and the file, how long the file is, and its last `LIMIT`
+/// bytes, each under an `@@` line of its own; `@@missing` when there is no
+/// such file to read.
+///
+/// The file is that of the login's shell (`$SHELL`, which sshd sets from
+/// the account): bash's `~/.bash_history`; zsh's `~/.zsh_history` (oh-my-zsh,
+/// Prezto, macOS, grml), `~/.zhistory` (zim, Prezto before) or `~/.histfile`
+/// (zsh's own first-run setup), under `$ZDOTDIR` when that is set; fish's
+/// `~/.local/share/fish/fish_history` (under `$XDG_DATA_HOME` when set).
+/// With no such file, as for a login whose `.bashrc` runs `exec zsh`, it is
+/// whichever of the others there is that changed last. A `HISTFILE` set in
+/// the shell's own startup files is not seen: this runs in `sh`, and
+/// running the user's `.zshrc` to learn it would take its time and do
+/// whatever else it does (start tmux, print a banner).
+///
+/// One line, in single quotes for `sh -c`, so that whatever the login shell
+/// is (bash, zsh, fish, csh) it hands the script to `sh` untouched: the
+/// script has no single quote, no `!` for csh to expand, and no `\\` for
+/// fish to take as an escape.
+pub fn command() -> String {
+    format!(
+        "sh -c 'found() {{ case $1 in \
+         bash) set -- \"$HOME/.bash_history\";; \
+         zsh) z=${{ZDOTDIR:-$HOME}}; set -- \"$z/.zsh_history\" \"$z/.zhistory\" \"$z/.histfile\";; \
+         fish) set -- \"${{XDG_DATA_HOME:-$HOME/.local/share}}/fish/fish_history\";; \
+         *) set --;; esac; \
+         for f in \"$@\"; do if test -f \"$f\" && test -r \"$f\"; then echo \"$f\"; return; fi; done; }}; \
+         s=${{SHELL##*/}}; f=$(found \"$s\"); \
+         if test -z \"$f\"; then for t in bash zsh fish; do c=$(found $t); \
+         if test -n \"$c\" && {{ test -z \"$f\" || test -n \"$(find \"$c\" -newer \"$f\")\"; }}; \
+         then f=$c; s=$t; fi; done; fi; \
+         if test -n \"$f\"; then echo @@shell; echo \"$s\"; echo @@home; echo \"$HOME\"; \
+         echo @@file; echo \"$f\"; echo @@size; wc -c < \"$f\"; \
+         echo @@history; tail -c {LIMIT} \"$f\"; else echo @@missing; fi'"
+    )
+}
+
+/// A history file read.
+#[derive(Debug, PartialEq)]
+pub struct Reading {
+    pub shell: Shell,
+    /// The file, the home folder written `~`: 「~/.zsh_history」.
+    pub file: String,
+    pub history: History,
+}
+
+/// What the command's output said.
+#[derive(Debug, PartialEq)]
+pub enum Parsed {
+    History(Reading),
+    /// No history file, or not one the login can read.
+    Missing,
+    /// Not what the command prints: no `sh` there to run it.
+    Unsupported,
+}
+
+/// The output as it came: zsh's file is not UTF-8 until it is unmetafied.
+pub fn parse(output: &[u8]) -> Parsed {
+    // The history comes last, as it is: a command may start with 「@@」.
+    const MARK: &[u8] = b"@@history\n";
+    let at = output
+        .windows(MARK.len())
+        .position(|window| window == MARK)
+        .filter(|&at| at == 0 || output[at - 1] == b'\n');
+    let (head, body) = match at {
+        Some(at) => (&output[..at], &output[at + MARK.len()..]),
+        None => (output, &[][..]),
+    };
+    let head = String::from_utf8_lossy(head);
+    let field = |name: &str| {
+        let mut lines = head.lines().map(str::trim);
+        lines.find(|line| *line == name).and_then(|_| lines.next())
+    };
+    let Some(size) = field("@@size") else {
+        return if head.lines().any(|line| line.trim() == "@@missing") {
+            Parsed::Missing
+        } else {
+            Parsed::Unsupported
+        };
+    };
+    let Some(shell) = field("@@shell").and_then(Shell::named) else {
+        return Parsed::Unsupported;
+    };
+    let file = shown_file(field("@@file").unwrap_or_default(), field("@@home"));
+    let truncated = size.parse::<u64>().unwrap_or_default() > LIMIT;
+    let body = if truncated {
+        whole_lines(body, shell)
+    } else {
+        body
+    };
+    let commands = match shell {
+        Shell::Bash => bash_commands(&String::from_utf8_lossy(body)),
+        Shell::Zsh => zsh_commands(&String::from_utf8_lossy(&unmetafy(body))),
+        Shell::Fish => fish_commands(&String::from_utf8_lossy(body)),
+    };
+    Parsed::History(Reading {
+        shell,
+        file,
+        history: History::new(commands, truncated),
+    })
+}
+
+/// `file` with the home folder it is in written `~`.
+fn shown_file(file: &str, home: Option<&str>) -> String {
+    let home = home
+        .filter(|home| !home.is_empty())
+        .map(|home| home.trim_end_matches('/'));
+    match home.and_then(|home| file.strip_prefix(home)) {
+        Some(rest) if rest.starts_with('/') => format!("~/{}", rest.trim_start_matches('/')),
+        _ => file.to_owned(),
+    }
+}
+
+/// The end of a file read from its middle, from its first whole command:
+/// the line cut off goes, and for zsh the lines it goes on to (a line
+/// ending in 「\」 goes on to the next). fish's lines after a command's are
+/// its time and paths, which belong to no command until the next one.
+fn whole_lines(body: &[u8], shell: Shell) -> &[u8] {
+    let mut body = body;
+    loop {
+        let Some(end) = body.iter().position(|&byte| byte == b'\n') else {
+            return &[];
+        };
+        let goes_on = shell == Shell::Zsh && end > 0 && body[end - 1] == b'\\';
+        body = &body[end + 1..];
+        if !goes_on {
+            return body;
+        }
+    }
+}
+
+/// The commands of bash's history file, the oldest first, each with when it
+/// ran when bash kept that.
+///
+/// With `HISTTIMEFORMAT` set, bash writes 「#1727846400」 before each
+/// command, and a command of several lines as its lines; the lines up to
+/// the next time are one command, the way bash reads them back. Without
+/// times, every line is a command.
+fn bash_commands(body: &str) -> Vec<(String, Option<i64>)> {
+    let mut commands: Vec<(String, Option<i64>)> = Vec::new();
+    let mut time = None;
+    // Whether the last command came after a time, so a line with no time
+    // of its own belongs to it.
+    let mut timed = false;
+    for line in body.lines() {
+        if let Some(seconds) = timestamp(line) {
+            time = Some(seconds);
+            continue;
+        }
+        if line.trim().is_empty() {
+            continue;
+        }
+        match (time.take(), commands.last_mut()) {
+            (None, Some((command, _))) if timed => {
+                command.push('\n');
+                command.push_str(line);
+            }
+            (at, _) => {
+                timed = at.is_some();
+                commands.push((line.to_owned(), at));
+            }
+        }
+    }
+    commands
+}
+
+/// The time bash writes before a command: 「#」 and the seconds since 1970.
+fn timestamp(line: &str) -> Option<i64> {
+    let digits = line.strip_prefix('#')?.trim_end();
+    seconds(digits)
+}
+
+fn seconds(digits: &str) -> Option<i64> {
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// zsh's file as it was before zsh wrote it: zsh keeps its strings
+/// 「metafied」, a byte it uses for itself (0x83–0xa2, and NUL) written as
+/// 0x83 and the byte with 0x20 flipped, and writes them so. UTF-8 is full
+/// of such bytes: 「你」 is e4 bd a0, which the file has as e4 bd 83 80.
+fn unmetafy(body: &[u8]) -> Vec<u8> {
+    const META: u8 = 0x83;
+    let mut bytes = Vec::with_capacity(body.len());
+    let mut meta = false;
+    for &byte in body {
+        if meta {
+            bytes.push(byte ^ 0x20);
+            meta = false;
+        } else if byte == META {
+            meta = true;
+        } else {
+            bytes.push(byte);
+        }
+    }
+    bytes
+}
+
+/// The commands of zsh's history file, the oldest first.
+///
+/// A line is a command, or with `EXTENDED_HISTORY` (oh-my-zsh sets it)
+/// 「: 1727846400:0;」 and the command, the time it started and how long it
+/// ran. zsh writes a command of several lines with a 「\」 ending every
+/// line but its last.
+fn zsh_commands(body: &str) -> Vec<(String, Option<i64>)> {
+    let mut commands = Vec::new();
+    let mut lines = body.lines();
+    while let Some(first) = lines.next() {
+        let mut command = first.to_owned();
+        while command.ends_with('\\') {
+            command.pop();
+            command.push('\n');
+            match lines.next() {
+                Some(line) => command.push_str(line),
+                None => break,
+            }
+        }
+        let (at, command) = match zsh_time(&command) {
+            Some((at, rest)) => (Some(at), rest.to_owned()),
+            None => (None, command),
+        };
+        if !command.trim().is_empty() {
+            commands.push((command, at));
+        }
+    }
+    commands
+}
+
+/// The start time and the command of an `EXTENDED_HISTORY` line.
+fn zsh_time(line: &str) -> Option<(i64, &str)> {
+    let (times, command) = line.strip_prefix(": ")?.split_once(';')?;
+    let (start, elapsed) = times.split_once(':')?;
+    seconds(elapsed)?;
+    Some((seconds(start)?, command))
+}
+
+/// The commands of fish's history file, the oldest first: an entry is
+/// 「- cmd: 」 and the command on its line, a 「\」 written 「\\」 and a line
+/// break 「\n」, then 「  when: 」 and its time, then the paths it used.
+fn fish_commands(body: &str) -> Vec<(String, Option<i64>)> {
+    let mut commands: Vec<(String, Option<i64>)> = Vec::new();
+    for line in body.lines() {
+        if let Some(command) = line.strip_prefix("- cmd: ") {
+            commands.push((fish_unescape(command), None));
+        } else if let Some(when) = line.strip_prefix("  when: ")
+            && let Some((_, at)) = commands.last_mut()
+        {
+            *at = seconds(when.trim());
+        }
+    }
+    commands.retain(|(command, _)| !command.trim().is_empty());
+    commands
+}
+
+fn fish_unescape(command: &str) -> String {
+    let mut text = String::with_capacity(command.len());
+    let mut chars = command.chars();
+    while let Some(char) = chars.next() {
+        if char != '\\' {
+            text.push(char);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => text.push('\n'),
+            Some('\\') => text.push('\\'),
+            Some(other) => {
+                text.push('\\');
+                text.push(other);
+            }
+            None => text.push('\\'),
+        }
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listed(parsed: Parsed) -> Vec<(String, Option<i64>, usize)> {
+        let Parsed::History(reading) = parsed else {
+            panic!("no history: {parsed:?}");
+        };
+        reading
+            .history
+            .entries()
+            .iter()
+            .map(|entry| (entry.command.clone(), entry.last_run, entry.runs))
+            .collect()
+    }
+
+    fn entry(command: &str, last_run: Option<i64>, runs: usize) -> (String, Option<i64>, usize) {
+        (command.to_owned(), last_run, runs)
+    }
+
+    /// What the command prints for `file` of `shell`, `body` its end.
+    fn output(shell: &str, file: &str, size: u64, body: &[u8]) -> Vec<u8> {
+        let mut output = format!(
+            "@@shell\n{shell}\n@@home\n/root\n@@file\n/root/{file}\n@@size\n{size}\n@@history\n"
+        )
+        .into_bytes();
+        output.extend_from_slice(body);
+        output
+    }
+
+    fn bash(body: &str) -> Vec<u8> {
+        output("bash", ".bash_history", body.len() as u64, body.as_bytes())
+    }
+
+    /// What zsh writes for `text`: see [`unmetafy`].
+    fn metafy(text: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for &byte in text.as_bytes() {
+            if byte == 0 || (0x83..=0xa2).contains(&byte) {
+                bytes.extend_from_slice(&[0x83, byte ^ 0x20]);
+            } else {
+                bytes.push(byte);
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn every_line_is_a_command_the_newest_first_once_each() {
+        let output = bash("ls\ncd /var/log\nls\ntail -f syslog\n\n");
+        assert_eq!(
+            listed(parse(&output)),
+            [
+                entry("tail -f syslog", None, 1),
+                entry("ls", None, 2),
+                entry("cd /var/log", None, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_times_bash_keeps_go_with_their_commands() {
+        let output = bash(
+            "#1727846400\nls\n\
+             #1727846460\nfor f in *.log\ndo gzip $f\ndone\n\
+             #1727846520\nls\n",
+        );
+        assert_eq!(
+            listed(parse(&output)),
+            [
+                entry("ls", Some(1727846520), 2),
+                entry("for f in *.log\ndo gzip $f\ndone", Some(1727846460), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn commands_from_before_the_times_stay_lines_of_their_own() {
+        let output = bash("uptime\ndf -h\n#1727846400\nfree -m\n");
+        assert_eq!(
+            listed(parse(&output)),
+            [
+                entry("free -m", Some(1727846400), 1),
+                entry("df -h", None, 1),
+                entry("uptime", None, 1),
+            ]
+        );
+        // A comment is a command, not a time.
+        let output = bash("# backup\n#12a\n");
+        assert_eq!(
+            listed(parse(&output)),
+            [entry("#12a", None, 1), entry("# backup", None, 1)]
+        );
+    }
+
+    /// zsh as it writes with oh-my-zsh: times, a command of several lines,
+    /// and Chinese, which comes out whole only once unmetafied.
+    #[test]
+    fn zsh_s_file_reads_with_its_times_lines_and_characters() {
+        // Written by zsh 5.9 (`print -s`, `fc -W`, `setopt
+        // extended_history`): 「你」 is e4 bd a0, here e4 bd 83 80.
+        let mut body = b": 1796302934:0;echo \xe4\xbd\x83\x80\xe5\xa5\xbd\n".to_vec();
+        body.extend_from_slice(b": 1796302940:3;for f in *\\\ndo echo $f\\\ndone\n");
+        body.extend_from_slice(b": 1796302950:0;ls -l\n");
+        body.extend_from_slice(&metafy(": 1796302960:0;git commit -m \"修复：上传\"\n"));
+        body.extend_from_slice(b": 1796302970:0;ls -l\n");
+        let Parsed::History(reading) =
+            parse(&output("zsh", ".zsh_history", body.len() as u64, &body))
+        else {
+            panic!("no history");
+        };
+        assert_eq!(reading.shell, Shell::Zsh);
+        assert_eq!(reading.file, "~/.zsh_history");
+        assert_eq!(
+            listed(Parsed::History(reading)),
+            [
+                entry("ls -l", Some(1796302970), 2),
+                entry("git commit -m \"修复：上传\"", Some(1796302960), 1),
+                entry("for f in *\ndo echo $f\ndone", Some(1796302940), 1),
+                entry("echo 你好", Some(1796302934), 1),
+            ]
+        );
+
+        // Without EXTENDED_HISTORY every line is a command, and one that
+        // looks like a time but is not stays as it is.
+        let body = b"uptime\n: not a time;ls\n";
+        assert_eq!(
+            listed(parse(&output("zsh", ".histfile", 22, body))),
+            [entry(": not a time;ls", None, 1), entry("uptime", None, 1)]
+        );
+    }
+
+    #[test]
+    fn fish_s_file_reads_with_its_times_and_escapes() {
+        // As fish 4.0 writes it.
+        let body = "- cmd: echo 你好\n  when: 1796303244\n\
+                    - cmd: echo a\\\\\\\\b\n  when: 1796303245\n\
+                    - cmd: begin\\necho x\\nend\n  when: 1796303246\n  paths:\n    - /etc/hosts\n\
+                    - cmd: echo 你好\n  when: 1796303250\n";
+        let output = output(
+            "fish",
+            ".local/share/fish/fish_history",
+            body.len() as u64,
+            body.as_bytes(),
+        );
+        let Parsed::History(reading) = parse(&output) else {
+            panic!("no history");
+        };
+        assert_eq!(reading.shell, Shell::Fish);
+        assert_eq!(reading.file, "~/.local/share/fish/fish_history");
+        assert_eq!(
+            listed(Parsed::History(reading)),
+            [
+                entry("echo 你好", Some(1796303250), 2),
+                entry("begin\necho x\nend", Some(1796303246), 1),
+                entry("echo a\\\\b", Some(1796303245), 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_read_from_its_middle_starts_at_a_whole_command() {
+        let output =
+            |shell: &str, body: &str| parse(&self::output(shell, "f", LIMIT + 10, body.as_bytes()));
+        let Parsed::History(reading) = output("bash", "t -lh\nps aux\n") else {
+            panic!("no history");
+        };
+        assert!(reading.history.truncated());
+        assert_eq!(
+            listed(output("bash", "t -lh\nps aux\n")),
+            [entry("ps aux", None, 1)]
+        );
+        // The end of a command of several lines is not one of its own.
+        assert_eq!(
+            listed(output("zsh", "in *\\\ndo echo $f\\\ndone\n: 1:0;df\n")),
+            [entry("df", Some(1), 1)]
+        );
+        assert_eq!(
+            listed(output("fish", "d: ls\n  when: 5\n- cmd: df\n  when: 6\n")),
+            [entry("df", Some(6), 1)]
+        );
+    }
+
+    #[test]
+    fn a_command_may_look_like_a_section() {
+        let output = bash("echo @@size\n@@history\n");
+        assert_eq!(
+            listed(parse(&output)),
+            [entry("@@history", None, 1), entry("echo @@size", None, 1)]
+        );
+    }
+
+    #[test]
+    fn the_file_is_shown_from_the_home_folder() {
+        assert_eq!(
+            shown_file("/root/.zsh_history", Some("/root")),
+            "~/.zsh_history"
+        );
+        assert_eq!(
+            shown_file("/home/me/.bash_history", Some("/home/me/")),
+            "~/.bash_history"
+        );
+        // A login whose home is the root folder.
+        assert_eq!(shown_file("//.bash_history", Some("/")), "~/.bash_history");
+        assert_eq!(
+            shown_file("/srv/zsh/.zsh_history", Some("/home/me")),
+            "/srv/zsh/.zsh_history"
+        );
+        assert_eq!(
+            shown_file("/rootfs/.zsh_history", Some("/root")),
+            "/rootfs/.zsh_history"
+        );
+        assert_eq!(shown_file("/.bash_history", Some("")), "/.bash_history");
+        assert_eq!(shown_file("/x/.histfile", None), "/x/.histfile");
+    }
+
+    #[test]
+    fn without_a_file_or_sh_it_says_so() {
+        assert_eq!(parse(b"@@missing\n"), Parsed::Missing);
+        assert_eq!(parse(b""), Parsed::Unsupported);
+        assert_eq!(
+            parse(b"'sh' is not recognized as an internal or external command\r\n"),
+            Parsed::Unsupported
+        );
+        // An empty file is a history with nothing in it.
+        assert_eq!(listed(parse(&bash(""))), []);
+    }
+
+    #[test]
+    fn the_command_survives_any_login_shell() {
+        let command = command();
+        let script = command
+            .strip_prefix("sh -c '")
+            .and_then(|rest| rest.strip_suffix('\''))
+            .expect("one sh -c in single quotes");
+        assert!(!script.contains('\''));
+        assert!(!script.contains('!'));
+        assert!(!script.contains('\n'));
+        assert!(!script.contains('\\'));
+        assert!(crate::testing::sh_accepts(script));
+    }
+
+    /// The script, run by this machine's `sh` with a directory standing in
+    /// for the home: it reads the login shell's file, or the other one
+    /// changed last, and gives what the parser reads; a file longer than
+    /// `LIMIT` is read for its end.
+    #[cfg(unix)]
+    #[test]
+    fn the_script_reads_the_login_shells_file() {
+        use std::time::{Duration, SystemTime};
+
+        let home = tempfile::tempdir().expect("temp dir");
+        let command = command();
+        let script = command
+            .strip_prefix("sh -c '")
+            .and_then(|rest| rest.strip_suffix('\''))
+            .unwrap();
+        let run = |shell: &str| {
+            let script = format!(
+                "HOME={home}; SHELL={shell}; unset ZDOTDIR XDG_DATA_HOME; {script}",
+                home = home.path().display(),
+            );
+            let output = crate::testing::sh(&script, None);
+            assert!(output.status.success(), "{output:?}");
+            parse(&output.stdout)
+        };
+        let file = |name: &str| (home.path().join(name), format!("~/{name}"));
+        let shown = |parsed: Parsed| match parsed {
+            Parsed::History(reading) => (reading.shell, reading.file),
+            other => panic!("no history: {other:?}"),
+        };
+        let age = |path: &std::path::Path, seconds: u64| {
+            let time = SystemTime::now() - Duration::from_secs(seconds);
+            std::fs::File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
+        };
+        assert_eq!(run("/bin/bash"), Parsed::Missing);
+
+        let (bash, bash_shown) = file(".bash_history");
+        std::fs::write(&bash, "#1727846400\nls -l\n#1727846460\ngit status\n").unwrap();
+        age(&bash, 60);
+        assert_eq!(
+            listed(run("/bin/bash")),
+            [
+                entry("git status", Some(1727846460), 1),
+                entry("ls -l", Some(1727846400), 1),
+            ]
+        );
+
+        // zsh's, in the second of its places.
+        let (zsh, zsh_shown) = file(".zhistory");
+        std::fs::write(&zsh, metafy(": 1727846500:0;echo 你好\n")).unwrap();
+        age(&zsh, 120);
+        assert_eq!(
+            listed(run("/usr/bin/zsh")),
+            [entry("echo 你好", Some(1727846500), 1)]
+        );
+        assert_eq!(shown(run("/usr/bin/zsh")), (Shell::Zsh, zsh_shown.clone()));
+        // The login's shell's file, though bash's changed later.
+        assert_eq!(shown(run("/bin/bash")), (Shell::Bash, bash_shown.clone()));
+
+        // A login shell with no file of its own: the file changed last.
+        std::fs::create_dir_all(home.path().join(".local/share/fish")).unwrap();
+        let (fish, fish_shown) = file(".local/share/fish/fish_history");
+        std::fs::write(&fish, "- cmd: ls\n  when: 1727846600\n").unwrap();
+        age(&fish, 30);
+        assert_eq!(shown(run("/usr/local/bin/fish")), (Shell::Fish, fish_shown));
+        std::fs::remove_file(&fish).unwrap();
+        assert_eq!(shown(run("/bin/sh")), (Shell::Bash, bash_shown.clone()));
+        age(&zsh, 10);
+        assert_eq!(shown(run("/bin/sh")), (Shell::Zsh, zsh_shown));
+        assert_eq!(shown(run("/bin/bash")), (Shell::Bash, bash_shown));
+
+        let old = "make\n".repeat(LIMIT as usize / 5 + 100);
+        std::fs::write(&bash, format!("{old}cargo build --release\n")).unwrap();
+        let Parsed::History(reading) = run("/bin/bash") else {
+            panic!("no history");
+        };
+        assert!(reading.history.truncated());
+        assert_eq!(
+            reading.history.entries()[0].command,
+            "cargo build --release"
+        );
+        assert_eq!(reading.history.entries()[1].command, "make");
+    }
+}

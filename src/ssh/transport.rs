@@ -352,7 +352,6 @@ async fn answer_exec(handle: &SshHandle, request: ExecRequest) {
     let ExecRequest { command, reply } = request;
     let result = run_exec(handle, &command, EXEC_OUTPUT_LIMIT, EXEC_TIMEOUT)
         .await
-        .map(|output| String::from_utf8_lossy(&output).into_owned())
         .map_err(|error| describe_error(&error));
     // The asker may have stopped waiting.
     let _ = reply.send(result);
@@ -1121,7 +1120,8 @@ mod tests {
             report.execs.push(
                 receiver
                     .recv_timeout(EXEC_TIMEOUT)
-                    .expect("a command beside the shell was never answered"),
+                    .expect("a command beside the shell was never answered")
+                    .map(|output| String::from_utf8_lossy(&output).into_owned()),
             );
         }
         let reader = tokio::runtime::Builder::new_current_thread()

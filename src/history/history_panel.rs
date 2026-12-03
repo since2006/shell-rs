@@ -17,26 +17,29 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::bash::{self, Parsed};
-use super::model::{Entry, History};
+use super::model::Entry;
+use super::reading::{self, LIMIT, Parsed, Reading, Shell};
 use crate::app::{CatalogIcon, CopyCommand, EnterCommand, RefreshHistory};
 use crate::i18n::{UiLocale, t, tn};
 use crate::shared::command_tooltip;
-use crate::terminal::{ExecResult, ExecTarget, RemoteTerminalId, exec_answer};
+use crate::terminal::{ExecOutput, ExecTarget, RemoteTerminalId, exec_output};
 
 /// How long a terminal not connected is left before it is asked again.
 const RETRY: Duration = Duration::from_secs(2);
 
-/// 历史命令: the commands bash kept in `~/.bash_history` on the host of the
-/// SSH terminal in front, the newest first, each once. A click puts one on
-/// the terminal's input line to edit; 执行 runs it there.
+/// 历史命令: the commands the login's shell kept in its history file on the
+/// host of the SSH terminal in front (bash's `~/.bash_history`, zsh's
+/// `~/.zsh_history`, fish's; see [`reading::command`]), the newest first,
+/// each once. A click puts one on the terminal's input line to edit; 执行
+/// runs it there.
 ///
 /// Read when the panel comes on screen and again on 刷新, beside the shell
-/// on the terminal's own connection: no second login. bash writes the file
-/// as a shell exits, so what this terminal ran shows up after it does,
-/// which the panel says. What each terminal's host showed last is kept, so
-/// coming back to a terminal shows its list at once while it is read
-/// again. The search stays as it is from one terminal to the next.
+/// on the terminal's own connection: no second login. bash, and zsh unless
+/// told to write as it goes, write the file as a shell exits, so what this
+/// terminal ran shows up after it does, which the panel says. What each
+/// terminal's host showed last is kept, so coming back to a terminal shows
+/// its list at once while it is read again. The search stays as it is from
+/// one terminal to the next.
 pub struct HistoryPanel {
     target: Option<ExecTarget>,
     active: bool,
@@ -60,7 +63,7 @@ pub struct HistoryPanel {
 
 #[derive(Default)]
 struct HostState {
-    history: Option<Rc<History>>,
+    history: Option<Rc<Reading>>,
     problem: Option<Problem>,
 }
 
@@ -68,7 +71,7 @@ struct HostState {
 enum Problem {
     /// The terminal is not connected, so there is no connection to read on.
     NotConnected,
-    /// No `~/.bash_history` to read.
+    /// No history file of bash, zsh or fish to read.
     Missing,
     /// No `sh` to run the command: Windows.
     Unsupported,
@@ -145,11 +148,11 @@ impl HistoryPanel {
             loop {
                 let reply = this.update(cx, |_, cx| {
                     let view = target.view.upgrade()?;
-                    view.read(cx).exec(bash::command(), cx)
+                    view.read(cx).exec(reading::command(), cx)
                 });
                 let Ok(reply) = reply else { return };
                 let answer = match reply {
-                    Some(reply) => exec_answer(reply, cx).await,
+                    Some(reply) => exec_output(reply, cx).await,
                     None => None,
                 };
                 let connected = answer.is_some();
@@ -168,16 +171,16 @@ impl HistoryPanel {
     fn record(
         &mut self,
         terminal: RemoteTerminalId,
-        answer: Option<ExecResult>,
+        answer: Option<ExecOutput>,
         cx: &mut Context<Self>,
     ) {
         let host = self.hosts.entry(terminal).or_default();
         host.problem = match answer {
             None => Some(Problem::NotConnected),
             Some(Err(error)) => Some(Problem::Failed(error)),
-            Some(Ok(output)) => match bash::parse(&output) {
-                Parsed::History(history) => {
-                    host.history = Some(Rc::new(history));
+            Some(Ok(output)) => match reading::parse(&output) {
+                Parsed::History(reading) => {
+                    host.history = Some(Rc::new(reading));
                     None
                 }
                 Parsed::Missing => {
@@ -194,15 +197,22 @@ impl HistoryPanel {
 
     fn render_history(
         &self,
-        history: Rc<History>,
+        reading: Rc<Reading>,
         problem: Option<Problem>,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let rows = Rc::new(history.matching(&self.query));
+        let rows = Rc::new(reading.history.matching(&self.query));
         let summary = format!(
-            "{} · ~/.bash_history",
-            tn!("history.panel.count", history.entries().len())
+            "{} · {}",
+            tn!("history.panel.count", reading.history.entries().len()),
+            reading.file
         );
+        // Why the command just run is not there: fish writes it at once.
+        let note_text = match reading.shell {
+            Shell::Bash => Some(t!("history.panel.note.bash")),
+            Shell::Zsh => Some(t!("history.panel.note.zsh")),
+            Shell::Fish => None,
+        };
         let refresh = self.dispatch.clone();
         let header = v_flex()
             .flex_shrink_0()
@@ -241,15 +251,16 @@ impl HistoryPanel {
             .when_some(problem, |header, problem| {
                 header.child(render_problem(&problem, cx))
             })
-            .when(history.truncated(), |header| {
+            .when(reading.history.truncated(), |header| {
                 header.child(note(
                     "history-truncated",
-                    t!("history.panel.truncated", size = bash::LIMIT / 1024),
+                    t!("history.panel.truncated", size = LIMIT / 1024),
                     cx,
                 ))
             })
-            // Why the command just run is not there.
-            .child(note("history-note", t!("history.panel.note"), cx))
+            .when_some(note_text, |header, text| {
+                header.child(note("history-note", text, cx))
+            })
             .child(
                 Input::new(&self.search)
                     .id("history-search")
@@ -302,7 +313,7 @@ impl HistoryPanel {
                         uniform_list("history-entries", count, move |range, _, cx| {
                             range
                                 .map(|index| {
-                                    let entry = &history.entries()[rows[index]];
+                                    let entry = &reading.history.entries()[rows[index]];
                                     div().px_3().pt_2().child(render_entry(
                                         entry,
                                         now,

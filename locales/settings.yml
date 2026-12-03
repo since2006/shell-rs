@@ -249,8 +249,8 @@ settings.sidebar_tools.snippets:
   zh-CN: 保存常用命令，点一下输入或执行。
   en: Commands you keep, typed or run with a click.
 settings.sidebar_tools.history:
-  zh-CN: 主机上 bash 的历史命令。
-  en: The host’s bash history.
+  zh-CN: 主机上 bash、zsh 或 fish 的历史命令。
+  en: The host’s bash, zsh or fish history.
 settings.sidebar_tools.files:
   zh-CN: 终端连接上的远程文件列表，可以跟随终端目录。
   en: The host’s files over the terminal’s connection, following its folder.

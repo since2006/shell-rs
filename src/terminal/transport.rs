@@ -40,8 +40,13 @@ pub enum TerminalTransportCommand {
     Shutdown,
 }
 
-/// What a command run beside the shell printed, or why it did not run.
+/// What a command run beside the shell printed, as text (anything not
+/// UTF-8 replaced), or why it did not run.
 pub type ExecResult = Result<String, String>;
+
+/// What a command run beside the shell printed, its bytes as they came, or
+/// why it did not run: the answer to an [`ExecRequest`].
+pub type ExecOutput = Result<Vec<u8>, String>;
 
 /// A command to run beside the shell, on the terminal's own SSH connection:
 /// how the right sidebar's tools read the host, with no login of their own.
@@ -52,7 +57,7 @@ pub type ExecResult = Result<String, String>;
 /// drops the request, which the asker sees as the reply channel closing.
 pub struct ExecRequest {
     pub command: String,
-    pub reply: mpsc::Sender<ExecResult>,
+    pub reply: mpsc::Sender<ExecOutput>,
 }
 
 pub use crate::ssh::{ChannelStream, ExecEnd, ExecLimits, ExecOutcome, KeptBytes, SftpChannel};

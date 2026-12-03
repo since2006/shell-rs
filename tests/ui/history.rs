@@ -1,12 +1,19 @@
-//! 历史命令: the right sidebar's tool that lists the commands in bash's
-//! history file on the SSH terminal's host, read over the terminal's own
-//! connection, and puts them on the terminal's line.
+//! 历史命令: the right sidebar's tool that lists the commands in the history
+//! file of the login's shell (bash, zsh or fish) on the SSH terminal's
+//! host, read over the terminal's own connection, and puts them on the
+//! terminal's line.
 
 use crate::support::*;
 use shellrs::app::{CopyCommand, EnterCommand};
 
 /// A history file bash wrote with times, 「ls -l」 run twice.
 const HISTORY: &str = "\
+@@shell
+bash
+@@home
+/root
+@@file
+/root/.bash_history
 @@size
 120
 @@history
@@ -175,6 +182,79 @@ async fn a_command_does_not_go_to_a_terminal_not_connected(cx: &mut TestAppConte
     assert_eq!(factory.written_text(), typed_before);
 }
 
+/// The history of a login whose shell is zsh, as oh-my-zsh has it write
+/// (with times), then, read again, of one whose shell is fish.
+#[gpui_kit::test]
+async fn zsh_and_fish_histories_show_with_their_files(cx: &mut TestAppContext) {
+    const ZSH: &str = "\
+@@shell
+zsh
+@@home
+/home/me
+@@file
+/home/me/.zsh_history
+@@size
+90
+@@history
+: 1727846400:0;ls -l
+: 1727846460:2;for f in *.log\\
+do gzip $f\\
+done
+: 1727846520:0;ls -l
+";
+    const FISH: &str = "\
+@@shell
+fish
+@@home
+/home/me
+@@file
+/home/me/.local/share/fish/fish_history
+@@size
+60
+@@history
+- cmd: git status
+  when: 1727846400
+";
+    let factory = Arc::new(FakeTerminalFactory::answering(&[ZSH, FISH]));
+    let handle = open_history(cx, factory.clone());
+    wait_for_label(cx, handle, "history-summary", "共 2 条 · ~/.zsh_history").await;
+    in_frame(cx, handle, |window, _| {
+        let label = window
+            .find(entry("for f in *.log\ndo gzip $f\ndone"))
+            .label()
+            .unwrap()
+            .to_string();
+        assert!(
+            label.starts_with("for f in *.log ↵ do gzip $f ↵ done · "),
+            "{label}"
+        );
+        assert!(
+            window
+                .find(entry("ls -l"))
+                .label()
+                .unwrap()
+                .ends_with(" · 执行 2 次")
+        );
+        // zsh writes as it goes when told to, as oh-my-zsh tells it.
+        let note = window.find("history-note").label().unwrap().to_string();
+        assert!(note.contains("SHARE_HISTORY"), "{note}");
+    });
+
+    // fish writes each command as it runs: nothing to explain.
+    in_frame(cx, handle, |window, cx| window.click("history-refresh", cx));
+    wait_for_label(
+        cx,
+        handle,
+        "history-summary",
+        "共 1 条 · ~/.local/share/fish/fish_history",
+    )
+    .await;
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(entry("git status")).is_some());
+        assert!(window.try_find("history-note").is_none());
+    });
+}
+
 #[gpui_kit::test]
 async fn a_host_without_a_history_file_says_so(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::answering(&["@@missing\n"]));
@@ -184,7 +264,7 @@ async fn a_host_without_a_history_file_says_so(cx: &mut TestAppContext) {
         cx,
         handle,
         "history-message",
-        "这台主机上还没有 bash 的历史命令（~/.bash_history）。bash 退出时才会写入它。",
+        "这台主机上还没有历史命令：没有找到 bash、zsh 或 fish 的历史文件。bash 和 zsh 一般在退出时才写入。",
     )
     .await;
 }

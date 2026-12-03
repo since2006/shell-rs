@@ -285,7 +285,7 @@ impl TerminalTransport for FakeTerminalTransport {
                         outputs.front().cloned()
                     };
                     if let Some(output) = output {
-                        let _ = request.reply.send(Ok(output));
+                        let _ = request.reply.send(Ok(output.into_bytes()));
                     }
                 }
                 TerminalTransportCommand::OpenSftp(request) => {

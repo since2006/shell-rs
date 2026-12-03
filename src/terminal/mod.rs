@@ -43,7 +43,7 @@ pub use directory_setup::{
 };
 pub use engine::{TerminalCell, TerminalEngine, TerminalEvent, TerminalSnapshot};
 pub(crate) use environment::strip_launcher_vars;
-pub use exec::{ExecTarget, exec_answer};
+pub use exec::{ExecTarget, exec_answer, exec_output};
 pub use font::{
     DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TerminalFont,
     TerminalFontPreview, is_font_installed, monospace_font_families,
@@ -81,7 +81,7 @@ pub use theme::{TerminalColors, TerminalTheme};
 pub(crate) use transport::send_event;
 pub use transport::{
     BackgroundCommand, ChannelStream, ExecChannelRequest, ExecEnd, ExecLimits, ExecOutcome,
-    ExecRequest, ExecResult, FixedLocalTerminalTransportProvider,
+    ExecOutput, ExecRequest, ExecResult, FixedLocalTerminalTransportProvider,
     FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
     FixedTelnetTerminalTransportProvider, HostTerminalTransports, KeptBytes,
     LocalTerminalTransportProvider, RemoteTerminalTransportProvider,

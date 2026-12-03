@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gpui_kit::*;
 
-use super::{ExecResult, RemoteTerminalId, TerminalView};
+use super::{ExecOutput, ExecResult, RemoteTerminalId, TerminalView};
 
 /// How often an answer on its way is looked for. It comes from the
 /// terminal's transport thread, which must not wake the UI itself.
@@ -19,12 +19,22 @@ pub struct ExecTarget {
     pub view: WeakEntity<TerminalView>,
 }
 
-/// Look for a command's answer until it comes. `None` when the transport
-/// drops the request instead: the terminal went away.
+/// Look for a command's answer until it comes, its output as text. `None`
+/// when the transport drops the request instead: the terminal went away.
 pub async fn exec_answer(
-    reply: mpsc::Receiver<ExecResult>,
+    reply: mpsc::Receiver<ExecOutput>,
     cx: &mut AsyncApp,
 ) -> Option<ExecResult> {
+    let answer = exec_output(reply, cx).await?;
+    Some(answer.map(|output| String::from_utf8_lossy(&output).into_owned()))
+}
+
+/// [`exec_answer`] with the output's bytes as they came, for output that
+/// is not all UTF-8 until it is decoded (zsh's history file).
+pub async fn exec_output(
+    reply: mpsc::Receiver<ExecOutput>,
+    cx: &mut AsyncApp,
+) -> Option<ExecOutput> {
     loop {
         match reply.try_recv() {
             Ok(result) => return Some(result),

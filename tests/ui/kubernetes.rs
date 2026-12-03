@@ -339,7 +339,7 @@ async fn kubernetes_saving_yaml_refreshes_the_resource_and_returns_to_read_only(
             assert!(command.contains(" get configmaps 'managed'"));
             mutation_wire(&edited)
         };
-        request.reply.send(Ok(response)).unwrap();
+        request.reply.send(Ok(response.into_bytes())).unwrap();
     }
     cx.run_until_parked();
     cx.wait_for(handle.into(), Duration::from_secs(5), |window, _| {
@@ -521,7 +521,8 @@ async fn kubernetes_restart_cancels_with_escape_and_finishes_after_closing_its_d
         .reply
         .send(Ok(mutation_wire(
             &serde_json::json!({"kind":"Status","status":"Success"}),
-        )))
+        )
+        .into_bytes()))
         .expect("closing details must still observe an already submitted write");
     cx.run_until_parked();
     cx.wait_for(handle.into(), Duration::from_secs(5), |window, cx| {
@@ -1738,7 +1739,7 @@ async fn reply(
     .await;
     let pending = factory.pending.lock().unwrap().pop_front().unwrap();
     // An obsolete query intentionally has no receiver left.
-    let _ = pending.reply.send(Ok(output.to_owned()));
+    let _ = pending.reply.send(Ok(output.as_bytes().to_vec()));
     cx.run_until_parked();
 }
 

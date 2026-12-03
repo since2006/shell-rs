@@ -136,7 +136,7 @@ gpui_kit::actions!(
         RefreshServices,
         /// Read the Docker of the SSH terminal's host again.
         RefreshDocker,
-        /// Read the bash history of the SSH terminal's host again.
+        /// Read the command history of the SSH terminal's host again.
         RefreshHistory,
         /// Read the GPUs and NPUs of the SSH terminal's host again, and go
         /// on reading them after a failure stopped it.

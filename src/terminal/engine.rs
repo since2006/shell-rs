@@ -43,7 +43,7 @@ use super::run::{BusyReason, RunFailure, RunHandle};
 use super::search::{MatchMarker, SearchDirection, SearchMark, SearchPosition, TerminalSearch};
 use super::zmodem::{Fed, Shown, Zmodem, ZmodemControl, ZmodemDirection, ZmodemReply};
 use super::{
-    ExecRequest, ExecResult, SharedTerminalTransportFactory, TerminalChannels, TerminalColors,
+    ExecOutput, ExecRequest, SharedTerminalTransportFactory, TerminalChannels, TerminalColors,
     TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalStatus, TerminalTheme,
     TerminalTransportCommand, TerminalTransportEvent,
 };
@@ -773,7 +773,7 @@ impl TerminalEngine {
     /// Run `command` beside the shell, on the terminal's own connection; see
     /// [`ExecRequest`]. `None` while the shell is not running, and so there
     /// is no connection to run it on.
-    pub fn exec(&self, command: String) -> Option<mpsc::Receiver<ExecResult>> {
+    pub fn exec(&self, command: String) -> Option<mpsc::Receiver<ExecOutput>> {
         if !matches!(self.lifecycle, TerminalLifecycle::Running) {
             return None;
         }
@@ -1328,7 +1328,7 @@ impl TerminalRuntime {
         let _ = self.commands.send(TerminalTransportCommand::Shutdown);
     }
 
-    fn exec(&self, command: String) -> Option<mpsc::Receiver<ExecResult>> {
+    fn exec(&self, command: String) -> Option<mpsc::Receiver<ExecOutput>> {
         let (reply, receiver) = mpsc::channel();
         self.commands
             .send(TerminalTransportCommand::Exec(ExecRequest {

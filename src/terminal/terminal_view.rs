@@ -607,7 +607,7 @@ impl TerminalView {
         &self,
         command: String,
         cx: &App,
-    ) -> Option<std::sync::mpsc::Receiver<super::ExecResult>> {
+    ) -> Option<std::sync::mpsc::Receiver<super::ExecOutput>> {
         self.engine.read(cx).exec(command)
     }
 
