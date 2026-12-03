@@ -488,6 +488,10 @@ id_actions! {
     ToggleDockerProject(String);
     /// Copy a command of 历史命令 or 命令片段 to the clipboard.
     CopyCommand(String);
+    /// Read this one of its history files (`~/.zhistory`) in 历史命令 of
+    /// the host of the SSH terminal the right sidebar works on, from now
+    /// on: the host keeps it.
+    ChooseHistoryFile(String);
     /// Open the new-snippet dialog with this category picked.
     NewSnippetIn(SnippetCategoryId);
     /// Open the edit-snippet dialog.

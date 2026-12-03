@@ -107,6 +107,9 @@ pub struct ToolTerminal {
     pub shell_only: bool,
     /// An SSH terminal, a link's too: not Telnet or serial.
     pub ssh: bool,
+    /// The history file 历史命令 was told to read on the host, as the host
+    /// has it now; `None` for the one the app finds.
+    pub history_file: Option<SharedString>,
     /// Runs the tools' commands on the terminal's own connection.
     pub view: WeakEntity<TerminalView>,
 }
@@ -433,8 +436,11 @@ impl ToolSidebar {
             showing(ToolKind::Gpu),
             showing(ToolKind::Tmux),
         );
+        let history_file = self
+            .remote()
+            .and_then(|terminal| terminal.history_file.clone());
         self.history.update(cx, |panel, cx| {
-            panel.set_target(target.clone(), history, cx)
+            panel.set_target(target.clone(), history_file, history, cx)
         });
         self.tmux
             .update(cx, |panel, cx| panel.set_target(target.clone(), tmux, cx));

@@ -167,6 +167,7 @@ impl HostStore {
         fn set_host_sidebar_tool(id: HostId, tool: Option<SharedString>);
         fn set_host_directory_follow(id: HostId, follow: bool);
         fn set_host_sync_browsing(id: HostId, on: bool);
+        fn set_host_history_file(id: HostId, file: Option<SharedString>) -> bool;
         fn allow_legacy_algorithms(id: HostId) -> bool;
         fn save_secret(secret: SecretRef, value: Option<String>);
         fn insert_terminal_group(name: SharedString) -> TerminalGroupId;

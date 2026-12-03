@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _};
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -19,7 +19,7 @@ use gpui_kit::*;
 
 use super::model::Entry;
 use super::reading::{self, LIMIT, Parsed, Reading, Shell};
-use crate::app::{CatalogIcon, CopyCommand, EnterCommand, RefreshHistory};
+use crate::app::{CatalogIcon, ChooseHistoryFile, CopyCommand, EnterCommand, RefreshHistory};
 use crate::i18n::{UiLocale, t, tn};
 use crate::shared::command_tooltip;
 use crate::terminal::{ExecOutput, ExecTarget, RemoteTerminalId, exec_output};
@@ -33,6 +33,10 @@ const RETRY: Duration = Duration::from_secs(2);
 /// each once. A click puts one on the terminal's input line to edit; 执行
 /// runs it there.
 ///
+/// A host with more than one history file (a zsh login that ran bash
+/// before, a `.bashrc` that runs `exec zsh`) lists them on the file's
+/// name, to read another: the host keeps the one picked.
+///
 /// Read when the panel comes on screen and again on 刷新, beside the shell
 /// on the terminal's own connection: no second login. bash, and zsh unless
 /// told to write as it goes, write the file as a shell exits, so what this
@@ -42,6 +46,9 @@ const RETRY: Duration = Duration::from_secs(2);
 /// one terminal to the next.
 pub struct HistoryPanel {
     target: Option<ExecTarget>,
+    /// The history file the target's host was told to read, `None` for the
+    /// one found by itself.
+    picked: Option<SharedString>,
     active: bool,
     hosts: HashMap<RemoteTerminalId, HostState>,
     /// The reading on its way; dropping it stops it.
@@ -102,6 +109,7 @@ impl HistoryPanel {
         ];
         Self {
             target: None,
+            picked: None,
             active: false,
             hosts: HashMap::new(),
             reading: None,
@@ -117,12 +125,20 @@ impl HistoryPanel {
     }
 
     /// Read `target`'s host when `active`, the panel showing it, and was
-    /// not before.
-    pub fn set_target(&mut self, target: Option<ExecTarget>, active: bool, cx: &mut Context<Self>) {
-        if self.target == target && self.active == active {
+    /// not before; again when the host was told to read another file,
+    /// `picked` (`None` for the one found by itself).
+    pub fn set_target(
+        &mut self,
+        target: Option<ExecTarget>,
+        picked: Option<SharedString>,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.target == target && self.picked == picked && self.active == active {
             return;
         }
         self.target = target;
+        self.picked = picked;
         self.active = active;
         self.read(cx);
         cx.notify();
@@ -144,11 +160,12 @@ impl HistoryPanel {
             return;
         };
         self.loading = true;
+        let command = reading::command(self.picked.as_deref());
         self.reading = Some(cx.spawn(async move |this, cx| {
             loop {
                 let reply = this.update(cx, |_, cx| {
                     let view = target.view.upgrade()?;
-                    view.read(cx).exec(reading::command(), cx)
+                    view.read(cx).exec(command.clone(), cx)
                 });
                 let Ok(reply) = reply else { return };
                 let answer = match reply {
@@ -202,11 +219,8 @@ impl HistoryPanel {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let rows = Rc::new(reading.history.matching(&self.query));
-        let summary = format!(
-            "{} · {}",
-            tn!("history.panel.count", reading.history.entries().len()),
-            reading.file
-        );
+        let count = tn!("history.panel.count", reading.history.entries().len());
+        let summary = format!("{count} · {}", reading.file);
         // Why the command just run is not there: fish writes it at once.
         let note_text = match reading.shell {
             Shell::Bash => Some(t!("history.panel.note.bash")),
@@ -224,16 +238,23 @@ impl HistoryPanel {
                 h_flex()
                     .gap_2()
                     .child(
-                        div()
+                        h_flex()
                             .id("history-summary")
                             .test_support()
                             .aria_label(summary.clone())
                             .flex_1()
                             .min_w_0()
-                            .truncate()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .child(summary),
+                            .map(|line| {
+                                if reading.found.len() > 1 {
+                                    line.gap_1()
+                                        .child(div().flex_shrink_0().child(format!("{count} ·")))
+                                        .child(self.render_file_picker(&reading))
+                                } else {
+                                    line.child(div().min_w_0().truncate().child(summary))
+                                }
+                            }),
                     )
                     .child(
                         Button::new("history-refresh")
@@ -339,6 +360,36 @@ impl HistoryPanel {
             })
             .context_menu(move |menu, _, _| build_context_menu(menu_hit.borrow().clone(), menu));
         v_flex().size_full().child(header).child(list)
+    }
+}
+
+impl HistoryPanel {
+    /// The file read, a button listing the host's history files to read
+    /// another, each with its shell.
+    fn render_file_picker(&self, reading: &Reading) -> impl IntoElement {
+        let (found, current, dispatch) = (
+            reading.found.clone(),
+            reading.file.clone(),
+            self.dispatch.clone(),
+        );
+        Button::new("history-file")
+            .ghost()
+            .xsmall()
+            .min_w_0()
+            .label(reading.file.clone())
+            .dropdown_caret(true)
+            .tooltip(t!("history.panel.pick_file"))
+            .dropdown_menu(move |mut menu, _, _| {
+                menu = menu.action_context(dispatch.clone());
+                for (shell, file) in &found {
+                    menu = menu.menu_with_check(
+                        format!("{file} · {}", shell.name()),
+                        *file == current,
+                        Box::new(ChooseHistoryFile(file.clone())),
+                    );
+                }
+                menu
+            })
     }
 }
 

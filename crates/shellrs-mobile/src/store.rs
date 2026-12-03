@@ -1046,6 +1046,7 @@ impl From<Change> for ChangeKind {
             | Change::SidebarTool
             | Change::DirectoryFollow
             | Change::SyncBrowsing
+            | Change::HistoryFile
             | Change::LegacyServer
             | Change::NewSnippet
             | Change::SaveSnippet

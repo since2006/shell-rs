@@ -51,4 +51,6 @@ pub use private_key::{
 pub use protocol::{Protocol, ProtocolKind, TelnetSettings};
 pub use saved_terminal::*;
 pub use serial_settings::*;
+/// What a host's `history_file` may be: see [`Host::history_file`].
+pub use shellrs_sync::is_history_file;
 pub use snippet::*;

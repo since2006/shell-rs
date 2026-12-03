@@ -155,6 +155,31 @@ pub struct HostData {
     /// 字符延迟: milliseconds between two characters of such a line, 0 to
     /// 1000. It came with `line_delay_ms`.
     pub character_delay_ms: u32,
+    /// The history file 历史命令 reads on an SSH host, as the user picked
+    /// it among those the host has (see [`is_history_file`]); `None` for
+    /// the one the app finds itself. It came after ShellRS 0.1.22-beta.7:
+    /// a copy an older version wrote has none, which reads as `None`, and
+    /// an older version keeps it as it is.
+    pub history_file: Option<String>,
+}
+
+/// A history file 历史命令 may be told to read: `~/` and a path in the
+/// login's home folder, or a path from `/`; letters, digits, `.`, `_`, `-`
+/// and `/` only, no part empty, `.` or `..`, at most 255 bytes. Every file
+/// the app looks for is one (`~/.zsh_history`,
+/// `~/.local/share/fish/fish_history`), and none says anything to the
+/// shell on the host that the app's command runs in.
+pub fn is_history_file(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix('/')) else {
+        return false;
+    };
+    path.len() <= 255
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'/'))
+        && rest
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// One of a Telnet host's login rules: once `expect` shows (any text, of
@@ -566,6 +591,18 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         "character_delay_ms",
         0,
     )? as u32;
+    let history_file = r
+        .later(
+            |r| match r.optional_string("history_file")? {
+                Some(path) if !is_history_file(&path) => {
+                    Err("history_file is not a history file".into())
+                }
+                path => Ok(path),
+            },
+            "history_file",
+            None,
+        )?
+        .filter(|_| protocol == Protocol::Ssh);
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -621,6 +658,7 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         shell_only,
         line_delay_ms,
         character_delay_ms,
+        history_file,
     })
 }
 
@@ -732,6 +770,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "shell_only",
             "line_delay_ms",
             "character_delay_ms",
+            "history_file",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -861,6 +900,7 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             out.push(("shell_only", json!(host.shell_only)));
             out.push(("line_delay_ms", json!(host.line_delay_ms)));
             out.push(("character_delay_ms", json!(host.character_delay_ms)));
+            out.push(("history_file", json!(host.history_file)));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -1082,6 +1122,7 @@ pub(crate) mod tests {
             shell_only: false,
             line_delay_ms: 0,
             character_delay_ms: 0,
+            history_file: None,
         }
     }
 
@@ -1394,7 +1435,8 @@ pub(crate) mod tests {
                 "username": "root", "credential": null, "credential_username": null,
                 "route": "direct", "notes": "", "totp": null, "login_commands": "",
                 "legacy_algorithms": false, "login_rules": [], "backspace": "delete",
-                "shell_only": false, "line_delay_ms": 0, "character_delay_ms": 0
+                "shell_only": false, "line_delay_ms": 0, "character_delay_ms": 0,
+                "history_file": null
             })
         );
     }
@@ -1816,6 +1858,78 @@ pub(crate) mod tests {
             fields.insert(field.into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{field}: {wrong}");
         }
+    }
+
+    #[test]
+    fn an_ssh_host_reads_the_history_file_picked_for_it() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        let picked = HostData {
+            history_file: Some("~/.zhistory".into()),
+            ..ssh_host("web")
+        };
+        let written = write_into(&RecordData::Host(picked.clone()), None);
+        assert_eq!(written["history_file"], json!("~/.zhistory"));
+        assert_eq!(parse(&key, &written), Ok(RecordData::Host(picked)));
+        // An older copy has none: the one the app finds.
+        let mut old = written.clone();
+        old.remove("history_file");
+        assert_eq!(parse(&key, &old), Ok(RecordData::Host(ssh_host("web"))));
+        // A Telnet host has no 历史命令.
+        let mut telnet = write_into(&RecordData::Host(enabling_switch()), None);
+        telnet.insert("history_file".into(), json!("~/.bash_history"));
+        assert_eq!(
+            parse(&key, &telnet),
+            Ok(RecordData::Host(enabling_switch()))
+        );
+        for wrong in [
+            json!(""),
+            json!(".bash_history"),
+            json!("~/a b"),
+            json!("~/$(reboot)"),
+            json!("~/../etc/passwd"),
+            json!(1),
+        ] {
+            let mut fields = written.clone();
+            fields.insert("history_file".into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_history_file_says_nothing_to_a_shell() {
+        for path in [
+            "~/.bash_history",
+            "~/.zsh_history",
+            "~/.config/zsh/.zsh_history",
+            "~/.local/share/fish/fish_history",
+            "/var/lib/me/.histfile",
+        ] {
+            assert!(is_history_file(path), "{path}");
+        }
+        for path in [
+            "",
+            "~",
+            "~/",
+            "/",
+            ".zsh_history",
+            "~me/.zsh_history",
+            "~/./.zsh_history",
+            "~/a/../.zsh_history",
+            "~//.zsh_history",
+            "~/.zsh_history/",
+            "~/a b",
+            "~/a'b",
+            "~/a\"b",
+            "~/$HOME",
+            "~/`id`",
+            "~/a\\b",
+            "~/a!b",
+            "~/历史",
+        ] {
+            assert!(!is_history_file(path), "{path}");
+        }
+        assert!(is_history_file(&format!("~/{}", "a".repeat(253))));
+        assert!(!is_history_file(&format!("~/{}", "a".repeat(254))));
     }
 
     #[test]

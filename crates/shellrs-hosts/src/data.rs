@@ -191,6 +191,8 @@ pub enum Change {
     SidebarTool,
     DirectoryFollow,
     SyncBrowsing,
+    /// 历史命令 was told which of the host's history files to read.
+    HistoryFile,
     /// A temporary connection's server allowed old algorithms.
     LegacyServer,
     NewSnippet,
@@ -1020,6 +1022,7 @@ impl HostData {
         let (os, sidebar_tool) = (host.os, host.sidebar_tool.clone());
         let directory_follow = host.directory_follow;
         let sync_browsing = host.sync_browsing;
+        let history_file = host.history_file.take();
         let sort_order = host.sort_order;
         let old_group = host.group;
         let public_id = host.public_id.clone();
@@ -1031,6 +1034,8 @@ impl HostData {
         host.sidebar_tool = sidebar_tool;
         host.directory_follow = directory_follow;
         host.sync_browsing = sync_browsing;
+        // Only an SSH host has 历史命令.
+        host.history_file = history_file.filter(|_| host.is_ssh());
         host.sort_order = if host.group == old_group {
             sort_order
         } else {
@@ -1129,6 +1134,7 @@ impl HostData {
         let (os, sidebar_tool) = (self.hosts[ix].os, self.hosts[ix].sidebar_tool.clone());
         let directory_follow = self.hosts[ix].directory_follow;
         let sync_browsing = self.hosts[ix].sync_browsing;
+        let history_file = self.hosts[ix].history_file.clone();
         let copy_id = HostId(self.next_host_id);
         self.next_host_id += 1;
         let mut copy = Host::new(copy_id, draft);
@@ -1139,6 +1145,7 @@ impl HostData {
         copy.sidebar_tool = sidebar_tool;
         copy.directory_follow = directory_follow;
         copy.sync_browsing = sync_browsing;
+        copy.history_file = history_file;
         copy.sort_order = self.hosts[ix].sort_order + 1;
         copy.edited_ms = edited_after(0);
         for host in &mut self.hosts {
@@ -2145,6 +2152,53 @@ impl HostData {
             });
         }
         self.changed();
+        true
+    }
+
+    /// Read `file` in the host's 历史命令 from now on, as the user picked
+    /// it among the history files the host has; `None` for the one the app
+    /// finds. A saved host keeps it and syncs it, as an edit; a temporary
+    /// host has it while it lasts. Only an SSH host has 历史命令, and only
+    /// a file [`shellrs_sync::is_history_file`] takes goes into its command.
+    /// Returns whether it changed.
+    pub fn set_host_history_file(&mut self, id: HostId, file: Option<SharedString>) -> bool {
+        if !self.set_host_history_file_unnotified(id, file) {
+            return false;
+        }
+        if let Some(host) = self.saved_host(id) {
+            let (file, edited_ms) = (host.history_file.clone(), host.edited_ms);
+            self.persist(Change::HistoryFile, |db| {
+                db.set_host_history_file(id, file.as_deref(), edited_ms)
+            });
+        }
+        self.changed();
+        true
+    }
+
+    /// Returns whether the file changed.
+    pub fn set_host_history_file_unnotified(
+        &mut self,
+        id: HostId,
+        file: Option<SharedString>,
+    ) -> bool {
+        if file
+            .as_deref()
+            .is_some_and(|file| !shellrs_sync::is_history_file(file))
+        {
+            return false;
+        }
+        let saved = !self.is_temporary(id);
+        let Some(host) = self.host_mut(id).filter(|host| host.is_ssh()) else {
+            return false;
+        };
+        if host.history_file == file {
+            return false;
+        }
+        host.history_file = file;
+        if saved {
+            host.edited_ms = edited_after(host.edited_ms);
+            self.sync_revision += 1;
+        }
         true
     }
 
@@ -4009,6 +4063,64 @@ mod tests {
         assert_eq!(store.remove_credential_unnotified(deploy), [with_key]);
         let host = store.host(with_key).unwrap();
         assert_eq!((host.credential, host.user.as_ref()), (None, "deploy"));
+    }
+
+    #[test]
+    fn the_history_file_picked_is_an_edit_the_host_keeps() {
+        let mut store = HostData::load(HostDatabase::in_memory().unwrap()).unwrap();
+        let web = store.insert(draft("web", None));
+        let edited = store.host(web).unwrap().edited_ms;
+        let picked = || Some(SharedString::from("~/.zhistory"));
+        assert!(store.set_host_history_file(web, picked()));
+        // Once.
+        assert!(!store.set_host_history_file(web, picked()));
+        let host = store.host(web).unwrap();
+        assert_eq!(host.history_file, picked());
+        // An edit the user made, which syncs.
+        assert!(host.edited_ms > edited);
+        let saved = |store: &HostData| {
+            let loaded = store.database.as_ref().unwrap().load().unwrap();
+            let host = loaded
+                .hosts
+                .into_iter()
+                .find(|host| host.id == web)
+                .unwrap();
+            (host.history_file, host.edited_ms)
+        };
+        assert_eq!(
+            saved(&store),
+            (picked(), store.host(web).unwrap().edited_ms)
+        );
+
+        // Never a file that would say something to the shell it is read in.
+        assert!(!store.set_host_history_file(web, Some("~/$(id)".into())));
+        assert_eq!(store.host(web).unwrap().history_file, picked());
+
+        // The form keeps it, and a copy reads the same file.
+        let renamed = store.host(web).unwrap().draft().with_notes("web server");
+        store.update(web, renamed);
+        assert_eq!(saved(&store).0, picked());
+        let copy = store.duplicate(web, "web 副本".into()).unwrap();
+        assert_eq!(store.host(copy).unwrap().history_file, picked());
+        // A host that is no longer SSH has no 历史命令.
+        let telnet = HostDraft::telnet("web", "10.0.0.1", 23, None);
+        store.update(web, telnet);
+        assert_eq!(saved(&store).0, None);
+        assert!(!store.set_host_history_file(web, picked()));
+
+        // Back to the one the app finds.
+        assert!(store.set_host_history_file(copy, None));
+        assert_eq!(store.host(copy).unwrap().history_file, None);
+
+        // A temporary host has it while it lasts: not written, not synced.
+        let quick = store.insert_temporary(draft("quick", None), None);
+        let edited = store.host(quick).unwrap().edited_ms;
+        assert!(store.set_host_history_file(quick, picked()));
+        let host = store.host(quick).unwrap();
+        assert_eq!(
+            (host.history_file.clone(), host.edited_ms),
+            (picked(), edited)
+        );
     }
 
     #[test]

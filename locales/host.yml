@@ -821,6 +821,9 @@ host.store.not_saved.directory_follow:
 host.store.not_saved.sync_browsing:
   zh-CN: 主机的「同步浏览」开关未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s Sync browsing switch to the local database: %{error}"
+host.store.not_saved.history_file:
+  zh-CN: 主机的历史命令文件未能保存到本地数据库：%{error}
+  en: "Couldn’t save the host’s history file to the local database: %{error}"
 host.store.not_saved.legacy_server:
   zh-CN: 这个地址「允许旧算法」未能保存到本地数据库，下次连接还要再允许一次：%{error}
   en: "Couldn’t save “Allow old algorithms” for this address to the local database, so it’s needed again next time: %{error}"

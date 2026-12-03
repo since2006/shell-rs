@@ -511,6 +511,11 @@ impl HostData {
                     shell_only: host.shell_only && host.is_ssh(),
                     line_delay_ms: host.send_delay.line_ms,
                     character_delay_ms: host.send_delay.character_ms,
+                    history_file: host
+                        .history_file
+                        .as_ref()
+                        .filter(|_| host.is_ssh())
+                        .map(ToString::to_string),
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1254,6 +1259,11 @@ impl HostData {
                 fresh.user_from_credential = follows;
                 fresh.public_id = PublicId::from_stored(id.to_owned());
                 fresh.sort_order = data.sort_order;
+                fresh.history_file = data
+                    .history_file
+                    .as_deref()
+                    .filter(|_| fresh.is_ssh())
+                    .map(Into::into);
                 let is_new = match self.hosts.iter_mut().find(|h| h.id == host_id) {
                     Some(old) => {
                         fresh.os = old.os;
@@ -2219,6 +2229,43 @@ mod tests {
     }
 
     #[test]
+    fn the_history_file_picked_for_a_host_syncs() {
+        let (vault, keys) = vault();
+        let mut a = Device::new('a');
+        let mut b = Device::new('b');
+        let web = a.store.insert(HostDraft::new(
+            "web",
+            "10.0.0.1",
+            22,
+            "root",
+            AuthKind::Password,
+            None,
+        ));
+        a.store
+            .set_host_history_file(web, Some("~/.zhistory".into()));
+        a.sync(&vault, &keys);
+        b.sync(&vault, &keys);
+        assert_eq!(b.held(), a.held());
+        let id = b.store.hosts()[0].id;
+        assert_eq!(
+            b.store.host(id).unwrap().history_file.as_deref(),
+            Some("~/.zhistory")
+        );
+        // Kept in the other device's database too.
+        let saved = b.store.database.as_ref().unwrap().load().unwrap();
+        assert_eq!(saved.hosts[0].history_file.as_deref(), Some("~/.zhistory"));
+        assert_eq!(a.sync(&vault, &keys), 0);
+        assert_eq!(b.sync(&vault, &keys), 0);
+
+        // Back to the one the app finds on one, on both.
+        b.store.set_host_history_file(id, None);
+        b.sync(&vault, &keys);
+        a.sync(&vault, &keys);
+        assert_eq!(a.store.host(web).unwrap().history_file, None);
+        assert_eq!(b.held(), a.held());
+    }
+
+    #[test]
     fn a_telnet_host_s_login_rules_sync_with_what_they_hide() {
         use crate::secrets::SecretStore as _;
 
@@ -2520,6 +2567,7 @@ mod tests {
                 shell_only: false,
                 line_delay_ms: 0,
                 character_delay_ms: 0,
+                history_file: None,
             }),
         };
         let export = store.sync_export();

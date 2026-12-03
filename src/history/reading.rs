@@ -1,8 +1,9 @@
-//! Reading a host's history file: one command that finds the file of the
-//! shell the login uses and prints its end, and the parsers for what it
-//! prints, one for each shell's way of writing its file.
+//! Reading a host's history file: one command that finds the history files
+//! the host has and prints the end of the one to read, and the parsers for
+//! what it prints, one for each shell's way of writing its file.
 
 use super::model::History;
+use crate::host::is_history_file;
 
 /// The most of the history file a reading takes, from its end: thousands
 /// of commands, well within what a reading's output may hold. A file kept
@@ -18,7 +19,15 @@ pub enum Shell {
 }
 
 impl Shell {
-    /// The name the command prints for it.
+    /// Its program's name, which the command prints for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bash => "bash",
+            Self::Zsh => "zsh",
+            Self::Fish => "fish",
+        }
+    }
+
     fn named(name: &str) -> Option<Self> {
         match name {
             "bash" => Some(Self::Bash),
@@ -29,38 +38,50 @@ impl Shell {
     }
 }
 
-/// What 历史命令 runs on the host: which shell's history file it read, the
-/// home folder and the file, how long the file is, and its last `LIMIT`
-/// bytes, each under an `@@` line of its own; `@@missing` when there is no
-/// such file to read.
+/// What 历史命令 runs on the host: the history files it has, each with its
+/// shell; which shell's file it read, the home folder and the file, how
+/// long the file is, and its last `LIMIT` bytes, each under an `@@` line of
+/// its own; `@@missing` when there is no such file to read.
 ///
-/// The file is that of the login's shell (`$SHELL`, which sshd sets from
-/// the account): bash's `~/.bash_history`; zsh's `~/.zsh_history` (oh-my-zsh,
-/// Prezto, macOS, grml), `~/.zhistory` (zim, Prezto before) or `~/.histfile`
-/// (zsh's own first-run setup), under `$ZDOTDIR` when that is set; fish's
-/// `~/.local/share/fish/fish_history` (under `$XDG_DATA_HOME` when set).
-/// With no such file, as for a login whose `.bashrc` runs `exec zsh`, it is
-/// whichever of the others there is that changed last. A `HISTFILE` set in
-/// the shell's own startup files is not seen: this runs in `sh`, and
-/// running the user's `.zshrc` to learn it would take its time and do
-/// whatever else it does (start tmux, print a banner).
+/// The files it looks for: bash's `~/.bash_history`; zsh's `~/.zsh_history`
+/// (oh-my-zsh, Prezto, macOS, grml), `~/.zhistory` (zim, Prezto before) and
+/// `~/.histfile` (zsh's own first-run setup), under `$ZDOTDIR` when that is
+/// set; fish's `~/.local/share/fish/fish_history` (under `$XDG_DATA_HOME`
+/// when set). It reads `picked` (the host's `history_file`, as the user
+/// picked it in the list) when it is one of them; else the first of the
+/// login's shell (`$SHELL`, which sshd sets from the account); else, as for
+/// a login whose `.bashrc` runs `exec zsh` and has no `.bash_history`, the
+/// one changed last. A `HISTFILE` set in the shell's own startup files is
+/// not seen: this runs in `sh`, and running the user's `.zshrc` to learn it
+/// would take its time and do whatever else it does (start tmux, print a
+/// banner).
 ///
 /// One line, in single quotes for `sh -c`, so that whatever the login shell
 /// is (bash, zsh, fish, csh) it hands the script to `sh` untouched: the
 /// script has no single quote, no `!` for csh to expand, and no `\\` for
-/// fish to take as an escape.
-pub fn command() -> String {
+/// fish to take as an escape. `picked` goes in only as
+/// [`is_history_file`] takes it, which says nothing to a shell; else it is
+/// as if none were.
+pub fn command(picked: Option<&str>) -> String {
+    let picked = match picked.filter(|file| is_history_file(file)) {
+        Some(file) => match file.strip_prefix("~/") {
+            Some(path) => format!("\"$HOME/{path}\""),
+            None => format!("\"{file}\""),
+        },
+        None => String::new(),
+    };
     format!(
-        "sh -c 'found() {{ case $1 in \
+        "sh -c 'w={picked}; f=; s=; l=; k=; n=; m=; echo @@found; \
+         for t in bash zsh fish; do case $t in \
          bash) set -- \"$HOME/.bash_history\";; \
          zsh) z=${{ZDOTDIR:-$HOME}}; set -- \"$z/.zsh_history\" \"$z/.zhistory\" \"$z/.histfile\";; \
-         fish) set -- \"${{XDG_DATA_HOME:-$HOME/.local/share}}/fish/fish_history\";; \
-         *) set --;; esac; \
-         for f in \"$@\"; do if test -f \"$f\" && test -r \"$f\"; then echo \"$f\"; return; fi; done; }}; \
-         s=${{SHELL##*/}}; f=$(found \"$s\"); \
-         if test -z \"$f\"; then for t in bash zsh fish; do c=$(found $t); \
-         if test -n \"$c\" && {{ test -z \"$f\" || test -n \"$(find \"$c\" -newer \"$f\")\"; }}; \
-         then f=$c; s=$t; fi; done; fi; \
+         *) set -- \"${{XDG_DATA_HOME:-$HOME/.local/share}}/fish/fish_history\";; esac; \
+         for c in \"$@\"; do if test -f \"$c\" && test -r \"$c\"; then echo \"$t $c\"; \
+         if test \"$c\" = \"$w\"; then f=$c; s=$t; fi; \
+         if test -z \"$l\" && test \"$t\" = \"${{SHELL##*/}}\"; then l=$c; k=$t; fi; \
+         if test -z \"$n\" || test -n \"$(find \"$c\" -newer \"$n\")\"; then n=$c; m=$t; fi; \
+         fi; done; done; \
+         if test -z \"$f\"; then f=$l; s=$k; fi; if test -z \"$f\"; then f=$n; s=$m; fi; \
          if test -n \"$f\"; then echo @@shell; echo \"$s\"; echo @@home; echo \"$HOME\"; \
          echo @@file; echo \"$f\"; echo @@size; wc -c < \"$f\"; \
          echo @@history; tail -c {LIMIT} \"$f\"; else echo @@missing; fi'"
@@ -73,6 +94,9 @@ pub struct Reading {
     pub shell: Shell,
     /// The file, the home folder written `~`: 「~/.zsh_history」.
     pub file: String,
+    /// The history files the host has that 历史命令 may be told to read,
+    /// each with its shell, written as `file` is; `file` among them.
+    pub found: Vec<(Shell, String)>,
     pub history: History,
 }
 
@@ -113,7 +137,19 @@ pub fn parse(output: &[u8]) -> Parsed {
     let Some(shell) = field("@@shell").and_then(Shell::named) else {
         return Parsed::Unsupported;
     };
-    let file = shown_file(field("@@file").unwrap_or_default(), field("@@home"));
+    let home = field("@@home");
+    let file = shown_file(field("@@file").unwrap_or_default(), home);
+    let found = head
+        .lines()
+        .skip_while(|line| line.trim() != "@@found")
+        .skip(1)
+        .take_while(|line| !line.starts_with("@@"))
+        .filter_map(|line| {
+            let (shell, path) = line.split_once(' ')?;
+            let file = shown_file(path, home);
+            Some((Shell::named(shell)?, file)).filter(|(_, file)| is_history_file(file))
+        })
+        .collect();
     let truncated = size.parse::<u64>().unwrap_or_default() > LIMIT;
     let body = if truncated {
         whole_lines(body, shell)
@@ -128,6 +164,7 @@ pub fn parse(output: &[u8]) -> Parsed {
     Parsed::History(Reading {
         shell,
         file,
+        found,
         history: History::new(commands, truncated),
     })
 }
@@ -327,10 +364,12 @@ mod tests {
         (command.to_owned(), last_run, runs)
     }
 
-    /// What the command prints for `file` of `shell`, `body` its end.
+    /// What the command prints for `file` of `shell`, the host's only
+    /// history file, `body` its end.
     fn output(shell: &str, file: &str, size: u64, body: &[u8]) -> Vec<u8> {
         let mut output = format!(
-            "@@shell\n{shell}\n@@home\n/root\n@@file\n/root/{file}\n@@size\n{size}\n@@history\n"
+            "@@found\n{shell} /root/{file}\n\
+             @@shell\n{shell}\n@@home\n/root\n@@file\n/root/{file}\n@@size\n{size}\n@@history\n"
         )
         .into_bytes();
         output.extend_from_slice(body);
@@ -524,7 +563,35 @@ mod tests {
     }
 
     #[test]
+    fn the_files_found_are_listed_as_they_are_shown() {
+        let output = b"@@found\n\
+            bash /home/me/.bash_history\n\
+            zsh /home/me/.zsh_history\n\
+            zsh /home/me/.zhistory\n\
+            fish /data/me/fish/fish_history\n\
+            zsh /home/me/my files/.histfile\n\
+            ksh /home/me/.sh_history\n\
+            @@shell\nzsh\n@@home\n/home/me\n@@file\n/home/me/.zhistory\n@@size\n0\n@@history\n";
+        let Parsed::History(reading) = parse(output) else {
+            panic!("no history");
+        };
+        assert_eq!(reading.file, "~/.zhistory");
+        // Only the ones that may be picked: a path with a space in it goes
+        // into no command.
+        assert_eq!(
+            reading.found,
+            [
+                (Shell::Bash, "~/.bash_history".to_owned()),
+                (Shell::Zsh, "~/.zsh_history".to_owned()),
+                (Shell::Zsh, "~/.zhistory".to_owned()),
+                (Shell::Fish, "/data/me/fish/fish_history".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
     fn without_a_file_or_sh_it_says_so() {
+        assert_eq!(parse(b"@@found\n@@missing\n"), Parsed::Missing);
         assert_eq!(parse(b"@@missing\n"), Parsed::Missing);
         assert_eq!(parse(b""), Parsed::Unsupported);
         assert_eq!(
@@ -537,34 +604,47 @@ mod tests {
 
     #[test]
     fn the_command_survives_any_login_shell() {
-        let command = command();
-        let script = command
-            .strip_prefix("sh -c '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .expect("one sh -c in single quotes");
-        assert!(!script.contains('\''));
-        assert!(!script.contains('!'));
-        assert!(!script.contains('\n'));
-        assert!(!script.contains('\\'));
-        assert!(crate::testing::sh_accepts(script));
+        for picked in [None, Some("~/.zhistory"), Some("/var/lib/me/.histfile")] {
+            let command = command(picked);
+            let script = command
+                .strip_prefix("sh -c '")
+                .and_then(|rest| rest.strip_suffix('\''))
+                .expect("one sh -c in single quotes");
+            assert!(!script.contains('\''));
+            assert!(!script.contains('!'));
+            assert!(!script.contains('\n'));
+            assert!(!script.contains('\\'));
+            assert!(crate::testing::sh_accepts(script));
+        }
+        assert!(command(Some("~/.zhistory")).contains("w=\"$HOME/.zhistory\";"));
+        // A file that would say something to the shell does not go in.
+        for picked in [
+            "~/$(reboot)",
+            "~/a\"b",
+            "~/a';reboot;'",
+            "~/`id`",
+            ".zsh_history",
+        ] {
+            assert_eq!(command(Some(picked)), command(None), "{picked}");
+        }
     }
 
     /// The script, run by this machine's `sh` with a directory standing in
-    /// for the home: it reads the login shell's file, or the other one
-    /// changed last, and gives what the parser reads; a file longer than
-    /// `LIMIT` is read for its end.
+    /// for the home: it reads the file picked, or the login shell's, or the
+    /// one changed last, lists them all, and gives what the parser reads; a
+    /// file longer than `LIMIT` is read for its end.
     #[cfg(unix)]
     #[test]
     fn the_script_reads_the_login_shells_file() {
         use std::time::{Duration, SystemTime};
 
         let home = tempfile::tempdir().expect("temp dir");
-        let command = command();
-        let script = command
-            .strip_prefix("sh -c '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap();
-        let run = |shell: &str| {
+        let run_picked = |shell: &str, picked: Option<&str>| {
+            let command = command(picked);
+            let script = command
+                .strip_prefix("sh -c '")
+                .and_then(|rest| rest.strip_suffix('\''))
+                .unwrap();
             let script = format!(
                 "HOME={home}; SHELL={shell}; unset ZDOTDIR XDG_DATA_HOME; {script}",
                 home = home.path().display(),
@@ -573,6 +653,7 @@ mod tests {
             assert!(output.status.success(), "{output:?}");
             parse(&output.stdout)
         };
+        let run = |shell: &str| run_picked(shell, None);
         let file = |name: &str| (home.path().join(name), format!("~/{name}"));
         let shown = |parsed: Parsed| match parsed {
             Parsed::History(reading) => (reading.shell, reading.file),
@@ -621,8 +702,43 @@ mod tests {
         std::fs::remove_file(&fish).unwrap();
         assert_eq!(shown(run("/bin/sh")), (Shell::Bash, bash_shown.clone()));
         age(&zsh, 10);
-        assert_eq!(shown(run("/bin/sh")), (Shell::Zsh, zsh_shown));
-        assert_eq!(shown(run("/bin/bash")), (Shell::Bash, bash_shown));
+        assert_eq!(shown(run("/bin/sh")), (Shell::Zsh, zsh_shown.clone()));
+        assert_eq!(shown(run("/bin/bash")), (Shell::Bash, bash_shown.clone()));
+
+        // The one picked, whatever the login's shell; another zsh file
+        // first in its places is listed too.
+        let (newer_zsh, newer_zsh_shown) = file(".zsh_history");
+        std::fs::write(&newer_zsh, ": 1727846700:0;uptime\n").unwrap();
+        let Parsed::History(reading) = run("/bin/bash") else {
+            panic!("no history");
+        };
+        assert_eq!(
+            reading.found,
+            [
+                (Shell::Bash, bash_shown.clone()),
+                (Shell::Zsh, newer_zsh_shown.clone()),
+                (Shell::Zsh, zsh_shown.clone()),
+            ]
+        );
+        assert_eq!(shown(run("/usr/bin/zsh")), (Shell::Zsh, newer_zsh_shown));
+        let picked = run_picked("/bin/bash", Some(&zsh_shown));
+        assert_eq!(listed(picked), [entry("echo 你好", Some(1727846500), 1)]);
+        assert_eq!(
+            shown(run_picked("/usr/bin/zsh", Some(&zsh_shown))),
+            (Shell::Zsh, zsh_shown.clone())
+        );
+        // One no longer there: as if none were picked.
+        assert_eq!(
+            shown(run_picked("/bin/bash", Some("~/.histfile"))),
+            (Shell::Bash, bash_shown.clone())
+        );
+        // Nor one of the files looked for: never read.
+        std::fs::write(home.path().join("notes.txt"), "secret\n").unwrap();
+        assert_eq!(
+            shown(run_picked("/bin/bash", Some("~/notes.txt"))),
+            (Shell::Bash, bash_shown)
+        );
+        std::fs::remove_file(&newer_zsh).unwrap();
 
         let old = "make\n".repeat(LIMIT as usize / 5 + 100);
         std::fs::write(&bash, format!("{old}cargo build --release\n")).unwrap();

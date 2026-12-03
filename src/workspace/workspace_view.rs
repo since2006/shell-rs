@@ -3502,6 +3502,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_refresh_history))
             .on_action(cx.listener(Self::on_enter_command))
             .on_action(cx.listener(Self::on_copy_command))
+            .on_action(cx.listener(Self::on_choose_history_file))
             .on_action(cx.listener(Self::on_new_terminal_group))
             .on_action(cx.listener(Self::on_rename_terminal_group))
             .on_action(cx.listener(Self::on_delete_terminal_group))

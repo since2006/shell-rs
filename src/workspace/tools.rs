@@ -25,8 +25,8 @@ use gpui_kit::*;
 
 use crate::analytics::Counter;
 use crate::app::{
-    CenterTab, ControlContainers, ControlService, CopyCommand, EndProcess, EnterCommand,
-    RefreshConnections, RefreshDocker, RefreshGpu, RefreshHistory, RefreshProcesses,
+    CenterTab, ChooseHistoryFile, ControlContainers, ControlService, CopyCommand, EndProcess,
+    EnterCommand, RefreshConnections, RefreshDocker, RefreshGpu, RefreshHistory, RefreshProcesses,
     RefreshServices, RemoveDockerObject, ShowDockerObject, ShowProcess, ShowService, SortProcesses,
     ToggleAllGpuDevices, ToggleDockerProject, ToggleGpuDevice, ToggleMonitorDetail, ToggleTool,
     ToggleToolSidebar, ToolKind,
@@ -112,6 +112,13 @@ impl Workspace {
             return None;
         };
         let panel = self.terminals.get(&id)?.read(cx);
+        // As the host has it now, not as the tab opened: 历史命令 reads
+        // another file once one is picked, here or on another device.
+        let history_file = self
+            .store
+            .read(cx)
+            .host(panel.host_id())
+            .and_then(|host| host.history_file.clone());
         Some(ToolTerminal {
             id,
             host: panel.host_id(),
@@ -119,6 +126,7 @@ impl Workspace {
             os: panel.host().os,
             shell_only: panel.shell_only(),
             ssh: panel.host().is_ssh(),
+            history_file,
             view: panel.terminal().downgrade(),
         })
     }
@@ -426,6 +434,24 @@ impl Workspace {
                 window.push_notification(Notification::error(message), cx);
             }
         }
+    }
+
+    /// 历史命令's file, picked among the host's: kept by the host, so its
+    /// terminals read it from now on, and the store's change reads it here
+    /// (see `tool_terminal`).
+    pub(super) fn on_choose_history_file(
+        &mut self,
+        action: &ChooseHistoryFile,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(terminal) = self.tool_terminal(cx) else {
+            return;
+        };
+        let file = SharedString::from(action.0.clone());
+        self.store.update(cx, |store, cx| {
+            store.set_host_history_file(terminal.host, Some(file), cx)
+        });
     }
 
     /// 历史命令's 复制.

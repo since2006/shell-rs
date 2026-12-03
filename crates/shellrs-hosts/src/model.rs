@@ -433,6 +433,13 @@ pub struct Host {
     /// by the SFTP tab, never by the host form, and not synced: browsing
     /// follows this computer's folders.
     pub sync_browsing: bool,
+    /// The history file 历史命令 reads on an SSH host, as the user picked
+    /// it among those the host has (`~/.zhistory`); `None` for the one the
+    /// app finds. Only ever one [`shellrs_sync::is_history_file`] takes,
+    /// for it goes into a command run on the host. Written by 历史命令,
+    /// never by the host form, and synced: the file is the host's, whatever
+    /// computer reads it.
+    pub history_file: Option<SharedString>,
     /// When the user last changed what syncs of it, in milliseconds since
     /// the epoch; 0 for a host sync brought. `os` and the like are not
     /// edits.
@@ -469,6 +476,7 @@ impl Host {
             sidebar_tool: None,
             directory_follow: None,
             sync_browsing: false,
+            history_file: None,
             edited_ms: 0,
         }
     }

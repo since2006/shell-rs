@@ -48,7 +48,7 @@ fn from_sql(id: i64) -> u64 {
 /// assistant's model services, 28 their lists of models, 29 同步浏览 per
 /// host, 30 a model service's context size, 31 whether an SSH host offers
 /// the old algorithms too.
-const SCHEMA_VERSION: i64 = 34;
+const SCHEMA_VERSION: i64 = 35;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -104,6 +104,10 @@ const SCHEMA_VERSION: i64 = 34;
 ///   - `line_delay_ms` and `character_delay_ms` are how the host's terminal
 ///     spreads out text sent in one go (行延迟, 字符延迟): milliseconds
 ///     after each line and between characters, 0 for none.
+///   - `history_file` is the history file 历史命令 reads on an SSH host, as
+///     the user picked it among those the host has (`~/.zhistory`), `NULL`
+///     for the one the app finds. Written by 历史命令, not by the host
+///     form, and synced, unlike `sidebar_tool`.
 /// - **login_rules** are what a Telnet host types once logged in, in
 ///   `position` order (issue #188): once the output shows `expect`, `send`
 ///   and Enter. A `hidden` rule's is in the keychain, never here, so its
@@ -231,6 +235,8 @@ CREATE TABLE hosts (
         CHECK (protocol = 'ssh' OR shell_only = 0),
     line_delay_ms     INTEGER NOT NULL DEFAULT 0 CHECK (line_delay_ms BETWEEN 0 AND 10000),
     character_delay_ms INTEGER NOT NULL DEFAULT 0 CHECK (character_delay_ms BETWEEN 0 AND 1000),
+    history_file      TEXT CHECK (history_file <> '')
+        CHECK (protocol = 'ssh' OR history_file IS NULL),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
@@ -382,7 +388,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 21] = [
+const STEPS: [(i64, Step); 22] = [
     (
     13,
     // The command snippets.
@@ -672,6 +678,18 @@ COMMIT;",
 ALTER TABLE hosts ADD COLUMN line_delay_ms     INTEGER NOT NULL DEFAULT 0 CHECK (line_delay_ms BETWEEN 0 AND 10000);
 ALTER TABLE hosts ADD COLUMN character_delay_ms INTEGER NOT NULL DEFAULT 0 CHECK (character_delay_ms BETWEEN 0 AND 1000);
 PRAGMA user_version = 34;
+COMMIT;",
+        ),
+    ),
+    (
+        34,
+        // 历史命令's file as picked (issue #194): no host has one picked
+        // yet.
+        Step::Sql(
+            "BEGIN;
+ALTER TABLE hosts ADD COLUMN history_file      TEXT CHECK (history_file <> '')
+        CHECK (protocol = 'ssh' OR history_file IS NULL);
+PRAGMA user_version = 35;
 COMMIT;",
         ),
     ),
@@ -1146,7 +1164,7 @@ impl HostDatabase {
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
                  sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms, \
-                 character_delay_ms \
+                 character_delay_ms, history_file \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1237,6 +1255,12 @@ impl HostDatabase {
                     Backspace::from_stored(&row.get::<_, String>(35)?).unwrap_or_default();
                 host.shell_only = row.get(36)?;
                 host.send_delay = SendDelay::new(row.get(37)?, row.get(38)?);
+                // Only one that says nothing to a shell: it goes into the
+                // command 历史命令 runs on the host.
+                host.history_file = row
+                    .get::<_, Option<String>>(39)?
+                    .filter(|file| shellrs_sync::is_history_file(file))
+                    .map(Into::into);
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1784,10 +1808,10 @@ impl HostDatabase {
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
              proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, \
-             line_delay_ms, character_delay_ms) \
+             line_delay_ms, character_delay_ms, history_file) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35, ?36, ?37, ?38, ?39)",
+             ?34, ?35, ?36, ?37, ?38, ?39, ?40)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1828,6 +1852,7 @@ impl HostDatabase {
                 host.shell_only && host.is_ssh(),
                 host.send_delay.line_ms,
                 host.send_delay.character_ms,
+                history_file(host),
             ],
         )?;
             write_jumps(connection, host)?;
@@ -1835,12 +1860,13 @@ impl HostDatabase {
         })
     }
 
-    /// Rewrite the fields the host form edits, jump hosts included.
-    /// `last_connected_at`, `os`, `sidebar_tool`, `directory_follow` and
-    /// `sync_browsing` are left alone: they are written by
+    /// Rewrite the fields the host form edits, jump hosts included, and
+    /// `history_file`, which a sync brings with the rest and the form
+    /// keeps. `last_connected_at`, `os`, `sidebar_tool`, `directory_follow`
+    /// and `sync_browsing` are left alone: they are written by
     /// `touch_connected`, `set_host_os`, `set_host_sidebar_tool`,
     /// `set_host_directory_follow` and `set_host_sync_browsing`, and none is
-    /// part of the host form.
+    /// part of the host form or synced.
     /// `public_id` never changes.
     pub fn update_host(&self, host: &Host) -> rusqlite::Result<()> {
         self.atomically(|connection| {
@@ -1855,7 +1881,7 @@ impl HostDatabase {
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
              login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30, \
              backspace = ?31, shell_only = ?32, line_delay_ms = ?33, \
-             character_delay_ms = ?34 WHERE id = ?1",
+             character_delay_ms = ?34, history_file = ?35 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1891,6 +1917,7 @@ impl HostDatabase {
                     host.shell_only && host.is_ssh(),
                     host.send_delay.line_ms,
                     host.send_delay.character_ms,
+                    history_file(host),
                 ],
             )?;
             write_jumps(connection, host)?;
@@ -2397,6 +2424,21 @@ impl HostDatabase {
         Ok(())
     }
 
+    /// Record the history file 历史命令 was told to read on the host, `None`
+    /// for the one the app finds, an edit made at `edited_ms`.
+    pub fn set_host_history_file(
+        &self,
+        id: HostId,
+        file: Option<&str>,
+        edited_ms: u64,
+    ) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "UPDATE hosts SET history_file = ?2, edited_ms = ?3 WHERE id = ?1",
+            params![to_sql(id.0), file, to_sql(edited_ms)],
+        )?;
+        Ok(())
+    }
+
     /// Record 同步浏览 as the host's SFTP tab has it now.
     pub fn set_host_sync_browsing(&self, id: HostId, on: bool) -> rusqlite::Result<()> {
         self.connection.execute(
@@ -2426,6 +2468,14 @@ impl HostDatabase {
         )?;
         Ok(())
     }
+}
+
+/// The host's `history_file` column: only an SSH host has 历史命令, and
+/// only a file that says nothing to a shell is kept.
+fn history_file(host: &Host) -> Option<&str> {
+    host.history_file
+        .as_deref()
+        .filter(|file| host.is_ssh() && shellrs_sync::is_history_file(file))
 }
 
 /// The columns of a host's row that are spelled differently from the
@@ -3755,15 +3805,104 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(db.load().unwrap().hosts[3].totp, None);
     }
 
-    /// The schema of version 33, as files of that version have it: today's
-    /// without 行延迟 and 字符延迟.
+    /// The schema of version 34, as files of that version have it: today's
+    /// without 历史命令's file.
+    fn schema_34() -> String {
+        let column = "    history_file      TEXT CHECK (history_file <> '')\n        \
+                      CHECK (protocol = 'ssh' OR history_file IS NULL),\n";
+        assert!(SCHEMA.contains(column));
+        SCHEMA.replace(column, "")
+    }
+
+    #[test]
+    fn a_version_34_file_gets_the_history_file_and_keeps_its_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 34;\nCOMMIT;",
+                schema_34()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, line_delay_ms, \
+                 edited_ms) VALUES (1, 'web', '10.0.0.1', 22, 'password', 'root', 200, 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v34.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        // The file the app finds, as before; nothing else touched.
+        let web = &db.load().unwrap().hosts[0];
+        assert_eq!(
+            (web.history_file.clone(), web.send_delay, web.edited_ms),
+            (None, SendDelay::new(200, 0), 5)
+        );
+    }
+
+    #[test]
+    fn an_ssh_host_keeps_the_history_file_picked_for_it() {
+        let db = HostDatabase::in_memory().unwrap();
+        let mut web = host(1, "web", None);
+        web.history_file = Some("~/.zhistory".into());
+        db.insert_host(&web).unwrap();
+        db.insert_host(&host(2, "db", None)).unwrap();
+        let files = |db: &HostDatabase| -> Vec<Option<SharedString>> {
+            db.load()
+                .unwrap()
+                .hosts
+                .iter()
+                .map(|host| host.history_file.clone())
+                .collect()
+        };
+        assert_eq!(files(&db), [Some("~/.zhistory".into()), None]);
+        // The form keeps it, and writes what the host has.
+        web.notes = "web server".into();
+        db.update_host(&web).unwrap();
+        assert_eq!(files(&db), [Some("~/.zhistory".into()), None]);
+        db.set_host_history_file(HostId(2), Some("~/.bash_history"), 9)
+            .unwrap();
+        assert_eq!(
+            files(&db),
+            [Some("~/.zhistory".into()), Some("~/.bash_history".into())]
+        );
+        assert_eq!(db.load().unwrap().hosts[1].edited_ms, 9);
+        db.set_host_history_file(HostId(1), None, 10).unwrap();
+        assert_eq!(files(&db), [None, Some("~/.bash_history".into())]);
+
+        // Only an SSH host, and never empty.
+        for wrong in [
+            "UPDATE hosts SET history_file = '' WHERE id = 2",
+            "UPDATE hosts SET protocol = 'telnet' WHERE id = 2",
+        ] {
+            assert!(db.connection.execute(wrong, []).is_err(), "{wrong}");
+        }
+        // Whatever reaches the database, a Telnet host stores none, and a
+        // file that would say something to a shell is not read back.
+        let mut telnet = Host::new(HostId(3), HostDraft::telnet("switch", "10.0.0.5", 23, None));
+        telnet.history_file = Some("~/.bash_history".into());
+        db.insert_host(&telnet).unwrap();
+        assert_eq!(db.load().unwrap().hosts[2].history_file, None);
+        db.connection
+            .execute("UPDATE hosts SET history_file = '~/$(id)' WHERE id = 2", [])
+            .unwrap();
+        assert_eq!(db.load().unwrap().hosts[1].history_file, None);
+    }
+
+    /// The schema of version 33: 34's without 行延迟 and 字符延迟.
     fn schema_33() -> String {
         let columns = "    line_delay_ms     INTEGER NOT NULL DEFAULT 0 \
                        CHECK (line_delay_ms BETWEEN 0 AND 10000),\n    \
                        character_delay_ms INTEGER NOT NULL DEFAULT 0 \
                        CHECK (character_delay_ms BETWEEN 0 AND 1000),\n";
-        assert!(SCHEMA.contains(columns));
-        SCHEMA.replace(columns, "")
+        let schema = schema_34();
+        assert!(schema.contains(columns));
+        schema.replace(columns, "")
     }
 
     #[test]

@@ -11,6 +11,11 @@ history.panel.count.one:
 history.panel.count.other:
   zh-CN: 共 %{count} 条
   en: "%{count} commands"
+# The button on the file's name when the host has history files of more
+# than one shell, or more than one of zsh.
+history.panel.pick_file:
+  zh-CN: 选择读取哪个历史文件
+  en: Choose which history file to read
 history.panel.truncated:
   zh-CN: 历史文件太长，只读了最后 %{size} KB。
   en: The history file is long, so only its last %{size} KB were read.
