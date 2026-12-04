@@ -326,8 +326,8 @@ host.dialog.legacy_algorithms:
   zh-CN: 允许旧算法
   en: Allow old algorithms
 host.dialog.legacy_algorithms_note:
-  zh-CN: 服务器只支持旧的加密或密钥交换算法（如 aes128-cbc、diffie-hellman-group1-sha1）时才需要；能用新算法的服务器照样用新算法。
-  en: Needed only when the server supports nothing but old ciphers or key exchanges, such as aes128-cbc or diffie-hellman-group1-sha1. A server with newer ones still uses them.
+  zh-CN: 服务器只支持旧的加密或密钥交换算法（如 aes128-cbc、diffie-hellman-group1-sha1）时才需要。
+  en: Needed only when the server supports nothing but old ciphers or key exchanges, such as aes128-cbc or diffie-hellman-group1-sha1.
 host.dialog.shell_only:
   zh-CN: 网络设备 / 受限 Shell
   en: Network device / restricted shell
@@ -341,8 +341,8 @@ host.dialog.login_commands_placeholder:
   zh-CN: 每行一条，例如 cd /srv/app
   en: One per line, such as cd /srv/app
 host.dialog.login_commands_note:
-  zh-CN: 每次连上后逐行输入终端，每行等输出停下再发。不要在这里写密码。
-  en: Typed into the terminal a line at a time on every connection, each once the output pauses. Don’t put passwords here.
+  zh-CN: 每次连上后逐行输入终端，每行等输出停下再发。
+  en: Typed into the terminal a line at a time on every connection, each once the output pauses.
 host.dialog.login_rules_note:
   zh-CN: 登录后依次执行：出现「等待」的文字就发送，留空则直接发送。
   en: Run in order after login, each once its text shows, or straight away if it has none.

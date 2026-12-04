@@ -367,8 +367,8 @@ settings.external_editor.title:
   zh-CN: 外部编辑器
   en: External editor
 settings.external_editor.description:
-  zh-CN: 文件右键菜单的「用外部编辑器编辑」用它打开文件，文件的路径加在最后：填程序和参数（如 code、subl -n），或点「选择程序…」，macOS 可以选 .app，Windows 选程序的 .exe。远程文件先复制到本机再打开，每次保存都自动上传回服务器。留空时菜单里没有这一项。
-  en: "“Edit in external editor” in a file’s context menu opens the file with it, the file’s path last. Enter a program and any arguments (such as code or subl -n), or click “Choose program…”: an .app on macOS, the program’s .exe on Windows. A remote file is copied to this computer and opened there, and each save is uploaded back to the server. Leave it empty to leave the command out of the menu."
+  zh-CN: 文件右键菜单的「用外部编辑器编辑」用它打开文件，每次保存都自动上传回服务器。留空时菜单里没有这一项。
+  en: "“Edit in external editor” in a file’s context menu opens the file with it, and each save is uploaded back to the server. Leave it empty to leave the command out of the menu."
 settings.external_editor.placeholder:
   zh-CN: 未设置
   en: Not set
