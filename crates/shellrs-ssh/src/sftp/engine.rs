@@ -10,7 +10,7 @@ use super::{
 use crate::{ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, SftpChannel};
 use anyhow::Result;
 use futures::future::BoxFuture;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 /// A one-shot change to remote files. None of them follows symbolic links:
 /// deleting a link removes the link, and permission changes skip links.
@@ -77,6 +77,23 @@ pub enum SftpCommand {
         bytes: Vec<u8>,
         expected: Option<FileStamp>,
     },
+    /// Copy a whole file, however large, to `local` on this computer for a
+    /// program here to open; answered by `FileFetched`. Runs alongside
+    /// listings and transfers, like `ReadFile`.
+    FetchFile {
+        request_id: u64,
+        path: RemotePath,
+        local: PathBuf,
+    },
+    /// Write what the file at `local` holds over a remote file in place, as
+    /// `WriteFile` writes the editor's text: the program saved its copy.
+    /// Answered by `FileWritten`.
+    WriteFileFrom {
+        request_id: u64,
+        path: RemotePath,
+        local: PathBuf,
+        expected: Option<FileStamp>,
+    },
     Upload(UploadRequest),
     /// A download batch; like an upload, one batch runs at a time.
     Download(DownloadRequest),
@@ -139,6 +156,11 @@ pub enum EngineEvent {
     BytesRead {
         request_id: u64,
         result: Result<FileBytes, ReadFailure<Reason>>,
+    },
+    /// A file copied to this computer, with the stamp it had on the server.
+    FileFetched {
+        request_id: u64,
+        result: Result<FileStamp, ReadFailure<Reason>>,
     },
     Progress(TransferProgress),
     Question(TransferQuestion),

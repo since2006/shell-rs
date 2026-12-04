@@ -7,6 +7,7 @@ use super::{
     DirectoryEntry, DirectoryListing, EntryKind, FileBytes, FileMetadata, FileStamp,
     PermissionEdit, ReadFailure, SaveFailure, TextFile, local_metadata,
 };
+use super::{OpenFailure, OpenWith};
 use crate::i18n::t;
 use anyhow::{Result, bail};
 use gpui_kit::SharedString;
@@ -104,6 +105,14 @@ pub trait LocalDirectoryProvider: Send + Sync + 'static {
         bytes: &[u8],
         expected: Option<FileStamp>,
     ) -> Result<FileStamp>;
+    /// Open `path` with a program here: the system's for its kind, or the
+    /// one the settings name ([`super::open_with`]). Returns once the
+    /// program has it, not when it ends. Blocking.
+    fn open_with(&self, path: &Path, with: &OpenWith) -> Result<(), OpenFailure>;
+    /// Where this run keeps its copies of remote files opened with a program
+    /// here: a folder of its own, of this data directory alone, emptied of
+    /// what an earlier run left the first time it is asked for. Blocking.
+    fn external_copies(&self) -> PathBuf;
 }
 pub type SharedLocalDirectoryProvider = std::sync::Arc<dyn LocalDirectoryProvider>;
 
@@ -333,6 +342,50 @@ impl LocalDirectoryProvider for SystemLocalDirectoryProvider {
         let metadata = std::fs::metadata(path).map_err(|error| describe_io(error, path))?;
         Ok(FileStamp::local(&metadata))
     }
+    fn open_with(&self, path: &Path, with: &OpenWith) -> Result<(), OpenFailure> {
+        super::open_with(path, with)
+    }
+    fn external_copies(&self) -> PathBuf {
+        static COPIES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        COPIES
+            .get_or_init(|| {
+                let folder = external_copies_in(&std::env::temp_dir(), &crate::app::data_dir());
+                // One ShellRS runs per data directory: whatever is here an
+                // earlier run left, having quit before it could clear it.
+                let _ = std::fs::remove_dir_all(&folder);
+                let _ = private_dir(&folder);
+                folder
+            })
+            .clone()
+    }
+}
+
+/// The folder in `temp` for the copies of the ShellRS whose data directory
+/// is `data`: its own, so two of them with different data directories keep
+/// apart, and the same each run, so a run clears what the last one left.
+fn external_copies_in(temp: &Path, data: &Path) -> PathBuf {
+    // FNV-1a: the same in every version, unlike std's hasher.
+    let hash = data
+        .to_string_lossy()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    temp.join(format!("ShellRS-open-{hash:016x}"))
+}
+
+/// Create `path` and the folders above it, `path` readable by this user
+/// alone where the system has such modes: the copies are of files on
+/// servers.
+pub fn private_dir(path: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        builder.mode(0o700);
+    }
+    builder.create(path)
 }
 
 fn display_name(path: &Path) -> String {
@@ -395,6 +448,39 @@ fn read_failure(error: anyhow::Error) -> ReadFailure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_data_directory_has_its_own_folder_of_copies_the_same_each_run() {
+        let temp = Path::new("/tmp");
+        let one = external_copies_in(
+            temp,
+            Path::new("/Users/me/Library/Application Support/ShellRS"),
+        );
+        let again = external_copies_in(
+            temp,
+            Path::new("/Users/me/Library/Application Support/ShellRS"),
+        );
+        let other = external_copies_in(temp, Path::new("/Volumes/USB/ShellRS/data"));
+        assert_eq!(one, again);
+        assert_ne!(one, other);
+        assert!(one.starts_with(temp));
+        // Pinned: a later version clears what an earlier one left.
+        assert_eq!(
+            external_copies_in(temp, Path::new("/data")),
+            temp.join("ShellRS-open-2e61291ce2d9239e")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_of_copies_is_this_users_alone() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("copies").join("one");
+        private_dir(&folder).unwrap();
+        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
 
     /// Drives are titled as WinSCP does: the letter, then what kind it is.
     #[test]

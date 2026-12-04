@@ -316,6 +316,67 @@ impl SftpWorker {
                                     .await;
                             });
                         }
+                        SftpCommand::FetchFile {
+                            request_id,
+                            path,
+                            local,
+                        } => {
+                            let shared = client.clone();
+                            let connected = client.read().await.clone();
+                            let events = events.clone();
+                            tokio::spawn(async move {
+                                let result = match connected {
+                                    Some(connected) => {
+                                        match edit::fetch_to_file(connected.as_ref(), &path, &local)
+                                            .await
+                                        {
+                                            Ok(stamp) => Ok(stamp),
+                                            Err(error) => {
+                                                drop_broken(&shared, &connected, &events, &error)
+                                                    .await;
+                                                Err(ReadFailure::from_error(error, |why| why))
+                                            }
+                                        }
+                                    }
+                                    None => Err(ReadFailure::Failed(not_connected())),
+                                };
+                                let _ = events
+                                    .send(EngineEvent::FileFetched { request_id, result })
+                                    .await;
+                            });
+                        }
+                        SftpCommand::WriteFileFrom {
+                            request_id,
+                            path,
+                            local,
+                            expected,
+                        } => {
+                            let shared = client.clone();
+                            let connected = client.read().await.clone();
+                            let events = events.clone();
+                            tokio::spawn(async move {
+                                let result = match connected {
+                                    Some(connected) => match edit::write_file_in_place(
+                                        connected.as_ref(),
+                                        &path,
+                                        &local,
+                                        expected,
+                                    )
+                                    .await
+                                    {
+                                        Ok(stamp) => Ok(stamp),
+                                        Err(error) => {
+                                            drop_broken(&shared, &connected, &events, &error).await;
+                                            Err(SaveFailure::from_error(error, |why| why))
+                                        }
+                                    },
+                                    None => Err(SaveFailure::Failed(not_connected())),
+                                };
+                                let _ = events
+                                    .send(EngineEvent::FileWritten { request_id, result })
+                                    .await;
+                            });
+                        }
                         command => {
                             if busy.swap(true, Ordering::AcqRel) {
                                 let _ = events

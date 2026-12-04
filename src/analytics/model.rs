@@ -74,6 +74,10 @@ pub enum Counter {
     EditorRemote,
     PreviewImage,
     PreviewMarkdown,
+    /// A file opened with a program on this computer from an SFTP list:
+    /// 用默认程序打开, and 用外部编辑器编辑.
+    OpenWithDefault,
+    ExternalEditor,
     /// A tool of the right sidebar opened.
     ToolSnippets,
     ToolHistory,
@@ -125,7 +129,7 @@ pub enum Counter {
 }
 
 impl Counter {
-    pub const ALL: [Counter; 62] = [
+    pub const ALL: [Counter; 64] = [
         Self::Ssh,
         Self::SshJump,
         Self::SshProxy,
@@ -152,6 +156,8 @@ impl Counter {
         Self::EditorRemote,
         Self::PreviewImage,
         Self::PreviewMarkdown,
+        Self::OpenWithDefault,
+        Self::ExternalEditor,
         Self::ToolSnippets,
         Self::ToolHistory,
         Self::ToolFiles,
@@ -218,6 +224,8 @@ impl Counter {
             Self::EditorRemote => "editor_remote",
             Self::PreviewImage => "preview_image",
             Self::PreviewMarkdown => "preview_markdown",
+            Self::OpenWithDefault => "open_with_default",
+            Self::ExternalEditor => "external_editor",
             Self::ToolSnippets => "tool_snippets",
             Self::ToolHistory => "tool_history",
             Self::ToolFiles => "tool_files",

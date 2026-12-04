@@ -237,22 +237,35 @@ impl SftpTransport for FakeSftpTransport {
                     bytes,
                     expected,
                 } => {
-                    self.writes
-                        .lock()
-                        .unwrap()
-                        .push((path.to_string(), bytes.clone(), expected));
-                    let mut files = self.files.lock().unwrap();
-                    let now = files.get(path.as_str()).map(|(b, m)| fake_stamp(b, *m));
-                    let result = if expected.is_some() && expected != now {
-                        Err(SaveFailure::Changed)
-                    } else {
-                        // Every save is a second later.
-                        let modified = files.get(path.as_str()).map_or(100, |(_, m)| m + 1);
-                        let stamp = fake_stamp(&bytes, modified);
-                        files.insert(path.to_string(), (bytes, modified));
-                        Ok(stamp)
+                    let result = self.write(&path, bytes, expected);
+                    events.send_blocking(SftpEvent::FileWritten { request_id, result })?;
+                }
+                // A program on this computer opens the file: a real file,
+                // in the folder the test's local side gives for copies.
+                SftpCommand::FetchFile {
+                    request_id,
+                    path,
+                    local,
+                } => {
+                    self.reads.lock().unwrap().push(path.to_string());
+                    let result = match self.files.lock().unwrap().get(path.as_str()) {
+                        Some((bytes, modified)) => std::fs::write(&local, bytes)
+                            .map(|()| fake_stamp(bytes, *modified))
+                            .map_err(|error| ReadFailure::Failed(error.to_string())),
+                        None => Err(ReadFailure::Failed("文件不存在".into())),
                     };
-                    drop(files);
+                    events.send_blocking(SftpEvent::FileFetched { request_id, result })?;
+                }
+                SftpCommand::WriteFileFrom {
+                    request_id,
+                    path,
+                    local,
+                    expected,
+                } => {
+                    let result = match std::fs::read(&local) {
+                        Ok(bytes) => self.write(&path, bytes, expected),
+                        Err(error) => Err(SaveFailure::Failed(error.to_string())),
+                    };
                     events.send_blocking(SftpEvent::FileWritten { request_id, result })?;
                 }
                 SftpCommand::Download(request) => {
@@ -312,6 +325,31 @@ impl SftpTransport for FakeSftpTransport {
     }
 }
 
+impl FakeSftpTransport {
+    /// A write over `path` in place: recorded, and refused when the file is
+    /// no longer `expected`. Every save is a second later.
+    fn write(
+        &self,
+        path: &RemotePath,
+        bytes: Vec<u8>,
+        expected: Option<FileStamp>,
+    ) -> Result<FileStamp, SaveFailure> {
+        self.writes
+            .lock()
+            .unwrap()
+            .push((path.to_string(), bytes.clone(), expected));
+        let mut files = self.files.lock().unwrap();
+        let now = files.get(path.as_str()).map(|(b, m)| fake_stamp(b, *m));
+        if expected.is_some() && expected != now {
+            return Err(SaveFailure::Changed);
+        }
+        let modified = files.get(path.as_str()).map_or(100, |(_, m)| m + 1);
+        let stamp = fake_stamp(&bytes, modified);
+        files.insert(path.to_string(), (bytes, modified));
+        Ok(stamp)
+    }
+}
+
 /// The local file system of the tests: every directory lists
 /// `fake_listing`, and changes are recorded, never made.
 #[derive(Clone, Default)]
@@ -325,9 +363,21 @@ pub struct FakeLocalDirectory {
     pub listed: Arc<Mutex<Vec<std::path::PathBuf>>>,
     /// Folders that are not there until something makes them.
     pub missing: Arc<Mutex<std::collections::HashSet<std::path::PathBuf>>>,
+    /// The files handed to a program here, and with which: none is run.
+    pub opened: Arc<Mutex<Vec<(std::path::PathBuf, OpenWith)>>>,
+    /// What handing a file to a program fails with, if anything.
+    pub open_failure: Arc<Mutex<Option<OpenFailure>>>,
+    /// Where copies of remote files go: a real folder of the test's own,
+    /// made the first time it is asked for.
+    pub copies: Arc<Mutex<Option<tempfile::TempDir>>>,
 }
 
 impl FakeLocalDirectory {
+    /// The files handed to a program so far.
+    pub fn opened(&self) -> Vec<(std::path::PathBuf, OpenWith)> {
+        self.opened.lock().unwrap().clone()
+    }
+
     pub fn record(&self, call: String) -> anyhow::Result<()> {
         self.calls.lock().unwrap().push(call);
         Ok(())
@@ -407,6 +457,24 @@ impl LocalDirectoryProvider for FakeLocalDirectory {
         drop(files);
         self.record(format!("write {}", path.display()))?;
         Ok(FileStamp::new(bytes.len() as u64, None))
+    }
+    fn open_with(&self, path: &std::path::Path, with: &OpenWith) -> Result<(), OpenFailure> {
+        if let Some(failure) = self.open_failure.lock().unwrap().clone() {
+            return Err(failure);
+        }
+        self.opened
+            .lock()
+            .unwrap()
+            .push((path.to_path_buf(), with.clone()));
+        Ok(())
+    }
+    fn external_copies(&self) -> std::path::PathBuf {
+        self.copies
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| tempfile::tempdir().unwrap())
+            .path()
+            .to_path_buf()
     }
     fn set_permissions(
         &self,

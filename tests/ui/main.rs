@@ -26,6 +26,7 @@ mod host_tree;
 mod kubernetes;
 mod monitor;
 mod netstat;
+mod open_with;
 mod processes;
 mod projects;
 mod promotion;

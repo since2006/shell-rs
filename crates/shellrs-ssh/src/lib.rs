@@ -52,6 +52,8 @@ pub use prompt::{
     ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret, HostKeyChangedPrompt,
     UnknownHostPrompt,
 };
+#[cfg(target_os = "macos")]
+pub use proxy_command::program_search_path;
 pub use secret::{RememberedSecrets, SecretRef, SecretSource, SharedSecretSource, read_secret};
 pub use session::{
     ChannelStream, ExecChannel, ExecEnd, ExecLimits, ExecOutcome, KeptBytes, PtySize, SftpChannel,

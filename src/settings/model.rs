@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::app::{ShortcutOverrides, ToolKind};
-use crate::explorer::{FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles};
+use crate::explorer::{
+    ExternalEditor, FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles,
+};
 use crate::i18n::t;
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
 use crate::terminal::{
@@ -76,6 +78,8 @@ pub struct AppSettings {
     pub sftp_pane_layout: SftpPaneLayout,
     /// SFTP → 文件侧栏.
     pub file_sidebar: FileSidebarSettings,
+    /// SFTP → 打开文件 → 外部编辑器.
+    pub external_editor: ExternalEditor,
     /// 终端 → 通知.
     pub notifications: NotificationSettings,
     /// 关键字高亮.
@@ -817,6 +821,7 @@ impl AppSettings {
             .shell
             .map(|shell| shell.trim().to_string())
             .filter(|shell| !shell.is_empty());
+        self.external_editor = self.external_editor.normalized();
         self
     }
 }

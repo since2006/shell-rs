@@ -5,6 +5,7 @@ mod apply;
 mod assistant_page;
 mod background_images;
 mod compact;
+mod external_editor_editor;
 mod highlight_rules;
 mod local_shell_editor;
 mod model;

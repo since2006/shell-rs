@@ -252,10 +252,26 @@ impl Workspace {
         names
     }
 
-    /// Every editor with changes not saved yet.
+    /// Every editor with changes not saved yet, and every remote file
+    /// open with a program here whose save is not on the server yet.
     pub(super) fn all_unsaved_files(&self, cx: &App) -> Vec<String> {
         let ids: Vec<EditorId> = self.editors.keys().copied().collect();
-        self.unsaved_files(&ids, cx)
+        let explorers: Vec<ExplorerId> = self.explorers.keys().copied().collect();
+        let mut names = self.unsaved_files(&ids, cx);
+        names.extend(self.unsent_copies(&explorers, cx));
+        names.sort();
+        names
+    }
+
+    /// The remote files these SFTP tabs opened with programs here whose
+    /// saves are not on the server yet: closing the tabs loses them, as it
+    /// loses an editor's unsaved changes.
+    pub(super) fn unsent_copies(&self, explorers: &[ExplorerId], cx: &App) -> Vec<String> {
+        explorers
+            .iter()
+            .filter_map(|id| self.explorers.get(id))
+            .flat_map(|panel| panel.read(cx).unsent_copies())
+            .collect()
     }
 
     /// Close several center tabs of one batch (关闭其他, 关闭全部…). Editors
@@ -268,10 +284,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let mut editors = Vec::new();
+        let mut explorers = Vec::new();
         for tab in &tabs {
             match tab {
                 CenterTab::Editor(id) => editors.push(*id),
-                CenterTab::Explorer(id) => editors.extend(self.editors_of(*id, cx)),
+                CenterTab::Explorer(id) => {
+                    editors.extend(self.editors_of(*id, cx));
+                    explorers.push(*id);
+                }
                 // A terminal's 文件 and the files it opened close with it.
                 CenterTab::Terminal(id) => {
                     if let Some(&sidebar) = self.file_sidebars.get(id) {
@@ -281,7 +301,9 @@ impl Workspace {
                 _ => {}
             }
         }
-        let unsaved = self.unsaved_files(&editors, cx);
+        let mut unsaved = self.unsaved_files(&editors, cx);
+        unsaved.extend(self.unsent_copies(&explorers, cx));
+        unsaved.sort();
         if unsaved.is_empty() {
             for tab in tabs {
                 self.close_center_tab(tab, window, cx);

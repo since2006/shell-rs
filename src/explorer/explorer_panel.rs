@@ -1,6 +1,6 @@
 use super::{
-    ExplorerId, FileLocation, FilePane, FilePaneEvent, LoadIntent, PaneSide, QueueId, QueueState,
-    Removal, SftpPaneLayout, TransferIndicator, TransferJob, TransferQueue,
+    ExplorerId, ExternalEditor, FileLocation, FilePane, FilePaneEvent, LoadIntent, PaneSide,
+    QueueId, QueueState, Removal, SftpPaneLayout, TransferIndicator, TransferJob, TransferQueue,
     file_edit::{Opening, PendingFile},
     find_window::{FIND_REQUESTS, FindWindow},
     pane_operations::PendingOperation,
@@ -19,7 +19,7 @@ use crate::{
     },
     i18n::t,
     sftp::{
-        DownloadRequest, RemotePath, SftpCommand, SftpEvent, SftpRoute, SftpTransport,
+        DownloadRequest, OpenWith, RemotePath, SftpCommand, SftpEvent, SftpRoute, SftpTransport,
         SharedLocalDirectoryProvider, SharedSftpTransportProvider, TextFile, TransferDirection,
         TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
     },
@@ -71,6 +71,20 @@ pub enum ExplorerPanelEvent {
     PromptRequested(ExplorerId, HostId, u64, ConnectionPrompt),
     /// A file was read for the editor and can be edited.
     EditFile(ExplorerId, FileLocation, Rc<TextFile>),
+    /// A remote file open with a program here needs the user: told in the
+    /// tab already, and in the system's notifications while the window is
+    /// away, as the user is in that program.
+    CopyNotice(ExplorerId, CopyNotice),
+}
+
+/// What a remote file open with a program here needs the user for: its save
+/// could not be written back, met a change on the server, or waits for the
+/// connection. Worded already; `path` is the file on the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyNotice {
+    pub path: String,
+    pub title: String,
+    pub body: String,
 }
 pub struct ExplorerPanel {
     id: ExplorerId,
@@ -83,6 +97,9 @@ pub struct ExplorerPanel {
     /// another SFTP tab opened from this one takes a copy (issue #156).
     /// Nothing in a sidebar, whose connection is a terminal's.
     remembered: RememberedSecrets,
+    /// The remote files open with programs on this computer, written back
+    /// as the programs save them (issue #168).
+    pub(super) external: super::external_open::ExternalCopies,
     generation: u64,
     endpoint: String,
     pub(super) store: Entity<HostStore>,
@@ -401,6 +418,7 @@ impl ExplorerPanel {
             host_id,
             host,
             remembered: RememberedSecrets::default(),
+            external: Default::default(),
             generation: NEXT_GENERATION.fetch_add(1, Ordering::Relaxed),
             endpoint,
             store,
@@ -759,6 +777,7 @@ impl ExplorerPanel {
             }
             SftpEvent::Connected { home } => {
                 self.state = ConnectionState::Connected;
+                self.copies_reconnected();
                 let first = self.remote.read(cx).home().is_empty();
                 self.remote
                     .update(cx, |pane, _| pane.set_home(home.to_string()));
@@ -812,6 +831,9 @@ impl ExplorerPanel {
             }
             SftpEvent::BytesRead { request_id, result } => {
                 self.finish_bytes_read(request_id, result)
+            }
+            SftpEvent::FileFetched { request_id, result } => {
+                self.finish_file_fetch(request_id, result)
             }
             SftpEvent::Progress(progress) => {
                 let complete = progress.phase() == TransferPhase::Completed;
@@ -1016,7 +1038,8 @@ impl ExplorerPanel {
                 } else {
                     // A picture is previewed; any other file (an SVG too,
                     // being text) opens in the editor, through the workspace,
-                    // which shows the tab when the file is open already.
+                    // which shows the tab when the file is open already, and
+                    // one the editor cannot take with the default program.
                     let path = Some(pane.read(cx).open_path_of(&entry));
                     let remote = *remote;
                     let command = if PreviewKind::of(entry.opened_name())
@@ -1024,7 +1047,7 @@ impl ExplorerPanel {
                     {
                         ExplorerCommand::Preview { remote, path }
                     } else {
-                        ExplorerCommand::Edit { remote, path }
+                        ExplorerCommand::OpenFile { remote, path }
                     };
                     self.dispatch.dispatch_explorer_action(
                         &ExplorerAction::new(self.id, command),
@@ -1037,6 +1060,27 @@ impl ExplorerPanel {
                 if let Some(location) = self.edit_target(*remote, path.as_deref(), cx) {
                     self.open_file(location, Opening::Edit, window, cx);
                 }
+            }
+            ExplorerCommand::OpenFile { remote, path } => {
+                if let Some(location) = self.edit_target(*remote, path.as_deref(), cx) {
+                    self.open_file(location, Opening::Open, window, cx);
+                }
+            }
+            ExplorerCommand::OpenWithDefault { remote, path } => {
+                if let Some(location) = self.edit_target(*remote, path.as_deref(), cx) {
+                    self.open_outside(location, OpenWith::Default, window, cx);
+                }
+            }
+            ExplorerCommand::EditExternally { remote, path } => {
+                let editor = ExternalEditor::current(cx).open_with();
+                if let Some(location) = self.edit_target(*remote, path.as_deref(), cx)
+                    && let Some(editor) = editor
+                {
+                    self.open_outside(location, editor, window, cx);
+                }
+            }
+            ExplorerCommand::ResolveCopyConflict { path, overwrite } => {
+                self.resolve_copy_conflict(path, *overwrite, window, cx);
             }
             ExplorerCommand::Preview { remote, path } => {
                 if let Some((location, kind)) = self.preview_target(*remote, path.as_deref(), cx) {
@@ -1392,6 +1436,9 @@ fn needs_connection(command: &ExplorerCommand) -> bool {
         | C::Open { remote }
         | C::Edit { remote, .. }
         | C::Preview { remote, .. }
+        | C::OpenFile { remote, .. }
+        | C::OpenWithDefault { remote, .. }
+        | C::EditExternally { remote, .. }
         | C::OpenDirectory { remote }
         | C::Delete { remote }
         | C::Rename { remote }

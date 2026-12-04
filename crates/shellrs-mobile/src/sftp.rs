@@ -537,6 +537,7 @@ fn sink(
             | EngineEvent::Latency(_)
             | EngineEvent::FileRead { .. }
             | EngineEvent::FileWritten { .. }
+            | EngineEvent::FileFetched { .. }
             | EngineEvent::BytesRead { .. } => {}
         }
         true

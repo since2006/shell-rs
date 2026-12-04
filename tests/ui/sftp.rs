@@ -378,12 +378,12 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
         window.within("settings").click("0-2", cx)
     });
     in_frame(cx, handle, |window, _| {
-        // 传输 first, then 文件侧栏, then 文件列表 with the pane order and
-        // the icons.
+        // 传输 first, then 打开文件 and 文件侧栏, then 文件列表 with the
+        // pane order and the icons.
         let icon_style = dropdown_value(
             window
                 .within("settings")
-                .within("group-2")
+                .within("group-3")
                 .within("item-1")
                 .find("btn")
                 .label(),
@@ -3109,7 +3109,7 @@ async fn sftp_panes_swap_sides_when_remote_left_is_chosen(cx: &mut TestAppContex
         let pane_layout = dropdown_value(
             window
                 .within("settings")
-                .within("group-2")
+                .within("group-3")
                 .within("item-0")
                 .find("btn")
                 .label(),

@@ -61,7 +61,7 @@ impl Shortcuts {
 }
 
 #[cfg(windows)]
-mod com {
+pub(super) mod com {
     use super::Target;
     use std::marker::PhantomData;
     use std::os::windows::ffi::OsStringExt as _;
@@ -79,14 +79,14 @@ mod com {
     /// were it left started the other way, `trash` could not start it there
     /// and would panic. Started already by someone else, either way, it is
     /// used as it is.
-    pub(super) struct Com {
+    pub(in crate::sftp) struct Com {
         started: bool,
         /// Stopped on the thread it was started on.
         _thread: PhantomData<*const ()>,
     }
 
     impl Com {
-        pub(super) fn start() -> Self {
+        pub(in crate::sftp) fn start() -> Self {
             // SAFETY: no reserved pointer; a success is undone on drop, on
             // this thread.
             let result =

@@ -1,4 +1,7 @@
 //! Whole text files for the editor: read into memory, written back in place.
+//! And whole files of any kind for a program on this computer to open (WinSCP's
+//! Open and external editors): copied to a file here, and that file written
+//! back in place each time the program saves it.
 //!
 //! Unlike transfers there is no `.filepart` and no rename: a save truncates
 //! the file and writes it again, as vim, nano and VS Code Remote do, so the
@@ -14,10 +17,13 @@ use encoding_rs::{EncoderResult, Encoding, GB18030, GBK, UTF_8};
 use futures::{StreamExt as _, stream::FuturesUnordered};
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
     error::Error,
     fmt,
+    path::Path,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _};
 
 /// The largest file the editor opens. The code editor is meant for up to
 /// about fifty thousand lines.
@@ -496,6 +502,76 @@ async fn read_all<F: RemoteFs>(fs: &F, handle: &str, size: u64, text: bool) -> R
     }
 }
 
+/// Copy a remote file whole to `local` on this computer, following links,
+/// binary or not and however large: for a program here to open. Reads go
+/// ahead in parallel and are written in order as they come back, so only a
+/// few chunks are held at once. `local` is created, or replaced. Refused
+/// like `read_text` when it is not a file; a local file that cannot be
+/// written fails with the system's error.
+pub(crate) async fn fetch_to_file<F: RemoteFs>(
+    fs: &F,
+    path: &RemotePath,
+    local: &Path,
+) -> Result<FileStamp> {
+    let Some(metadata) = fs.stat(path).await? else {
+        bail!(EditError::Missing);
+    };
+    if metadata.kind() != EntryKind::File {
+        return Err(Refusal::NotFile.into());
+    }
+    let mut file = tokio::fs::File::create(local).await?;
+    let handle = fs.open_read(path).await?;
+    let copied = copy_in_order(fs, &handle, metadata.size(), &mut file).await;
+    let close = fs.close(&handle).await;
+    copied?;
+    close?;
+    file.flush().await?;
+    Ok(FileStamp::of(&metadata))
+}
+
+/// `size` bytes from the start of an open file into `local`, in order.
+async fn copy_in_order<F: RemoteFs>(
+    fs: &F,
+    handle: &str,
+    size: u64,
+    local: &mut tokio::fs::File,
+) -> Result<()> {
+    let mut next_request = 0;
+    let mut next_write = 0;
+    let mut remainders: Vec<(u64, u32)> = Vec::new();
+    let mut ready: BTreeMap<u64, Vec<u8>> = BTreeMap::new();
+    let mut reads = FuturesUnordered::new();
+    while next_write < size {
+        while reads.len() < MAX_IN_FLIGHT && (!remainders.is_empty() || next_request < size) {
+            let (at, len) = remainders.pop().unwrap_or_else(|| {
+                let len = (size - next_request).min(u64::from(CHUNK)) as u32;
+                let request = (next_request, len);
+                next_request += u64::from(len);
+                request
+            });
+            reads.push(async move { (at, len, fs.read(handle, at, len).await) });
+        }
+        let Some((at, len, bytes)) = reads.next().await else {
+            break;
+        };
+        let mut bytes = match bytes? {
+            Some(bytes) if !bytes.is_empty() => bytes,
+            _ => bail!(EditError::Shrank),
+        };
+        bytes.truncate(len as usize);
+        let got = bytes.len() as u32;
+        if got < len {
+            remainders.push((at + u64::from(got), len - got));
+        }
+        ready.insert(at, bytes);
+        while let Some(bytes) = ready.remove(&next_write) {
+            local.write_all(&bytes).await?;
+            next_write += bytes.len() as u64;
+        }
+    }
+    Ok(())
+}
+
 /// What [`read_file_start`] read: the start of a file, and how long it is.
 #[derive(Debug)]
 pub struct FileStart {
@@ -565,6 +641,28 @@ pub(crate) async fn write_in_place<F: RemoteFs>(
     bytes: Vec<u8>,
     expected: Option<FileStamp>,
 ) -> Result<FileStamp> {
+    write_in_place_from(fs, path, &bytes[..], expected).await
+}
+
+/// [`write_in_place`] with what the file at `local` on this computer holds,
+/// read as it goes, however large: a program here saved its copy. A local
+/// file that cannot be opened fails before the remote one is touched.
+pub(crate) async fn write_file_in_place<F: RemoteFs>(
+    fs: &F,
+    path: &RemotePath,
+    local: &Path,
+    expected: Option<FileStamp>,
+) -> Result<FileStamp> {
+    let file = tokio::fs::File::open(local).await?;
+    write_in_place_from(fs, path, file, expected).await
+}
+
+async fn write_in_place_from<F: RemoteFs>(
+    fs: &F,
+    path: &RemotePath,
+    source: impl AsyncRead + Unpin,
+    expected: Option<FileStamp>,
+) -> Result<FileStamp> {
     if let Some(expected) = expected {
         let now = fs.stat(path).await?;
         if now.as_ref().map(FileStamp::of) != Some(expected) {
@@ -576,7 +674,7 @@ pub(crate) async fn write_in_place<F: RemoteFs>(
     // The layer keeps the cause, so a dropped connection is still told
     // apart.
     let interrupted = |error: anyhow::Error| wrap(EditError::Interrupted, error);
-    let written = write_all(fs, &handle, bytes).await;
+    let written = write_all(fs, &handle, source).await;
     let close = fs.close(&handle).await;
     written.map_err(interrupted)?;
     close.map_err(interrupted)?;
@@ -587,24 +685,47 @@ pub(crate) async fn write_in_place<F: RemoteFs>(
     Ok(FileStamp::of(&metadata))
 }
 
-async fn write_all<F: RemoteFs>(fs: &F, handle: &str, bytes: Vec<u8>) -> Result<()> {
-    let mut chunks = bytes
-        .chunks(CHUNK as usize)
-        .enumerate()
-        .map(|(index, chunk)| (index as u64 * u64::from(CHUNK), chunk.to_vec()));
+/// Everything `source` holds, written from the start of an open file in
+/// parallel chunks.
+async fn write_all<F: RemoteFs>(
+    fs: &F,
+    handle: &str,
+    mut source: impl AsyncRead + Unpin,
+) -> Result<()> {
+    let mut offset = 0;
+    let mut ended = false;
     let mut writes = FuturesUnordered::new();
     loop {
-        while writes.len() < MAX_IN_FLIGHT {
-            let Some((offset, chunk)) = chunks.next() else {
+        while !ended && writes.len() < MAX_IN_FLIGHT {
+            let chunk = read_chunk(&mut source).await?;
+            if chunk.is_empty() {
+                ended = true;
                 break;
-            };
-            writes.push(fs.write(handle, offset, chunk));
+            }
+            let at = offset;
+            offset += chunk.len() as u64;
+            writes.push(fs.write(handle, at, chunk));
         }
         match writes.next().await {
             Some(result) => result?,
             None => return Ok(()),
         }
     }
+}
+
+/// The next `CHUNK` bytes of `source`, fewer only at its end.
+async fn read_chunk(source: &mut (impl AsyncRead + Unpin)) -> std::io::Result<Vec<u8>> {
+    let mut chunk = Vec::with_capacity(CHUNK as usize);
+    while chunk.len() < CHUNK as usize {
+        let read = source
+            .take(u64::from(CHUNK) - chunk.len() as u64)
+            .read_to_end(&mut chunk)
+            .await?;
+        if read == 0 {
+            break;
+        }
+    }
+    Ok(chunk)
 }
 
 #[cfg(test)]

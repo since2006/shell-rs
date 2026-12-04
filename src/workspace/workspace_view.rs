@@ -1992,9 +1992,13 @@ impl Workspace {
         };
         let generation = panel.read(cx).generation();
         // Its remote files close with it: changes not saved yet would be
-        // lost, so the question names them.
+        // lost, so the question names them, and those a program here saved
+        // that are not on the server yet.
         let unsaved = if ask_about_unsaved {
-            self.unsaved_files(&self.editors_of(id, cx), cx)
+            let mut names = self.unsaved_files(&self.editors_of(id, cx), cx);
+            names.extend(self.unsent_copies(&[id], cx));
+            names.sort();
+            names
         } else {
             Vec::new()
         };
@@ -2086,7 +2090,8 @@ impl Workspace {
         }
         // A file open in an editor already shows that editor: no second read,
         // no second tab.
-        if let ExplorerCommand::Edit { remote, path } = action.command()
+        if let ExplorerCommand::Edit { remote, path } | ExplorerCommand::OpenFile { remote, path } =
+            action.command()
             && let Some(location) = panel.read(cx).edit_target(*remote, path.as_deref(), cx)
             && let Some(editor) = self.editor_for_location(action.explorer(), &location, cx)
         {
@@ -2105,6 +2110,8 @@ impl Workspace {
             {
                 self.count(Counter::SftpFind)
             }
+            ExplorerCommand::OpenWithDefault { .. } => self.count(Counter::OpenWithDefault),
+            ExplorerCommand::EditExternally { .. } => self.count(Counter::ExternalEditor),
             ExplorerCommand::Preview { remote, path } => {
                 if let Some((_, kind)) = panel.read(cx).preview_target(*remote, path.as_deref(), cx)
                 {
@@ -3247,6 +3254,9 @@ fn subscribe_explorer(
             ),
             ExplorerPanelEvent::EditFile(id, location, file) => {
                 this.open_editor(*id, location.clone(), file.clone(), window, cx)
+            }
+            ExplorerPanelEvent::CopyNotice(id, notice) => {
+                this.on_copy_notice(*id, notice, window, cx)
             }
         },
     )

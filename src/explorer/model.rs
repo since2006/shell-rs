@@ -313,6 +313,39 @@ impl SftpPaneLayout {
     }
 }
 
+/// 外部编辑器 (SFTP › 打开文件): the program 用外部编辑器编辑 opens files
+/// with, and any arguments, as typed; the file goes after them. `None` until
+/// the user names one, and the command is not offered till then (issue
+/// #168). A global, set from the settings like `FileIconStyle`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExternalEditor {
+    pub command: Option<String>,
+}
+
+impl Global for ExternalEditor {}
+
+impl ExternalEditor {
+    pub fn current(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+
+    /// How 用外部编辑器编辑 opens a file; `None` while none is named.
+    pub fn open_with(&self) -> Option<crate::sftp::OpenWith> {
+        self.command.clone().map(crate::sftp::OpenWith::Editor)
+    }
+
+    /// Blanks around it dropped, and nothing for nothing.
+    pub fn normalized(self) -> Self {
+        Self {
+            command: self
+                .command
+                .map(|command| command.trim().to_string())
+                .filter(|command| !command.is_empty()),
+        }
+    }
+}
+
 /// 显示隐藏文件: whether the lists show dot files, for each side on its own
 /// (dot files on the server are often wanted, the local home's seldom). A
 /// side's choice holds for every SFTP tab, kept in the settings and set from

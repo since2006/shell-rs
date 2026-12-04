@@ -224,6 +224,13 @@ fn split_command(line: &str, quoting: Quoting) -> Option<Vec<String>> {
     Some(words)
 }
 
+/// The words of a command typed into a setting (a program and its
+/// arguments), as this platform quotes them; `None` when a quote is left
+/// open.
+pub fn command_words(line: &str) -> Option<Vec<String>> {
+    split_command(line, QUOTING)
+}
+
 /// `word` as the field writes it, so `split_command` reads it back as one
 /// word: a file chosen with the system's picker. On Windows it is wrapped
 /// in double quotes when it has blanks; a path cannot have a double quote.

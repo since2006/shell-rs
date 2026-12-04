@@ -1,7 +1,10 @@
 //! What terminals tell the user while they look elsewhere: notifications
 //! programs ask for, the bell, and lines a 关键字高亮 rule tells of. The
 //! system's notification when the window is not in front, one in the window
-//! when another tab is.
+//! when another tab is. And what a remote file open with a program here
+//! needs the user for, which its SFTP tab tells in the window: the system's
+//! notification too while the window is away, the user being in that
+//! program.
 
 use std::time::{Duration, Instant};
 
@@ -11,6 +14,7 @@ use gpui_kit::*;
 use super::Workspace;
 use crate::analytics::Counter;
 use crate::app::CenterTab;
+use crate::explorer::{CopyNotice, ExplorerId};
 use crate::i18n::t;
 use crate::settings::NotificationSettings;
 use crate::shared::RenamableTab as _;
@@ -99,7 +103,18 @@ pub(super) fn notice_tag(tab: CenterTab) -> Option<String> {
     }
 }
 
+/// The tag of what the copy of `path`, opened from the SFTP tab
+/// `explorer`, needs: its newest replaces its last, and a click shows that
+/// tab.
+pub(super) fn copy_notice_tag(explorer: ExplorerId, path: &str) -> String {
+    format!("sftp:{}:{path}", explorer.0)
+}
+
 pub(super) fn tab_of_tag(tag: &str) -> Option<CenterTab> {
+    if let Some(rest) = tag.strip_prefix("sftp:") {
+        let (id, _) = rest.split_once(':')?;
+        return Some(CenterTab::Explorer(ExplorerId(id.parse().ok()?)));
+    }
     let rest = tag.strip_prefix("terminal:")?;
     let (kind, id) = rest.split_once(':')?;
     let id = id.parse().ok()?;
@@ -163,7 +178,7 @@ impl Workspace {
                     .message(body)
                     .on_click(move |_, window, cx| {
                         _ = workspace.update(cx, |workspace, cx| {
-                            workspace.show_terminal_tab(tab, window, cx)
+                            workspace.show_notice_tab(tab, window, cx)
                         });
                     });
                 window.push_notification(notification, cx);
@@ -172,8 +187,37 @@ impl Workspace {
         }
     }
 
+    /// A remote file open with a program here needs the user. Its SFTP tab
+    /// has told them in the window; while the window is away, the system's
+    /// notification tells them where they are.
+    pub(super) fn on_copy_notice(
+        &mut self,
+        explorer: ExplorerId,
+        notice: &CopyNotice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if window.is_window_active() {
+            return;
+        }
+        let Some(panel) = self.explorers.get(&explorer) else {
+            return;
+        };
+        let tab = panel.read(cx).tab_title(cx);
+        cx.show_system_notification(SystemNotification {
+            tag: copy_notice_tag(explorer, &notice.path).into(),
+            title: t!(
+                "workspace.notice.titled",
+                tab = tab,
+                title = notice.title.as_str()
+            ),
+            body: notice.body.clone().into(),
+            actions: Vec::new(),
+        });
+    }
+
     /// A system notification was clicked: bring the window forward on the
-    /// terminal it came from, if that is still open.
+    /// tab it came from (a terminal, an SFTP tab), if that is still open.
     pub(super) fn on_notice_clicked(
         &mut self,
         tag: &str,
@@ -182,12 +226,16 @@ impl Workspace {
     ) {
         crate::app::bring_forward(window, cx);
         if let Some(tab) = tab_of_tag(tag) {
-            self.show_terminal_tab(tab, window, cx);
+            self.show_notice_tab(tab, window, cx);
         }
     }
 
-    fn show_terminal_tab(&self, tab: CenterTab, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_notice_tab(&self, tab: CenterTab, window: &mut Window, cx: &mut Context<Self>) {
         let target = match tab {
+            CenterTab::Explorer(id) => self
+                .explorers
+                .get(&id)
+                .map(|panel| (panel.read(cx).tab_group(), panel.entity_id())),
             CenterTab::Terminal(id) => self
                 .terminals
                 .get(&id)
@@ -224,9 +272,9 @@ struct TerminalNoticeTag;
 #[cfg(test)]
 mod tests {
     use super::{
-        BELL_INTERVAL, CenterTab, Delivery, Duration, Instant, LocalTerminalId,
-        NotificationSettings, RemoteTerminalId, TerminalNotice, delivery, due, notice_tag,
-        notice_text, tab_of_tag,
+        BELL_INTERVAL, CenterTab, Delivery, Duration, ExplorerId, Instant, LocalTerminalId,
+        NotificationSettings, RemoteTerminalId, TerminalNotice, copy_notice_tag, delivery, due,
+        notice_tag, notice_text, tab_of_tag,
     };
 
     fn program(title: Option<&str>) -> TerminalNotice {
@@ -314,5 +362,15 @@ mod tests {
         assert_eq!(notice_tag(CenterTab::Settings), None);
         assert_eq!(tab_of_tag("terminal:local:x"), None);
         assert_eq!(tab_of_tag("other:local:1"), None);
+    }
+
+    #[test]
+    fn a_copys_tag_names_its_sftp_tab_and_file() {
+        // A path may hold colons; the file tells its notices apart.
+        let tag = copy_notice_tag(ExplorerId(4), "/srv/a:b/nginx.conf");
+        assert_eq!(tag, "sftp:4:/srv/a:b/nginx.conf");
+        assert_ne!(tag, copy_notice_tag(ExplorerId(4), "/srv/other.conf"));
+        assert_eq!(tab_of_tag(&tag), Some(CenterTab::Explorer(ExplorerId(4))));
+        assert_eq!(tab_of_tag("sftp:x:/srv/a"), None);
     }
 }

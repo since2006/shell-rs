@@ -1,6 +1,7 @@
 //! The SFTP tab: local and remote file browsing, transfers and their queue.
 
 mod explorer_panel;
+mod external_open;
 mod file_dialogs;
 mod file_edit;
 mod file_icons;
@@ -24,7 +25,8 @@ mod selection;
 mod sync_browsing;
 mod transfer_queue;
 
-pub use explorer_panel::{ExplorerPanel, ExplorerPanelEvent, ExplorerStatus};
+pub use explorer_panel::{CopyNotice, ExplorerPanel, ExplorerPanelEvent, ExplorerStatus};
+pub use external_open::LOOK_EVERY;
 pub use file_edit::FileLocation;
 pub use file_icons::{FileIcon, FileIconKind, FileIconStyle};
 pub use file_icons_table::FILE_ICON_ASSETS;

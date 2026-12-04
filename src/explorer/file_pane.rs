@@ -1,6 +1,6 @@
 use super::{
-    ClickMode, CursorMotion, ExplorerId, FileEntry, FileListing, FileSizeFormat, LoadIntent,
-    NavigationHistory, PreviewKind, Selection, ShowHiddenFiles, child_path,
+    ClickMode, CursorMotion, ExplorerId, ExternalEditor, FileEntry, FileListing, FileSizeFormat,
+    LoadIntent, NavigationHistory, PreviewKind, Selection, ShowHiddenFiles, child_path,
     file_listing::{ListPlaceholder, ListingContext, MenuHit, accept_drops, offer_drop},
     marquee::{self, ListMarquee, MarqueeList},
     pane_menu::{
@@ -950,6 +950,8 @@ impl FilePane {
                 }
                 _ => None,
             },
+            opens_with_programs: !self.is_remote() || !self.compact,
+            external_editor: ExternalEditor::current(cx).command.is_some(),
             targets,
             can_go_up: self.parent_path() != self.path,
             can_go_home: !self.home.is_empty() && self.home != self.path,

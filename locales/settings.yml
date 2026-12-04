@@ -360,6 +360,27 @@ settings.sftp.parallel_description:
 settings.sftp.parallel_keywords:
   zh-CN: 同时,并发,并行,上传,下载,队列,速度
   en: concurrent,parallel,simultaneous,upload,download,queue,speed
+settings.sftp.open_files:
+  zh-CN: 打开文件
+  en: Opening files
+settings.external_editor.title:
+  zh-CN: 外部编辑器
+  en: External editor
+settings.external_editor.description:
+  zh-CN: 文件右键菜单的「用外部编辑器编辑」用它打开文件，文件的路径加在最后：填程序和参数（如 code、subl -n），或点「选择程序…」，macOS 可以选 .app，Windows 选程序的 .exe。远程文件先复制到本机再打开，每次保存都自动上传回服务器。留空时菜单里没有这一项。
+  en: "“Edit in external editor” in a file’s context menu opens the file with it, the file’s path last. Enter a program and any arguments (such as code or subl -n), or click “Choose program…”: an .app on macOS, the program’s .exe on Windows. A remote file is copied to this computer and opened there, and each save is uploaded back to the server. Leave it empty to leave the command out of the menu."
+settings.external_editor.placeholder:
+  zh-CN: 未设置
+  en: Not set
+settings.external_editor.browse:
+  zh-CN: 选择程序…
+  en: Choose program…
+settings.external_editor.browse_prompt:
+  zh-CN: 选择编辑器
+  en: Choose an editor
+settings.external_editor.keywords:
+  zh-CN: 外部编辑器,编辑器,打开方式,默认程序,VS Code,Notepad++,Sublime
+  en: external editor,editor,open with,default app,VS Code,Notepad++,Sublime
 settings.sftp.file_sidebar:
   zh-CN: 文件侧栏
   en: Files sidebar

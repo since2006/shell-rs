@@ -54,6 +54,12 @@ pub enum SftpEvent {
         request_id: u64,
         result: Result<FileBytes, ReadFailure>,
     },
+    /// A file copied to this computer for a program here to open, with the
+    /// stamp it had on the server.
+    FileFetched {
+        request_id: u64,
+        result: Result<FileStamp, ReadFailure>,
+    },
     Progress(TransferProgress),
     Question(TransferQuestion),
     Notice(String),
@@ -176,6 +182,10 @@ fn app_event(event: EngineEvent) -> SftpEvent {
             result: result.map_err(|failure| failure.map_failed(|why| describe_reason(&why))),
         },
         EngineEvent::BytesRead { request_id, result } => SftpEvent::BytesRead {
+            request_id,
+            result: result.map_err(|failure| failure.map_failed(|why| describe_reason(&why))),
+        },
+        EngineEvent::FileFetched { request_id, result } => SftpEvent::FileFetched {
             request_id,
             result: result.map_err(|failure| failure.map_failed(|why| describe_reason(&why))),
         },

@@ -568,6 +568,45 @@ explorer.file.connection_lost:
 explorer.file.connecting:
   zh-CN: 正在连接 SFTP，请稍候再试。
   en: Connecting to SFTP. Try again in a moment.
+explorer.open_with.failed:
+  zh-CN: 无法打开“%{name}”
+  en: Couldn’t open “%{name}”
+explorer.open_with.no_program:
+  zh-CN: 这台电脑上没有能打开这种文件的程序。
+  en: No app on this computer opens this kind of file.
+explorer.open_with.bad_command:
+  zh-CN: 「设置 › SFTP › 打开文件」里的外部编辑器有没配对的引号。
+  en: The external editor in Settings › SFTP › Opening files has a quote that isn’t closed.
+explorer.open_with.program_failed:
+  zh-CN: 程序没能打开这个文件。
+  en: The app couldn’t open the file.
+explorer.open_with.waiting:
+  zh-CN: "“%{name}”已保存，重新连接后上传到服务器。"
+  en: "“%{name}” was saved. It’s uploaded to the server when you reconnect."
+explorer.open_with.not_uploaded:
+  zh-CN: "“%{name}”还没上传"
+  en: "“%{name}” isn’t uploaded yet"
+explorer.open_with.waiting_away:
+  zh-CN: SFTP 连接断开了，回到 ShellRS 重新连接后上传。
+  en: The SFTP connection is down. Go back to ShellRS and reconnect to upload it.
+explorer.open_with.changed_away:
+  zh-CN: 服务器上的文件被别人改过，这次保存没有上传。回到 ShellRS 选择是否覆盖。
+  en: The file on the server changed, so this save wasn’t uploaded. Go back to ShellRS to choose whether to overwrite it.
+explorer.open_with.written:
+  zh-CN: 已上传“%{name}”
+  en: Uploaded “%{name}”
+explorer.open_with.changed_title:
+  zh-CN: "“%{name}”在服务器上已被修改"
+  en: "“%{name}” changed on the server"
+explorer.open_with.changed:
+  zh-CN: 服务器上的这个文件在你打开或上次上传之后被改过或删除了。覆盖会用你在本机保存的内容替换它。
+  en: This file on the server was changed or deleted after you opened or last uploaded it. Overwriting replaces it with what you saved on this computer.
+explorer.open_with.write_failed:
+  zh-CN: 无法上传“%{name}”
+  en: Couldn’t upload “%{name}”
+explorer.open_with.interrupted:
+  zh-CN: "%{message}。服务器上的文件可能只写了一部分，重新连接或再次保存时会重新上传。"
+  en: "%{message}. The file on the server may be only partly written. It’s uploaded again when you reconnect or save again."
 explorer.file.edit_refused:
   zh-CN: 无法在编辑器中打开“%{name}”
   en: Can’t open “%{name}” in the editor
@@ -661,6 +700,12 @@ explorer.command.edit:
 explorer.command.preview:
   zh-CN: 预览
   en: Preview
+explorer.command.edit_externally:
+  zh-CN: 用外部编辑器编辑
+  en: Edit in external editor
+explorer.command.open_with_default:
+  zh-CN: 用默认程序打开
+  en: Open with default app
 explorer.command.copy_path:
   zh-CN: 复制路径
   en: Copy path

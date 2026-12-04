@@ -423,7 +423,7 @@ async fn closing_an_edited_file_asks_whether_to_save_it(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
-async fn a_binary_or_too_large_file_is_explained_not_opened(cx: &mut TestAppContext) {
+async fn a_binary_file_to_edit_or_a_too_large_one_is_explained_not_opened(cx: &mut TestAppContext) {
     let large = vec![b'a'; EDIT_LIMIT as usize + 1];
     let (handle, workspace, _) = open_server(
         cx,
@@ -433,7 +433,20 @@ async fn a_binary_or_too_large_file_is_explained_not_opened(cx: &mut TestAppCont
         ],
     )
     .await;
-    open_file(cx, handle, "remote-pane", "文件 甲.txt");
+    // 编辑 (F4) on a binary file; a double-click hands it to the default
+    // app instead (see `open_with`).
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(
+            Box::new(ExplorerAction::new(
+                ExplorerId(SFTP_TAB),
+                ExplorerCommand::Edit {
+                    remote: true,
+                    path: Some(REMOTE_FILE.into()),
+                },
+            )),
+            cx,
+        )
+    });
     wait_for(cx, handle, "ok").await;
     assert!(!is_open(&workspace, FIRST, cx));
 
@@ -442,6 +455,8 @@ async fn a_binary_or_too_large_file_is_explained_not_opened(cx: &mut TestAppCont
     wait_for(cx, handle, "download-confirm").await;
     in_frame(cx, handle, |window, cx| window.press("escape", cx));
 
+    // Too large, a double-click keeps the refusal: it would be copied here
+    // whole first.
     open_file(cx, handle, "remote-pane", "文件 乙.txt");
     wait_for(cx, handle, "ok").await;
     assert!(!is_open(&workspace, FIRST, cx));

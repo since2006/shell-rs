@@ -4,10 +4,12 @@
 //! their events worded (`transport`).
 mod describe;
 mod local;
+mod open_with;
 mod shortcut;
 mod transport;
 pub use describe::*;
 pub use local::*;
+pub use open_with::{OpenFailure, OpenWith, open_with};
 pub use shellrs_ssh::sftp::*;
 pub use transport::{
     SftpEvent, SftpRoute, SftpTransport, SftpTransportProvider, SharedSftpTransportProvider,

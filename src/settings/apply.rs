@@ -1,7 +1,9 @@
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 
-use crate::explorer::{FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles};
+use crate::explorer::{
+    ExternalEditor, FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles,
+};
 use crate::host::ShowHostDetails;
 use crate::i18n::UiLocale;
 use crate::terminal::{
@@ -147,6 +149,11 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     // The SFTP lists observe it and list their rows again.
     if cx.try_global::<ShowHiddenFiles>() != Some(&settings.show_hidden) {
         cx.set_global(settings.show_hidden);
+    }
+
+    // Read when a file list's menu opens and when the command runs.
+    if cx.try_global::<ExternalEditor>() != Some(&settings.external_editor) {
+        cx.set_global(settings.external_editor.clone());
     }
 
     // The host tree observes it and lays its rows out again.

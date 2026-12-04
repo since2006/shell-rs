@@ -22,6 +22,11 @@ pub(super) struct PaneMenuState {
     pub edits_file: Option<String>,
     /// How that file can be previewed, if it can.
     pub preview_kind: Option<PreviewKind>,
+    /// Files open with programs on this computer: always this computer's,
+    /// and the server's in an SFTP tab (not in the right sidebar's 文件).
+    pub opens_with_programs: bool,
+    /// 外部编辑器 is set: 用外部编辑器编辑 is offered.
+    pub external_editor: bool,
     pub can_go_up: bool,
     pub can_go_home: bool,
     pub can_go_back: bool,
@@ -68,11 +73,36 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
                 }),
             )
         };
+        let programs = state.opens_with_programs;
+        let menu = if programs && state.external_editor {
+            menu.menu_with_icon(
+                t!("explorer.command.edit_externally"),
+                Icon::new(CatalogIcon::ExternalLink),
+                state.action(ExplorerCommand::EditExternally {
+                    remote,
+                    path: Some(path.clone()),
+                }),
+            )
+        } else {
+            menu
+        };
         let menu = if kind.is_some() {
             menu.menu_with_icon(
                 t!("explorer.command.preview"),
                 Icon::new(CatalogIcon::Eye),
                 state.action(ExplorerCommand::Preview {
+                    remote,
+                    path: Some(path.clone()),
+                }),
+            )
+        } else {
+            menu
+        };
+        let menu = if programs {
+            menu.menu_with_icon(
+                t!("explorer.command.open_with_default"),
+                Icon::new(CatalogIcon::AppWindow),
+                state.action(ExplorerCommand::OpenWithDefault {
                     remote,
                     path: Some(path),
                 }),

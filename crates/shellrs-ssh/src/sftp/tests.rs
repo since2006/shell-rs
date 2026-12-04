@@ -2,7 +2,10 @@ use super::{
     client::RemoteFs,
     control::TransferControl,
     download::DownloadBatch,
-    edit::{ReadFailure, SaveFailure, read_text, read_whole, write_in_place},
+    edit::{
+        ReadFailure, SaveFailure, fetch_to_file, read_text, read_whole, write_file_in_place,
+        write_in_place,
+    },
     journal::{DownloadJournal, Journal, SourceMetadata, partial_path},
     upload::UploadBatch,
     *,
@@ -2293,6 +2296,169 @@ fn a_binary_file_is_read_whole_for_a_preview_within_its_limit() {
             ReadFailure::from_error(error, |why| why),
             ReadFailure::TooLarge(300_000)
         );
+    });
+}
+
+#[test]
+fn a_file_is_copied_here_whole_and_in_order_for_a_program_to_open() {
+    runtime().block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let remote = Remote::new();
+        // Binary, and larger than the editor or a preview takes.
+        let bytes: Vec<u8> = (0..(EDIT_LIMIT as u32 + 300_000))
+            .map(|i| (i % 253) as u8)
+            .collect();
+        remote.file("/srv/report.docx", &bytes);
+        remote.link("/srv/latest.docx", "/srv/report.docx");
+        remote.short_reads.set(true);
+        let local = temp.path().join("latest.docx");
+        let stamp = fetch_to_file(&remote, &remote_path("/srv/latest.docx"), &local)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&local).unwrap(), bytes);
+        assert_eq!(
+            stamp,
+            FileStamp::of(&remote.nodes.borrow()["/srv/report.docx"].metadata)
+        );
+
+        // An empty file is copied too, over what was there.
+        remote.file("/srv/empty.txt", b"");
+        std::fs::write(&local, b"left over").unwrap();
+        fetch_to_file(&remote, &remote_path("/srv/empty.txt"), &local)
+            .await
+            .unwrap();
+        assert!(std::fs::read(&local).unwrap().is_empty());
+
+        remote.dir("/srv/folder", 0o755);
+        let refusal = |path: &'static str| {
+            let (remote, local) = (&remote, local.clone());
+            async move {
+                let error = fetch_to_file(remote, &remote_path(path), &local)
+                    .await
+                    .unwrap_err();
+                ReadFailure::from_error(error, |why| why)
+            }
+        };
+        assert_eq!(refusal("/srv/folder").await, ReadFailure::NotFile);
+        assert!(matches!(
+            refusal("/srv/missing").await,
+            ReadFailure::Failed(_)
+        ));
+    });
+}
+
+#[test]
+fn a_copy_here_is_written_back_in_place_unless_the_file_changed_since() {
+    runtime().block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let remote = Remote::new();
+        remote.file("/etc/app.conf", b"old\n");
+        let path = remote_path("/etc/app.conf");
+        let local = temp.path().join("app.conf");
+        let stamp = fetch_to_file(&remote, &path, &local).await.unwrap();
+
+        // The program saved its copy: a long one, in parallel chunks.
+        let saved: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8 + 1).collect();
+        std::fs::write(&local, &saved).unwrap();
+        let stamp = write_file_in_place(&remote, &path, &local, Some(stamp))
+            .await
+            .unwrap();
+        assert_eq!(remote.bytes("/etc/app.conf"), saved);
+        assert_eq!(stamp.size(), saved.len() as u64);
+        assert_eq!(remote.renames.get(), 0);
+        let metadata = remote.nodes.borrow()["/etc/app.conf"].metadata.clone();
+        assert_eq!(metadata.permissions(), Some(0o640));
+        assert!(remote.max_in_flight.get() > 1);
+
+        // Someone else wrote it since: nothing is written.
+        remote.file("/etc/app.conf", b"theirs\n");
+        std::fs::write(&local, b"mine\n").unwrap();
+        let error = write_file_in_place(&remote, &path, &local, Some(stamp))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            SaveFailure::from_error(error, |why| why),
+            SaveFailure::Changed
+        );
+        assert_eq!(remote.bytes("/etc/app.conf"), b"theirs\n");
+        // Overwritten anyway.
+        write_file_in_place(&remote, &path, &local, None)
+            .await
+            .unwrap();
+        assert_eq!(remote.bytes("/etc/app.conf"), b"mine\n");
+
+        // A copy that is gone fails before the server's file is touched.
+        let error = write_file_in_place(&remote, &path, &temp.path().join("gone"), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            SaveFailure::from_error(error, |why| why),
+            SaveFailure::Failed(_)
+        ));
+        assert_eq!(remote.bytes("/etc/app.conf"), b"mine\n");
+
+        // Cut short after the truncation.
+        std::fs::write(&local, vec![b'b'; 200_000]).unwrap();
+        remote.writes.set(0);
+        remote.fault.set(Some(Fault::Write(2)));
+        let error = write_file_in_place(&remote, &path, &local, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            SaveFailure::from_error(error, |why| why),
+            SaveFailure::Interrupted(_)
+        ));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn openssh_protocol_copies_a_file_here_and_writes_it_back_keeping_its_links() {
+    runtime().block_on(async {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let served = temp.path().join("remote");
+        std::fs::create_dir(&served).unwrap();
+        let real = served.join("报告.docx");
+        let bytes: Vec<u8> = (0..150_000u32).map(|i| (i % 256) as u8).collect();
+        std::fs::write(&real, &bytes).unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o640)).unwrap();
+        std::os::unix::fs::symlink("报告.docx", served.join("链接.docx")).unwrap();
+        std::fs::hard_link(&real, served.join("硬链接.docx")).unwrap();
+        let (client, mut process) = super::client::SftpClient::local_test_server(&served)
+            .await
+            .unwrap();
+        let base = client
+            .canonicalize(&RemotePath::new(".").unwrap())
+            .await
+            .unwrap();
+        let link = base.join("链接.docx").unwrap();
+
+        let copy = temp.path().join("链接.docx");
+        let stamp = fetch_to_file(&client, &link, &copy).await.unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+        std::fs::write(&copy, b"saved by the program").unwrap();
+        write_file_in_place(&client, &link, &copy, Some(stamp))
+            .await
+            .unwrap();
+
+        assert!(
+            std::fs::symlink_metadata(served.join("链接.docx"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read(&real).unwrap(), b"saved by the program");
+        assert_eq!(
+            std::fs::read(served.join("硬链接.docx")).unwrap(),
+            b"saved by the program"
+        );
+        assert_eq!(
+            std::fs::metadata(&real).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+        drop(client);
+        let _ = process.kill().await;
     });
 }
 

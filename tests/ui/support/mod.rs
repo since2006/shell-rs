@@ -42,8 +42,9 @@ pub use shellrs::settings::{
 };
 pub use shellrs::sftp::{
     DirectoryEntry, DirectoryListing, EDIT_LIMIT, EntryKind, FileBytes, FileMetadata, FileStamp,
-    LocalDirectoryProvider, ReadFailure, RemotePath, SaveFailure, SftpCommand, SftpEvent,
-    SftpRoute, SftpTransport, SftpTransportProvider, TextFile, UploadRequest,
+    LocalDirectoryProvider, OpenFailure, OpenWith, ReadFailure, RemotePath, SaveFailure,
+    SftpCommand, SftpEvent, SftpRoute, SftpTransport, SftpTransportProvider, TextFile,
+    UploadRequest,
 };
 pub use shellrs::terminal::{
     BackgroundCommand, ExecOutcome, FixedLocalTerminalTransportProvider,

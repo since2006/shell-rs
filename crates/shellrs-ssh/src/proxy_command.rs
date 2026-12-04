@@ -342,6 +342,14 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// `PATH` with where programs live on a Mac beyond what an app started from
+/// the Finder is given: for another program the app starts, such as an
+/// editor named by its command (`code`).
+#[cfg(target_os = "macos")]
+pub fn program_search_path() -> Option<std::ffi::OsString> {
+    macos::search_path()
+}
+
 /// Where programs live on a Mac beyond what an app started from the Finder
 /// is given (`/usr/bin:/bin:/usr/sbin:/sbin`): Homebrew, MacPorts, pip,
 /// Go.

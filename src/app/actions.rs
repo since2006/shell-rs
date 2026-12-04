@@ -890,6 +890,34 @@ pub enum ExplorerCommand {
         remote: bool,
         path: Option<String>,
     },
+    /// `Open` on a file: edit it, or hand it to this computer's default
+    /// program when the editor cannot take it (not text; a local one too
+    /// large), as File Explorer would (issue #187).
+    OpenFile {
+        remote: bool,
+        path: Option<String>,
+    },
+    /// 用默认程序打开: open a file with the program this computer opens its
+    /// kind with, `path` or else the one under the cursor. A remote one opens
+    /// as a copy here, written back each time the program saves it.
+    OpenWithDefault {
+        remote: bool,
+        path: Option<String>,
+    },
+    /// 用外部编辑器编辑: the same with 外部编辑器 from the settings (issue
+    /// #168).
+    EditExternally {
+        remote: bool,
+        path: Option<String>,
+    },
+    /// The answer to the question a copy opened with a program here asked,
+    /// as it could not be written back because the file on the server
+    /// changed since: 覆盖 writes it over that file anyway, 取消 leaves it
+    /// till the next save.
+    ResolveCopyConflict {
+        path: String,
+        overwrite: bool,
+    },
     /// WinSCP's 打开目录/书签 dialog: type a directory or pick a bookmark.
     OpenDirectory {
         remote: bool,
