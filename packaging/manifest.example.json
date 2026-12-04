@@ -47,6 +47,14 @@
       ],
       "size": 28234567,
       "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "linux-aarch64": {
+      "urls": [
+        "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-linux-aarch64.AppImage",
+        "https://github.com/since2006/shell-rs/releases/download/v0.2.0/ShellRS-0.2.0-linux-aarch64.AppImage"
+      ],
+      "size": 27234567,
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
     }
   },
   "installers": {
@@ -54,6 +62,7 @@
     "macos-x86_64": "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-macos-x86_64.dmg",
     "windows-x86_64": "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-windows-x86_64-setup.exe",
     "windows-x86_64-portable": "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-windows-x86_64-portable.zip",
-    "linux-x86_64": "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-linux-x86_64.AppImage"
+    "linux-x86_64": "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-linux-x86_64.AppImage",
+    "linux-aarch64": "https://dl.shellrs.com/releases/0.2.0/ShellRS-0.2.0-linux-aarch64.AppImage"
   }
 }

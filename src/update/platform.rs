@@ -24,6 +24,8 @@ pub fn platform_key() -> &'static str {
         "windows-x86_64"
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         "linux-x86_64"
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        "linux-aarch64"
     } else {
         "unsupported"
     }
@@ -46,6 +48,7 @@ pub fn platform_label(portable: bool) -> SharedString {
         "windows-x86_64" => "Windows · x64".into(),
         WINDOWS_PORTABLE => t!("update.platform.windows_portable"),
         "linux-x86_64" => "Linux · x64".into(),
+        "linux-aarch64" => "Linux · ARM64".into(),
         _ => std::env::consts::OS.into(),
     }
 }

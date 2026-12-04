@@ -31,6 +31,7 @@ win="ShellRS-$version-windows-x86_64-setup.exe"
 # A portable copy updates from the same zip a person downloads.
 win_portable="ShellRS-$version-windows-x86_64-portable.zip"
 linux="ShellRS-$version-linux-x86_64.AppImage"
+linux_arm="ShellRS-$version-linux-aarch64.AppImage"
 
 sha256() {
     if command -v sha256sum >/dev/null; then
@@ -67,11 +68,13 @@ jq -n -j \
     --argjson win "$(asset "$win")" \
     --argjson win_portable "$(asset "$win_portable")" \
     --argjson linux "$(asset "$linux")" \
+    --argjson linux_arm "$(asset "$linux_arm")" \
     --arg dmg_arm "$base/$dmg_arm" \
     --arg dmg_intel "$base/$dmg_intel" \
     --arg win_url "$base/$win" \
     --arg win_portable_url "$base/$win_portable" \
     --arg linux_url "$base/$linux" \
+    --arg linux_arm_url "$base/$linux_arm" \
     '{
         schema: 1,
         channel: $channel,
@@ -86,14 +89,16 @@ jq -n -j \
             "macos-x86_64": $mac_intel,
             "windows-x86_64": $win,
             "windows-x86_64-portable": $win_portable,
-            "linux-x86_64": $linux
+            "linux-x86_64": $linux,
+            "linux-aarch64": $linux_arm
         },
         installers: {
             "macos-aarch64": $dmg_arm,
             "macos-x86_64": $dmg_intel,
             "windows-x86_64": $win_url,
             "windows-x86_64-portable": $win_portable_url,
-            "linux-x86_64": $linux_url
+            "linux-x86_64": $linux_url,
+            "linux-aarch64": $linux_arm_url
         }
     }' >"$work/manifest.json"
 

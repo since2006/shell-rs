@@ -1,6 +1,7 @@
 //! 设置: the tab, 外观, 外部 CLI and the title bar's theme switch.
 
 use crate::support::*;
+use shellrs::app::Shortcut;
 use shellrs::settings::CompactMode;
 
 /// The app's list hover is in effect, not the theme's own (a 0.6 alpha):
@@ -113,8 +114,12 @@ fn settings_open_from_the_title_bar_as_one_tab(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert!(window.find("settings").visible());
         assert_eq!(window.find("settings").focused(), Some(true));
-        // The platform close shortcut closes it like any other tab.
-        window.press("secondary-w", cx);
+        // The platform close shortcut closes it like any other tab: ⌘W, or
+        // Ctrl+Shift+W on Windows and Linux.
+        let close = Shortcut::find("close-tab")
+            .expect("the close-tab shortcut")
+            .default_keys();
+        window.press(close, cx);
     })
     .unwrap();
     cx.run_until_parked();

@@ -324,6 +324,7 @@ pub(crate) mod tests {
             "ShellRS-0.2.0-windows-x86_64-setup.exe",
             "ShellRS-0.2.0-windows-x86_64-portable.zip",
             "ShellRS-0.2.0-linux-x86_64.AppImage",
+            "ShellRS-0.2.0-linux-aarch64.AppImage",
         ] {
             std::fs::write(dist.join(name), name).unwrap();
         }
@@ -388,10 +389,26 @@ pub(crate) mod tests {
             ),
             Err(UpdateError::Corrupt)
         );
-        let package = dist.join("ShellRS-0.2.0-linux-x86_64.AppImage");
+        // Linux has one AppImage per architecture, and each is its own
+        // download for a person installing by hand.
+        for arch in ["x86_64", "aarch64"] {
+            let key = format!("linux-{arch}");
+            let name = format!("ShellRS-0.2.0-{key}.AppImage");
+            assert_eq!(
+                verify_file(&dist.join(&name), &manifest.assets[&key]),
+                Ok(())
+            );
+            assert_eq!(
+                manifest.installers[&key],
+                format!("https://dl.shellrs.com/releases/0.2.0/{name}")
+            );
+        }
         assert_eq!(
-            verify_file(&package, &manifest.assets["linux-x86_64"]),
-            Ok(())
+            verify_file(
+                &dist.join("ShellRS-0.2.0-linux-x86_64.AppImage"),
+                &manifest.assets["linux-aarch64"],
+            ),
+            Err(UpdateError::Corrupt)
         );
         assert!(
             manifest.installers["windows-x86_64"].ends_with("windows-x86_64-setup.exe"),

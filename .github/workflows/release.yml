@@ -3,7 +3,7 @@
 #   verify   the tag, the CHANGELOG sections (English and Chinese), the update keys
 #   macos    per-architecture apps: signed, notarized, stapled; update zip and DMG
 #   windows  per-user Inno Setup installer (unsigned for now) and portable zip
-#   linux    AppImage
+#   linux    per-architecture AppImages (x86_64, aarch64)
 #   publish  (environment `release`, approved by hand) uploads to R2 behind
 #            dl.shellrs.com, creates the GitHub release, and only then
 #            replaces the channel's manifest, which is what clients follow;
@@ -253,11 +253,22 @@ jobs:
     needs: verify
     # Built in Ubuntu 20.04 so the AppImage runs on its glibc (2.31) and
     # later: Ubuntu 20.04, Debian 11, and the newer ones (issue #28).
-    # GitHub has no 20.04 runners any more, hence the container.
-    runs-on: ubuntu-latest
+    # GitHub has no 20.04 runners any more, hence the container. Each
+    # architecture builds natively on its own runner, in the container's
+    # image for that architecture (issue #195).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container: ubuntu:20.04
     timeout-minutes: 120
     env:
+      ARCH: ${{ matrix.arch }}
       VERSION: ${{ needs.verify.outputs.version }}
       SHELLRS_UPDATE_CHANNEL: ${{ needs.verify.outputs.channel }}
       SHELLRS_COMMIT: ${{ github.sha }}
@@ -279,7 +290,7 @@ jobs:
       # Its own cache: build scripts compiled on a newer glibc do not run here.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ubuntu-20.04
+          key: ubuntu-20.04-${{ matrix.arch }}
       - name: Build
         run: |
           export SHELLRS_BUILD_DATE=$(date -u +%Y-%m-%d)
@@ -292,15 +303,15 @@ jobs:
       - name: AppImage
         run: |
           curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
           chmod +x "$RUNNER_TEMP/appimagetool"
           # No FUSE on the runner: let the tool unpack itself.
           export APPIMAGE_EXTRACT_AND_RUN=1
           APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
-            packaging/linux/appimage.sh target/release/shellrs "$VERSION" dist
+            packaging/linux/appimage.sh target/release/shellrs "$VERSION" "$ARCH" dist
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: dist/*
 
   publish:
@@ -325,7 +336,8 @@ jobs:
       - name: Collect
         run: |
           mkdir -p dist
-          cp artifacts/macos-aarch64/* artifacts/macos-x86_64/* artifacts/windows/* artifacts/linux/* dist/
+          cp artifacts/macos-aarch64/* artifacts/macos-x86_64/* artifacts/windows/* \
+            artifacts/linux-x86_64/* artifacts/linux-aarch64/* dist/
           cp artifacts/notes/notes.md notes.md
           ls -l dist
       - name: Signing key

@@ -9,10 +9,13 @@ Packages are on [GitHub Releases](https://github.com/since2006/shell-rs/releases
 
 | System | First install | Automatic updates |
 |---|---|---|
-| macOS (one package for Apple Silicon and Intel) | DMG; drag ShellRS into Applications | Yes |
+| macOS (a package each for Apple Silicon and Intel) | DMG; drag ShellRS into Applications | Yes |
 | Windows x64 | Setup program, which installs for the current user into `%LOCALAPPDATA%\Programs\ShellRS`, with no administrator rights needed | Yes |
 | Windows x64 portable | Zip; unzip it into any folder you can write to and run it, with its data in the `data` folder beside it (see “Windows portable” below) | Yes |
 | Linux x64 | AppImage | Yes |
+| Linux ARM64 (aarch64) | AppImage | Yes |
+
+The Linux AppImages need glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later), on x64 and ARM64 alike.
 
 ShellRS checks for a new version 30 seconds after it starts, then every 6 hours. When there is one, it downloads and verifies it in the background, and then a green update button appears at the top right of the title bar. Click it: “What’s new” opens the changelog on the website, and “Restart to update” switches to the new version and reopens. Restarting closes open connections and stops transfers (keeping their progress for resuming) and port forwards; the dialog lists exactly which.
 
