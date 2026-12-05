@@ -4,6 +4,7 @@
 //! with Apache can (macOS's own included), or any server one names.
 
 use super::*;
+use crate::CertificateProblem;
 
 /// Apache's answer for a folder with one file.
 const APACHE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
@@ -166,21 +167,174 @@ fn an_address_is_a_folder_and_paths_stay_in_it() {
 
 #[test]
 fn refusals_say_what_to_do() {
+    let refused = |status| refused(status, "said".into());
     assert_eq!(refused(StatusCode::UNAUTHORIZED), StoreError::Unauthorized);
     assert_eq!(refused(StatusCode::FORBIDDEN), StoreError::Unauthorized);
     assert_eq!(
         refused(StatusCode::PRECONDITION_FAILED),
         StoreError::PreconditionFailed
     );
-    assert!(matches!(
+    assert_eq!(
         refused(StatusCode::SERVICE_UNAVAILABLE),
-        StoreError::Unavailable(_)
-    ));
-    assert!(matches!(
+        StoreError::Unavailable("said".into())
+    );
+    assert_eq!(
         refused(StatusCode::TOO_MANY_REQUESTS),
-        StoreError::Unavailable(_)
-    ));
+        StoreError::Unavailable("said".into())
+    );
     assert_eq!(refused(StatusCode::GATEWAY_TIMEOUT), StoreError::Timeout);
+    assert_eq!(
+        refused(StatusCode::FAILED_DEPENDENCY),
+        StoreError::Io("said".into())
+    );
+}
+
+/// A server on this computer that answers every request with `status` and
+/// `body`, as a NAS refusing something does; its address ends in `/dav/同步`.
+fn refusing(status: u16, body: &'static str) -> String {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/dav/同步", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let _ = reader.read_exact(&mut vec![0; length]);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    url
+}
+
+/// Apache's page for 424.
+const FAILED_DEPENDENCY: &str = r#"<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+<html><head>
+<title>424 Failed Dependency</title>
+</head><body>
+<h1>Failed Dependency</h1>
+<p>The method could not be performed on the resource
+because the requested action depended on another
+action and that other action failed.</p>
+</body></html>
+"#;
+
+/// A refusal says which request it was, on which path, and what the
+/// server wrote, without its markup: a bare status is all issue #120 had.
+#[test]
+fn a_refusal_names_the_request_and_says_what_the_server_wrote() {
+    let store = WebDavStore::new(&refusing(424, FAILED_DEPENDENCY), "me", "pw", "test").unwrap();
+    assert_eq!(
+        store.put(
+            "shellrs-sync/probe.tmp".into(),
+            b"ShellRS".to_vec(),
+            PutCondition::Overwrite
+        ),
+        Err(StoreError::Io(
+            "PUT /dav/同步/shellrs-sync/probe.tmp: HTTP 424 Failed Dependency \
+             (Failed Dependency The method could not be performed on the resource \
+             because the requested action depended on another action and that \
+             other action failed.)"
+                .into()
+        ))
+    );
+
+    // A long explanation is cut short; none at all leaves the status.
+    let long: &'static str = Box::leak(format!("<p>{}</p>", "word ".repeat(100)).into_boxed_str());
+    let store = WebDavStore::new(&refusing(424, long), "me", "pw", "test").unwrap();
+    let Err(StoreError::Io(said)) = store.delete("file".into()) else {
+        panic!("a refusal");
+    };
+    assert!(
+        said.starts_with("DELETE /dav/同步/file: HTTP 424 Failed Dependency (word word"),
+        "{said}"
+    );
+    assert!(said.ends_with("…)"), "{said}");
+    let store = WebDavStore::new(&refusing(507, ""), "me", "pw", "test").unwrap();
+    assert_eq!(
+        store.list("shellrs-sync".into()),
+        Err(StoreError::Unavailable(
+            "PROPFIND /dav/同步/shellrs-sync/: HTTP 507 Insufficient Storage".into()
+        ))
+    );
+}
+
+/// A server whose certificate is its own, as a NAS's is out of the box:
+/// the system trusts no such thing, and the error says it is the
+/// certificate rather than that the server is down.
+#[test]
+fn a_self_signed_certificate_is_told_apart_from_a_server_that_is_down() {
+    use std::io::Read as _;
+    use std::sync::Arc;
+
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+
+    let certificate = include_bytes!("../../testdata/tls/self-signed.der");
+    let key = include_bytes!("../../testdata/tls/self-signed-key.der");
+    let config = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(certificate.to_vec())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())),
+        )
+        .unwrap();
+    let config = Arc::new(config);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let connection = rustls::ServerConnection::new(config.clone()).unwrap();
+            // The handshake, which the client breaks off.
+            let _ = rustls::StreamOwned::new(connection, stream).read(&mut [0; 1]);
+        }
+    });
+
+    let store = WebDavStore::new(&format!("https://{address}/dav"), "me", "pw", "test").unwrap();
+    // Each system has its say: an issuer it does not know, or on macOS a
+    // certificate valid for longer than the 825 days it allows.
+    let refused = store.list("shellrs-sync".into());
+    assert!(
+        matches!(refused, Err(StoreError::Certificate(_))),
+        "{refused:?}"
+    );
+    if cfg!(target_os = "linux") {
+        assert_eq!(
+            refused,
+            Err(StoreError::Certificate(CertificateProblem::Untrusted))
+        );
+    }
+    // Nothing listening is another matter, and says why after reqwest's
+    // own words, which only name the address. Why depends on the computer
+    // (refused, or a system proxy's tunnel that failed).
+    let closed = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap()
+    };
+    let store = WebDavStore::new(&format!("https://{closed}/dav"), "me", "pw", "test").unwrap();
+    let Err(StoreError::Unavailable(said)) = store.list("shellrs-sync".into()) else {
+        panic!("unavailable");
+    };
+    let reqwest_says =
+        format!("error sending request for url (https://{closed}/dav/shellrs-sync/)");
+    assert!(said.starts_with(&reqwest_says), "{said}");
+    assert!(said.len() > reqwest_says.len() + 2, "{said}");
 }
 
 #[test]

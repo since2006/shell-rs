@@ -256,13 +256,7 @@ impl S3Store {
         if !request.body.is_empty() || request.method == Method::PUT {
             builder = builder.body(request.body.clone());
         }
-        builder.send().map_err(|error| {
-            if error.is_timeout() {
-                StoreError::Timeout
-            } else {
-                StoreError::Unavailable(error.to_string())
-            }
-        })
+        builder.send().map_err(super::unanswered)
     }
 
     /// A refusal, read from the service's answer.

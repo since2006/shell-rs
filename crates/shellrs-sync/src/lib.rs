@@ -44,7 +44,7 @@ mod wire;
 
 pub use clock::{Stamp, Version};
 pub use env::{Env, FixedEnv, SystemEnv};
-pub use error::{StoreError, SyncError, Warning};
+pub use error::{CertificateProblem, StoreError, SyncError, Warning};
 pub use id::{DeviceId, Kind, RecordKey};
 pub use round::{
     Change, JoinMode, LocalRecord, LocalSnapshot, Pulled, Pushed, RemoteDevice, RoundOptions,

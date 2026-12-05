@@ -1075,6 +1075,11 @@ impl From<StoreError> for StorageProblem {
             StoreError::Timeout => Self::Timeout,
             StoreError::Unauthorized => Self::Unauthorized,
             StoreError::Unavailable(detail) => Self::Unavailable { detail },
+            // No kind of its own across the interface yet: the apps show
+            // the detail, which says it is the certificate.
+            error @ StoreError::Certificate(_) => Self::Io {
+                detail: error.to_string(),
+            },
             StoreError::Io(detail) => Self::Io { detail },
         }
     }

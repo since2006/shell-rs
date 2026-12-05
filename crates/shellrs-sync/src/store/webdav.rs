@@ -56,6 +56,10 @@ const RACY_SECS: u64 = 3;
 /// The most folders a write makes above it.
 const MAX_FOLDER_LEVELS: usize = 16;
 
+/// How much of a refusal's body is read, and how much of its text kept.
+const EXPLANATION_BYTES: u64 = 4096;
+const EXPLANATION_CHARS: usize = 160;
+
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getetag/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#;
 
@@ -173,13 +177,7 @@ impl WebDavStore {
         request
             .basic_auth(&self.username, Some(self.password.as_str()))
             .send()
-            .map_err(|error| {
-                if error.is_timeout() {
-                    StoreError::Timeout
-                } else {
-                    StoreError::Unavailable(error.to_string())
-                }
-            })
+            .map_err(super::unanswered)
     }
 
     /// The entries at `url`, with the server's now; `None` when nothing
@@ -188,7 +186,7 @@ impl WebDavStore {
         let method = Method::from_bytes(b"PROPFIND").expect("a method name");
         let response = self.send(
             self.client
-                .request(method, url)
+                .request(method, url.clone())
                 .header("Depth", depth)
                 .header(CONTENT_TYPE, "application/xml; charset=utf-8")
                 .body(PROPFIND_BODY),
@@ -198,7 +196,7 @@ impl WebDavStore {
             return Ok(None);
         }
         if !status.is_success() {
-            return Err(refused(status));
+            return Err(refusal("PROPFIND", &url, response));
         }
         let now = server_now(response.headers());
         let body = read_limited(response, MAX_LISTING)?;
@@ -224,27 +222,24 @@ impl WebDavStore {
         let mkcol = || {
             let method = Method::from_bytes(b"MKCOL").expect("a method name");
             self.send(self.client.request(method, url.clone()))
-                .map(|response| response.status())
         };
-        let status = mkcol()?;
+        let mut response = mkcol()?;
         // 405: there already. 409: the one above is missing.
-        let status = match status {
-            StatusCode::CONFLICT if levels > 0 => {
-                let above = url
-                    .join("..")
-                    .map_err(|error| StoreError::Io(error.to_string()))?;
-                if above == *url {
-                    return Err(refused(status));
-                }
-                self.make_folder(&above, levels - 1)?;
-                mkcol()?
+        if response.status() == StatusCode::CONFLICT && levels > 0 {
+            let above = url
+                .join("..")
+                .map_err(|error| StoreError::Io(error.to_string()))?;
+            if above == *url {
+                return Err(refusal("MKCOL", url, response));
             }
-            status => status,
-        };
+            self.make_folder(&above, levels - 1)?;
+            response = mkcol()?;
+        }
+        let status = response.status();
         if status.is_success() || status == StatusCode::METHOD_NOT_ALLOWED {
             Ok(())
         } else {
-            Err(refused(status))
+            Err(refusal("MKCOL", url, response))
         }
     }
 
@@ -294,10 +289,10 @@ impl SyncStore for WebDavStore {
     }
 
     fn get(&self, path: String, max_bytes: u64) -> Result<Fetched, StoreError> {
-        let response = self.send(self.client.get(self.url(&path, false)?))?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(refused(status));
+        let url = self.url(&path, false)?;
+        let response = self.send(self.client.get(url.clone()))?;
+        if !response.status().is_success() {
+            return Err(refusal("GET", &url, response));
         }
         let headers = response.headers().clone();
         if header_number(&headers, CONTENT_LENGTH.as_str()).is_some_and(|length| length > max_bytes)
@@ -367,7 +362,7 @@ impl SyncStore for WebDavStore {
             return Err(StoreError::PreconditionFailed);
         }
         if !status.is_success() {
-            return Err(refused(status));
+            return Err(refusal("PUT", &url, response));
         }
         let etag =
             header_text(response.headers(), ETAG.as_str()).filter(|_| !self.lists_without_etags());
@@ -381,27 +376,85 @@ impl SyncStore for WebDavStore {
     }
 
     fn delete(&self, path: String) -> Result<(), StoreError> {
-        let status = self
-            .send(self.client.delete(self.url(&path, false)?))?
-            .status();
-        if status.is_success() {
+        let url = self.url(&path, false)?;
+        let response = self.send(self.client.delete(url.clone()))?;
+        if response.status().is_success() {
             Ok(())
         } else {
-            Err(refused(status))
+            Err(refusal("DELETE", &url, response))
         }
     }
 }
 
-/// A refusal, the same for every backend.
-fn refused(status: StatusCode) -> StoreError {
+/// The server's refusal of `method` on `url`, saying which request it was
+/// and what the server wrote about it: a NAS refusing one of them is
+/// otherwise a bare status no one can place.
+fn refusal(method: &str, url: &Url, response: Response) -> StoreError {
+    let status = response.status();
+    let path = percent_decode(url.path()).unwrap_or_else(|| url.path().to_owned());
+    let mut said = format!("{method} {path}: HTTP {status}");
+    if let Some(explanation) = explanation(response) {
+        said = format!("{said} ({explanation})");
+    }
+    refused(status, said)
+}
+
+/// A refusal, the same for every backend; `said` is what is known of it.
+fn refused(status: StatusCode, said: String) -> StoreError {
     match status.as_u16() {
         401 | 403 => StoreError::Unauthorized,
         404 => StoreError::NotFound,
         412 => StoreError::PreconditionFailed,
         408 | 504 => StoreError::Timeout,
-        429 | 500..=599 => StoreError::Unavailable(format!("HTTP {status}")),
-        _ => StoreError::Io(format!("HTTP {status}")),
+        429 | 500..=599 => StoreError::Unavailable(said),
+        _ => StoreError::Io(said),
     }
+}
+
+/// The first few hundred bytes a server sent with a refusal, as one short
+/// line of text: an error page's body without its markup, or an XML
+/// error's words. `None` when it sent nothing to read.
+fn explanation(response: Response) -> Option<String> {
+    let mut bytes = Vec::new();
+    response
+        .take(EXPLANATION_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let markup = String::from_utf8_lossy(&bytes);
+    // An HTML page's head only says the status again.
+    let body = markup
+        .to_ascii_lowercase()
+        .find("<body")
+        .map_or(&*markup, |at| &markup[at..]);
+    let mut text = String::new();
+    let mut in_tag = false;
+    for character in body.chars() {
+        match character {
+            '<' => in_tag = true,
+            '>' if in_tag => {
+                in_tag = false;
+                text.push(' ');
+            }
+            _ if !in_tag => text.push(character),
+            _ => {}
+        }
+    }
+    let text = text
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&");
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.is_empty() {
+        return None;
+    }
+    let line = words.join(" ");
+    Some(match line.char_indices().nth(EXPLANATION_CHARS) {
+        Some((at, _)) => format!("{}…", &line[..at]),
+        None => line,
+    })
 }
 
 fn read_limited(response: Response, max_bytes: u64) -> Result<Vec<u8>, StoreError> {

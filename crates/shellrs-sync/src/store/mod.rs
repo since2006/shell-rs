@@ -16,7 +16,69 @@ pub use memory::{MemoryStore, Op};
 pub use s3::{S3Location, S3Store};
 pub use webdav::WebDavStore;
 
-use crate::StoreError;
+use crate::{CertificateProblem, StoreError};
+
+/// A request that got no answer: it timed out, TLS refused the server's
+/// certificate, or it could not be sent, with every reason why. reqwest's
+/// own text names only the address.
+pub(crate) fn unanswered(error: reqwest::Error) -> StoreError {
+    if error.is_timeout() {
+        return StoreError::Timeout;
+    }
+    if let Some(problem) = certificate_problem(&error) {
+        return StoreError::Certificate(problem);
+    }
+    StoreError::Unavailable(with_causes(&error))
+}
+
+/// The certificate TLS refused somewhere in `error`'s causes. An
+/// `io::Error` hides the error it carries from `source`, so it is looked
+/// into as well.
+fn certificate_problem(error: &(dyn std::error::Error + 'static)) -> Option<CertificateProblem> {
+    use rustls::CertificateError as Why;
+
+    let mut next = Some(error);
+    while let Some(error) = next {
+        let tls = error.downcast_ref::<rustls::Error>().or_else(|| {
+            error
+                .downcast_ref::<std::io::Error>()?
+                .get_ref()?
+                .downcast_ref::<rustls::Error>()
+        });
+        if let Some(rustls::Error::InvalidCertificate(why)) = tls {
+            return Some(match why {
+                Why::UnknownIssuer | Why::BadSignature => CertificateProblem::Untrusted,
+                Why::NotValidForName | Why::NotValidForNameContext { .. } => {
+                    CertificateProblem::WrongName
+                }
+                Why::Expired
+                | Why::ExpiredContext { .. }
+                | Why::NotValidYet
+                | Why::NotValidYetContext { .. } => CertificateProblem::Expired,
+                // The system's own words, not rustls's wrapping of them.
+                Why::Other(said) => CertificateProblem::Other(said.to_string()),
+                other => CertificateProblem::Other(other.to_string()),
+            });
+        }
+        next = error.source();
+    }
+    None
+}
+
+/// `error` and each of its causes that says something new, joined by `: `.
+fn with_causes(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut next = error.source();
+    while let Some(cause) = next {
+        let said = cause.to_string();
+        if !said.is_empty() && !text.contains(&said) {
+            text.push_str(": ");
+            text.push_str(&said);
+        }
+        next = cause.source();
+    }
+    text
+}
 
 /// A file in a listing. `etag` changes whenever the file does; equal tags
 /// mean the file need not be read again.
@@ -53,4 +115,58 @@ pub trait SyncStore: Send + Sync {
     /// Write the file, making the folders it needs; returns its new tag.
     fn put(&self, path: String, bytes: Vec<u8>, cond: PutCondition) -> Result<String, StoreError>;
     fn delete(&self, path: String) -> Result<(), StoreError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt;
+
+    use rustls::CertificateError as Why;
+
+    use super::*;
+
+    /// An error carrying TLS's in an `io::Error`, as the connection hands it on.
+    #[derive(Debug)]
+    struct Sending(std::io::Error);
+
+    impl fmt::Display for Sending {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("error sending request")
+        }
+    }
+
+    impl std::error::Error for Sending {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    fn refusing(why: Why) -> Sending {
+        Sending(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            rustls::Error::InvalidCertificate(why),
+        ))
+    }
+
+    #[test]
+    fn what_tls_refused_in_a_certificate_is_found_under_the_io_error() {
+        for (why, problem) in [
+            (Why::UnknownIssuer, CertificateProblem::Untrusted),
+            (Why::NotValidForName, CertificateProblem::WrongName),
+            (Why::Expired, CertificateProblem::Expired),
+            (Why::NotValidYet, CertificateProblem::Expired),
+            (
+                Why::Revoked,
+                CertificateProblem::Other(Why::Revoked.to_string()),
+            ),
+        ] {
+            assert_eq!(certificate_problem(&refusing(why)), Some(problem));
+        }
+        let down = Sending(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
+        assert_eq!(certificate_problem(&down), None);
+        assert_eq!(
+            with_causes(&down),
+            "error sending request: connection refused"
+        );
+    }
 }

@@ -84,6 +84,19 @@ sync.error.store.unavailable:
 sync.error.store.io:
   zh-CN: 读写同步文件夹失败：%{reason}
   en: "Couldn’t read or write the sync folder: %{reason}"
+# The server's HTTPS certificate was refused (WebDAV, S3), so nothing was sent.
+sync.error.store.certificate_untrusted:
+  zh-CN: 这台电脑不信任服务器的证书，可能是自签证书（群晖等 NAS 默认就是）。请给服务器换一张受信任的证书，或者让系统信任这一张。
+  en: This computer doesn’t trust the server’s certificate. It may be self-signed, as a NAS such as Synology’s is out of the box. Give the server a trusted certificate, or have the system trust this one.
+sync.error.store.certificate_name:
+  zh-CN: 服务器证书上的名字和这个地址对不上（比如证书给的是域名，连接用的却是 IP）。请用证书上的名字连接，或者换一张证书。
+  en: The server’s certificate is for another name than this address (say it names a domain and you connect by IP). Connect by the name on the certificate, or use another certificate.
+sync.error.store.certificate_expired:
+  zh-CN: 服务器的证书已过期或还没生效，也可能是这台电脑的时间不对。
+  en: The server’s certificate has expired or isn’t valid yet, or this computer’s clock is wrong.
+sync.error.store.certificate_other:
+  zh-CN: 系统没有接受服务器的证书：%{reason}
+  en: "The system didn’t accept the server’s certificate: %{reason}"
 
 # The password dialogs.
 sync.dialog.create_title:

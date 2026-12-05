@@ -2,7 +2,7 @@
 //! password or a login as typed.
 
 use gpui_kit::SharedString;
-use shellrs_sync::{StoreError, SyncError};
+use shellrs_sync::{CertificateProblem, StoreError, SyncError};
 
 use super::{JobError, LoginError, MIN_PASSWORD, PasswordError};
 use crate::host::ErrorMessage;
@@ -78,6 +78,14 @@ fn describe_store(error: &StoreError) -> SharedString {
         StoreError::Timeout => t!("sync.error.store.timeout"),
         StoreError::Unauthorized => t!("sync.error.store.unauthorized"),
         StoreError::Unavailable(reason) => t!("sync.error.store.unavailable", reason = reason),
+        StoreError::Certificate(problem) => match problem {
+            CertificateProblem::Untrusted => t!("sync.error.store.certificate_untrusted"),
+            CertificateProblem::WrongName => t!("sync.error.store.certificate_name"),
+            CertificateProblem::Expired => t!("sync.error.store.certificate_expired"),
+            CertificateProblem::Other(reason) => {
+                t!("sync.error.store.certificate_other", reason = reason)
+            }
+        },
         StoreError::Io(reason) => t!("sync.error.store.io", reason = reason),
     }
 }
@@ -107,7 +115,18 @@ mod tests {
             PasswordError::TooShort.message(),
             "同步密码至少要 12 个字符。"
         );
+        let untrusted = JobError::Sync(SyncError::Store(StoreError::Certificate(
+            CertificateProblem::Untrusted,
+        )));
+        assert_eq!(
+            untrusted.message(),
+            "这台电脑不信任服务器的证书，可能是自签证书（群晖等 NAS 默认就是）。请给服务器换一张受信任的证书，或者让系统信任这一张。"
+        );
         crate::i18n::set_locale("en");
+        assert_eq!(
+            untrusted.message(),
+            "This computer doesn’t trust the server’s certificate. It may be self-signed, as a NAS such as Synology’s is out of the box. Give the server a trusted certificate, or have the system trust this one."
+        );
         assert_eq!(
             JobError::NotSaved("disk I/O error".into()).message(),
             "Couldn’t save what sync brought, so none of it was applied: disk I/O error"

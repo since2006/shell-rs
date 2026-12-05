@@ -20,6 +20,9 @@ hmac = "0.13"
 quick-xml = "0.41"
 # WebDAV, as the app already uses it: blocking calls, on a worker thread.
 reqwest = { version = "0.13", features = ["blocking"] }
+# What reqwest's TLS says of a certificate it refused (a NAS's self-signed
+# one), to tell that apart from a server that is down.
+rustls = { version = "0.23", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 # Keys keep their order, so a record nobody edited is written back as it
 # came, and this crate's tests see the same order alone as in the app.

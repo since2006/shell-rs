@@ -20,8 +20,25 @@ pub enum StoreError {
     Unauthorized,
     /// The backend is unreachable or failed, for now.
     Unavailable(String),
+    /// The server's certificate was refused, so nothing was sent.
+    Certificate(CertificateProblem),
     /// Anything else, such as a local file the system would not write.
     Io(String),
+}
+
+/// What is wrong with a server's certificate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CertificateProblem {
+    /// The system does not trust who issued it, as with the self-signed
+    /// certificate a NAS comes with.
+    Untrusted,
+    /// It is for another name than the address, a domain's reached by IP
+    /// say.
+    WrongName,
+    /// Out of its dates, or this computer's clock is.
+    Expired,
+    /// Anything else, as TLS says it.
+    Other(String),
 }
 
 impl fmt::Display for StoreError {
@@ -33,7 +50,21 @@ impl fmt::Display for StoreError {
             Self::Timeout => f.write_str("timed out"),
             Self::Unauthorized => f.write_str("not authorized"),
             Self::Unavailable(reason) => write!(f, "unavailable: {reason}"),
+            Self::Certificate(problem) => write!(f, "{problem}"),
             Self::Io(reason) => write!(f, "{reason}"),
+        }
+    }
+}
+
+impl fmt::Display for CertificateProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Untrusted => {
+                f.write_str("the server's certificate is not trusted (self-signed?)")
+            }
+            Self::WrongName => f.write_str("the server's certificate is for another name"),
+            Self::Expired => f.write_str("the server's certificate is out of its dates"),
+            Self::Other(reason) => write!(f, "the server's certificate was refused: {reason}"),
         }
     }
 }
