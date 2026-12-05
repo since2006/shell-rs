@@ -208,12 +208,9 @@ fn directory_hash(dir: &Path, ignore_case: bool) -> String {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
-    use super::{
-        PORTABLE_DATA, PROGRAM, SETUP_UNINSTALLER, SOCKET_PATH_MAX, pipe_name, portable_root_of,
-        socket_path,
-    };
+    use super::{PORTABLE_DATA, PROGRAM, SETUP_UNINSTALLER, pipe_name, portable_root_of};
 
     #[test]
     fn a_data_folder_beside_the_program_makes_it_portable() {
@@ -263,6 +260,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_socket_path_too_long_to_bind_moves_to_the_runtime_directory() {
+        use std::path::PathBuf;
+
+        use super::{SOCKET_PATH_MAX, socket_path};
+
         let runtime = || Some(PathBuf::from("/run/user/1000"));
         let usual = Path::new("/home/me/.local/share/shellrs");
         assert_eq!(socket_path(usual, runtime()), usual.join("cli.sock"));
