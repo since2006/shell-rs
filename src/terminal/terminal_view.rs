@@ -2185,6 +2185,11 @@ impl Element for TerminalElement {
                     let selection_type = match event.click_count {
                         2 => SelectionType::Semantic,
                         count if count >= 3 => SelectionType::Lines,
+                        // Alt (Option on a Mac) selects a rectangle, as in
+                        // PuTTY, Windows Terminal and Terminal.app (issue
+                        // #186). A program using the mouse still hears an
+                        // Alt click: Shift takes the mouse back, as always.
+                        _ if event.modifiers.alt => SelectionType::Block,
                         _ => SelectionType::Simple,
                     };
                     view.update(cx, |view, cx| {

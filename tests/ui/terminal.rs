@@ -1544,6 +1544,139 @@ async fn take_written(
         .clear();
 }
 
+/// A drag with modifiers held, from one point to another.
+fn drag_with(
+    window: &mut gpui_kit::Window,
+    from: gpui_kit::Point<gpui_kit::Pixels>,
+    to: gpui_kit::Point<gpui_kit::Pixels>,
+    modifiers: gpui_kit::Modifiers,
+    cx: &mut App,
+) {
+    use gpui_kit::{MouseDownEvent, MouseUpEvent};
+    let at = |position, pressed_button| {
+        MouseMoveEvent {
+            position,
+            pressed_button,
+            modifiers,
+        }
+        .to_platform_input()
+    };
+    window.dispatch_event(at(from, None), cx);
+    window.render_frame(cx);
+    window.dispatch_event(
+        MouseDownEvent {
+            button: MouseButton::Left,
+            position: from,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        }
+        .to_platform_input(),
+        cx,
+    );
+    for step in 1..=4 {
+        let fraction = step as f32 / 4.;
+        let position = point(
+            from.x + (to.x - from.x) * fraction,
+            from.y + (to.y - from.y) * fraction,
+        );
+        window.dispatch_event(at(position, Some(MouseButton::Left)), cx);
+    }
+    window.dispatch_event(
+        MouseUpEvent {
+            button: MouseButton::Left,
+            position: to,
+            modifiers,
+            click_count: 1,
+        }
+        .to_platform_input(),
+        cx,
+    );
+    window.render_frame(cx);
+}
+
+/// What `CopyTerminal` puts on the clipboard.
+fn copied(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> Option<String> {
+    cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(String::new())));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.dispatch_action(Box::new(CopyTerminal), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()))
+}
+
+/// A table printed below the prompt line, rows 1 to 3; its NAME column
+/// starts at column 5.
+const TABLE: &str = "ID   NAME\r\n7f2  web\r\n3a9  db\r\ndone";
+
+/// From the left half of the first cell to the right half of the last:
+/// columns 5 to 7 of rows 1 to 3.
+fn name_column(
+    window: &mut gpui_kit::Window,
+    factory: &FakeTerminalFactory,
+) -> (
+    gpui_kit::Point<gpui_kit::Pixels>,
+    gpui_kit::Point<gpui_kit::Pixels>,
+) {
+    let from = cell_center(window, factory, 5, 1);
+    let to = cell_center(window, factory, 7, 3);
+    (point(from.x - px(2.), from.y), point(to.x + px(2.), to.y))
+}
+
+/// Alt and a drag select a rectangle, as in PuTTY and Windows Terminal
+/// (Option on a Mac): a column of a table, without what is left and right
+/// of it (issue #186).
+#[gpui_kit::test]
+async fn alt_and_a_drag_select_a_rectangle(cx: &mut TestAppContext) {
+    let (handle, _, factory) = terminal_printing(cx, TABLE, "done").await;
+    in_frame(cx, handle, |window, cx| {
+        let (from, to) = name_column(window, &factory);
+        drag_with(window, from, to, gpui_kit::Modifiers::alt(), cx);
+    });
+    assert_eq!(copied(cx, handle).as_deref(), Some("NAM\nweb\ndb"));
+    // Without Alt the same drag takes the lines in between whole.
+    in_frame(cx, handle, |window, cx| {
+        let (from, to) = name_column(window, &factory);
+        drag_with(window, from, to, gpui_kit::Modifiers::none(), cx);
+    });
+    assert_eq!(
+        copied(cx, handle).as_deref(),
+        Some("NAME\n7f2  web\n3a9  db")
+    );
+}
+
+/// A program using the mouse still hears an Alt drag; Shift takes the
+/// mouse back for selecting, and Alt with it still selects a rectangle.
+#[gpui_kit::test]
+async fn shift_and_alt_select_a_rectangle_under_a_program_using_the_mouse(cx: &mut TestAppContext) {
+    let (handle, _, factory) = terminal_printing(
+        cx,
+        "\x1b[?1000h\x1b[?1006hID   NAME\r\n7f2  web\r\n3a9  db\r\ndone",
+        "done",
+    )
+    .await;
+    in_frame(cx, handle, |window, cx| {
+        let (from, to) = name_column(window, &factory);
+        drag_with(window, from, to, gpui_kit::Modifiers::alt(), cx);
+    });
+    // The left button with Alt (8), pressed at column 6, row 2 and
+    // released at column 8, row 4, counted from 1.
+    take_written(cx, handle, &factory, "\x1b[<8;6;2M\x1b[<8;8;4m").await;
+
+    in_frame(cx, handle, |window, cx| {
+        let (from, to) = name_column(window, &factory);
+        let shift_alt = gpui_kit::Modifiers {
+            shift: true,
+            alt: true,
+            ..Default::default()
+        };
+        drag_with(window, from, to, shift_alt, cx);
+    });
+    assert_eq!(copied(cx, handle).as_deref(), Some("NAM\nweb\ndb"));
+    assert_eq!(factory.written_text(), "");
+}
+
 #[gpui_kit::test]
 async fn programs_that_ask_for_the_mouse_hear_clicks_and_the_wheel(cx: &mut TestAppContext) {
     // 1000: clicks, 1006: SGR encoding.

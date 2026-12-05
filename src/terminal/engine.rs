@@ -2378,6 +2378,23 @@ mod tests {
     }
 
     #[test]
+    fn a_block_selection_copies_the_same_columns_of_each_line() {
+        let mut term = test_term(12, 3);
+        feed(&mut term, b"ID   NAME\r\n7f2  web\r\n3a9  db");
+        term.selection = Some(Selection::new(
+            SelectionType::Block,
+            Point::new(Line(0), Column(5)),
+            Side::Left,
+        ));
+        term.selection
+            .as_mut()
+            .unwrap()
+            .update(Point::new(Line(2), Column(7)), Side::Right);
+        // A line shorter than the block brings no trailing blanks.
+        assert_eq!(term.selection_to_string().as_deref(), Some("NAM\nweb\ndb"));
+    }
+
+    #[test]
     fn selected_text_preserves_cjk_and_joins_soft_wrapped_lines() {
         let mut term = test_term(4, 2);
         feed(&mut term, "ab你cd".as_bytes());
