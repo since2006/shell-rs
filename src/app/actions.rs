@@ -43,6 +43,14 @@ gpui_kit::actions!(
         ImportSshConfig,
         /// Open the import dialog for the hosts `~/.ssh/known_hosts` names.
         ImportKnownHosts,
+        /// Open the import dialog for Tabby's profiles.
+        ImportTabby,
+        /// Open the import dialog for Xshell's sessions.
+        ImportXshell,
+        /// Open the import dialog for MobaXterm's sessions.
+        ImportMobaXterm,
+        /// Open the import dialog for SecureCRT's sessions.
+        ImportSecureCrt,
         /// Open a new local login-shell terminal.
         NewLocalTerminal,
         /// Start 命令广播, which turns terminal tab marks into checkboxes,

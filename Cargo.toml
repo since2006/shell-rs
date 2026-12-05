@@ -151,6 +151,8 @@ zmodem2 = "=0.7.3"
 # 显示或隐藏 ShellRS, the shortcut that works in any app: the system's
 # hot keys (Carbon on macOS, RegisterHotKey on Windows, X11 on Linux).
 global-hotkey = "0.9"
+# 导入主机 from Tabby, whose config is YAML: read as a tree, no serde.
+yaml-rust2 = { version = "0.13", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 # `access(2)`: whether the folder ShellRS runs from can take its update.

@@ -24,7 +24,7 @@ use crate::i18n::{UiLocale, t, tn};
 use crate::shared::{dismiss_form_error, form_error_notification};
 
 use super::super::host_dialog::credential_option;
-use super::super::{HostStore, join_sentences};
+use super::super::{CredentialKind, HostStore, KindLabel as _, ProtocolKind, join_sentences};
 use super::plan::refresh_rows;
 use super::{
     ImportLoad, ImportRow, ImportSource, RowAuth, apply_import, import_rows, plan_import,
@@ -68,10 +68,7 @@ pub fn open_import_dialog(
         let viewport = window.viewport_size();
         let return_focus = return_focus.clone();
         dialog
-            .title(match source {
-                ImportSource::SshConfig => t!("host.import.title.ssh_config"),
-                ImportSource::KnownHosts => t!("host.import.title.known_hosts"),
-            })
+            .title(title(source))
             .w(rems(72.)
                 .to_pixels(window.rem_size())
                 .min(viewport.width * 0.94))
@@ -221,16 +218,15 @@ impl ImportDialog {
         cx.notify();
     }
 
-    /// Read another file of the same kind, picked with the system's picker.
+    /// Read another file (or folder) of the same kind, picked with the
+    /// system's picker.
     fn choose_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = self.source.is_folder();
         let receiver = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
+            files: !folder,
+            directories: folder,
             multiple: false,
-            prompt: Some(match self.source {
-                ImportSource::SshConfig => t!("host.import.choose_prompt.ssh_config"),
-                ImportSource::KnownHosts => t!("host.import.choose_prompt.known_hosts"),
-            }),
+            prompt: Some(choose_prompt(self.source)),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = receiver.await else {
@@ -311,6 +307,11 @@ impl ImportDialog {
             (t!("host.auth.password"), RowAuth::Password),
         ];
         let store = self.store.read(cx);
+        // A Telnet host logs in with a password or none: no key.
+        let telnet = self
+            .rows
+            .get(ix)
+            .is_some_and(|row| row.candidate.protocol == ProtocolKind::Telnet);
         if let Some(path) = self
             .rows
             .get(ix)
@@ -322,12 +323,18 @@ impl ImportDialog {
                 .unwrap_or_default();
             choices.push((t!("host.import.auth.new_key", name = name), RowAuth::NewKey));
         }
-        choices.extend(store.credentials().iter().map(|credential| {
-            (
-                credential_option(credential, store.key_dir()),
-                RowAuth::Credential(credential.id),
-            )
-        }));
+        choices.extend(
+            store
+                .credentials()
+                .iter()
+                .filter(|credential| !telnet || credential.kind == CredentialKind::Password)
+                .map(|credential| {
+                    (
+                        credential_option(credential, store.key_dir()),
+                        RowAuth::Credential(credential.id),
+                    )
+                }),
+        );
         choices
     }
 
@@ -418,10 +425,7 @@ impl ImportDialog {
     }
 
     fn render_note(&self, cx: &App) -> impl IntoElement {
-        let mut sentences = vec![match self.source {
-            ImportSource::SshConfig => t!("host.import.note.ssh_config"),
-            ImportSource::KnownHosts => t!("host.import.note.known_hosts"),
-        }];
+        let mut sentences = vec![note(self.source)];
         if let LoadState::Loaded { hashed } = self.state
             && hashed > 0
         {
@@ -438,13 +442,7 @@ impl ImportDialog {
     }
 
     fn render_source(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let path = match &self.path {
-            Some(path) => path.to_string_lossy().into_owned(),
-            None => match self.source {
-                ImportSource::SshConfig => "~/.ssh/config".to_string(),
-                ImportSource::KnownHosts => "~/.ssh/known_hosts".to_string(),
-            },
-        };
+        let path = self.shown_path();
         let source = t!("host.import.source", path = path);
         let mut counts = Vec::new();
         if matches!(self.state, LoadState::Loaded { .. }) {
@@ -480,7 +478,10 @@ impl ImportDialog {
                         Button::new("import-choose-file")
                             .outline()
                             .small()
-                            .label(t!("host.import.choose_file"))
+                            .label(match self.source.is_folder() {
+                                true => t!("host.import.choose_folder"),
+                                false => t!("host.import.choose_file"),
+                            })
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.choose_file(window, cx)),
                             ),
@@ -637,15 +638,35 @@ impl ImportDialog {
             .child(status)
             .into_any_element();
         let full_address = row.candidate.address.clone();
-        let address = div()
+        let protocol =
+            (row.candidate.protocol != ProtocolKind::Ssh).then(|| row.candidate.protocol.label());
+        let address = h_flex()
             .id(("import-address", ix))
             .test_support()
-            .aria_label(row.candidate.address.clone())
-            .truncate()
-            .font_family(theme.mono_font_family.clone())
-            .when(row.existing, |address| address.text_color(muted))
+            .aria_label(match &protocol {
+                Some(protocol) => format!("{} {protocol}", row.candidate.address),
+                None => row.candidate.address.clone(),
+            })
+            .min_w_0()
+            .gap_1()
             .tooltip(move |window, cx| Tooltip::new(full_address.clone()).build(window, cx))
-            .child(row.candidate.address.clone())
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(theme.mono_font_family.clone())
+                    .when(row.existing, |address| address.text_color(muted))
+                    .child(row.candidate.address.clone()),
+            )
+            .when_some(protocol, |address, protocol| {
+                address.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(protocol),
+                )
+            })
             .into_any_element();
         let port = div()
             .font_family(theme.mono_font_family.clone())
@@ -687,22 +708,9 @@ impl ImportDialog {
             .min(rems(26.).to_pixels(rem));
         let placeholder = match &self.state {
             LoadState::Loading => Some(t!("host.import.loading")),
-            LoadState::Missing => Some(t!(
-                "host.import.missing",
-                path = self
-                    .path
-                    .as_ref()
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| match self.source {
-                        ImportSource::SshConfig => "~/.ssh/config".to_string(),
-                        ImportSource::KnownHosts => "~/.ssh/known_hosts".to_string(),
-                    })
-            )),
+            LoadState::Missing => Some(t!("host.import.missing", path = self.shown_path())),
             LoadState::Failed(error) => Some(t!("host.import.failed", error = error)),
-            LoadState::Loaded { .. } if self.rows.is_empty() => Some(match self.source {
-                ImportSource::SshConfig => t!("host.import.empty.ssh_config"),
-                ImportSource::KnownHosts => t!("host.import.empty.known_hosts"),
-            }),
+            LoadState::Loaded { .. } if self.rows.is_empty() => Some(empty(self.source)),
             LoadState::Loaded { .. } => None,
         };
         let theme = cx.theme();
@@ -825,6 +833,66 @@ fn auth_menu(
         );
     }
     menu
+}
+
+impl ImportDialog {
+    /// The file or folder read, for the dialog to name.
+    fn shown_path(&self) -> String {
+        match &self.path {
+            Some(path) => path.to_string_lossy().into_owned(),
+            None => match self.source {
+                ImportSource::SshConfig => "~/.ssh/config".to_string(),
+                ImportSource::KnownHosts => "~/.ssh/known_hosts".to_string(),
+                _ => String::new(),
+            },
+        }
+    }
+}
+
+fn title(source: ImportSource) -> SharedString {
+    match source {
+        ImportSource::SshConfig => t!("host.import.title.ssh_config"),
+        ImportSource::KnownHosts => t!("host.import.title.known_hosts"),
+        ImportSource::Tabby => t!("host.import.title.tabby"),
+        ImportSource::Xshell => t!("host.import.title.xshell"),
+        ImportSource::MobaXterm => t!("host.import.title.mobaxterm"),
+        ImportSource::SecureCrt => t!("host.import.title.securecrt"),
+    }
+}
+
+/// What the source's file holds and what is left out of it.
+fn note(source: ImportSource) -> SharedString {
+    match source {
+        ImportSource::SshConfig => t!("host.import.note.ssh_config"),
+        ImportSource::KnownHosts => t!("host.import.note.known_hosts"),
+        ImportSource::Tabby => t!("host.import.note.tabby"),
+        ImportSource::Xshell => t!("host.import.note.xshell"),
+        ImportSource::MobaXterm => t!("host.import.note.mobaxterm"),
+        ImportSource::SecureCrt => t!("host.import.note.securecrt"),
+    }
+}
+
+fn choose_prompt(source: ImportSource) -> SharedString {
+    match source {
+        ImportSource::SshConfig => t!("host.import.choose_prompt.ssh_config"),
+        ImportSource::KnownHosts => t!("host.import.choose_prompt.known_hosts"),
+        ImportSource::Tabby => t!("host.import.choose_prompt.tabby"),
+        ImportSource::Xshell => t!("host.import.choose_prompt.xshell"),
+        ImportSource::MobaXterm => t!("host.import.choose_prompt.mobaxterm"),
+        ImportSource::SecureCrt => t!("host.import.choose_prompt.securecrt"),
+    }
+}
+
+/// What the table says when the file names no host.
+fn empty(source: ImportSource) -> SharedString {
+    match source {
+        ImportSource::SshConfig => t!("host.import.empty.ssh_config"),
+        ImportSource::KnownHosts => t!("host.import.empty.known_hosts"),
+        ImportSource::Tabby => t!("host.import.empty.tabby"),
+        ImportSource::Xshell => t!("host.import.empty.xshell"),
+        ImportSource::MobaXterm => t!("host.import.empty.mobaxterm"),
+        ImportSource::SecureCrt => t!("host.import.empty.securecrt"),
+    }
 }
 
 /// What a row's name field shows while empty: the host is then named

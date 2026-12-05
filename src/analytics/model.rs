@@ -123,13 +123,18 @@ pub enum Counter {
     ImportSshConfig,
     /// Hosts imported from `~/.ssh/known_hosts`, once per import.
     ImportKnownHosts,
+    /// Hosts imported from another client, once per import.
+    ImportTabby,
+    ImportXshell,
+    ImportMobaXterm,
+    ImportSecureCrt,
     /// A project's terminal opened from 项目 (not the ones a launch
     /// opens again).
     ProjectTerminal,
 }
 
 impl Counter {
-    pub const ALL: [Counter; 64] = [
+    pub const ALL: [Counter; 68] = [
         Self::Ssh,
         Self::SshJump,
         Self::SshProxy,
@@ -193,6 +198,10 @@ impl Counter {
         Self::ExternalCliOff,
         Self::ImportSshConfig,
         Self::ImportKnownHosts,
+        Self::ImportTabby,
+        Self::ImportXshell,
+        Self::ImportMobaXterm,
+        Self::ImportSecureCrt,
         Self::ProjectTerminal,
     ];
 
@@ -261,6 +270,10 @@ impl Counter {
             Self::ExternalCliOff => "external_cli_off",
             Self::ImportSshConfig => "import_ssh_config",
             Self::ImportKnownHosts => "import_known_hosts",
+            Self::ImportTabby => "import_tabby",
+            Self::ImportXshell => "import_xshell",
+            Self::ImportMobaXterm => "import_mobaxterm",
+            Self::ImportSecureCrt => "import_securecrt",
             Self::ProjectTerminal => "project_terminal",
         }
     }

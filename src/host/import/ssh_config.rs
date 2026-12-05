@@ -124,6 +124,8 @@ impl SshConfig {
                 .and_then(|identity| identity_path(&identity, home, local_user, &address, &user));
             hosts.push(ImportCandidate {
                 name,
+                group: String::new(),
+                protocol: crate::host::ProtocolKind::Ssh,
                 address,
                 port,
                 user,
@@ -214,7 +216,8 @@ fn include_items(patterns: &[String], includes: &Includes) -> Vec<Item> {
             None => includes.ssh_dir.join(pattern),
         };
         for path in expand_glob(&pattern) {
-            if let Ok(text) = read_capped(&path) {
+            if let Ok(bytes) = read_capped(&path) {
+                let text = String::from_utf8_lossy(&bytes);
                 items.extend(parse_items(&text, Some(&nested)));
             }
         }

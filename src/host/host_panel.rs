@@ -24,8 +24,9 @@ use crate::app::{
     CatalogIcon, CollapseAllGroups, CollapseSelectedGroup, ConnectGroup, ConnectHost,
     ConnectSelected, CopyHostAddress, CopyHostId, DeleteGroup, DeleteHost, DuplicateHost, EditHost,
     ExpandAllGroups, ExpandSelectedGroup, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportKnownHosts,
-    ImportSshConfig, MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer,
-    RenameGroup, SelectNextHostRow, SelectPreviousHostRow, ToggleHostDetails,
+    ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell, MoveHostNode,
+    NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer, RenameGroup, SelectNextHostRow,
+    SelectPreviousHostRow, ToggleHostDetails,
 };
 
 use crate::i18n::{UiLocale, t, tn};
@@ -1292,17 +1293,37 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
 }
 
 /// The import commands, one per source: under the blank space's menu and
-/// in the dock's 「…」 menu while the host list shows.
+/// in the dock's 「…」 menu while the host list shows. OpenSSH's files
+/// first, then the other clients'.
 pub fn import_menu_items(menu: PopupMenu) -> PopupMenu {
-    menu.menu_with_icon(
+    let import = |menu: PopupMenu, label, action: Box<dyn Action>| {
+        menu.menu_with_icon(label, Icon::new(CatalogIcon::Import), action)
+    };
+    let menu = import(
+        menu,
         t!("host.menu.import_ssh_config"),
-        Icon::new(CatalogIcon::Import),
         Box::new(ImportSshConfig),
-    )
-    .menu_with_icon(
+    );
+    let menu = import(
+        menu,
         t!("host.menu.import_known_hosts"),
-        Icon::new(CatalogIcon::Import),
         Box::new(ImportKnownHosts),
+    );
+    let menu = import(
+        menu.separator(),
+        t!("host.menu.import_tabby"),
+        Box::new(ImportTabby),
+    );
+    let menu = import(menu, t!("host.menu.import_xshell"), Box::new(ImportXshell));
+    let menu = import(
+        menu,
+        t!("host.menu.import_mobaxterm"),
+        Box::new(ImportMobaXterm),
+    );
+    import(
+        menu,
+        t!("host.menu.import_securecrt"),
+        Box::new(ImportSecureCrt),
     )
 }
 

@@ -10,7 +10,8 @@ use crate::i18n::t;
 
 use super::super::{
     AuthKind, CredentialDraft, CredentialId, CredentialKind, DEFAULT_USER, ErrorMessage as _,
-    GroupPathError, HostDraft, HostDraftError, HostStore, ProxyCommandSettings, Route, read_small,
+    GroupPathError, HostDraft, HostDraftError, HostStore, Protocol, ProtocolKind,
+    ProxyCommandSettings, Route, TelnetSettings, read_small,
 };
 use super::{ImportCandidate, ImportScan};
 
@@ -49,18 +50,19 @@ impl ImportRow {
 }
 
 /// The rows a scan gives, with their defaults: hosts already saved are
-/// left out of the selection, and a host with a key file of its own logs
-/// in with a key credential, else without a password.
+/// left out of the selection, each is in the group the source had it in,
+/// and a host with a key file of its own logs in with a key credential,
+/// else without a password.
 pub fn import_rows(scan: &ImportScan, store: &HostStore) -> Vec<ImportRow> {
     scan.candidates
         .iter()
         .map(|candidate| {
-            let existing = is_saved(store, &candidate.address, candidate.port);
+            let existing = is_saved(store, candidate);
             ImportRow {
                 candidate: candidate.clone(),
                 selected: !existing,
                 name: candidate.name.clone(),
-                group: String::new(),
+                group: candidate.group.clone(),
                 user: candidate.user.clone(),
                 auth: default_auth(candidate, store),
                 existing,
@@ -74,7 +76,7 @@ pub fn import_rows(scan: &ImportScan, store: &HostStore) -> Vec<ImportRow> {
 /// deleted meanwhile leaves its rows without a password.
 pub fn refresh_rows(rows: &mut [ImportRow], store: &HostStore) {
     for row in rows {
-        let existing = is_saved(store, &row.candidate.address, row.candidate.port);
+        let existing = is_saved(store, &row.candidate);
         if existing && !row.existing {
             row.selected = false;
         }
@@ -87,14 +89,20 @@ pub fn refresh_rows(rows: &mut [ImportRow], store: &HostStore) {
     }
 }
 
-/// Whether a saved SSH host is at this address (any case) and port.
-fn is_saved(store: &HostStore, address: &str, port: u16) -> bool {
+/// Whether a saved host of the candidate's protocol is at its address (any
+/// case) and port.
+fn is_saved(store: &HostStore, candidate: &ImportCandidate) -> bool {
     store.hosts().iter().any(|host| {
-        host.is_ssh() && host.port == port && host.address.eq_ignore_ascii_case(address)
+        host.protocol.kind() == candidate.protocol
+            && host.port == candidate.port
+            && host.address.eq_ignore_ascii_case(&candidate.address)
     })
 }
 
 fn default_auth(candidate: &ImportCandidate, store: &HostStore) -> RowAuth {
+    if candidate.protocol == ProtocolKind::Telnet {
+        return RowAuth::NoPassword;
+    }
     match &candidate.identity {
         Some(path) => match saved_key(store, path, &candidate.user) {
             Some(id) => RowAuth::Credential(id),
@@ -200,9 +208,10 @@ pub fn plan_import(rows: &[ImportRow], store: &HostStore) -> Result<ImportPlan, 
     let mut new_keys: HashMap<(PathBuf, String), usize> = HashMap::new();
     for row in rows.iter().filter(|row| row.will_import()) {
         let candidate = &row.candidate;
-        if is_saved(store, &candidate.address, candidate.port) {
+        if is_saved(store, candidate) {
             continue;
         }
+        let telnet = candidate.protocol == ProtocolKind::Telnet;
         let shown_name = match row.name.trim() {
             "" => candidate.address.clone(),
             name => name.to_string(),
@@ -213,14 +222,24 @@ pub fn plan_import(rows: &[ImportRow], store: &HostStore) -> Result<ImportPlan, 
                 name: shown_name.clone(),
                 error,
             })?;
-        let user = login_user(&row.user);
+        // A Telnet host may have no user: it logs in by what its terminal
+        // shows.
+        let user = match telnet {
+            true => row.user.trim().to_string(),
+            false => login_user(&row.user),
+        };
         let (auth, login) = match row.auth {
             RowAuth::NoPassword => (AuthKind::NoPassword, Login::Own),
             RowAuth::Password => (AuthKind::Password, Login::Own),
-            RowAuth::Credential(id) if store.credential(id).is_some() => {
+            RowAuth::Credential(id)
+                if store.credential(id).is_some_and(|credential| {
+                    !telnet || credential.kind == CredentialKind::Password
+                }) =>
+            {
                 (AuthKind::default(), Login::Saved(id))
             }
             RowAuth::Credential(_) => (AuthKind::NoPassword, Login::Own),
+            RowAuth::NewKey if telnet => (AuthKind::NoPassword, Login::Own),
             RowAuth::NewKey => match &candidate.identity {
                 Some(path) => match saved_key(store, path, &user) {
                     Some(id) => (AuthKind::default(), Login::Saved(id)),
@@ -246,7 +265,9 @@ pub fn plan_import(rows: &[ImportRow], store: &HostStore) -> Result<ImportPlan, 
             auth,
             None,
         );
-        if let Some(command) = &candidate.proxy_command {
+        if telnet {
+            draft.protocol = Protocol::Telnet(TelnetSettings::default());
+        } else if let Some(command) = &candidate.proxy_command {
             draft = draft.with_route(Route::ProxyCommand(ProxyCommandSettings::new(
                 command.as_str(),
             )));
@@ -360,6 +381,8 @@ mod tests {
     fn candidate(name: &str, address: &str, identity: Option<&str>) -> ImportCandidate {
         ImportCandidate {
             name: name.into(),
+            group: String::new(),
+            protocol: ProtocolKind::Ssh,
             address: address.into(),
             port: 22,
             user: "deploy".into(),
@@ -511,6 +534,59 @@ mod tests {
             ImportError::Group { name, .. } if name == "10.0.0.2"
         ));
         assert!(error.message().contains("10.0.0.2"));
+    }
+
+    /// Another client's Telnet session: a Telnet host, in the group the
+    /// client had it in, logging in by what its terminal shows. An SSH host
+    /// at the same address and port is not it.
+    #[test]
+    fn a_telnet_session_is_imported_as_telnet_in_its_group() {
+        let mut store = HostStore::empty();
+        store.insert_unnotified(HostDraft::new(
+            "ssh",
+            "192.168.1.1",
+            23,
+            "root",
+            AuthKind::Password,
+            None,
+        ));
+        let telnet = ImportCandidate {
+            group: "机房/交换机".into(),
+            protocol: ProtocolKind::Telnet,
+            port: 23,
+            user: String::new(),
+            ..candidate("core", "192.168.1.1", None)
+        };
+        let mut rows = import_rows(&scan(vec![telnet]), &store);
+        assert!(!rows[0].existing);
+        assert_eq!(rows[0].group, "机房/交换机");
+        assert_eq!(rows[0].auth, RowAuth::NoPassword);
+        // A key is no way for it to log in.
+        rows[0].auth = RowAuth::NewKey;
+        let plan = plan_import(&rows, &store).unwrap();
+        let [entry] = &plan.entries[..] else {
+            panic!("one host: {:?}", plan.entries);
+        };
+        assert_eq!(
+            entry.draft.protocol,
+            Protocol::Telnet(TelnetSettings::default())
+        );
+        assert_eq!(entry.draft.user.as_ref(), "");
+        assert_eq!(entry.draft.auth, AuthKind::NoPassword);
+        assert_eq!(entry.group, "机房/交换机");
+        assert!(plan.credentials.is_empty());
+
+        // Once there is a Telnet host there, it is.
+        store.insert_unnotified(plan.entries[0].draft.clone());
+        let rows = import_rows(
+            &scan(vec![ImportCandidate {
+                protocol: ProtocolKind::Telnet,
+                port: 23,
+                ..candidate("core", "192.168.1.1", None)
+            }]),
+            &store,
+        );
+        assert!(rows[0].existing);
     }
 
     #[test]

@@ -86,7 +86,7 @@ fn read_capped(path: &str) -> io::Result<Vec<u8>> {
 /// The text of a session file: UTF-16, as Xshell writes them, or UTF-8,
 /// with or without a byte order mark; or else the ANSI code page of a
 /// Chinese Windows, which OSMS may write in.
-fn decode(bytes: &[u8]) -> String {
+pub(crate) fn decode(bytes: &[u8]) -> String {
     let (encoding, mark) = Encoding::for_bom(bytes).unwrap_or_else(|| match bytes {
         // UTF-16 without the mark: the `[` the file starts with, and a
         // zero byte beside it.
@@ -164,7 +164,7 @@ impl SshLink {
 
 /// The first `key` in `[section]`, as Windows reads an INI file: names in
 /// any case, the value up to the line's end, `=` and `#` included.
-fn value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
+pub(crate) fn value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let mut inside = false;
     for line in text.lines().map(str::trim) {
         if let Some(name) = line

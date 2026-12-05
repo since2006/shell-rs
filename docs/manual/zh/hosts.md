@@ -83,13 +83,18 @@ sidebar:
 
 ## 导入主机
 
-**导入主机**：主机列表标题栏的「…」菜单和列表空白处的右键菜单里有「从 ~/.ssh/config 导入…」和「从 ~/.ssh/known_hosts 导入…」，把 OpenSSH 已经知道的主机一次加进来。对话框先列出文件里的主机，勾选、改好后点「导入 N 台主机」。用户名是 `git` 的和 GitHub、GitLab、Bitbucket、Gitee 等代码托管的地址只用来推拉代码、不能登录，不列出：
+**导入主机**：主机列表标题栏的「…」菜单和列表空白处的右键菜单里有「从 ~/.ssh/config 导入…」和「从 ~/.ssh/known_hosts 导入…」，把 OpenSSH 已经知道的主机一次加进来；还有「从 Tabby 导入…」「从 Xshell 导入…」「从 MobaXterm 导入…」「从 SecureCRT 导入…」，把在别的客户端里配好的主机连同分组搬过来。对话框先列出文件里的主机，勾选、改好后点「导入 N 台主机」。用户名是 `git` 的和 GitHub、GitLab、Bitbucket、Gitee 等代码托管的地址只用来推拉代码、不能登录，不列出：
 
 - **~/.ssh/config**：每个 `Host` 行里写明的名称是一台主机（带 `*`、`?` 的通配符和 `!` 开头的不算），名称就是它的名字。设置按 `ssh -G` 的规则取：所有适用的块（含通配符的 `Host *`）按文件顺序看，每项取第一次出现的值。读 `HostName`、`Port`、`User`、`IdentityFile`（第一个），没写 `User` 时用本机当前用户名。`Include` 会读进来（相对路径在 `~/.ssh` 下，支持通配符）。`Match` 块不读（`Match all` 除外）。`ProxyCommand` 照样导入，成为主机的「代理命令」（`ProxyCommand none` 算没有）；`ProxyJump` 不导入，这些主机按直接连接导入，跳板要导入后在主机对话框里配。地址、端口和用户名都相同的几个名称只算一台。
 - **~/.ssh/known_hosts**：列出连接过的主机，同一台主机的几种密钥只算一台，`[地址]:端口` 读出端口。文件里没有用户名，都填 `root`。经过哈希的记录（`|1|` 开头，Ubuntu、Debian 默认这样存）读不出地址，对话框里写明有几条。主机密钥不会拷进 ShellRS 自己的主机信任文件，第一次连接仍会问是否信任。
-- **每一行**：名称、分组、用户名可以改。分组写 `生产/华东` 这样的路径，不存在就新建，同一个新路径只建一组；留空不属于分组。「状态」列写「新增」；地址和端口都相同的主机已经保存过时写「已存在」、这一行不能勾选，导入从不修改已有的主机。
+- **Tabby**：读 Tabby 的配置文件 `config.yaml`（macOS 在 `~/Library/Application Support/tabby/`，Windows 在 `%APPDATA%\tabby\`，Linux 在 `~/.config/tabby/`）里的 SSH 和 Telnet 配置：名称、地址、端口、用户名、私钥文件（第一个本机存在的）和代理命令，所在的分组（套在别的分组里的写成 `生产/华东` 这样的路径）。模板和 Tabby 自带的配置不列出。
+- **Xshell**：读会话文件夹（默认 `文档\NetSarang Computer\<版本>\Xshell\Sessions`，找 8、7、6 里最新的那个）里的 `.xsh` 会话，子文件夹就是分组；只读 SSH 和 Telnet 会话的地址、端口和用户名。Xshell 用它自己的用户密钥登录的会话，要导入后另配私钥凭据。从 Windows 搬到 Mac 或 Linux 时，把整个 `Sessions` 文件夹拷过去，再用「选择文件夹…」选它。
+- **MobaXterm**：读 `MobaXterm.ini`（安装版在 `%APPDATA%\MobaXterm\`，便携版在程序旁边），或在 MobaXterm 里导出的会话文件（`.mxtsessions`），会话所在的文件夹就是分组；读 SSH 会话的地址、端口、用户名和私钥文件，Telnet 会话的地址和端口。
+- **SecureCRT**：读会话文件夹（Windows 在 `%APPDATA%\VanDyke\Config\Sessions`，macOS 在 `~/Library/Application Support/VanDyke/SecureCRT/Config/Sessions`，Linux 在 `~/.vandyke/SecureCRT/Config/Sessions`），一个会话一个 `.ini` 文件，子文件夹就是分组；读 SSH2、SSH1 和 Telnet 会话的地址、端口、用户名和私钥文件。
+- **别的客户端都不导入的**：密码（它们加密保存，或存在自己的密码库、系统钥匙串里，读不出来），导入后默认「无密码」，连接时输入，或在「认证」里选「密码」、凭据；跳板，同 `~/.ssh/config` 的 `ProxyJump`；RDP、VNC、FTP、串口等别的会话。Telnet 会话导成 Telnet 主机，不设自动登录，「地址」后面写着「Telnet」，「认证」里只有「无密码」「密码」和密码凭据。
+- **每一行**：名称、分组、用户名可以改。分组写 `生产/华东` 这样的路径，不存在就新建，同一个新路径只建一组；留空不属于分组。从别的客户端导入时，分组预先填好它在那边所在的分组。「状态」列写「新增」；同一种协议、地址和端口都相同的主机已经保存过时写「已存在」、这一行不能勾选，导入从不修改已有的主机。
 - **认证**：`IdentityFile` 指向本机存在的私钥、又不是默认私钥（`~/.ssh/id_ed25519`、`id_ecdsa`、`id_rsa`）时，这一行用密钥凭据：已有同一私钥、同一用户名的凭据就用它，否则导入时新建一条「本机文件」凭据（名称是私钥的文件名，几行共用一个私钥和用户名时只建一条），私钥复制一份进数据目录的 `keys/`；再导入同一个私钥文件时认得出这份副本，不会重复建凭据。其余默认「无密码」（会试 SSH Agent 和默认私钥）。每行的「认证」下拉也能改成「密码」或别的凭据；选了已有凭据时用户名取自凭据。
-- **选择文件…**：读别处的同类文件，`Include` 的相对路径仍在 `~/.ssh` 下。macOS 的选择框里按 ⌘⇧. 显示 `.ssh` 这样的隐藏文件夹。
+- **选择文件…**（Xshell、SecureCRT 是「选择文件夹…」）：读别处的同类文件，`Include` 的相对路径仍在 `~/.ssh` 下。macOS 的选择框里按 ⌘⇧. 显示 `.ssh` 这样的隐藏文件夹。
 
 ## Telnet 主机
 

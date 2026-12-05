@@ -634,6 +634,18 @@ host.menu.import_ssh_config:
 host.menu.import_known_hosts:
   zh-CN: 从 ~/.ssh/known_hosts 导入…
   en: Import from ~/.ssh/known_hosts…
+host.menu.import_tabby:
+  zh-CN: 从 Tabby 导入…
+  en: Import from Tabby…
+host.menu.import_xshell:
+  zh-CN: 从 Xshell 导入…
+  en: Import from Xshell…
+host.menu.import_mobaxterm:
+  zh-CN: 从 MobaXterm 导入…
+  en: Import from MobaXterm…
+host.menu.import_securecrt:
+  zh-CN: 从 SecureCRT 导入…
+  en: Import from SecureCRT…
 host.menu.connect_group:
   zh-CN: 连接组内主机
   en: Connect all in group
@@ -973,12 +985,36 @@ host.import.title.ssh_config:
 host.import.title.known_hosts:
   zh-CN: 从 ~/.ssh/known_hosts 导入
   en: Import from ~/.ssh/known_hosts
+host.import.title.tabby:
+  zh-CN: 从 Tabby 导入
+  en: Import from Tabby
+host.import.title.xshell:
+  zh-CN: 从 Xshell 导入
+  en: Import from Xshell
+host.import.title.mobaxterm:
+  zh-CN: 从 MobaXterm 导入
+  en: Import from MobaXterm
+host.import.title.securecrt:
+  zh-CN: 从 SecureCRT 导入
+  en: Import from SecureCRT
 host.import.note.ssh_config:
   zh-CN: 列出 Host 行里写明名称的主机，通配符条目里的设置会带上。ProxyCommand 照样导入；ProxyJump 不导入，这些主机按直接连接导入；Match 块不读。
   en: Lists the hosts named on Host lines, with the settings of the wildcard entries that match them. ProxyCommand is imported; ProxyJump isn’t, so those hosts connect directly. Match blocks are skipped.
 host.import.note.known_hosts:
   zh-CN: 列出连接过的主机。known_hosts 里没有用户名，都填 root。
   en: Lists the hosts you’ve connected to. known_hosts has no usernames, so each one is set to root.
+host.import.note.tabby:
+  zh-CN: 列出 Tabby 配置文件里的 SSH 和 Telnet 配置，连同分组、私钥文件和代理命令。密码存在 Tabby 的密码库或系统钥匙串里，读不到，连接时再输入；跳板不导入。
+  en: Lists the SSH and Telnet profiles in Tabby’s config file, with their groups, key files and proxy commands. Passwords are in Tabby’s vault or the system keychain and can’t be read, so you enter them when connecting. Jump hosts aren’t imported.
+host.import.note.xshell:
+  zh-CN: 列出会话文件夹里的 SSH 和 Telnet 会话（.xsh），子文件夹是分组。Xshell 加密保存的密码和它自己的用户密钥读不到，连接时再输入密码，或改用凭据。
+  en: Lists the SSH and Telnet sessions (.xsh) in the sessions folder, with its subfolders as groups. Xshell’s encrypted passwords and its own user keys can’t be read, so you enter passwords when connecting, or choose a credential.
+host.import.note.mobaxterm:
+  zh-CN: 列出 MobaXterm.ini 或导出的 .mxtsessions 里的 SSH 和 Telnet 会话，文件夹是分组。密码在 MobaXterm 加密的密码库里，读不到，连接时再输入。
+  en: Lists the SSH and Telnet sessions in MobaXterm.ini or an exported .mxtsessions file, with their folders as groups. Passwords are in MobaXterm’s encrypted store and can’t be read, so you enter them when connecting.
+host.import.note.securecrt:
+  zh-CN: 列出会话文件夹里的 SSH 和 Telnet 会话，子文件夹是分组，连同私钥文件。SecureCRT 加密保存的密码读不到，连接时再输入。
+  en: Lists the SSH and Telnet sessions in the sessions folder, with its subfolders as groups and their key files. SecureCRT’s encrypted passwords can’t be read, so you enter them when connecting.
 host.import.note.hashed.one:
   en: "%{count} hashed entry can’t be read."
 host.import.note.hashed.other:
@@ -990,12 +1026,27 @@ host.import.source:
 host.import.choose_file:
   zh-CN: 选择文件…
   en: Choose file…
+host.import.choose_folder:
+  zh-CN: 选择文件夹…
+  en: Choose folder…
 host.import.choose_prompt.ssh_config:
   zh-CN: 选择 OpenSSH 配置文件
   en: Choose an OpenSSH config file
 host.import.choose_prompt.known_hosts:
   zh-CN: 选择 known_hosts 文件
   en: Choose a known_hosts file
+host.import.choose_prompt.tabby:
+  zh-CN: 选择 Tabby 的配置文件（config.yaml）
+  en: Choose Tabby’s config file (config.yaml)
+host.import.choose_prompt.xshell:
+  zh-CN: 选择 Xshell 的会话文件夹（Sessions）
+  en: Choose Xshell’s sessions folder (Sessions)
+host.import.choose_prompt.mobaxterm:
+  zh-CN: 选择 MobaXterm.ini 或导出的会话文件（.mxtsessions）
+  en: Choose MobaXterm.ini or an exported sessions file (.mxtsessions)
+host.import.choose_prompt.securecrt:
+  zh-CN: 选择 SecureCRT 的会话文件夹（Sessions）
+  en: Choose SecureCRT’s sessions folder (Sessions)
 host.import.count.found.one:
   en: "%{count} host"
 host.import.count.found.other:
@@ -1062,6 +1113,18 @@ host.import.failed:
 host.import.empty.ssh_config:
   zh-CN: 这个文件里没有写明名称的 Host
   en: This file names no hosts
+host.import.empty.tabby:
+  zh-CN: 这个配置文件里没有 SSH 或 Telnet 配置
+  en: This config file has no SSH or Telnet profiles
+host.import.empty.xshell:
+  zh-CN: 这个文件夹里没有 SSH 或 Telnet 会话
+  en: This folder has no SSH or Telnet sessions
+host.import.empty.mobaxterm:
+  zh-CN: 这个文件里没有 SSH 或 Telnet 会话
+  en: This file has no SSH or Telnet sessions
+host.import.empty.securecrt:
+  zh-CN: 这个文件夹里没有 SSH 或 Telnet 会话
+  en: This folder has no SSH or Telnet sessions
 host.import.empty.known_hosts:
   zh-CN: 这个文件里没有读得出的主机
   en: This file has no readable hosts

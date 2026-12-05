@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use shellrs::analytics::{Analytics, Counter, Signal};
-use shellrs::app::{ImportKnownHosts, ImportSshConfig};
+use shellrs::app::{ImportKnownHosts, ImportSshConfig, ImportTabby};
+use shellrs::host::ProtocolKind;
 
 use crate::support::*;
 
@@ -373,4 +374,119 @@ async fn without_a_file_or_a_selection_nothing_can_be_imported(cx: &mut TestAppC
         assert_eq!(window.find(("import-select", 1usize)).checked(), Some(true));
         assert!(enabled(&window.find("commit")));
     });
+}
+
+/// Where the system keeps programs' settings under `home`, as ShellRS
+/// looks for Tabby's there.
+fn config_dir(home: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        home.join("Library").join("Application Support")
+    } else if cfg!(windows) {
+        home.join("AppData").join("Roaming")
+    } else {
+        home.join(".config")
+    }
+}
+
+/// Another client's hosts come in their groups, a Telnet one as Telnet: a
+/// Tabby config read from where Tabby keeps it.
+#[gpui_kit::test]
+async fn tabby_profiles_come_in_their_groups_and_telnet_as_telnet(cx: &mut TestAppContext) {
+    let home = ssh_home(&[]);
+    let tabby = config_dir(home.path()).join("tabby");
+    std::fs::create_dir_all(&tabby).unwrap();
+    std::fs::write(
+        tabby.join("config.yaml"),
+        "\
+version: 3
+profiles:
+  - type: ssh
+    name: web-01
+    group: g-prod
+    options:
+      host: 10.0.1.1
+      user: deploy
+  - type: telnet
+    name: core-switch
+    group: g-prod
+    options:
+      host: 192.168.1.1
+  - type: local
+    name: zsh
+groups:
+  - id: g-prod
+    name: 生产
+",
+    )
+    .unwrap();
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    let signals = report(cx, handle, &workspace);
+    open_import(
+        cx,
+        handle,
+        &workspace,
+        &ssh_dir(&home),
+        Box::new(ImportTabby),
+    )
+    .await;
+
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find(("import-group", 0usize)).value(), Some("生产"));
+        assert_eq!(window.find(("import-group", 1usize)).value(), Some("生产"));
+        assert_eq!(
+            window.find(("import-address", 1usize)).label(),
+            Some("192.168.1.1 Telnet")
+        );
+        assert_eq!(window.find(("import-auth", 1usize)).label(), Some("无密码"));
+        assert_eq!(
+            window.find("import-counts").label(),
+            Some("共 2 台 · 已选 2 台")
+        );
+    });
+    in_frame(cx, handle, |window, cx| window.click("commit", cx));
+    wait_for_dialog_to_close(cx, handle).await;
+
+    cx.update(|cx| {
+        let store = workspace.read(cx).store().read(cx);
+        let hosts: Vec<(String, ProtocolKind, String, String)> = store
+            .hosts()
+            .iter()
+            .map(|host| {
+                (
+                    host.name.to_string(),
+                    host.protocol.kind(),
+                    host.user.to_string(),
+                    host.group
+                        .map(|group| store.group_path(group))
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                (
+                    "web-01".into(),
+                    ProtocolKind::Ssh,
+                    "deploy".into(),
+                    "生产".into()
+                ),
+                (
+                    "core-switch".into(),
+                    ProtocolKind::Telnet,
+                    "".into(),
+                    "生产".into()
+                ),
+            ]
+        );
+        assert_eq!(store.groups().len(), 1);
+    });
+    let counted: Vec<Counter> = signals
+        .try_iter()
+        .filter_map(|signal| match signal {
+            Signal::Count(counter) => Some(counter),
+            _ => None,
+        })
+        .collect();
+    assert!(counted.contains(&Counter::ImportTabby), "{counted:?}");
 }

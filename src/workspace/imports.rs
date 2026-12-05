@@ -8,7 +8,9 @@ use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
 use crate::analytics::Counter;
-use crate::app::{ImportKnownHosts, ImportSshConfig};
+use crate::app::{
+    ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell,
+};
 use crate::host::{ImportOutcome, ImportSource, open_import_dialog};
 use crate::i18n::tn;
 
@@ -31,6 +33,42 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.open_import(ImportSource::KnownHosts, window, cx);
+    }
+
+    pub(super) fn on_import_tabby(
+        &mut self,
+        _: &ImportTabby,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_import(ImportSource::Tabby, window, cx);
+    }
+
+    pub(super) fn on_import_xshell(
+        &mut self,
+        _: &ImportXshell,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_import(ImportSource::Xshell, window, cx);
+    }
+
+    pub(super) fn on_import_mobaxterm(
+        &mut self,
+        _: &ImportMobaXterm,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_import(ImportSource::MobaXterm, window, cx);
+    }
+
+    pub(super) fn on_import_securecrt(
+        &mut self,
+        _: &ImportSecureCrt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_import(ImportSource::SecureCrt, window, cx);
     }
 
     /// Where 导入 reads from: tests point it at a temporary directory.
@@ -68,6 +106,10 @@ impl Workspace {
         self.count(match outcome.source {
             ImportSource::SshConfig => Counter::ImportSshConfig,
             ImportSource::KnownHosts => Counter::ImportKnownHosts,
+            ImportSource::Tabby => Counter::ImportTabby,
+            ImportSource::Xshell => Counter::ImportXshell,
+            ImportSource::MobaXterm => Counter::ImportMobaXterm,
+            ImportSource::SecureCrt => Counter::ImportSecureCrt,
         });
         if outcome.failed {
             return;
