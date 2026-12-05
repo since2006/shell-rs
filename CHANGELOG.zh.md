@@ -4,6 +4,19 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.22-beta.8]
+
+### 新增
+
+- Linux ARM64（aarch64）版：`ShellRS-<版本>-linux-aarch64.AppImage`，和 x64 版一样会自动更新。([#195](https://github.com/since2006/shell-rs/issues/195))
+- Linux 便携版，x64、ARM64 各一个 tar.gz，给运行不了 AppImage 的系统用（不需要 FUSE）：解压后运行 `ShellRS/shellrs`。和 Windows 便携版一样，数据都在程序旁边的 `data` 文件夹里，同样会自动更新。([#195](https://github.com/since2006/shell-rs/issues/195))
+- SFTP 列表里文件右键新增「用默认程序打开」（系统为这类文件设的程序）和「用外部编辑器编辑」（「设置 › SFTP › 打开文件 › 外部编辑器」里设的程序）。远程文件先复制到本机再打开，每次保存自动传回服务器；这期间服务器上的文件被改过时，先问你再覆盖。双击内置编辑器打不开的文件（不是文本）时用默认程序打开。([#168](https://github.com/since2006/shell-rs/issues/168)、[#187](https://github.com/since2006/shell-rs/issues/187))
+
+### 改进
+
+- 右侧栏「历史命令」支持 zsh（包括 oh-my-zsh）和 fish，以前只读 bash 的。默认读登录 shell 的历史文件；主机上有不止一个历史文件时，点列表上方的文件名可以换一个读，这台主机会记住（开着云同步时其他设备也一样）。([#194](https://github.com/since2006/shell-rs/issues/194))
+- 主机没存密码时，连接时输入的密码（或私钥口令）由这个标签记住，直到关掉标签：重新连接、复制会话、从它打开 SFTP 都不再问。只记在内存里，不存进钥匙串。([#156](https://github.com/since2006/shell-rs/issues/156))
+
 ## [0.1.22-beta.7]
 
 ### 新增

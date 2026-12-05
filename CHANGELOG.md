@@ -4,6 +4,19 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.22-beta.8]
+
+### Added
+
+- Linux ARM64 (aarch64) builds: `ShellRS-<version>-linux-aarch64.AppImage`, which updates itself like the x64 one. ([#195](https://github.com/since2006/shell-rs/issues/195))
+- A portable version for Linux, a tar.gz each for x64 and ARM64, for systems that can’t run AppImages (it needs no FUSE): unpack it and run `ShellRS/shellrs`. As with the Windows portable version, its data stays in the `data` folder beside the program, and it updates itself. ([#195](https://github.com/since2006/shell-rs/issues/195))
+- In SFTP, right-click a file for “Open with default app” (the program the system uses for that kind of file) or “Edit in external editor” (the program set in Settings › SFTP › Opening files › External editor). A remote file is copied to this computer and opened there, and each save goes back to the server by itself; if the file changed on the server meanwhile, ShellRS asks before overwriting it. Double-clicking a file the built-in editor can’t open (one that isn’t text) opens it with the default app. ([#168](https://github.com/since2006/shell-rs/issues/168), [#187](https://github.com/since2006/shell-rs/issues/187))
+
+### Improved
+
+- History in the right sidebar now reads zsh (oh-my-zsh included) and fish history as well as bash’s. It reads the login shell’s history file; when a host has more than one, click the file name above the list to read another, and the host remembers your choice (on your other devices too, with sync on). ([#194](https://github.com/since2006/shell-rs/issues/194))
+- When a host has no saved password, the password (or private key passphrase) you type when connecting is remembered by that tab until you close it: reconnecting, “Duplicate session” and opening SFTP from it no longer ask again. It’s kept in memory only, never in the keychain. ([#156](https://github.com/since2006/shell-rs/issues/156))
+
 ## [0.1.22-beta.7]
 
 ### Added
