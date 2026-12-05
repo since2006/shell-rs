@@ -32,37 +32,36 @@ pub(crate) fn unanswered(error: reqwest::Error) -> StoreError {
 }
 
 /// The certificate TLS refused somewhere in `error`'s causes. An
-/// `io::Error` hides the error it carries from `source`, so it is looked
-/// into as well.
+/// `io::Error` hides the error it carries from `source`, so that one is
+/// followed down too, with all of its own causes.
 fn certificate_problem(error: &(dyn std::error::Error + 'static)) -> Option<CertificateProblem> {
+    if let Some(rustls::Error::InvalidCertificate(why)) = error.downcast_ref::<rustls::Error>() {
+        return Some(certificate_refused(why));
+    }
+    if let Some(carried) = error
+        .downcast_ref::<std::io::Error>()
+        .and_then(std::io::Error::get_ref)
+        && let Some(problem) = certificate_problem(carried)
+    {
+        return Some(problem);
+    }
+    certificate_problem(error.source()?)
+}
+
+fn certificate_refused(why: &rustls::CertificateError) -> CertificateProblem {
     use rustls::CertificateError as Why;
 
-    let mut next = Some(error);
-    while let Some(error) = next {
-        let tls = error.downcast_ref::<rustls::Error>().or_else(|| {
-            error
-                .downcast_ref::<std::io::Error>()?
-                .get_ref()?
-                .downcast_ref::<rustls::Error>()
-        });
-        if let Some(rustls::Error::InvalidCertificate(why)) = tls {
-            return Some(match why {
-                Why::UnknownIssuer | Why::BadSignature => CertificateProblem::Untrusted,
-                Why::NotValidForName | Why::NotValidForNameContext { .. } => {
-                    CertificateProblem::WrongName
-                }
-                Why::Expired
-                | Why::ExpiredContext { .. }
-                | Why::NotValidYet
-                | Why::NotValidYetContext { .. } => CertificateProblem::Expired,
-                // The system's own words, not rustls's wrapping of them.
-                Why::Other(said) => CertificateProblem::Other(said.to_string()),
-                other => CertificateProblem::Other(other.to_string()),
-            });
-        }
-        next = error.source();
+    match why {
+        Why::UnknownIssuer | Why::BadSignature => CertificateProblem::Untrusted,
+        Why::NotValidForName | Why::NotValidForNameContext { .. } => CertificateProblem::WrongName,
+        Why::Expired
+        | Why::ExpiredContext { .. }
+        | Why::NotValidYet
+        | Why::NotValidYetContext { .. } => CertificateProblem::Expired,
+        // The system's own words, not rustls's wrapping of them.
+        Why::Other(said) => CertificateProblem::Other(said.to_string()),
+        other => CertificateProblem::Other(other.to_string()),
     }
-    None
 }
 
 /// `error` and each of its causes that says something new, joined by `: `.
@@ -162,6 +161,13 @@ mod tests {
         ] {
             assert_eq!(certificate_problem(&refusing(why)), Some(problem));
         }
+        // Carried a level deeper: an io::Error around another error whose
+        // cause carries TLS's, as on Linux.
+        let deeper = Sending(std::io::Error::other(refusing(Why::UnknownIssuer)));
+        assert_eq!(
+            certificate_problem(&deeper),
+            Some(CertificateProblem::Untrusted)
+        );
         let down = Sending(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
         assert_eq!(certificate_problem(&down), None);
         assert_eq!(
