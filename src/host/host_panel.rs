@@ -23,10 +23,11 @@ use gpui_kit::*;
 use crate::app::{
     CatalogIcon, CollapseAllGroups, CollapseSelectedGroup, ConnectGroup, ConnectHost,
     ConnectSelected, CopyHostAddress, CopyHostId, DeleteGroup, DeleteHost, DuplicateHost, EditHost,
-    ExpandAllGroups, ExpandSelectedGroup, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportKnownHosts,
-    ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell, MoveHostNode,
-    NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer, RenameGroup, SelectNextHostRow,
-    SelectPreviousHostRow, ToggleHostDetails,
+    ExpandAllGroups, ExpandSelectedGroup, ExportGroupSshConfig, ExportSshConfig,
+    HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportKnownHosts, ImportMobaXterm, ImportSecureCrt,
+    ImportSshConfig, ImportTabby, ImportXshell, MoveHostNode, NewChildGroup, NewGroup, NewHost,
+    NewHostInGroup, OpenExplorer, RenameGroup, SelectNextHostRow, SelectPreviousHostRow,
+    ToggleHostDetails,
 };
 
 use crate::i18n::{UiLocale, t, tn};
@@ -1266,6 +1267,12 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
             )
             .separator()
             .menu_with_icon(
+                t!("host.menu.export_ssh_config"),
+                Icon::new(CatalogIcon::Share),
+                Box::new(ExportGroupSshConfig(id)),
+            )
+            .separator()
+            .menu_with_icon(
                 t!("host.menu.rename_group"),
                 Icon::new(CatalogIcon::Pencil),
                 Box::new(RenameGroup(id)),
@@ -1276,7 +1283,7 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
                 Icon::new(CatalogIcon::Trash),
                 Box::new(DeleteGroup(id)),
             ),
-        None => import_menu_items(
+        None => import_export_menu_items(
             menu.menu_with_icon(
                 t!("host.menu.new_host"),
                 Icon::new(IconName::Plus),
@@ -1292,38 +1299,55 @@ fn build_context_menu(node: Option<HostNode>, store: &HostStore, menu: PopupMenu
     }
 }
 
-/// The import commands, one per source: under the blank space's menu and
-/// in the dock's 「…」 menu while the host list shows. OpenSSH's files
-/// first, then the other clients'.
-pub fn import_menu_items(menu: PopupMenu) -> PopupMenu {
-    let import = |menu: PopupMenu, label, action: Box<dyn Action>| {
-        menu.menu_with_icon(label, Icon::new(CatalogIcon::Import), action)
+/// The import commands, one per source, and the export: under the blank
+/// space's menu and in the dock's 「…」 menu while the host list shows.
+/// OpenSSH's files first, then the other clients', then the export.
+pub fn import_export_menu_items(menu: PopupMenu) -> PopupMenu {
+    let item = |menu: PopupMenu, label, icon, action: Box<dyn Action>| {
+        menu.menu_with_icon(label, Icon::new(icon), action)
     };
-    let menu = import(
+    let import = CatalogIcon::Import;
+    let menu = item(
         menu,
         t!("host.menu.import_ssh_config"),
+        import,
         Box::new(ImportSshConfig),
     );
-    let menu = import(
+    let menu = item(
         menu,
         t!("host.menu.import_known_hosts"),
+        import,
         Box::new(ImportKnownHosts),
     );
-    let menu = import(
+    let menu = item(
         menu.separator(),
         t!("host.menu.import_tabby"),
+        import,
         Box::new(ImportTabby),
     );
-    let menu = import(menu, t!("host.menu.import_xshell"), Box::new(ImportXshell));
-    let menu = import(
+    let menu = item(
+        menu,
+        t!("host.menu.import_xshell"),
+        import,
+        Box::new(ImportXshell),
+    );
+    let menu = item(
         menu,
         t!("host.menu.import_mobaxterm"),
+        import,
         Box::new(ImportMobaXterm),
     );
-    import(
+    let menu = item(
         menu,
         t!("host.menu.import_securecrt"),
+        import,
         Box::new(ImportSecureCrt),
+    );
+    item(
+        menu.separator(),
+        t!("host.menu.export_ssh_config"),
+        CatalogIcon::Share,
+        Box::new(ExportSshConfig),
     )
 }
 

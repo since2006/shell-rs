@@ -51,6 +51,8 @@ gpui_kit::actions!(
         ImportMobaXterm,
         /// Open the import dialog for SecureCRT's sessions.
         ImportSecureCrt,
+        /// Save every saved SSH host as an OpenSSH config file.
+        ExportSshConfig,
         /// Open a new local login-shell terminal.
         NewLocalTerminal,
         /// Start 命令广播, which turns terminal tab marks into checkboxes,
@@ -406,6 +408,9 @@ id_actions! {
     RenameGroup(GroupId);
     /// Ask for confirmation, then delete a group with everything inside it.
     DeleteGroup(GroupId);
+    /// Save the SSH hosts in a group and the groups inside it as an
+    /// OpenSSH config file.
+    ExportGroupSshConfig(GroupId);
 
     /// Close one remote terminal connection and its tab.
     CloseTerminal(RemoteTerminalId);

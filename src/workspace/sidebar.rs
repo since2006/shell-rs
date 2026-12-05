@@ -9,7 +9,7 @@ use gpui_kit::*;
 
 use crate::credential::CredentialPanel;
 use crate::forward::ForwardPanel;
-use crate::host::{HostPanel, import_menu_items};
+use crate::host::{HostPanel, import_export_menu_items};
 
 /// Which list the left dock is showing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -117,8 +117,8 @@ impl Panel for Sidebar {
         }
     }
 
-    /// The dock's 「…」 menu: the host list's import commands, which are
-    /// used too rarely for a toolbar button of their own.
+    /// The dock's 「…」 menu: the host list's import and export commands,
+    /// which are used too rarely for a toolbar button of their own.
     fn dropdown_menu(
         &mut self,
         menu: PopupMenu,
@@ -126,7 +126,7 @@ impl Panel for Sidebar {
         _: &mut Context<Self>,
     ) -> PopupMenu {
         match self.mode {
-            SidebarMode::Hosts => import_menu_items(menu),
+            SidebarMode::Hosts => import_export_menu_items(menu),
             SidebarMode::Forwards | SidebarMode::Credentials => menu,
         }
     }

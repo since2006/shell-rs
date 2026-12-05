@@ -13,6 +13,7 @@ mod compose_pane;
 mod credentials;
 mod dock_skin;
 mod editors;
+mod exports;
 mod follow;
 mod forwards;
 mod front;

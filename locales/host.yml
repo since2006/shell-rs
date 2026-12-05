@@ -646,6 +646,47 @@ host.menu.import_mobaxterm:
 host.menu.import_securecrt:
   zh-CN: 从 SecureCRT 导入…
   en: Import from SecureCRT…
+host.menu.export_ssh_config:
+  zh-CN: 导出为 SSH 配置…
+  en: Export as SSH config…
+# The comment lines an exported SSH config starts with.
+host.export.header.title:
+  zh-CN: ShellRS 导出的 SSH 配置，%{date}。
+  en: SSH config exported from ShellRS on %{date}.
+host.export.header.contents:
+  zh-CN: 不含密码。Telnet 和串口主机写不进 SSH 配置，不在其中。
+  en: Passwords aren’t included. Telnet and serial hosts can’t be written in an SSH config and aren’t in it.
+# The comment in a host's block for the proxy it connects through.
+host.export.proxy.http:
+  zh-CN: ShellRS 经 HTTP 代理 %{address} 连接这台主机，SSH 配置没有对应的写法，需要自己配置。
+  en: ShellRS connects to this host through the HTTP proxy %{address}, which an SSH config has no setting for; set it up yourself.
+host.export.proxy.socks5:
+  zh-CN: ShellRS 经 SOCKS5 代理 %{address} 连接这台主机，SSH 配置没有对应的写法，需要自己配置。
+  en: ShellRS connects to this host through the SOCKS5 proxy %{address}, which an SSH config has no setting for; set it up yourself.
+host.export.nothing:
+  zh-CN: 没有可以导出的 SSH 主机。
+  en: There are no SSH hosts to export.
+host.export.done.one:
+  en: "%{count} host exported"
+host.export.done.other:
+  zh-CN: 已导出 %{count} 台主机
+  en: "%{count} hosts exported"
+host.export.saved_to:
+  zh-CN: 保存在 %{path}。
+  en: Saved to %{path}.
+host.export.left_out.one:
+  en: "%{count} Telnet or serial host can’t be written in an SSH config and was left out."
+host.export.left_out.other:
+  zh-CN: "%{count} 台 Telnet 或串口主机写不进 SSH 配置，没有导出。"
+  en: "%{count} Telnet or serial hosts can’t be written in an SSH config and were left out."
+host.export.proxied.one:
+  en: "%{count} host connects through an HTTP or SOCKS proxy, which is written as a comment for you to set up."
+host.export.proxied.other:
+  zh-CN: "%{count} 台经 HTTP 或 SOCKS 代理连接，代理写成了注释，需要自己配置。"
+  en: "%{count} hosts connect through an HTTP or SOCKS proxy, which is written as a comment for you to set up."
+host.export.failed:
+  zh-CN: 未能保存 %{path}：%{error}
+  en: "Couldn’t save %{path}: %{error}"
 host.menu.connect_group:
   zh-CN: 连接组内主机
   en: Connect all in group

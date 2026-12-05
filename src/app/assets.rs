@@ -19,6 +19,7 @@ icon_assets!(
         Upload,
         Download,
         Import,
+        Share,
         Trash,
         Pencil,
         RefreshCw,

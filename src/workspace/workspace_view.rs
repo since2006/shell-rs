@@ -3416,6 +3416,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_import_xshell))
             .on_action(cx.listener(Self::on_import_mobaxterm))
             .on_action(cx.listener(Self::on_import_securecrt))
+            .on_action(cx.listener(Self::on_export_ssh_config))
+            .on_action(cx.listener(Self::on_export_group_ssh_config))
             .on_action(cx.listener(Self::on_expand_all_groups))
             .on_action(cx.listener(Self::on_collapse_all_groups))
             .on_action(cx.listener(Self::on_new_child_group))

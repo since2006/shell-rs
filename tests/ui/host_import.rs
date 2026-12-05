@@ -1,11 +1,14 @@
-//! 导入主机: the hosts `~/.ssh/config` and `~/.ssh/known_hosts` name,
-//! previewed in the import dialog and added to the store.
+//! 导入主机: the hosts `~/.ssh/config` and `~/.ssh/known_hosts` name, and
+//! other clients keep, previewed in the import dialog and added to the
+//! store; and 导出为 SSH 配置, which writes them back out.
 
 use std::path::{Path, PathBuf};
 
 use shellrs::analytics::{Analytics, Counter, Signal};
-use shellrs::app::{ImportKnownHosts, ImportSshConfig, ImportTabby};
-use shellrs::host::ProtocolKind;
+use shellrs::app::{
+    ExportGroupSshConfig, ExportSshConfig, ImportKnownHosts, ImportSshConfig, ImportTabby,
+};
+use shellrs::host::{Protocol, ProtocolKind, TelnetSettings};
 
 use crate::support::*;
 
@@ -489,4 +492,106 @@ groups:
         })
         .collect();
     assert!(counted.contains(&Counter::ImportTabby), "{counted:?}");
+}
+
+/// The saved SSH hosts go into an OpenSSH config file where the save panel
+/// says, Downloads at first, with their groups as comments; a Telnet host
+/// cannot be one and is left out. A group's export takes the groups in it.
+#[gpui_kit::test]
+async fn ssh_hosts_are_exported_as_an_ssh_config(cx: &mut TestAppContext) {
+    let mut store = HostStore::empty();
+    let production = store.insert_group_unnotified(GroupDraft::new("生产", None));
+    let mut web = HostDraft::new(
+        "web 01",
+        "10.0.1.1",
+        2222,
+        "deploy",
+        AuthKind::NoPassword,
+        None,
+    );
+    web.group = Some(production);
+    store.insert_unnotified(web);
+    store.insert_unnotified(HostDraft::new(
+        "dev",
+        "10.0.9.1",
+        22,
+        "root",
+        AuthKind::NoPassword,
+        None,
+    ));
+    let mut telnet = HostDraft::new("sw", "10.0.2.1", 23, "", AuthKind::NoPassword, None);
+    telnet.protocol = Protocol::Telnet(TelnetSettings::default());
+    store.insert_unnotified(telnet);
+    let (handle, workspace) = open_workspace_with_store(cx, store);
+    let signals = report(cx, handle, &workspace);
+    let folder = tempfile::tempdir().unwrap();
+
+    let path = folder.path().join("shellrs-hosts.conf");
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(ExportSshConfig), cx)
+    });
+    cx.run_until_parked();
+    cx.simulate_new_path_selection(|offered| {
+        assert_eq!(offered, Path::new("/local/tester/Downloads"));
+        Some(path.clone())
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| path.exists())
+        .await;
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("# ShellRS 导出的 SSH 配置，"), "{text}");
+    assert!(
+        text.contains("\nHost web-01\n  # ShellRS group: 生产\n  HostName 10.0.1.1\n  Port 2222\n  User deploy\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\nHost dev\n  HostName 10.0.9.1\n  User root\n"),
+        "{text}"
+    );
+    assert!(!text.contains("10.0.2.1"), "{text}");
+    cx.update_window(handle.into(), |_, window, cx| {
+        assert_eq!(window.notifications(cx).len(), 1);
+    })
+    .unwrap();
+    let counted: Vec<Counter> = signals
+        .try_iter()
+        .filter_map(|signal| match signal {
+            Signal::Count(counter) => Some(counter),
+            _ => None,
+        })
+        .collect();
+    assert!(counted.contains(&Counter::ExportSshConfig), "{counted:?}");
+
+    // A group's: only what is in it.
+    let group_path = folder.path().join("shellrs-生产.conf");
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(ExportGroupSshConfig(production)), cx)
+    });
+    cx.run_until_parked();
+    cx.simulate_new_path_selection(|_| Some(group_path.clone()));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        group_path.exists()
+    })
+    .await;
+    let text = std::fs::read_to_string(&group_path).unwrap();
+    assert!(text.contains("Host web-01"), "{text}");
+    assert!(!text.contains("Host dev"), "{text}");
+}
+
+/// With nothing an SSH config can hold, no file is asked for.
+#[gpui_kit::test]
+async fn without_ssh_hosts_nothing_is_exported(cx: &mut TestAppContext) {
+    let mut store = HostStore::empty();
+    let mut telnet = HostDraft::new("sw", "10.0.2.1", 23, "", AuthKind::NoPassword, None);
+    telnet.protocol = Protocol::Telnet(TelnetSettings::default());
+    store.insert_unnotified(telnet);
+    let (handle, _) = open_workspace_with_store(cx, store);
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(ExportSshConfig), cx)
+    });
+    cx.run_until_parked();
+    assert!(!cx.did_prompt_for_new_path());
+    cx.update_window(handle.into(), |_, window, cx| {
+        assert_eq!(window.notifications(cx).len(), 1);
+    })
+    .unwrap();
 }
