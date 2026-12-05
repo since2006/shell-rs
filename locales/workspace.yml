@@ -3,434 +3,564 @@ _version: 2
 workspace.broadcast.title:
   zh-CN: 命令广播
   en: Broadcast input
+  ja: ブロードキャスト入力
 workspace.broadcast.active:
   zh-CN: "广播中 · %{count} 个终端"
   en: "Broadcasting · %{count} terminals"
+  ja: ブロードキャスト中 · %{count} 個のターミナル
 workspace.broadcast.choose:
   zh-CN: 命令广播 · 勾选至少两个终端
   en: Broadcast input · Check at least two terminals
+  ja: ブロードキャスト入力 · ターミナルを 2 つ以上チェックしてください
 workspace.broadcast.target:
   zh-CN: "将“%{name}”加入命令广播"
   en: "Include “%{name}” in input broadcast"
+  ja: 「%{name}」をブロードキャスト入力に含める
 workspace.broadcast.unavailable:
   zh-CN: 终端连接后可加入命令广播
   en: Connect this terminal to include it in input broadcast
+  ja: ターミナルが接続されるとブロードキャスト入力に含められます
 workspace.broadcast.end:
   zh-CN: 结束命令广播
   en: Stop broadcasting
+  ja: ブロードキャスト入力を終了
 # 撰写窗格 below the terminals, the broadcast's command bar while it is on.
 workspace.compose.title:
   zh-CN: 撰写窗格
   en: Compose
+  ja: 入力ペイン
 workspace.compose.broadcast_target:
   zh-CN: "勾选的 %{count} 个终端"
   en: "%{count} checked terminals"
+  ja: チェックした %{count} 個のターミナル
 workspace.compose.placeholder:
   zh-CN: 输入命令，回车执行，Shift+Enter 换行，↑ ↓ 翻看历史
   en: Type commands. Enter runs them, Shift+Enter starts a new line, ↑ and ↓ go through history
+  ja: コマンドを入力。Enter で実行、Shift+Enter で改行、↑ ↓ で履歴を表示
 workspace.compose.snippets:
   zh-CN: 片段
   en: Snippets
+  ja: スニペット
 workspace.compose.snippets_tooltip:
   zh-CN: 发送一条命令片段
   en: Send a snippet
+  ja: スニペットを送信
 workspace.compose.no_snippets:
   zh-CN: 还没有命令片段
   en: No snippets yet
+  ja: スニペットはまだありません
 workspace.compose.keys:
   zh-CN: 同步按键
   en: Sync keys
+  ja: キー入力を同期
 workspace.compose.keys_tooltip:
   zh-CN: 在任一勾选的终端里打字时，同时发给其他勾选的终端
   en: Typing in one checked terminal goes to the others too
+  ja: チェックしたいずれかのターミナルで入力すると、チェックしたほかのターミナルにも同時に送信します
 workspace.compose.send:
   zh-CN: 发送
   en: Send
+  ja: 送信
 workspace.compose.send_all:
   zh-CN: 发送到全部
   en: Send to all
+  ja: すべてに送信
 workspace.compose.send_tooltip:
   zh-CN: 执行撰写的命令（回车）
   en: Run the commands (Enter)
+  ja: 入力したコマンドを実行（Enter）
 workspace.compose.interrupt:
   zh-CN: 发送 Ctrl+C
   en: Send Ctrl+C
+  ja: Ctrl+C を送信
 workspace.compose.close:
   zh-CN: 关闭撰写窗格
   en: Close compose pane
+  ja: 入力ペインを閉じる
 workspace.compose.refused:
   zh-CN: "没有发送到 %{names}：%{error}"
   en: "Not sent to %{names}: %{error}"
+  ja: "%{names} に送信できませんでした：%{error}"
 
 # The title bar.
 workspace.title_bar.hosts:
   zh-CN: 主机
   en: Hosts
+  ja: ホスト
 workspace.title_bar.forwards:
   zh-CN: 端口转发
   en: Port forwarding
+  ja: ポートフォワーディング
 workspace.title_bar.forwards_running:
   zh-CN: 端口转发，%{count} 条运行中
   en: Port forwarding, %{count} running
+  ja: ポートフォワーディング、%{count} 件が実行中
 workspace.title_bar.credentials:
   zh-CN: 凭据
   en: Credentials
+  ja: 認証情報
 workspace.title_bar.hide_sidebar:
   zh-CN: 隐藏侧栏
   en: Hide sidebar
+  ja: サイドバーを非表示
 workspace.title_bar.quick_connect:
   zh-CN: 快速连接…
   en: Find a host…
+  ja: ホストを検索…
 workspace.title_bar.temporary_connection:
   zh-CN: 临时连接…
   en: Temporary connection…
+  ja: クイック接続…
 workspace.title_bar.temporary_connection_tooltip:
   zh-CN: 临时连接，不保存
   en: Connect to a host without saving it
+  ja: ホストを保存せずに接続
 workspace.title_bar.local_terminal:
   zh-CN: 本地终端
   en: Local terminal
+  ja: ローカルターミナル
 workspace.title_bar.new_local_terminal:
   zh-CN: 新建本地终端
   en: New local terminal
+  ja: 新しいローカルターミナル
 workspace.title_bar.to_light:
   zh-CN: 切换为浅色
   en: Switch to light
+  ja: ライトに切り替え
 workspace.title_bar.to_dark:
   zh-CN: 切换为深色
   en: Switch to dark
+  ja: ダークに切り替え
 workspace.title_bar.settings:
   zh-CN: 设置
   en: Settings
+  ja: 設定
 workspace.title_bar.open_settings:
   zh-CN: 打开设置
   en: Open settings
+  ja: 設定を開く
 
 # The status bar.
 workspace.status.connected_to:
   zh-CN: 已连接 %{name}
   en: Connected to %{name}
+  ja: "%{name} に接続済み"
 workspace.status.connecting_to:
   zh-CN: 连接中 %{name}
   en: Connecting to %{name}
+  ja: "%{name} に接続中"
 workspace.status.disconnected_from:
   zh-CN: 未连接 %{name}
   en: Not connected to %{name}
+  ja: "%{name} に未接続"
 # How the connection stands, then what went wrong.
 workspace.status.problem:
   zh-CN: "%{state}：%{problem}"
   en: "%{state}: %{problem}"
+  ja: "%{state}：%{problem}"
 workspace.status.local_file:
   zh-CN: 本机文件
   en: Local file
+  ja: ローカルファイル
 workspace.status.local_starting:
   zh-CN: 正在启动 本地终端
   en: Local terminal starting
+  ja: ローカルターミナル：起動中
 workspace.status.local_running:
   zh-CN: 运行中 本地终端
   en: Local terminal running
+  ja: ローカルターミナル：実行中
 workspace.status.local_exited:
   zh-CN: 已退出 本地终端
   en: Local terminal exited
+  ja: ローカルターミナル：終了
 workspace.status.local_failed:
   zh-CN: 启动失败 本地终端
   en: Local terminal failed to start
+  ja: ローカルターミナル：起動失敗
 workspace.status.local_closing:
   zh-CN: 正在关闭 本地终端
   en: Local terminal closing
+  ja: ローカルターミナル：終了中
 workspace.status.encoding:
   zh-CN: 编码 UTF-8
   en: Encoding UTF-8
+  ja: 文字コード UTF-8
 workspace.status.terminal_type:
   zh-CN: 终端 xterm-256color
   en: Terminal xterm-256color
+  ja: ターミナル xterm-256color
 workspace.status.terminal_size:
   zh-CN: 终端尺寸：%{columns} 列，%{rows} 行
   en: "Terminal size: %{columns} columns, %{rows} rows"
+  ja: ターミナルのサイズ：%{columns} 列、%{rows} 行
 
 # 最近连接, the start page.
 workspace.recent.title:
   zh-CN: 最近连接
   en: Recent
+  ja: 最近の接続
 workspace.recent.hint:
   zh-CN: 双击主机连接，或新建一台主机
   en: Double-click a host to connect, or create a new one
+  ja: ホストをダブルクリックして接続するか、ホストを新規作成してください
 workspace.recent.find_host:
   zh-CN: 快速连接
   en: Find a host
+  ja: ホストを検索
 workspace.recent.new_host:
   zh-CN: 新建主机…
   en: New host…
+  ja: 新しいホスト…
 workspace.recent.empty:
   zh-CN: 还没有连接过的主机
   en: No hosts connected yet
+  ja: 接続したホストはまだありません
 
 workspace.copied:
   zh-CN: 已复制 %{text}
   en: Copied %{text}
+  ja: "%{text} をコピーしました"
 workspace.copied_id:
   zh-CN: 已复制 ID %{id}
   en: Copied ID %{id}
+  ja: ID %{id} をコピーしました
 # 录制当前终端: where the recording was saved, or why there is none.
 workspace.recording.saved:
   zh-CN: 录制已保存到 %{path}
   en: Recording saved to %{path}
+  ja: 記録を %{path} に保存しました
 workspace.recording.not_started:
   zh-CN: 无法录制到 %{path}：%{error}
   en: "Couldn’t record to %{path}: %{error}"
+  ja: "%{path} に記録できませんでした：%{error}"
 workspace.recording.stopped:
   zh-CN: 录制已停止，写入 %{path} 失败：%{error}
   en: "Recording stopped: couldn’t write %{path}: %{error}"
+  ja: 記録を停止しました。%{path} に書き込めませんでした：%{error}
 workspace.legacy_algorithms.title:
   zh-CN: 服务器只支持旧算法
   en: The server supports only old algorithms
+  ja: サーバーが古いアルゴリズムにしか対応していません
 workspace.legacy_algorithms.message:
   zh-CN: 「%{name}」的服务器只支持 ShellRS 默认不用的旧加密或密钥交换算法。允许后连接这台主机时会加上它们。
   en: The server of “%{name}” supports only old ciphers or key exchanges, which ShellRS doesn’t use by default. Once allowed, connections to this host offer them too.
+  ja: 「%{name}」のサーバーは、ShellRS が既定では使用しない古い暗号化アルゴリズムまたは鍵交換アルゴリズムにしか対応していません。許可すると、このホストに接続するときにそれらも使用します。
 workspace.legacy_algorithms.allow:
   zh-CN: 允许旧算法并重新连接
   en: Allow and reconnect
+  ja: 古いアルゴリズムを許可して再接続
 workspace.link.open_failed:
   zh-CN: 无法打开链接
   en: Couldn’t open the link
+  ja: リンクを開けませんでした
 workspace.link.open_session_failed:
   zh-CN: 无法打开会话文件
   en: Couldn’t open the session file
+  ja: セッションファイルを開けませんでした
 
 # Questions while connecting.
 workspace.host_key.unknown_title:
   zh-CN: 首次连接此主机
   en: First connection to this host
+  ja: このホストへの初めての接続
 workspace.host_key.trust:
   zh-CN: 信任并连接
   en: Trust and connect
+  ja: 信頼して接続
 workspace.host_key.changed_title:
   zh-CN: 服务器主机密钥已变更
   en: Server host key changed
+  ja: サーバーのホスト鍵が変更されました
 workspace.host_key.changed:
   zh-CN: "主机：%{host}:%{port}\n算法：%{algorithm}\n已保存指纹：%{old}\n服务器当前指纹：%{fingerprint}\n\n服务器重装过或换过密钥时，更新后即可连接。否则可能有人在冒充这台服务器，请先核实。"
   en: "Host: %{host}:%{port}\nAlgorithm: %{algorithm}\nSaved fingerprint: %{old}\nServer’s fingerprint now: %{fingerprint}\n\nIf the server was reinstalled or its keys were replaced, update the saved key to connect. Otherwise someone may be posing as the server, so verify it first."
+  ja: "ホスト：%{host}:%{port}\nアルゴリズム：%{algorithm}\n保存済みのフィンガープリント：%{old}\nサーバーの現在のフィンガープリント：%{fingerprint}\n\nサーバーを再インストールしたか鍵を変更した場合は、更新すれば接続できます。そうでない場合は、何者かがこのサーバーになりすましている可能性があります。先に確認してください。"
 workspace.host_key.changed_via_jump_host:
   zh-CN: "跳板主机：%{jump_host}\n主机：%{host}:%{port}\n算法：%{algorithm}\n已保存指纹：%{old}\n服务器当前指纹：%{fingerprint}\n\n服务器重装过或换过密钥时，更新后即可连接。否则可能有人在冒充这台服务器，请先核实。"
   en: "Jump host: %{jump_host}\nHost: %{host}:%{port}\nAlgorithm: %{algorithm}\nSaved fingerprint: %{old}\nServer’s fingerprint now: %{fingerprint}\n\nIf the server was reinstalled or its keys were replaced, update the saved key to connect. Otherwise someone may be posing as the server, so verify it first."
+  ja: "踏み台ホスト：%{jump_host}\nホスト：%{host}:%{port}\nアルゴリズム：%{algorithm}\n保存済みのフィンガープリント：%{old}\nサーバーの現在のフィンガープリント：%{fingerprint}\n\nサーバーを再インストールしたか鍵を変更した場合は、更新すれば接続できます。そうでない場合は、何者かがこのサーバーになりすましている可能性があります。先に確認してください。"
 # Replaces the saved keys of the host with the one it shows now.
 workspace.host_key.update:
   zh-CN: 更新并连接
   en: Update and connect
+  ja: 更新して接続
 workspace.auth.title:
   zh-CN: SSH 认证
   en: SSH authentication
+  ja: SSH 認証
 workspace.auth.continue:
   zh-CN: 继续
   en: Continue
+  ja: 続行
 
 # 外部 CLI.
 workspace.cli.start_failed:
   zh-CN: 外部 CLI 无法启动
   en: The external CLI couldn’t start
+  ja: 外部 CLI を起動できませんでした
 workspace.cli.install_command_failed:
   zh-CN: 无法安装 shellrs 命令
   en: Couldn’t install the shellrs command
+  ja: shellrs コマンドをインストールできませんでした
 workspace.cli.remove_command_failed:
   zh-CN: 无法移除 shellrs 命令
   en: Couldn’t remove the shellrs command
+  ja: shellrs コマンドを削除できませんでした
 workspace.cli.install_skill_failed:
   zh-CN: 无法安装 skill
   en: Couldn’t install the skill
+  ja: skill をインストールできませんでした
 workspace.cli.remove_skill_failed:
   zh-CN: 无法移除 skill
   en: Couldn’t remove the skill
+  ja: skill を削除できませんでした
 workspace.cli.skill_copied:
   zh-CN: 已复制 shellrs skill
   en: Copied the shellrs skill
+  ja: shellrs skill をコピーしました
 
 # Changes not saved yet, which a close or a quit would lose. `files` is
 # one of the workspace.files phrases.
 workspace.files.single:
   zh-CN: “%{name}”
   en: “%{name}”
+  ja: 「%{name}」
 workspace.files.pair:
   zh-CN: “%{first}”和“%{second}”
   en: “%{first}” and “%{second}”
+  ja: 「%{first}」と「%{second}」
 workspace.files.several:
   zh-CN: “%{first}”等 %{count} 个文件
   en: "%{count} files including “%{first}”"
+  ja: 「%{first}」など %{count} 個のファイル
 workspace.unsaved.quit_title:
   zh-CN: 退出 ShellRS？
   en: Quit ShellRS?
+  ja: ShellRS を終了しますか？
 workspace.unsaved.quit:
   zh-CN: "%{files}有未保存的修改，退出后会丢失。"
   en: Unsaved changes to %{files} will be lost.
+  ja: "%{files}に未保存の変更があります。終了すると失われます。"
 workspace.unsaved.discard_and_quit:
   zh-CN: 放弃修改并退出
   en: Discard changes and quit
+  ja: 変更を破棄して終了
 # The quit confirmation with tabs open and nothing unsaved (退出前确认).
 workspace.quit_note:
   zh-CN: 打开的会话和标签都会关闭。
   en: All open sessions and tabs will close.
+  ja: 開いているセッションとタブはすべて閉じられます。
 workspace.quit:
   zh-CN: 退出
   en: Quit
+  ja: 終了
 workspace.unsaved.close_tabs_title.one:
   en: Close 1 tab?
 workspace.unsaved.close_tabs_title.other:
   zh-CN: 关闭 %{count} 个标签？
   en: Close %{count} tabs?
+  ja: "%{count} 個のタブを閉じますか？"
 workspace.unsaved.close_tabs:
   zh-CN: "%{files}有未保存的修改，关闭后会丢失。"
   en: Unsaved changes to %{files} will be lost.
+  ja: "%{files}に未保存の変更があります。閉じると失われます。"
 workspace.unsaved.close_sftp_title:
   zh-CN: 关闭 SFTP 标签？
   en: Close the SFTP tab?
+  ja: SFTP タブを閉じますか？
 workspace.unsaved.close_sftp:
   zh-CN: "%{files}有未保存的修改，关闭 SFTP 标签会一起关掉它们，修改会丢失。"
   en: Closing the SFTP tab also closes %{files}. Unsaved changes will be lost.
+  ja: "%{files}に未保存の変更があります。SFTP タブを閉じるとこれらも閉じられ、変更は失われます。"
 workspace.unsaved.close_terminal_title:
   zh-CN: 关闭终端？
   en: Close the terminal?
+  ja: ターミナルを閉じますか？
 workspace.unsaved.close_terminal:
   zh-CN: "%{files}有未保存的修改，关闭终端会一起关掉它们，修改会丢失。"
   en: Closing the terminal also closes %{files}. Unsaved changes will be lost.
+  ja: "%{files}に未保存の変更があります。ターミナルを閉じるとこれらも閉じられ、変更は失われます。"
 workspace.unsaved.discard_and_close:
   zh-CN: 放弃修改并关闭
   en: Discard changes and close
+  ja: 変更を破棄して閉じる
 
 # Terminal notices: the tab first, so a notice says which terminal it is
 # from.
 workspace.notice.titled:
   zh-CN: "%{tab}：%{title}"
   en: "%{tab}: %{title}"
+  ja: "%{tab}：%{title}"
 workspace.notice.bell:
   zh-CN: "%{tab}：响铃"
   en: "%{tab}: Bell"
+  ja: "%{tab}：ベル"
 
 workspace.credential.public_key_copied:
   zh-CN: 已复制公钥
   en: Copied the public key
+  ja: 公開鍵をコピーしました
 workspace.credential.public_key_unreadable:
   zh-CN: 无法从 %{path} 读出公钥
   en: Couldn’t read a public key from %{path}
+  ja: "%{path} から公開鍵を読み取れませんでした"
 workspace.credential.in_use_then_password.one:
   en: 1 host uses this credential. Once it’s deleted, that host switches to Password, asks for the password when connecting, and keeps its username.
 workspace.credential.in_use_then_password.other:
   zh-CN: 有 %{count} 台主机正在使用此凭据。删除后它们改为「密码」，连接时询问密码，用户名不变。
   en: "%{count} hosts use this credential. Once it’s deleted, they switch to Password, ask for the password when connecting, and keep their usernames."
+  ja: "%{count} 台のホストがこの認証情報を使用しています。削除すると、これらのホストは「パスワード」に切り替わり、接続時にパスワードを尋ねます。ユーザー名は変わりません。"
 workspace.credential.in_use_then_no_password.one:
   en: 1 host uses this credential. Once it’s deleted, that host switches to No password, signs in with the SSH agent and the private keys in ~/.ssh, and keeps its username.
 workspace.credential.in_use_then_no_password.other:
   zh-CN: 有 %{count} 台主机正在使用此凭据。删除后它们改为「无密码」，用 SSH Agent 和 ~/.ssh 中的私钥登录，用户名不变。
   en: "%{count} hosts use this credential. Once it’s deleted, they switch to No password, sign in with the SSH agent and the private keys in ~/.ssh, and keep their usernames."
+  ja: "%{count} 台のホストがこの認証情報を使用しています。削除すると、これらのホストは「パスワードなし」に切り替わり、SSH エージェントと ~/.ssh の秘密鍵でログインします。ユーザー名は変わりません。"
 
 workspace.forward.needs_host:
   zh-CN: 端口转发经由一台主机的 SSH 连接，请先新建一台 SSH 主机。
   en: A port forward runs over a host’s SSH connection. Create an SSH host first.
+  ja: ポートフォワーディングはホストの SSH 接続を経由します。先に SSH ホストを作成してください。
 workspace.forward.delete_running:
   zh-CN: 这条转发正在运行，会先停止。
   en: This forward is running and will be stopped first.
+  ja: このフォワードは実行中のため、先に停止します。
 workspace.forward.stopped:
   zh-CN: 端口转发“%{title}”已停止
   en: Port forward “%{title}” stopped
+  ja: ポートフォワーディング「%{title}」が停止しました
 workspace.forward.prompt_origin:
   zh-CN: 端口转发“%{title}”正在通过 %{host} 连接。
   en: Port forward “%{title}” is connecting through %{host}.
+  ja: ポートフォワーディング「%{title}」が %{host} 経由で接続しています。
 
 workspace.snippets.delete_category:
   zh-CN: 将同时删除其中的 %{items}。
   en: This also deletes the category’s %{items}.
+  ja: このカテゴリ内の %{items} も削除されます。
 workspace.snippets.snippets.one:
   en: "%{count} snippet"
 workspace.snippets.snippets.other:
   zh-CN: "%{count} 个片段"
   en: "%{count} snippets"
+  ja: "%{count} 個のスニペット"
 workspace.snippets.subcategories.one:
   en: "%{count} subcategory"
 workspace.snippets.subcategories.other:
   zh-CN: "%{count} 个子分类"
   en: "%{count} subcategories"
+  ja: "%{count} 個のサブカテゴリ"
 
 workspace.update.done_title:
   zh-CN: 更新完成
   en: Update complete
+  ja: アップデート完了
 workspace.update.done:
   zh-CN: ShellRS 已更新到 %{version}。
   en: ShellRS is now %{version}.
+  ja: ShellRS を %{version} にアップデートしました。
 workspace.update.failed_title:
   zh-CN: 更新没有完成
   en: Update not completed
+  ja: アップデートは完了しませんでした
 workspace.update.failed:
   zh-CN: 没有装上 %{to}，ShellRS 仍是 %{from}。可以到官网下载安装。
   en: "%{to} wasn’t installed, so ShellRS is still %{from}. You can download it from the website."
+  ja: "%{to} をインストールできなかったため、ShellRS は %{from} のままです。公式サイトからダウンロードしてインストールできます。"
 workspace.zmodem.choose_files:
   zh-CN: 上传
   en: Upload
+  ja: アップロード
 workspace.zmodem.choose_folder:
   zh-CN: 保存到此处
   en: Save here
+  ja: ここに保存
 workspace.zmodem.files_only:
   zh-CN: ZMODEM 只能上传文件，文件夹请用 SFTP 上传
   en: ZMODEM uploads only files. Upload folders with SFTP.
+  ja: ZMODEM でアップロードできるのはファイルだけです。フォルダーは SFTP でアップロードしてください。
 
 # 项目: the line under a terminal's kept output, drawn again as it opens.
 workspace.projects.kept_output:
   zh-CN: 以上是上次关闭时的内容
   en: Above is what this terminal showed when it last closed
+  ja: ここまでは前回閉じたときの内容です
 
 # 同步: setting it up, what it waits for the user to settle.
 workspace.sync.choose_folder:
   zh-CN: 选择同步文件夹
   en: Choose the sync folder
+  ja: 同期フォルダーを選択
 workspace.sync.folder_failed:
   zh-CN: 无法在这个文件夹里同步
   en: Can’t sync through this folder
+  ja: このフォルダーでは同期できません
 workspace.sync.title:
   zh-CN: 同步
   en: Sync
+  ja: 同期
 workspace.sync.review:
   zh-CN: 处理…
   en: Review…
+  ja: 確認…
 workspace.sync.needs_password:
   zh-CN: 同步密码已在别的设备上更改，输入新密码后继续同步。
   en: The sync password was changed on another device. Enter the new one to keep syncing.
+  ja: 同期パスワードがほかのデバイスで変更されました。新しいパスワードを入力すると同期を再開します。
 workspace.sync.vault_replaced:
   zh-CN: 同步已在别的设备上重置，重新加入后继续同步。
   en: Sync was reset on another device. Rejoin it to keep syncing.
+  ja: 同期がほかのデバイスでリセットされました。もう一度参加すると同期を再開します。
 workspace.sync.login_refused:
   zh-CN: 同步的位置拒绝了这台电脑的登录信息，重新登录后继续同步。
   en: The sync location refused this computer’s login. Sign in again to keep syncing.
+  ja: 同期先がこのコンピューターのログイン情報を拒否しました。もう一度ログインすると同期を再開します。
 workspace.sync.removed_notice:
   zh-CN: 这台电脑已在别的设备上被移出同步，同步已暂停。
   en: This computer was removed from sync on another device. Sync is paused.
+  ja: このコンピューターは別のデバイスで同期から削除されたため、同期を一時停止しました。
 workspace.sync.mass_delete_notice.one:
   en: This sync would delete %{count} record. It waits for you to agree.
 workspace.sync.mass_delete_notice.other:
   zh-CN: 这次同步会删除 %{count} 条记录，等你确认。
   en: This sync would delete %{count} records. It waits for you to agree.
+  ja: 今回の同期で %{count} 件のレコードが削除されます。確認するまで同期を保留します。
 workspace.sync.removed_title:
   zh-CN: 重新加入同步？
   en: Rejoin sync?
+  ja: 同期に再参加しますか？
 workspace.sync.removed:
   zh-CN: 另一台设备把这台电脑移出了同步。重新加入会把这台电脑的数据再写回同步文件夹。
   en: Another device removed this computer from sync. Rejoining writes this computer’s data back to the sync folder.
+  ja: 別のデバイスがこのコンピューターを同期から削除しました。再参加すると、このコンピューターのデータを同期フォルダーに書き戻します。
 workspace.sync.rejoin:
   zh-CN: 重新加入
   en: Rejoin
+  ja: 再参加
 workspace.sync.mass_delete_title.one:
   en: Delete %{count} record everywhere?
 workspace.sync.mass_delete_title.other:
   zh-CN: 在所有设备上删除 %{count} 条记录？
   en: Delete %{count} records everywhere?
+  ja: すべてのデバイスで %{count} 件のレコードを削除しますか？
 workspace.sync.mass_delete:
   zh-CN: 共 %{of} 条记录。如果不是你删的，选「取消」，同步会暂停，直到你确认。
   en: "%{of} records in all. If you didn’t delete them, cancel: sync waits until you agree."
+  ja: レコードは全部で %{of} 件あります。削除した覚えがない場合は「キャンセル」を選んでください。確認するまで同期は一時停止します。
 workspace.sync.remove_title:
   zh-CN: 移除“%{name}”？
   en: Remove “%{name}”?
+  ja: 「%{name}」を削除しますか？
 workspace.sync.remove:
   zh-CN: 它在同步文件夹里的文件会被删除。如果设备丢失了，接着更换同步密码。
   en: Its file in the sync folder is deleted. If the device is lost, change the sync password next.
+  ja: 同期フォルダー内のこのデバイスのファイルが削除されます。デバイスを紛失した場合は、続けて同期パスワードを変更してください。
 workspace.sync.remove_device:
   zh-CN: 移除
   en: Remove
+  ja: 削除
 workspace.sync.remove_failed:
   zh-CN: 设备未能移除
   en: Couldn’t remove the device
+  ja: デバイスを削除できませんでした

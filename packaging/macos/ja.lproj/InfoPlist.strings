@@ -1,0 +1,4 @@
+/* ShellRS が初めてローカルネットワークにアクセスするときに macOS が表示する説明。 */
+NSLocalNetworkUsageDescription = "ShellRS は LAN 上のホストに接続するために、ローカルネットワークへのアクセスが必要です。";
+/* ShellRS が開ける書類の種類：フォルダー（そこでローカルターミナルを開きます）。 */
+"Folder" = "フォルダー";

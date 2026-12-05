@@ -470,6 +470,20 @@ async fn the_update_dialog_links_the_changelog_and_restarts_into_the_new_version
         cx.opened_url().as_deref(),
         Some("https://shellrs.com/changelog")
     );
+    cx.update(|cx| {
+        settings.update(cx, |settings, cx| {
+            settings.update(
+                |settings| settings.language = InterfaceLanguage::Japanese,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| window.click("open-changelog", cx));
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://shellrs.com/ja/changelog")
+    );
     in_frame(cx, handle, |window, _| {
         assert!(window.try_find("update-dialog").is_some());
     });

@@ -3,115 +3,152 @@ _version: 2
 app_lock.title:
   zh-CN: 应用锁
   en: App lock
+  ja: アプリロック
 app_lock.description:
   zh-CN: 每次启动 ShellRS 时需要输入应用锁密码。
   en: Require the app lock password each time ShellRS starts.
+  ja: ShellRS を起動するたびにアプリロックのパスワードを要求します。
 app_lock.enabled:
   zh-CN: 已启用应用锁
   en: App lock is on
+  ja: アプリロックは有効です
 app_lock.disabled:
   zh-CN: 未启用应用锁
   en: App lock is off
+  ja: アプリロックは無効です
 app_lock.enable:
   zh-CN: 启用…
   en: Enable…
+  ja: 有効にする…
 app_lock.change:
   zh-CN: 修改密码…
   en: Change password…
+  ja: パスワードを変更…
 app_lock.disable:
   zh-CN: 关闭…
   en: Turn off…
+  ja: 無効にする…
 app_lock.lock_now:
   zh-CN: 立即锁定
   en: Lock now
+  ja: 今すぐロック
 app_lock.enable_title:
   zh-CN: 启用应用锁
   en: Enable app lock
+  ja: アプリロックを有効にする
 app_lock.change_title:
   zh-CN: 修改应用锁密码
   en: Change app lock password
+  ja: アプリロックのパスワードを変更
 app_lock.disable_title:
   zh-CN: 关闭应用锁
   en: Turn off app lock
+  ja: アプリロックを無効にする
 app_lock.current_password:
   zh-CN: 应用锁密码
   en: App lock password
+  ja: アプリロックのパスワード
 app_lock.new_password:
   zh-CN: 新密码
   en: New password
+  ja: 新しいパスワード
 app_lock.repeat_password:
   zh-CN: 确认新密码
   en: Confirm new password
+  ja: 新しいパスワード（確認）
 app_lock.password_help:
   zh-CN: 至少 8 个字符。请妥善保管，应用锁密码无法找回。
   en: At least 8 characters. Keep it safe; the app lock password cannot be recovered.
+  ja: 8 文字以上。アプリロックのパスワードは復元できないため、大切に保管してください。
 app_lock.enable_commit:
   zh-CN: 启用
   en: Enable
+  ja: 有効にする
 app_lock.change_commit:
   zh-CN: 保存密码
   en: Save password
+  ja: パスワードを保存
 app_lock.disable_commit:
   zh-CN: 关闭应用锁
   en: Turn off app lock
+  ja: アプリロックを無効にする
 app_lock.locked:
   zh-CN: ShellRS 已锁定
   en: ShellRS is locked
+  ja: ShellRS はロックされています
 app_lock.unlock_description:
   zh-CN: 输入应用锁密码以继续。
   en: Enter your app lock password to continue.
+  ja: 続行するにはアプリロックのパスワードを入力してください。
 app_lock.unlock:
   zh-CN: 解锁
   en: Unlock
+  ja: ロック解除
 app_lock.too_short:
   zh-CN: 密码至少需要 8 个字符。
   en: Use at least 8 characters for the password.
+  ja: パスワードは 8 文字以上にしてください。
 app_lock.mismatch:
   zh-CN: 两次输入的密码不一致。
   en: The passwords do not match.
+  ja: 入力したパスワードが一致しません。
 app_lock.enter_password:
   zh-CN: 请输入应用锁密码。
   en: Enter the app lock password.
+  ja: アプリロックのパスワードを入力してください。
 app_lock.wrong_password:
   zh-CN: 应用锁密码不正确，请重新输入。
   en: The app lock password is incorrect. Try again.
+  ja: アプリロックのパスワードが正しくありません。もう一度入力してください。
 app_lock.unavailable:
   zh-CN: 应用锁当前不可修改，请稍后重试。
   en: App lock cannot be changed right now. Try again later.
+  ja: 現在アプリロックは変更できません。しばらくしてからもう一度お試しください。
 app_lock.failed:
   zh-CN: 无法验证应用锁密码：%{error}
   en: "Could not verify the app lock password: %{error}"
+  ja: アプリロックのパスワードを確認できませんでした：%{error}
 app_lock.save_failed:
   zh-CN: 未能保存应用锁，原有设置保持不变：%{error}
   en: "Could not save app lock. Its previous settings are unchanged: %{error}"
+  ja: アプリロックを保存できませんでした。以前の設定はそのままです：%{error}
 app_lock.load_failed:
   zh-CN: 无法读取系统钥匙串中的应用锁，暂时无法进入。请允许钥匙串访问后重试：%{error}
   en: "Could not read app lock from the system keychain. Allow keychain access and retry: %{error}"
+  ja: システムのキーチェーンからアプリロックを読み込めないため、現在 ShellRS を開けません。キーチェーンへのアクセスを許可してから再試行してください：%{error}
 app_lock.keywords:
   zh-CN: 应用锁,密码,安全,启动,解锁,锁定
   en: app lock,password,security,startup,unlock,lock
+  ja: アプリロック,パスワード,セキュリティ,起動,ロック解除,ロック
 
 app_lock.start_failed:
   zh-CN: 无法启动 ShellRS。请检查是否已有 ShellRS 正在运行，以及数据目录的访问权限，然后重新启动：%{error}
   en: "Could not start ShellRS. Check whether another copy is running and whether the data folder is accessible, then restart: %{error}"
+  ja: ShellRS を起動できませんでした。ほかの ShellRS が実行中でないか、データフォルダーにアクセスできるかを確認してから、再起動してください：%{error}
 
 app_lock.idle_title:
   zh-CN: 多久未操作自动锁定
   en: Lock after inactivity
+  ja: 自動ロックまでの無操作時間
 app_lock.idle_description:
   zh-CN: 单位为分钟，设为 0 时不自动锁定。
   en: In minutes. Set to 0 to turn off automatic locking.
+  ja: 単位は分です。0 にすると自動ではロックしません。
 
 app_lock.allow_cli:
   zh-CN: 锁定时允许外部 CLI 访问
   en: Allow external CLI access while locked
+  ja: ロック中も外部 CLI のアクセスを許可
 app_lock.allow_cli_description:
   zh-CN: 需先启用外部 CLI。界面锁定时后台 Agent 仍可通过 CLI 工作。
   en: Requires external CLI to be enabled. Lets background agents use the CLI while the interface is locked.
+  ja: 外部 CLI を有効にしておく必要があります。画面がロックされていても、バックグラウンドのエージェントは CLI を通じて作業できます。
 
 app_lock.loading:
   zh-CN: 正在读取系统钥匙串…
   en: Reading the system keychain…
+  ja: システムのキーチェーンを読み込み中…
 app_lock.retry:
   zh-CN: 重试
   en: Retry
+  ja: 再試行

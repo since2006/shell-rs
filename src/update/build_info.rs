@@ -31,12 +31,13 @@ pub const WEBSITE: &str = "https://shellrs.com";
 pub const DOWNLOAD_PAGE: &str = "https://shellrs.com/download";
 
 /// What each version changed, for the interface in `locale`: the website's
-/// Chinese page shows the Chinese changelog, the others the English one.
+/// page in that language (the Chinese page shows the Chinese changelog, the
+/// others the English one).
 pub fn changelog_page(locale: &str) -> &'static str {
-    if locale == "zh-CN" {
-        "https://shellrs.com/zh/changelog"
-    } else {
-        "https://shellrs.com/changelog"
+    match locale {
+        "zh-CN" => "https://shellrs.com/zh/changelog",
+        "ja" => "https://shellrs.com/ja/changelog",
+        _ => "https://shellrs.com/changelog",
     }
 }
 

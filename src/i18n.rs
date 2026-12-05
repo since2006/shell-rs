@@ -1,7 +1,7 @@
-//! 多语言: ShellRS's own text, in Simplified Chinese and English.
+//! 多语言: ShellRS's own text, in Simplified Chinese, English and Japanese.
 //!
 //! The text lives in `locales/*.yml`, one file per module, each key with
-//! its `zh-CN` and `en` side by side. Code asks for a key with `t!`, or
+//! its `zh-CN`, `en` and `ja` side by side. Code asks for a key with `t!`, or
 //! `tn!` where a count picks the English singular. A key names what the
 //! text is for (`host.dialog.title_new`), never the Chinese sentence, and a
 //! sentence is always one key: each language has its own word order.
@@ -20,7 +20,7 @@ use gpui_kit::{Global, SharedString};
 /// Every language there is text in. The first is the one the text is
 /// written in, and what everything starts in until the settings are read:
 /// unit tests see the text as written.
-pub const LOCALES: [&str; 2] = ["zh-CN", "en"];
+pub const LOCALES: [&str; 3] = ["zh-CN", "en", "ja"];
 
 static LOCALE: AtomicUsize = AtomicUsize::new(0);
 
@@ -88,7 +88,7 @@ pub(crate) use t;
 
 /// `t!` for text with a count in it, which also fills `%{count}`: the key's
 /// `.one` text when the count is 1 and the language has one (English), its
-/// `.other` text otherwise. Chinese has only `.other`.
+/// `.other` text otherwise. Chinese and Japanese have only `.other`.
 macro_rules! tn {
     ($key:literal, $count:expr $(, $($args:tt)+)?) => {{
         let count = $count;
@@ -124,7 +124,7 @@ pub fn has(key: &str) -> bool {
         .is_some()
 }
 
-/// `items` as one phrase: 「A、B 和 C」, "A, B and C".
+/// `items` as one phrase: 「A、B 和 C」, "A, B and C", 「A、B、C」.
 pub fn join_list<S: AsRef<str>>(items: &[S]) -> String {
     let Some((last, rest)) = items.split_last() else {
         return String::new();
@@ -247,16 +247,29 @@ mod tests {
     }
 
     #[test]
-    fn every_text_is_in_both_languages() {
+    fn every_text_is_in_every_language() {
         let chinese = messages("zh-CN");
         let english = messages("en");
-        assert!(!chinese.is_empty() && !english.is_empty());
+        let japanese = messages("ja");
+        assert!(!chinese.is_empty() && !english.is_empty() && !japanese.is_empty());
         let mut problems = Vec::new();
         for key in chinese.keys() {
             if key.ends_with(".one") {
                 problems.push(format!("{key}: Chinese has no singular"));
-            } else if !english.contains_key(key) {
+                continue;
+            }
+            if !english.contains_key(key) {
                 problems.push(format!("{key}: no English"));
+            }
+            if !japanese.contains_key(key) {
+                problems.push(format!("{key}: no Japanese"));
+            }
+        }
+        for key in japanese.keys() {
+            if key.ends_with(".one") {
+                problems.push(format!("{key}: Japanese has no singular"));
+            } else if !chinese.contains_key(key) {
+                problems.push(format!("{key}: no Chinese"));
             }
         }
         for key in english.keys() {
@@ -275,9 +288,16 @@ mod tests {
     }
 
     #[test]
-    fn both_languages_fill_the_same_values() {
+    fn every_language_fills_the_same_values() {
         let chinese = messages("zh-CN");
         let mut problems = Vec::new();
+        for (key, text) in messages("ja") {
+            if let Some(chinese) = chinese.get(&key)
+                && placeholders(chinese) != placeholders(&text)
+            {
+                problems.push(key);
+            }
+        }
         for (key, text) in messages("en") {
             let Some(base) = key.strip_suffix(".one") else {
                 if let Some(chinese) = chinese.get(&key)
@@ -304,6 +324,14 @@ mod tests {
         for (key, text) in messages("en") {
             if text.chars().any(is_cjk) {
                 problems.push(format!("{key}: Chinese in English: {text}"));
+            }
+        }
+        // Characters only Simplified Chinese writes: Japanese has 設定, 接続,
+        // 削除, never 设置, 连接, 删除. And its comma is 、, never ，.
+        let simplified = "这们个么设认证连删录选择输键态览换隐显务统码闭开关时间为从发对无网络语页项档动应资视图钥终载传标签栏启击复说请错误读过还进远样让给经该并运转库储户盘齿轮实现种类贴续线计导构层级组编辑访问题节两头";
+        for (key, text) in messages("ja") {
+            if text.chars().any(|c| simplified.contains(c)) || text.contains('，') {
+                problems.push(format!("{key}: Chinese in Japanese: {text}"));
             }
         }
         for locale in LOCALES {
@@ -586,6 +614,12 @@ mod tests {
         set_locale("en");
         assert_eq!(join_list(&["a", "b", "c"]), "a, b and c");
         assert_eq!(join_list(&["a"]), "a");
+        set_locale("ja");
+        assert_eq!(
+            tn!("shared.duration.days", 1, clock = "01:02:03"),
+            t!("shared.duration.days.other", count = 1, clock = "01:02:03")
+        );
+        assert_eq!(join_list(&["甲", "乙", "丙"]), "甲、乙、丙");
     }
 
     #[test]

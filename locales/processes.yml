@@ -5,162 +5,213 @@ _version: 2
 processes.panel.search:
   zh-CN: 搜索进程名称、PID 或用户
   en: Search names, PIDs and users
+  ja: プロセス名、PID、ユーザーを検索
 processes.panel.summary.one:
   en: "%{count} process · refreshed every %{seconds} s"
 processes.panel.summary.other:
   zh-CN: 共 %{count} 个进程 · 每 %{seconds} 秒刷新
   en: "%{count} processes · refreshed every %{seconds} s"
+  ja: "%{count} 個のプロセス · %{seconds} 秒ごとに更新"
 processes.panel.truncated:
   zh-CN: 进程太多，只列出了前 %{limit} 个。
   en: There are too many processes, so only the first %{limit} are listed.
+  ja: プロセスが多すぎるため、最初の %{limit} 個だけを表示しています。
 processes.panel.empty:
   zh-CN: 没有进程
   en: No processes
+  ja: プロセスがありません
 processes.panel.no_match:
   zh-CN: 没有符合条件的进程
   en: No matching processes
+  ja: 条件に一致するプロセスがありません
 processes.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机的进程。
   en: The terminal isn’t connected. Once it is, the host’s processes show here.
+  ja: ターミナルが接続されていません。接続すると、ホストのプロセスがここに表示されます。
 processes.panel.unsupported_system:
   zh-CN: 暂不支持管理 %{system} 的进程，目前只支持 Linux 主机。
   en: Processes on %{system} can’t be managed yet. Only Linux hosts are supported.
+  ja: "%{system} のプロセスの管理にはまだ対応していません。現在は Linux ホストのみに対応しています。"
 processes.panel.unsupported:
   zh-CN: 暂不支持管理这台主机的进程，目前只支持 Linux 主机。
   en: This host’s processes can’t be managed yet. Only Linux hosts are supported.
+  ja: このホストのプロセスの管理にはまだ対応していません。現在は Linux ホストのみに対応しています。
 processes.memory:
   zh-CN: 内存
   en: Memory
+  ja: メモリ
 processes.card.label:
   zh-CN: "%{name} · PID %{pid} · %{state} · %{user} · 内存 %{memory} · CPU %{cpu}"
   en: "%{name} · PID %{pid} · %{state} · %{user} · Memory %{memory} · CPU %{cpu}"
+  ja: "%{name} · PID %{pid} · %{state} · %{user} · メモリ %{memory} · CPU %{cpu}"
 
 processes.sort.memory_descending:
   zh-CN: 按内存从多到少排列
   en: Sort by memory, most first
+  ja: メモリの多い順に並べ替え
 processes.sort.memory_ascending:
   zh-CN: 改为按内存从少到多排列
   en: Sort by memory, least first
+  ja: メモリの少ない順に切り替え
 processes.sort.cpu_descending:
   zh-CN: 按CPU从多到少排列
   en: Sort by CPU, most first
+  ja: CPU 使用率の高い順に並べ替え
 processes.sort.cpu_ascending:
   zh-CN: 改为按CPU从少到多排列
   en: Sort by CPU, least first
+  ja: CPU 使用率の低い順に切り替え
 
 processes.menu.end:
   zh-CN: 结束进程…
   en: End process…
+  ja: プロセスを終了…
 processes.menu.kill:
   zh-CN: 强制结束进程…
   en: Kill process…
+  ja: プロセスを強制終了…
 
 # What a process is doing: the letter in /proc/<pid>/stat.
 processes.state.running:
   zh-CN: 运行中
   en: Running
+  ja: 実行中
 processes.state.sleeping:
   zh-CN: 休眠
   en: Sleeping
+  ja: スリープ中
 processes.state.uninterruptible:
   zh-CN: 等待 I/O
   en: Waiting for I/O
+  ja: I/O 待ち
 processes.state.stopped:
   zh-CN: 已暂停
   en: Stopped
+  ja: 一時停止中
 processes.state.zombie:
   zh-CN: 僵尸进程
   en: Zombie
+  ja: ゾンビ
 processes.state.idle:
   zh-CN: 空闲
   en: Idle
+  ja: アイドル
 processes.state.misc:
   zh-CN: 其他
   en: Other
+  ja: その他
 
 processes.error.not_permitted:
   zh-CN: 没有权限：只能结束自己的进程，root 才能结束所有进程
   en: "Permission denied: only root can end another user’s process"
+  ja: 権限がありません：終了できるのは自分のプロセスだけです（root はすべてのプロセスを終了できます）
 processes.error.gone:
   zh-CN: 进程已经退出
   en: The process has already exited
+  ja: プロセスはすでに終了しています
 processes.error.status:
   zh-CN: kill 返回 %{status}
   en: kill exited with status %{status}
+  ja: kill が終了ステータス %{status} を返しました
 
 # A process's details.
 processes.details.info:
   zh-CN: 进程信息
   en: Overview
+  ja: プロセス情報
 processes.details.command:
   zh-CN: 完整命令
   en: Command line
+  ja: コマンドライン
 processes.details.copy_pid:
   zh-CN: 复制 PID
   en: Copy PID
+  ja: PID をコピー
 processes.details.copy_command:
   zh-CN: 复制命令
   en: Copy command
+  ja: コマンドをコピー
 processes.details.copied:
   zh-CN: 已复制
   en: Copied
+  ja: コピーしました
 processes.details.end:
   zh-CN: 结束进程
   en: End process
+  ja: プロセスを終了
 processes.details.kill:
   zh-CN: 强制结束
   en: Kill
+  ja: 強制終了
 processes.details.none:
   zh-CN: 无
   en: None
+  ja: なし
 processes.details.no_command:
   zh-CN: 没有命令行：进程已经退出，或是僵尸进程
   en: No command line. The process has exited, or it’s a zombie.
+  ja: コマンドラインがありません：プロセスが終了したか、ゾンビプロセスです
 processes.field.pid:
   zh-CN: PID
   en: PID
+  ja: PID
 processes.field.parent:
   zh-CN: 父进程
   en: Parent
+  ja: 親プロセス
 processes.field.user:
   zh-CN: 用户
   en: User
+  ja: ユーザー
 processes.field.state:
   zh-CN: 状态
   en: State
+  ja: 状態
 processes.field.started:
   zh-CN: 启动时间
   en: Started
+  ja: 開始日時
 processes.field.running:
   zh-CN: 运行时长
   en: Elapsed
+  ja: 経過時間
 processes.field.terminal:
   zh-CN: 终端
   en: TTY
+  ja: TTY
 processes.field.priority:
   zh-CN: 优先级
   en: Priority
+  ja: 優先度
 processes.field.nice:
   zh-CN: Nice
   en: Nice
+  ja: Nice
 processes.field.cpu:
   zh-CN: CPU 使用率
   en: CPU usage
+  ja: CPU 使用率
 processes.field.cpu_time:
   zh-CN: 累计 CPU 时间
   en: CPU time
+  ja: 累積 CPU 時間
 processes.field.memory:
   zh-CN: 常驻内存
   en: Memory (RSS)
+  ja: 常駐メモリ（RSS）
 processes.field.virtual_memory:
   zh-CN: 虚拟内存
   en: Virtual memory
+  ja: 仮想メモリ
 processes.field.threads:
   zh-CN: 线程
   en: Threads
+  ja: スレッド
 processes.field.children:
   zh-CN: 直接子进程
   en: Children
+  ja: 直接の子プロセス
 processes.field.descendants:
   zh-CN: 全部后代进程
   en: Descendants
+  ja: すべての子孫プロセス

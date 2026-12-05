@@ -6,324 +6,425 @@ _version: 2
 sftp.place.home:
   zh-CN: 主目录
   en: Home
+  ja: ホーム
 sftp.place.desktop:
   zh-CN: 桌面
   en: Desktop
+  ja: デスクトップ
 sftp.place.documents:
   zh-CN: 文稿
   en: Documents
+  ja: ドキュメント
 sftp.place.downloads:
   zh-CN: 下载
   en: Downloads
+  ja: ダウンロード
 sftp.place.drive_local:
   zh-CN: "%{drive} 本地磁盘"
   en: "%{drive} Local disk"
+  ja: "%{drive} ローカルディスク"
 sftp.place.drive_removable:
   zh-CN: "%{drive} 可移动磁盘"
   en: "%{drive} Removable disk"
+  ja: "%{drive} リムーバブルディスク"
 sftp.place.drive_network:
   zh-CN: "%{drive} 网络驱动器"
   en: "%{drive} Network drive"
+  ja: "%{drive} ネットワークドライブ"
 sftp.place.drive_optical:
   zh-CN: "%{drive} CD 驱动器"
   en: "%{drive} CD drive"
+  ja: "%{drive} CD ドライブ"
 
 sftp.error.remote_path_invalid:
   zh-CN: 远程路径不能为空或包含空字符
   en: A remote path can’t be empty or contain a null character
+  ja: リモートのパスは空にできず、NUL 文字も含められません
 sftp.error.file_name_invalid:
   zh-CN: 无效的文件名：%{name}
   en: "Invalid file name: %{name}"
+  ja: 無効なファイル名：%{name}
 sftp.error.nothing_to_upload:
   zh-CN: 请选择要上传的文件或目录
   en: Choose files or folders to upload
+  ja: アップロードするファイルまたはフォルダーを選択してください
 sftp.error.nothing_to_download:
   zh-CN: 请选择要下载的文件或目录
   en: Choose files or folders to download
+  ja: ダウンロードするファイルまたはフォルダーを選択してください
 sftp.error.download_target_relative:
   zh-CN: 下载目标必须是绝对路径
   en: The download destination must be an absolute path
+  ja: ダウンロード先は絶対パスで指定してください
 sftp.error.file_name_not_utf8:
   zh-CN: 目录包含无法用 UTF-8 表示的文件名
   en: The folder has a file name that isn’t valid UTF-8
+  ja: フォルダーに UTF-8 で表せないファイル名があります
 sftp.error.path_not_utf8:
   zh-CN: 路径不是有效的 UTF-8
   en: The path isn’t valid UTF-8
+  ja: パスが有効な UTF-8 ではありません
 sftp.error.trash_failed:
   zh-CN: 无法移到废纸篓：%{error}
   en: "Couldn’t move to the Trash: %{error}"
+  ja: ゴミ箱に移動できませんでした：%{error}
 sftp.error.recycle_bin_failed:
   zh-CN: 无法移到废纸篓：%{error}
   en: "Couldn’t move to the Recycle Bin: %{error}"
+  ja: ゴミ箱に移動できませんでした：%{error}
 sftp.error.exists:
   zh-CN: 已有名为「%{name}」的项目
   en: An item named “%{name}” already exists
+  ja: 「%{name}」という名前の項目がすでに存在します
 sftp.error.permission_denied:
   zh-CN: 没有权限操作「%{name}」
   en: Permission denied for “%{name}”
+  ja: 「%{name}」を操作する権限がありません
 sftp.error.not_found:
   zh-CN: 「%{name}」不存在
   en: “%{name}” doesn’t exist
+  ja: 「%{name}」は存在しません
 sftp.error.item:
   zh-CN: 「%{name}」：%{error}
   en: "“%{name}”: %{error}"
+  ja: 「%{name}」：%{error}
 sftp.error.permissions_unsupported:
   zh-CN: 此系统不支持修改权限
   en: This system doesn’t support changing permissions
+  ja: このシステムではパーミッションを変更できません
 
 sftp.transfer.host_key_changed:
   zh-CN: 服务器主机指纹已改变，已停止续传
   en: The server’s host key changed, so resuming stopped
+  ja: サーバーのホスト鍵が変わったため、再開を中止しました
 sftp.transfer.cancelled:
   zh-CN: 传输已停止，进度已保留
   en: Transfer stopped. Its progress is kept
+  ja: 転送を停止しました。進行状況は保持されます
 
 sftp.upload.source_name_not_utf8:
   zh-CN: 来源文件名不是有效的 UTF-8
   en: The source file name isn’t valid UTF-8
+  ja: 転送元のファイル名が有効な UTF-8 ではありません
 sftp.upload.target_busy:
   zh-CN: 另一个传输正在上传同一目标，请稍后继续上传
   en: Another transfer is uploading to the same destination. Resume this upload later
+  ja: 別の転送が同じ転送先にアップロードしています。あとでアップロードを再開してください
 sftp.upload.parent_missing:
   zh-CN: 父目录未创建，无法上传
   en: Can’t upload because the parent folder wasn’t created
+  ja: 親フォルダーが作成されていないため、アップロードできません
 sftp.upload.failed:
   zh-CN: 无法上传：%{error}
   en: "Couldn’t upload: %{error}"
+  ja: アップロードできませんでした：%{error}
 sftp.upload.folder_in_the_way:
   zh-CN: 目录与文件类型冲突，不会删除远程目录
   en: A remote folder has this name, and it won’t be deleted to make way for a file
+  ja: 同じ名前のリモートフォルダーがあります。ファイルを置くためにフォルダーを削除することはしません
 sftp.upload.exists.one:
   en: A remote item with this name exists (%{count} byte, modified %{modified}). Overwriting replaces this file or link.
 sftp.upload.exists.other:
   zh-CN: 远程项目已存在（%{count} 字节，修改时间 %{modified}）。覆盖会替换这个文件或链接。
   en: A remote item with this name exists (%{count} bytes, modified %{modified}). Overwriting replaces this file or link.
+  ja: 同じ名前のリモート項目がすでに存在します（%{count} バイト、更新日時 %{modified}）。上書きすると、このファイルまたはリンクが置き換えられます。
 sftp.upload.exists_changed.one:
   en: The destination changed during the upload. A remote item with this name exists (%{count} byte, modified %{modified}). Overwriting replaces this file or link.
 sftp.upload.exists_changed.other:
   zh-CN: 目标在上传期间发生变化。远程项目已存在（%{count} 字节，修改时间 %{modified}）。覆盖会替换这个文件或链接。
   en: The destination changed during the upload. A remote item with this name exists (%{count} bytes, modified %{modified}). Overwriting replaces this file or link.
+  ja: アップロード中に転送先が変わりました。同じ名前のリモート項目がすでに存在します（%{count} バイト、更新日時 %{modified}）。上書きすると、このファイルまたはリンクが置き換えられます。
 sftp.upload.target_gone:
   zh-CN: 原目标在上传期间已被删除或移走。是否继续发布此文件？
   en: The original destination was deleted or moved during the upload. Put this file in its place anyway?
+  ja: 元の転送先はアップロード中に削除または移動されました。それでもこのファイルを配置しますか？
 sftp.upload.source_now_folder:
   zh-CN: 来源已变为目录，请丢弃旧文件进度后重新上传，或跳过。
   en: The source is now a folder. Discard the old file’s progress and upload again, or skip it.
+  ja: 転送元がフォルダーに変わりました。古いファイルの進行状況を破棄して最初からアップロードするか、スキップしてください。
 sftp.upload.target_not_folder:
   zh-CN: 目标已存在且不是目录，不会跟随或替换链接
   en: The destination exists and isn’t a folder. Links aren’t followed or replaced
+  ja: 転送先はすでに存在し、フォルダーではありません。リンクをたどったり置き換えたりはしません
 sftp.upload.special_file:
   zh-CN: 不支持上传设备、套接字或其他特殊文件
   en: Devices, sockets and other special files can’t be uploaded
+  ja: デバイス、ソケットなどの特殊ファイルはアップロードできません
 sftp.upload.resume_found:
   zh-CN: 发现未完成的 .filepart 文件。续传会按它的现有大小跳过本地文件前缀，请确认本地文件仍是同一版本。
   en: Found an unfinished .filepart file. Resuming skips as much of the local file as it already holds, so make sure the local file is the same version.
+  ja: 未完了の .filepart ファイルが見つかりました。再開すると、その現在のサイズの分だけローカルファイルの先頭を飛ばします。ローカルファイルが同じバージョンのままであることを確認してください。
 sftp.upload.link_target_not_utf8:
   zh-CN: 链接目标不是有效的 UTF-8
   en: The link target isn’t valid UTF-8
+  ja: リンク先が有効な UTF-8 ではありません
 sftp.upload.record_without_link:
   zh-CN: 续传记录中缺少链接目标
   en: The resume record has no link target
+  ja: 再開用の記録にリンク先がありません
 sftp.upload.temporary_link_changed:
   zh-CN: 临时链接已变化，无法继续上传
   en: The temporary link changed, so the upload can’t resume
+  ja: 一時リンクが変わったため、アップロードを再開できません
 sftp.upload.record_without_source:
   zh-CN: 续传记录中缺少来源文件信息
   en: The resume record has no details of the source file
+  ja: 再開用の記録に転送元ファイルの情報がありません
 sftp.upload.temporary_kind_changed:
   zh-CN: 远端临时文件类型已变化
   en: The remote temporary file is no longer a file
+  ja: リモートの一時ファイルの種類が変わりました
 sftp.upload.partial_too_large:
   zh-CN: 远端续传偏移大于本地文件
   en: The remote partial file is larger than the local file
+  ja: リモートの再開位置がローカルファイルのサイズを超えています
 sftp.upload.pipeline_ended:
   zh-CN: 上传写入流水线意外结束
   en: The upload stopped writing unexpectedly
+  ja: アップロードの書き込みが予期せず終了しました
 sftp.upload.publish_unconfirmed:
   zh-CN: 无法确认文件发布结果，已保留恢复文件；请检查远端目录
   en: Couldn’t confirm the file was put in place. The recovery files are kept; check the remote folder
+  ja: ファイルを配置できたか確認できませんでした。復旧用のファイルは残してあります。リモートフォルダーを確認してください
 sftp.upload.temporary_changed:
   zh-CN: 临时文件大小或类型已变化，未替换目标
   en: The temporary file’s size or type changed, so the destination wasn’t replaced
+  ja: 一時ファイルのサイズまたは種類が変わったため、転送先を置き換えませんでした
 sftp.upload.target_created:
   zh-CN: 替换期间目标被其他操作创建，已保留目标、备份和临时文件
   en: Something else created the destination during the replace. The destination, backup and temporary file are kept
+  ja: 置き換えの途中で別の操作が転送先を作成しました。転送先、バックアップ、一時ファイルはすべて残してあります
 sftp.upload.backup_changed:
   zh-CN: 恢复备份已变化，停止替换
   en: The recovery backup changed, so the replace stopped
+  ja: 復旧用のバックアップが変わったため、置き換えを中止しました
 sftp.upload.backup_changed_after_publish:
   zh-CN: 备份已变化，未清理；上传的目标文件已发布
   en: The backup changed, so it wasn’t cleaned up. The uploaded file is in place
+  ja: バックアップが変わったため、削除しませんでした。アップロードしたファイルは配置済みです
 sftp.upload.backup_and_target:
   zh-CN: 存在恢复备份和目标文件，请先检查远端目录；未删除任何文件
   en: Both a recovery backup and the destination file exist. Check the remote folder first; nothing was deleted
+  ja: 復旧用のバックアップと転送先ファイルの両方があります。先にリモートフォルダーを確認してください。ファイルは何も削除していません
 
 sftp.download.name_invalid:
   zh-CN: 名称「%{name}」在本机无效
   en: The name “%{name}” isn’t valid on this computer
+  ja: 名前「%{name}」はこのコンピューターでは使えません
 sftp.download.source_missing:
   zh-CN: 远程项目不存在
   en: The remote item doesn’t exist
+  ja: リモートの項目が存在しません
 sftp.download.target_busy:
   zh-CN: 另一个传输正在下载到同一位置，请稍后继续下载
   en: Another transfer is downloading to the same place. Resume this download later
+  ja: 別の転送が同じ場所にダウンロードしています。あとでダウンロードを再開してください
 sftp.download.parent_missing:
   zh-CN: 父目录未创建，无法下载
   en: Can’t download because the parent folder wasn’t created
+  ja: 親フォルダーが作成されていないため、ダウンロードできません
 sftp.download.failed:
   zh-CN: 无法下载：%{error}
   en: "Couldn’t download: %{error}"
+  ja: ダウンロードできませんでした：%{error}
 sftp.download.target_invalid:
   zh-CN: 无效的下载目标
   en: Invalid download destination
+  ja: 無効なダウンロード先
 sftp.download.folder_in_the_way:
   zh-CN: 本地已有同名目录，不会删除它
   en: A local folder has this name, and it won’t be deleted
+  ja: 同じ名前のローカルフォルダーがあります。このフォルダーは削除しません
 sftp.download.exists.one:
   en: A local item with this name exists (%{count} byte, modified %{modified}). Overwriting replaces it.
 sftp.download.exists.other:
   zh-CN: 本地已有同名项目（%{count} 字节，修改时间 %{modified}）。覆盖会替换它。
   en: A local item with this name exists (%{count} bytes, modified %{modified}). Overwriting replaces it.
+  ja: 同じ名前のローカル項目がすでに存在します（%{count} バイト、更新日時 %{modified}）。上書きすると置き換えられます。
 sftp.download.exists_changed.one:
   en: The destination changed during the download. A local item with this name exists (%{count} byte, modified %{modified}). Overwriting replaces it.
 sftp.download.exists_changed.other:
   zh-CN: 目标在下载期间发生变化。本地已有同名项目（%{count} 字节，修改时间 %{modified}）。覆盖会替换它。
   en: The destination changed during the download. A local item with this name exists (%{count} bytes, modified %{modified}). Overwriting replaces it.
+  ja: ダウンロード中に転送先が変わりました。同じ名前のローカル項目がすでに存在します（%{count} バイト、更新日時 %{modified}）。上書きすると置き換えられます。
 sftp.download.file_in_the_way:
   zh-CN: 本地已有同名文件，不会替换为目录
   en: A local file has this name, and it won’t be replaced by a folder
+  ja: 同じ名前のローカルファイルがあります。フォルダーで置き換えることはしません
 sftp.download.special_file:
   zh-CN: 不支持下载设备、套接字或其他特殊文件
   en: Devices, sockets and other special files can’t be downloaded
+  ja: デバイス、ソケットなどの特殊ファイルはダウンロードできません
 sftp.download.partial_not_file:
   zh-CN: 临时文件 %{path} 不是普通文件
   en: The temporary file %{path} isn’t a regular file
+  ja: 一時ファイル %{path} は通常のファイルではありません
 sftp.download.partial_too_large:
   zh-CN: 本地 .filepart 文件比远程文件大，无法续传。
   en: The local .filepart file is larger than the remote file, so the download can’t resume.
+  ja: ローカルの .filepart ファイルがリモートファイルより大きいため、再開できません。
 sftp.download.source_changed:
   zh-CN: 远程文件在上次下载后已变化，无法续传。
   en: The remote file changed after the last download, so the download can’t resume.
+  ja: 前回のダウンロード後にリモートファイルが変わったため、再開できません。
 sftp.download.resume_found:
   zh-CN: 发现未完成的 .filepart 文件。续传会按它的现有大小跳过远程文件前缀，请确认远程文件仍是同一版本。
   en: Found an unfinished .filepart file. Resuming skips as much of the remote file as it already holds, so make sure the remote file is the same version.
+  ja: 未完了の .filepart ファイルが見つかりました。再開すると、その現在のサイズの分だけリモートファイルの先頭を飛ばします。リモートファイルが同じバージョンのままであることを確認してください。
 sftp.download.pipeline_ended:
   zh-CN: 下载读取流水线意外结束
   en: The download stopped reading unexpectedly
+  ja: ダウンロードの読み込みが予期せず終了しました
 sftp.download.source_shrank:
   zh-CN: 远程文件在下载期间变短，已停止
   en: The remote file got shorter during the download, so it stopped
+  ja: ダウンロード中にリモートファイルが小さくなったため、停止しました
 sftp.download.links_unsupported:
   zh-CN: 此系统不支持创建符号链接
   en: This system can’t create symbolic links
+  ja: このシステムではシンボリックリンクを作成できません
 
 sftp.journal.source_not_file:
   zh-CN: 本地来源已不再是普通文件
   en: The local source is no longer a regular file
+  ja: ローカルの転送元が通常のファイルではなくなりました
 sftp.journal.mismatch:
   zh-CN: 续传记录与当前来源或服务器不匹配
   en: The resume record doesn’t match this source or server
+  ja: 再開用の記録が現在の転送元またはサーバーと一致しません
 sftp.journal.temporary_invalid:
   zh-CN: 无效的续传临时路径
   en: Invalid temporary path in the resume record
+  ja: 再開用の記録の一時パスが無効です
 sftp.journal.replaces_folder:
   zh-CN: 续传记录不能替换目录
   en: A resume record can’t replace a folder
+  ja: 再開用の記録でフォルダーを置き換えることはできません
 sftp.journal.upload_damaged:
   zh-CN: 续传记录损坏，原文件和临时文件均已保留
   en: The resume record is damaged. The original and temporary files are both kept
+  ja: 再開用の記録が破損しています。元のファイルと一時ファイルはどちらも残してあります
 sftp.journal.download_damaged:
   zh-CN: 续传记录损坏，临时文件已保留
   en: The resume record is damaged. The temporary file is kept
+  ja: 再開用の記録が破損しています。一時ファイルは残してあります
 sftp.journal.unreadable:
   zh-CN: 无法读取续传记录
   en: Couldn’t read the resume record
+  ja: 再開用の記録を読み込めませんでした
 sftp.journal.unsaved:
   zh-CN: 无法保存续传进度
   en: Couldn’t save the resume progress
+  ja: 再開用の進行状況を保存できませんでした
 
 sftp.worker.not_connected:
   zh-CN: SFTP 未连接，请重新连接
   en: SFTP isn’t connected. Reconnect to continue
+  ja: SFTP が接続されていません。再接続してください
 sftp.worker.not_connected_short:
   zh-CN: SFTP 未连接
   en: SFTP isn’t connected
+  ja: SFTP 未接続
 sftp.worker.disconnected:
   zh-CN: SFTP 已断开
   en: SFTP disconnected
+  ja: SFTP が切断されました
 sftp.worker.list_failed:
   zh-CN: 无法读取目录：%{error}
   en: "Couldn’t read the folder: %{error}"
+  ja: フォルダーを読み込めませんでした：%{error}
 sftp.worker.busy:
   zh-CN: 已有传输批次正在处理
   en: A transfer batch is already running
+  ja: 転送がすでに実行中です
 sftp.worker.local_folder_missing:
   zh-CN: 本地目录 %{path} 不存在
   en: The local folder %{path} doesn’t exist
+  ja: ローカルフォルダー %{path} は存在しません
 sftp.worker.remote_folder_missing:
   zh-CN: 远程目录 %{path} 不存在
   en: The remote folder %{path} doesn’t exist
+  ja: リモートフォルダー %{path} は存在しません
 sftp.worker.dropped_kept:
   zh-CN: 连接中断，传输进度已保留
   en: The connection dropped. Transfer progress is kept
+  ja: 接続が切断されました。転送の進行状況は保持されます
 sftp.worker.reconnect_in.one:
   en: Reconnecting in %{count} second (%{attempt}/3)
 sftp.worker.reconnect_in.other:
   zh-CN: 将在 %{count} 秒后重连（%{attempt}/3）
   en: Reconnecting in %{count} seconds (%{attempt}/3)
+  ja: "%{count} 秒後に再接続します（%{attempt}/3）"
 sftp.worker.not_a_folder:
   zh-CN: 远程路径 %{path} 不是目录
   en: The remote path %{path} isn’t a folder
+  ja: リモートのパス %{path} はフォルダーではありません
 sftp.worker.sync_to_root:
   zh-CN: 不能同步到根目录 /
   en: Can’t sync to the root folder /
+  ja: ルートフォルダー / には同期できません
 sftp.worker.dropped:
   zh-CN: SFTP 连接中断，请重新连接
   en: The SFTP connection dropped. Reconnect to continue
+  ja: SFTP 接続が切断されました。再接続してください
 
 sftp.edit.not_file:
   zh-CN: 不是普通文件
   en: Not a regular file
+  ja: 通常のファイルではありません
 sftp.edit.too_large.one:
   en: File too large (%{count} byte)
 sftp.edit.too_large.other:
   zh-CN: 文件太大（%{count} 字节）
   en: File too large (%{count} bytes)
+  ja: ファイルが大きすぎます（%{count} バイト）
 sftp.edit.not_text:
   zh-CN: 不是文本文件，或认不出编码
   en: Not a text file, or in an encoding ShellRS can’t tell
+  ja: テキストファイルではないか、文字コードを判別できません
 sftp.edit.changed:
   zh-CN: 文件在打开后已被修改
   en: The file changed after it was opened
+  ja: 開いた後にファイルが変更されました
 sftp.edit.missing:
   zh-CN: 文件不存在
   en: The file doesn’t exist
+  ja: ファイルが存在しません
 sftp.edit.shrank:
   zh-CN: 文件在读取时变短了，请重新打开
   en: The file got shorter while it was read. Open it again
+  ja: 読み込み中にファイルが小さくなりました。もう一度開いてください
 sftp.edit.gone_after_save:
   zh-CN: 保存后找不到文件
   en: The file is gone after saving
+  ja: 保存後にファイルが見つかりません
 
 sftp.client.start_timeout:
   zh-CN: 启动 SFTP 超时
   en: SFTP took too long to start
+  ja: SFTP の開始がタイムアウトしました
 sftp.client.terminal_not_connected:
   zh-CN: 终端未连接
   en: The terminal isn’t connected
+  ja: ターミナルが接続されていません
 sftp.client.no_v3:
   zh-CN: 服务器未提供 SFTP v3
   en: The server doesn’t offer SFTP v3
+  ja: サーバーが SFTP v3 に対応していません
 sftp.client.no_path:
   zh-CN: 服务器未返回目录路径
   en: The server didn’t return the folder’s path
+  ja: サーバーがフォルダーのパスを返しませんでした
 sftp.client.no_link_target:
   zh-CN: 无法读取链接目标
   en: Couldn’t read the link target
+  ja: リンク先を読み込めませんでした
 sftp.client.ambiguous_name:
   zh-CN: 远端名称包含无法可靠表示的字符，已停止操作
   en: A remote name has characters that can’t be shown reliably, so the operation stopped
+  ja: リモートの名前に正しく表せない文字が含まれているため、操作を中止しました
 
 sftp.sync.delete_failed:
   zh-CN: 无法删除：%{error}
   en: "Couldn’t delete: %{error}"
+  ja: 削除できませんでした：%{error}

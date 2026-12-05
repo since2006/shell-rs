@@ -9,494 +9,644 @@ _version: 2
 cli.client.not_running:
   zh-CN: ShellRS 未运行：请先打开 ShellRS，并在 设置 → 外部 CLI 中打开「启用外部 CLI」
   en: ShellRS isn't running. Open ShellRS and turn on Enable external CLI in Settings → External CLI.
+  ja: ShellRS が実行されていません。ShellRS を開き、設定 → 外部 CLI で「外部 CLI を有効にする」をオンにしてください
 cli.client.broken:
   zh-CN: 与 ShellRS 的连接意外中断：%{error}
   en: "The connection to ShellRS broke off: %{error}"
+  ja: ShellRS との接続が予期せず切断されました：%{error}
 cli.client.no_permission:
   zh-CN: 没有权限连接 ShellRS：Agent 可能运行在沙箱中，需要允许它访问本机的进程间通信
   en: No permission to connect to ShellRS. The agent may be running in a sandbox; allow it local interprocess communication.
+  ja: ShellRS に接続する権限がありません。エージェントがサンドボックス内で実行されている可能性があります。このコンピューター内のプロセス間通信を許可してください
 cli.client.foreign_pipe:
   zh-CN: 外部 CLI 的管道不属于当前用户，已拒绝连接
   en: The external CLI's pipe belongs to another user, so the connection was refused.
+  ja: 外部 CLI のパイプが現在のユーザーのものではないため、接続を拒否しました
 cli.client.older_app:
   zh-CN: 正在运行的 ShellRS 不认识这个命令：请把 ShellRS 升级到最新版本，然后重新启动它
   en: The running ShellRS doesn't know this command. Update ShellRS to the latest version, then restart it.
+  ja: 実行中の ShellRS はこのコマンドに対応していません。ShellRS を最新バージョンにアップデートしてから再起動してください
 # Also the app's notification when the server cannot start.
 cli.unsupported:
   zh-CN: 此系统暂不支持外部 CLI
   en: The external CLI is not supported on this system.
+  ja: このシステムでは外部 CLI にまだ対応していません
 
 # Reading the command line and stdin.
 cli.exec.empty:
   zh-CN: 命令不能为空
   en: The command is empty.
+  ja: コマンドが空です
 cli.exec.bad_json:
   zh-CN: 标准输入不是 %{form} 形式的 JSON：%{error}
   en: "The input on stdin isn't JSON of the form %{form}: %{error}"
+  ja: 標準入力が %{form} 形式の JSON ではありません：%{error}
 cli.json.from_terminal:
   zh-CN: 请从标准输入传入 JSON，例如 %{example}
   en: "Pass the JSON on stdin, for example: %{example}"
+  ja: JSON は標準入力から渡してください。例：%{example}
 cli.json.not_json:
   zh-CN: 标准输入不是 JSON：%{error}
   en: "The input on stdin isn't JSON: %{error}"
+  ja: 標準入力が JSON ではありません：%{error}
 cli.json.invalid:
   zh-CN: JSON 有误：%{error}
   en: "The JSON is invalid: %{error}"
+  ja: JSON が正しくありません：%{error}
 cli.stdin.unreadable:
   zh-CN: 无法读取标准输入：%{error}
   en: "Couldn't read stdin: %{error}"
+  ja: 標準入力を読み込めませんでした：%{error}
 cli.path.unresolvable:
   zh-CN: 无法解析路径 %{path}：%{error}
   en: "Couldn't resolve the path %{path}: %{error}"
+  ja: パス %{path} を解決できませんでした：%{error}
 
 # `hosts list` and `credentials list`: the column headers, upper case in
 # English as command line tables have them.
 cli.column.id:
   zh-CN: ID
   en: ID
+  ja: ID
 cli.column.name:
   zh-CN: 名称
   en: NAME
+  ja: 名前
 cli.column.group:
   zh-CN: 分组
   en: GROUP
+  ja: グループ
 cli.column.address:
   zh-CN: 地址
   en: ADDRESS
+  ja: アドレス
 cli.column.os:
   zh-CN: 系统
   en: SYSTEM
+  ja: OS
 cli.column.kind:
   zh-CN: 类型
   en: TYPE
+  ja: 種類
 cli.column.user:
   zh-CN: 用户名
   en: USERNAME
+  ja: ユーザー名
 cli.column.hosts:
   zh-CN: 主机数
   en: HOSTS
+  ja: ホスト数
 cli.hosts.none:
   zh-CN: 没有匹配的主机
   en: No matching hosts
+  ja: 一致するホストがありません
 cli.credentials.none:
   zh-CN: 没有匹配的凭据
   en: No matching credentials
+  ja: 一致する認証情報はありません
 # The group of a host connected to without saving.
 cli.group.not_saved:
   zh-CN: （未保存）
   en: (not saved)
+  ja: （未保存）
 
 # `hosts show` and `credentials show`: the labels, then the values.
 cli.field.id:
   zh-CN: ID
   en: ID
+  ja: ID
 cli.field.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 cli.field.group:
   zh-CN: 分组
   en: Group
+  ja: グループ
 cli.field.address:
   zh-CN: 地址
   en: Address
+  ja: アドレス
 cli.field.auth:
   zh-CN: 认证
   en: Authentication
+  ja: 認証
 cli.field.route:
   zh-CN: 连接方式
   en: Connection
+  ja: 接続方式
 cli.field.serial:
   zh-CN: 串口
   en: Serial port
+  ja: シリアルポート
 cli.field.flow_control:
   zh-CN: 流控
   en: Flow control
+  ja: フロー制御
 cli.field.telnet:
   zh-CN: Telnet
   en: Telnet
+  ja: Telnet
 cli.field.auto_login:
   zh-CN: 自动登录
   en: Automatic login
+  ja: 自動ログイン
 cli.field.prompts:
   zh-CN: 提示文本
   en: Prompts
+  ja: プロンプト
 cli.field.os:
   zh-CN: 系统
   en: System
+  ja: OS
 cli.field.notes:
   zh-CN: 备注
   en: Notes
+  ja: メモ
 cli.field.kind:
   zh-CN: 类型
   en: Type
+  ja: 種類
 cli.field.user:
   zh-CN: 用户名
   en: Username
+  ja: ユーザー名
 cli.field.private_key:
   zh-CN: 私钥
   en: Private key
+  ja: 秘密鍵
 cli.field.passphrase:
   zh-CN: 口令
   en: Passphrase
+  ja: パスフレーズ
 cli.field.hosts:
   zh-CN: 主机
   en: Hosts
+  ja: ホスト
 cli.show.saved:
   zh-CN: "%{label}（已保存）"
   en: "%{label} (saved)"
+  ja: "%{label}（保存済み）"
 cli.show.not_saved:
   zh-CN: "%{label}（未保存）"
   en: "%{label} (not saved)"
+  ja: "%{label}（未保存）"
 cli.auth.password:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 cli.auth.credential:
   zh-CN: 凭据 %{id}
   en: Credential %{id}
+  ja: 認証情報 %{id}
 cli.auth.no_password:
   zh-CN: 无密码
   en: No password
+  ja: パスワードなし
 cli.auto_login.off:
   zh-CN: 不自动登录
   en: "Off"
+  ja: 自動ログインしない
 cli.auto_login.as_user:
   zh-CN: "%{user} · %{password}"
   en: "%{user} · %{password}"
+  ja: "%{user} · %{password}"
 cli.prompts.usual:
   zh-CN: 常见提示
   en: the usual
+  ja: 一般的なプロンプト
 cli.flow.none:
   zh-CN: 无
   en: None
+  ja: なし
 cli.route.direct:
   zh-CN: 直接连接
   en: Direct
+  ja: 直接接続
 cli.route.jump:
   zh-CN: SSH 跳板 %{hosts}
   en: Jump hosts %{hosts}
+  ja: 踏み台 %{hosts}
 cli.route.deleted_host:
   zh-CN: （已删除的主机）
   en: (deleted host)
+  ja: （削除済みのホスト）
 cli.route.http:
   zh-CN: HTTP 代理 %{address}
   en: HTTP proxy %{address}
+  ja: HTTP プロキシ %{address}
 cli.route.socks5:
   zh-CN: SOCKS5 代理 %{address}
   en: SOCKS5 proxy %{address}
+  ja: SOCKS5 プロキシ %{address}
 cli.route.proxy_command:
   zh-CN: 代理命令 %{command}
   en: Proxy command %{command}
+  ja: プロキシコマンド %{command}
 cli.route.password_saved:
   zh-CN: "%{proxy}（密码已保存）"
   en: "%{proxy} (password saved)"
+  ja: "%{proxy}（パスワード保存済み）"
 cli.route.password_not_saved:
   zh-CN: "%{proxy}（密码未保存）"
   en: "%{proxy} (password not saved)"
+  ja: "%{proxy}（パスワード未保存）"
 cli.kind.password:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 cli.kind.key:
   zh-CN: 密钥
   en: Key
+  ja: 鍵
 cli.kind.agent:
   zh-CN: SSH Agent
   en: SSH Agent
+  ja: SSH エージェント
 cli.credential.kept_key:
   zh-CN: 由 ShellRS 保存
   en: Kept by ShellRS
+  ja: ShellRS が保管
 cli.credential.passphrase_saved:
   zh-CN: 已保存
   en: Saved
+  ja: 保存済み
 cli.credential.passphrase_not_saved:
   zh-CN: 未保存
   en: Not saved
+  ja: 未保存
 
 # What `create`, `update` and `delete` did.
 cli.host.created:
   zh-CN: 已创建主机「%{name}」，ID %{id}
   en: 'Created host "%{name}", ID %{id}'
+  ja: ホスト「%{name}」を作成しました（ID %{id}）
 cli.host.saved:
   zh-CN: 已保存主机「%{name}」（ID %{id}）
   en: 'Saved host "%{name}" (ID %{id})'
+  ja: ホスト「%{name}」を保存しました（ID %{id}）
 cli.host.deleted:
   zh-CN: 已删除主机「%{name}」
   en: 'Deleted host "%{name}"'
+  ja: ホスト「%{name}」を削除しました
 cli.host.deleted_with_forwards.one:
   en: 'Deleted host "%{name}" and its port forwarding rule'
 cli.host.deleted_with_forwards.other:
   zh-CN: 已删除主机「%{name}」，连同它的 %{count} 条端口转发规则
   en: 'Deleted host "%{name}" and its %{count} port forwarding rules'
+  ja: ホスト「%{name}」と、そのポートフォワーディングルール %{count} 件を削除しました
 cli.host.deleted_jump_users.one:
   en: "%{deleted}; 1 host jumped through it and now has a deleted jump host"
 cli.host.deleted_jump_users.other:
   zh-CN: "%{deleted}；%{count} 台主机经它跳转，现在那一跳是「已删除的主机」"
   en: "%{deleted}; %{count} hosts jumped through it and now have a deleted jump host"
+  ja: "%{deleted}。%{count} 台のホストがこのホストを踏み台にしていたため、その踏み台は「削除済みのホスト」になりました"
 cli.credential.created:
   zh-CN: 已创建凭据「%{name}」，ID %{id}
   en: 'Created credential "%{name}", ID %{id}'
+  ja: 認証情報「%{name}」を作成しました（ID %{id}）
 cli.credential.saved:
   zh-CN: 已保存凭据「%{name}」（ID %{id}）
   en: 'Saved credential "%{name}" (ID %{id})'
+  ja: 認証情報「%{name}」を保存しました（ID %{id}）
 cli.credential.deleted:
   zh-CN: 已删除凭据「%{name}」
   en: 'Deleted credential "%{name}"'
+  ja: 認証情報「%{name}」を削除しました
 cli.credential.deleted_released.one:
   en: "%{deleted}; 1 host now logs in on its own: %{hosts}"
 cli.credential.deleted_released.other:
   zh-CN: "%{deleted}；%{count} 台主机改为自己登录：%{hosts}"
   en: "%{deleted}; %{count} hosts now log in on their own: %{hosts}"
+  ja: "%{deleted}。%{count} 台のホストはホスト自身の認証に切り替わりました：%{hosts}"
 
 # `upload`, `download` and `sync`: the progress line and the summary.
 cli.progress:
   zh-CN: "%{files}/%{total_files} 个文件，%{bytes} / %{total_bytes}"
   en: "%{files}/%{total_files} files, %{bytes} / %{total_bytes}"
+  ja: "%{files}/%{total_files} 個のファイル、%{bytes} / %{total_bytes}"
 cli.summary.transferred.one:
   en: Transferred 1 file (%{size})
 cli.summary.transferred.other:
   zh-CN: 已传输 %{count} 个文件，共 %{size}
   en: Transferred %{count} files (%{size})
+  ja: "%{count} 個のファイルを転送しました（計 %{size}）"
 cli.summary.unchanged:
   zh-CN: "%{summary}，未变 %{count} 个"
   en: "%{summary}, %{count} unchanged"
+  ja: "%{summary}、変更なし %{count} 個"
 cli.summary.skipped:
   zh-CN: "%{summary}，跳过 %{count} 个"
   en: "%{summary}, %{count} skipped"
+  ja: "%{summary}、スキップ %{count} 個"
 cli.summary.deleted:
   zh-CN: "%{summary}，删除 %{count} 个"
   en: "%{summary}, %{count} deleted"
+  ja: "%{summary}、削除 %{count} 個"
 cli.summary.failed:
   zh-CN: "%{summary}，失败 %{count} 个"
   en: "%{summary}, %{count} failed"
+  ja: "%{summary}、失敗 %{count} 個"
 
 # What the app answers when it will not take the request.
 cli.server.version_mismatch:
   zh-CN: shellrs 命令与正在运行的 ShellRS 版本不同：请重新启动 ShellRS，或在 设置 → 外部 CLI 中更新 CLI
   en: The shellrs command and the running ShellRS are different versions. Restart ShellRS, or update the CLI in Settings → External CLI.
+  ja: shellrs コマンドと実行中の ShellRS のバージョンが異なります。ShellRS を再起動するか、設定 → 外部 CLI で CLI を更新してください
 cli.server.not_enabled:
   zh-CN: ShellRS 未启用外部 CLI：请在 ShellRS 的 设置 → 外部 CLI 中打开「启用外部 CLI」
   en: The external CLI is turned off. Turn on Enable external CLI in ShellRS under Settings → External CLI.
+  ja: ShellRS で外部 CLI が有効になっていません。ShellRS の設定 → 外部 CLI で「外部 CLI を有効にする」をオンにしてください
 cli.server.closed_during_change:
   zh-CN: ShellRS 在处理改动时关闭了：请重新打开 ShellRS，用 shellrs hosts list 查看改动是否已完成
   en: ShellRS closed while making the change. Open ShellRS again and check with shellrs hosts list whether it was made.
+  ja: 変更の処理中に ShellRS が終了しました。ShellRS を開き直し、shellrs hosts list で変更が完了したかどうかを確認してください
 cli.server.change_timed_out:
   zh-CN: ShellRS 没有及时处理这项改动，改动没有做：请稍后再试
   en: ShellRS didn't get to the change in time, so it wasn't made. Try again later.
+  ja: ShellRS がこの変更を時間内に処理できなかったため、変更は行われていません。しばらくしてからもう一度お試しください
 cli.server.not_absolute:
   zh-CN: 本地路径必须是绝对路径：%{path}
   en: "The local path must be absolute: %{path}"
+  ja: ローカルパスは絶対パスで指定してください：%{path}
 cli.server.not_ssh:
   zh-CN: "%{name} 是串口主机，没有 SSH 连接，只能在 ShellRS 的终端里用"
   en: "%{name} is a serial host. It has no SSH connection and can only be used in a ShellRS terminal."
+  ja: "%{name} はシリアルホストのため SSH 接続がなく、ShellRS のターミナルでしか使用できません"
 cli.server.not_ssh_telnet:
   zh-CN: "%{name} 是 Telnet 主机，没有 SSH 连接，只能在 ShellRS 的终端里用"
   en: "%{name} is a Telnet host. It has no SSH connection and can only be used in a ShellRS terminal."
+  ja: "%{name} は Telnet ホストのため SSH 接続がなく、ShellRS のターミナルでしか使用できません"
 # The app's notification when a second ShellRS starts.
 cli.server.another_app:
   zh-CN: 另一个 ShellRS 已在提供外部 CLI
   en: Another ShellRS is already serving the external CLI.
+  ja: 別の ShellRS がすでに外部 CLI を提供しています
 cli.error.host_not_found:
   zh-CN: 没有 ID 为 %{id} 的主机：请用 shellrs hosts list 查看
   en: No host has the ID %{id}. List the hosts with shellrs hosts list.
+  ja: ID が %{id} のホストはありません。shellrs hosts list で確認してください
 cli.error.credential_not_found:
   zh-CN: 没有 ID 为 %{id} 的凭据：请用 shellrs credentials list 查看
   en: No credential has the ID %{id}. List the credentials with shellrs credentials list.
+  ja: ID が %{id} の認証情報はありません。shellrs credentials list で確認してください
 
 # Checking what `hosts create` / `update` ask for.
 cli.host.temporary:
   zh-CN: 「%{name}」是没有保存的连接（临时连接或外部连接），不能修改或删除：关闭它的标签即可
   en: '"%{name}" isn''t saved (it came from Quick connect or an external connection), so it can''t be changed or deleted. Closing its tab is enough.'
+  ja: 「%{name}」は保存されていない接続（クイック接続または外部接続）のため、変更も削除もできません。タブを閉じるだけで十分です
 cli.host.credential_with_own_auth:
   zh-CN: auth 为 password 或 no_password 时不能同时指定 credential
   en: With auth password or no_password, credential can't be given.
+  ja: auth が password または no_password の場合、credential は指定できません
 cli.host.no_credential:
   zh-CN: 请选择凭据
   en: Choose a credential.
+  ja: 認証情報を選択してください
 cli.host.password_without_auth:
   zh-CN: 只有 auth 为 password 的主机才保存自己的密码
   en: Only a host with auth password keeps a password of its own.
+  ja: 自身のパスワードを保存できるのは、auth が password のホストだけです
 cli.host.proxy_password_without_user:
   zh-CN: 填写代理密码时请同时填写用户名
   en: Enter a username along with the proxy password.
+  ja: プロキシのパスワードを入力する場合は、ユーザー名も入力してください
 cli.host.jump_temporary:
   zh-CN: 跳板只能是保存的主机：%{id} 是没有保存的连接
   en: "Jump hosts must be saved hosts: %{id} isn't saved."
+  ja: 踏み台にできるのは保存済みのホストだけです：%{id} は保存されていない接続です
 cli.host.jump_serial:
   zh-CN: 跳板只能是 SSH 主机：%{id} 是串口主机
   en: "Jump hosts must be SSH hosts: %{id} is a serial host."
+  ja: 踏み台にできるのは SSH ホストだけです：%{id} はシリアルホストです
 cli.host.jump_telnet:
   zh-CN: 跳板只能是 SSH 主机：%{id} 是 Telnet 主机
   en: "Jump hosts must be SSH hosts: %{id} is a Telnet host."
+  ja: 踏み台にできるのは SSH ホストだけです：%{id} は Telnet ホストです
 cli.host.protocol_jump_users.one:
   en: "%{count} host uses it as a jump host, so it stays SSH."
 cli.host.protocol_jump_users.other:
   zh-CN: 有 %{count} 台主机把它当作跳板，只能是 SSH
   en: "%{count} hosts use it as a jump host, so it stays SSH."
+  ja: "%{count} 台のホストの踏み台になっているため、SSH から変更できません"
 cli.host.protocol_forwards.one:
   en: "%{count} port forward goes via it, so it stays SSH."
 cli.host.protocol_forwards.other:
   zh-CN: 有 %{count} 条端口转发经由它，只能是 SSH
   en: "%{count} port forwards go via it, so it stays SSH."
+  ja: "%{count} 件のポートフォワーディングが経由しているため、SSH から変更できません"
 cli.host.serial_on_ssh:
   zh-CN: 只有串口主机有 serial
   en: Only a serial host has serial settings.
+  ja: serial を指定できるのはシリアルホストだけです
 cli.host.telnet_on_other:
   zh-CN: 只有 Telnet 主机有 telnet
   en: Only a Telnet host has telnet settings.
+  ja: telnet を指定できるのは Telnet ホストだけです
 cli.host.telnet_credential_kind:
   zh-CN: Telnet 主机只能使用密码凭据
   en: A Telnet host can only use a password credential.
+  ja: Telnet ホストで使用できるのはパスワードの認証情報だけです
 cli.host.ssh_fields_on_serial:
   zh-CN: 串口主机没有 host、port、user、auth、credential、password 和 route，设备和参数写在 serial 里
   en: A serial host has no host, port, user, auth, credential, password or route. Give its device and line in serial.
+  ja: シリアルホストには host、port、user、auth、credential、password、route はありません。デバイスと通信パラメーターは serial に指定してください
 cli.host.data_bits:
   zh-CN: data_bits 只能是 5、6、7 或 8
   en: data_bits must be 5, 6, 7 or 8.
+  ja: data_bits には 5、6、7、8 のいずれかを指定してください
 cli.host.stop_bits:
   zh-CN: stop_bits 只能是 1 或 2
   en: stop_bits must be 1 or 2.
+  ja: stop_bits には 1 または 2 を指定してください
 cli.host.jump_self:
   zh-CN: 跳板主机不能是这台主机自己
   en: A host can't be its own jump host.
+  ja: ホスト自身を踏み台ホストにすることはできません
 cli.host.jump_repeated:
   zh-CN: 跳板主机 %{id} 重复了
   en: Jump host %{id} is listed twice.
+  ja: 踏み台ホスト %{id} が重複しています
 cli.group.empty_level:
   zh-CN: 分组路径「%{path}」里有空的一级
   en: 'The group path "%{path}" has an empty level.'
+  ja: グループのパス「%{path}」に空の階層があります
 cli.group.ambiguous:
   zh-CN: 有 %{count} 个分组的路径都是「%{path}」：请先在 ShellRS 里给它们改名
   en: '%{count} groups have the path "%{path}". Rename them in ShellRS first.'
+  ja: パスが「%{path}」のグループが %{count} 個あります。先に ShellRS でグループの名前を変更してください
 
 # Checking what `credentials create` / `update` ask for.
 cli.credential.key_without_kind:
   zh-CN: 只有密钥凭据（kind 为 key）才有私钥
   en: Only a key credential (kind key) has a private key.
+  ja: 秘密鍵を持てるのは鍵の認証情報（kind が key）だけです
 cli.credential.password_without_kind:
   zh-CN: 只有密码凭据（kind 为 password）才保存密码
   en: Only a password credential (kind password) keeps a password.
+  ja: パスワードを保存できるのはパスワードの認証情報（kind が password）だけです
 cli.credential.passphrase_without_kind:
   zh-CN: 只有密钥凭据（kind 为 key）才有口令
   en: Only a key credential (kind key) has a passphrase.
+  ja: パスフレーズを持てるのは鍵の認証情報（kind が key）だけです
 cli.credential.two_keys:
   zh-CN: key_path 和 private_key 只能给一个
   en: Give key_path or private_key, not both.
+  ja: key_path と private_key はどちらか一方だけを指定してください
 cli.credential.key_not_absolute:
   zh-CN: 私钥文件必须是绝对路径：%{path}
   en: "The private key file must be an absolute path: %{path}"
+  ja: 秘密鍵ファイルは絶対パスで指定してください：%{path}
 cli.credential.key_missing:
   zh-CN: 私钥文件不存在：%{path}
   en: "The private key file doesn't exist: %{path}"
+  ja: 秘密鍵ファイルが存在しません：%{path}
 cli.credential.no_key_dir:
   zh-CN: 没有可以保存私钥的目录
   en: There's no folder to keep the private key in.
+  ja: 秘密鍵を保存できるフォルダーがありません
 
 # Making the change in the app.
 cli.change.host_gone:
   zh-CN: 主机保存后不见了
   en: The host was gone after saving.
+  ja: 保存後にホストが見つからなくなりました
 cli.change.host_missing:
   zh-CN: 主机已不存在
   en: The host no longer exists.
+  ja: ホストはもう存在しません
 cli.change.credential_gone:
   zh-CN: 凭据保存后不见了
   en: The credential was gone after saving.
+  ja: 保存後に認証情報が見つからなくなりました
 cli.change.key_not_saved:
   zh-CN: 私钥未能保存：%{error}
   en: "Couldn't save the private key: %{error}"
+  ja: 秘密鍵を保存できませんでした：%{error}
 cli.change.key_not_copied:
   zh-CN: 私钥文件未能复制到 ShellRS 保存私钥的目录：%{error}
   en: "Couldn’t copy the key file to the folder ShellRS keeps keys in: %{error}"
+  ja: 秘密鍵ファイルを ShellRS の秘密鍵保存フォルダーにコピーできませんでした：%{error}
 # One failure after another.
 cli.change.failures:
   zh-CN: "%{before}；%{next}"
   en: "%{before}; %{next}"
+  ja: "%{before}。%{next}"
 
 # Running commands and moving files.
 cli.exec.try_terminal:
   zh-CN: "%{message}（堡垒机可能只允许登录一次：改用 shellrs exec --terminal，在 ShellRS 已打开的终端里执行）"
   en: "%{message} (The bastion host may allow one login only: use shellrs exec --terminal to run the command in the terminal open in ShellRS.)"
+  ja: "%{message}（踏み台サーバーではログインが 1 回しか許可されていない可能性があります。shellrs exec --terminal を使って、ShellRS で開いているターミナルで実行してください）"
 
 # `exec --terminal`: why the command could not be typed into the terminal,
 # or did not finish there.
 cli.terminal.timed_out:
   zh-CN: ShellRS 没有及时处理这条命令，命令没有执行：请稍后再试
   en: ShellRS didn't get to the command in time, so it didn't run. Try again later.
+  ja: ShellRS がこのコマンドを時間内に処理できなかったため、コマンドは実行されていません。しばらくしてからもう一度お試しください
 cli.terminal.no_terminal:
   zh-CN: 这台主机在 ShellRS 里没有打开的终端：请先在 ShellRS 里打开它的终端
   en: This host has no terminal open in ShellRS. Open its terminal in ShellRS first.
+  ja: このホストのターミナルは ShellRS で開かれていません。先に ShellRS でこのホストのターミナルを開いてください
 cli.terminal.not_connected:
   zh-CN: 这台主机在 ShellRS 里的终端没有连接：请先在 ShellRS 里重新连接
   en: This host's terminal in ShellRS isn't connected. Reconnect it in ShellRS first.
+  ja: ShellRS で開いているこのホストのターミナルは接続されていません。先に ShellRS で再接続してください
 cli.terminal.unknown_shell:
   zh-CN: 认不出终端里的 shell：只支持 Linux 上的 bash、dash 和 busybox ash
   en: Couldn't tell which shell the terminal runs. Only bash, dash and busybox ash on Linux are supported.
+  ja: ターミナルのシェルを判別できません。対応しているのは Linux の bash、dash、busybox ash だけです
 cli.terminal.unsupported_shell:
   zh-CN: 终端里的 shell 是 %{shell}：只支持 bash、dash 和 busybox ash
   en: The terminal runs %{shell}. Only bash, dash and busybox ash are supported.
+  ja: ターミナルのシェルは %{shell} です。対応しているのは bash、dash、busybox ash だけです
 cli.terminal.too_long:
   zh-CN: 命令太长：这个终端里，编码后的命令行最多 %{limit} 字节。请拆成几条
   en: The command is too long. In this terminal the encoded command line takes %{limit} bytes at most; split it up.
+  ja: コマンドが長すぎます。このターミナルでは、エンコード後のコマンドラインは最大 %{limit} バイトです。複数のコマンドに分けてください
 cli.terminal.full_screen:
   zh-CN: 终端里正在运行全屏程序（如 vim、less、top、tmux）：请先在 ShellRS 里退出它
   en: A full-screen program (such as vim, less, top or tmux) has the terminal. Quit it in ShellRS first.
+  ja: ターミナルで全画面プログラム（vim、less、top、tmux など）が実行中です。先に ShellRS でそのプログラムを終了してください
 cli.terminal.another_run:
   zh-CN: 这个终端里上一条 shellrs exec --terminal 命令还在执行
   en: The previous shellrs exec --terminal command is still running in this terminal.
+  ja: このターミナルでは、前の shellrs exec --terminal コマンドがまだ実行中です
 cli.terminal.transferring:
   zh-CN: 这个终端正在用 ZMODEM 传输文件
   en: This terminal is transferring files with ZMODEM.
+  ja: このターミナルは ZMODEM でファイルを転送中です
 cli.terminal.no_answer:
   zh-CN: 终端里的 shell 没有回应：前台程序可能不响应 Ctrl-C（如 python、mysql），或者终端里不是 Linux 上的 bash、dash 或 busybox ash
   en: The shell in the terminal didn't answer. The program in the foreground may ignore Ctrl-C (such as python or mysql), or the terminal doesn't run bash, dash or busybox ash on Linux.
+  ja: ターミナルのシェルが応答しません。フォアグラウンドのプログラムが Ctrl-C に応答しない（python、mysql など）か、ターミナルで動いているのが Linux の bash、dash、busybox ash ではない可能性があります
 cli.terminal.not_started:
   zh-CN: shell 没有开始执行这条命令，可能被堡垒机的命令过滤或命令复核拦下了；已发送 Ctrl-C
   en: The shell didn't start the command; the bastion host's command filter or review may have held it back. Ctrl-C was sent.
+  ja: シェルがこのコマンドの実行を開始しませんでした。踏み台サーバーのコマンドフィルターまたはコマンド承認で止められた可能性があります。Ctrl-C を送信しました
 cli.terminal.disconnected:
   zh-CN: 命令执行过程中终端断开了，命令可能已执行了一部分
   en: The terminal disconnected while the command ran; it may have partly run.
+  ja: コマンドの実行中にターミナルが切断されました。コマンドは一部だけ実行された可能性があります
 
 cli.exec.signal:
   zh-CN: 远程命令被信号 %{signal} 终止
   en: The remote command was killed by signal %{signal}.
+  ja: リモートコマンドがシグナル %{signal} で終了しました
 cli.transfer.sftp_ended:
   zh-CN: SFTP 连接意外结束
   en: The SFTP connection ended unexpectedly.
+  ja: SFTP 接続が予期せず終了しました
 cli.transfer.no_local_folder:
   zh-CN: 本地目录不存在：%{path}
   en: "The local folder doesn't exist: %{path}"
+  ja: ローカルフォルダーが存在しません：%{path}
 cli.transfer.host_key_unknown:
   zh-CN: 尚未信任这台主机的密钥：请先在 ShellRS 中连接一次这台主机
   en: This host's key isn't trusted yet. Connect to the host once in ShellRS first.
+  ja: このホストのホスト鍵はまだ信頼されていません。先に ShellRS でこのホストに一度接続してください
 cli.transfer.host_key_changed:
   zh-CN: 主机密钥与已保存的不一致，已拒绝连接。请先核实服务器身份
   en: The host key doesn't match the saved one, so the connection was refused. Check the server's identity first.
+  ja: ホスト鍵が保存済みのものと一致しないため、接続を拒否しました。先にサーバーの身元を確認してください
 cli.transfer.missing_credential:
   zh-CN: 这台主机没有保存可用的密码或口令：请先在 ShellRS 中连接一次这台主机并保存密码
   en: No usable password or passphrase is saved for this host. Connect to it once in ShellRS and save the password.
+  ja: このホストには使用できるパスワードもパスフレーズも保存されていません。先に ShellRS でこのホストに一度接続し、パスワードを保存してください
 cli.transfer.unfinished:
   zh-CN: 传输未完成
   en: The transfer didn't finish.
+  ja: 転送が完了しませんでした
 cli.transfer.empty_remote_path:
   zh-CN: 远程路径不能为空
   en: The remote path is empty.
+  ja: リモートパスが空です
 
 # 设置 › 外部 CLI: the agents the skill installs for, and installing the
 # command.
 cli.agent.generic:
   zh-CN: 通用 Agent
   en: Any agent
+  ja: 汎用エージェント
 cli.agent.generic_description:
   zh-CN: 安装到 Agent Skills 标准目录，供支持该目录的 Agent 使用。
   en: Installs to the standard Agent Skills folder, for agents that read it.
+  ja: Agent Skills の標準フォルダーにインストールし、このフォルダーに対応したエージェントで使用できるようにします。
 cli.install.unsupported:
   zh-CN: 此系统暂不支持安装 shellrs 命令
   en: Installing the shellrs command isn’t supported on this system.
+  ja: このシステムでは shellrs コマンドのインストールにまだ対応していません
 cli.install.occupied:
   zh-CN: "%{path} 已被其他程序占用，ShellRS 不会改动它"
   en: "%{path} belongs to another program, so ShellRS leaves it alone"
+  ja: "%{path} はほかのプログラムが使用しているため、ShellRS は変更しません"
 cli.install.cancelled:
   zh-CN: 已取消
   en: Cancelled
+  ja: キャンセルしました
 cli.install.missing:
   zh-CN: 找不到 %{path}
   en: Can’t find %{path}
+  ja: "%{path} が見つかりません"

@@ -5,41 +5,53 @@ _version: 2
 netstat.panel.search:
   zh-CN: 搜索地址、端口、状态、PID 或进程
   en: Address, port, state, PID or process
+  ja: アドレス、ポート、状態、PID、プロセスを検索
 netstat.panel.truncated:
   zh-CN: 连接太多，只列出了前 %{limit} 条。
   en: There are too many sockets, so only the first %{limit} are listed.
+  ja: 接続が多すぎるため、最初の %{limit} 件だけを表示しています。
 netstat.panel.own_processes:
   zh-CN: 当前用户不是 root，只能看到自己的进程。
   en: You’re not logged in as root, so only your own processes show.
+  ja: root としてログインしていないため、自分のプロセスしか表示されません。
 netstat.panel.no_ss:
   zh-CN: 这台主机没有 ss 命令，看不到占用连接的进程。
   en: This host has no ss command, so the processes behind the sockets don’t show.
+  ja: このホストには ss コマンドがないため、接続を使用しているプロセスは表示されません。
 netstat.panel.protocol:
   zh-CN: 协议
   en: Protocol
+  ja: プロトコル
 netstat.panel.state:
   zh-CN: 状态
   en: State
+  ja: 状態
 netstat.panel.matches.one:
   en: "%{count} match"
 netstat.panel.matches.other:
   zh-CN: 筛选出 %{count} 条
   en: "%{count} matches"
+  ja: "%{count} 件が一致"
 netstat.panel.empty:
   zh-CN: 没有网络连接
   en: No sockets
+  ja: ネットワーク接続はありません
 netstat.panel.no_match:
   zh-CN: 没有符合条件的连接
   en: No matching sockets
+  ja: 条件に一致する接続はありません
 netstat.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机的网络连接。
   en: The terminal isn’t connected. Once it is, the host’s sockets show here.
+  ja: ターミナルが接続されていません。接続すると、ホストのネットワーク接続がここに表示されます。
 netstat.panel.unsupported_system:
   zh-CN: 暂不支持查看 %{system} 的网络连接，目前只支持 Linux 主机。
   en: Sockets on %{system} can’t be listed yet. Only Linux hosts are supported.
+  ja: "%{system} のネットワーク接続の表示にはまだ対応していません。現在対応しているのは Linux ホストだけです。"
 netstat.panel.unsupported:
   zh-CN: 暂不支持查看这台主机的网络连接，目前只支持 Linux 主机。
   en: This host’s sockets can’t be listed yet. Only Linux hosts are supported.
+  ja: このホストのネットワーク接続の表示にはまだ対応していません。現在対応しているのは Linux ホストだけです。
 
 # 「共 96 条 · 15 个监听端口 · 21 条已连接」.
 netstat.summary.total.one:
@@ -47,54 +59,70 @@ netstat.summary.total.one:
 netstat.summary.total.other:
   zh-CN: 共 %{count} 条
   en: "%{count} sockets"
+  ja: 合計 %{count} 件
 netstat.summary.listening.one:
   en: "%{count} listening port"
 netstat.summary.listening.other:
   zh-CN: "%{count} 个监听端口"
   en: "%{count} listening ports"
+  ja: 待ち受けポート %{count} 個
 netstat.summary.connected.other:
   zh-CN: "%{count} 条已连接"
   en: "%{count} established"
+  ja: 接続済み %{count} 件
 
 netstat.filter.all_protocols:
   zh-CN: 全部协议
   en: All protocols
+  ja: すべてのプロトコル
 netstat.filter.all_states:
   zh-CN: 全部状态
   en: All states
+  ja: すべての状態
 netstat.filter.other_states:
   zh-CN: 其他状态
   en: Other states
+  ja: その他の状態
 
 # The two states said in words; the rest keep their TCP names.
 netstat.state.listen:
   zh-CN: 监听
   en: Listening
+  ja: 待ち受け
 netstat.state.established:
   zh-CN: 已连接
   en: Established
+  ja: 接続済み
 netstat.role.listening:
   zh-CN: 监听端口
   en: Listening port
+  ja: 待ち受けポート
 netstat.role.inbound:
   zh-CN: 入站连接
   en: Inbound
+  ja: 受信接続
 netstat.role.outbound:
   zh-CN: 出站连接
   en: Outbound
+  ja: 送信接続
 
 netstat.card.label:
   zh-CN: "%{protocol} %{state} · 本地 %{local} · 远端 %{peer} · %{process} · %{user}"
   en: "%{protocol} %{state} · Local %{local} · Remote %{peer} · %{process} · %{user}"
+  ja: "%{protocol} %{state} · ローカル %{local} · リモート %{peer} · %{process} · %{user}"
 netstat.card.local:
   zh-CN: 本地
   en: Local
+  ja: ローカル
 netstat.card.peer:
   zh-CN: 远端
   en: Remote
+  ja: リモート
 netstat.card.process:
   zh-CN: 进程
   en: Process
+  ja: プロセス
 netstat.process.several:
   zh-CN: "%{name} (PID %{pid} 等 %{count} 个)"
   en: "%{name} (PID %{pid} and others, %{count} in all)"
+  ja: "%{name}（PID %{pid} ほか、計 %{count} 個）"

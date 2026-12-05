@@ -3,418 +3,554 @@ _version: 2
 k8s.no_matches:
   zh-CN: 没有匹配的资源，请修改或清空搜索条件。
   en: No matching resources. Change or clear the search.
+  ja: 一致するリソースがありません。検索条件を変更するか、クリアしてください。
 
 k8s.edit_yaml:
   zh-CN: 编辑 YAML
   en: Edit YAML
+  ja: YAML を編集
 k8s.edit_yaml_note:
   zh-CN: 编辑配置后保存。标识、版本和状态字段不可修改；保存前需要确认。
   en: Edit the configuration, then save. Identity, version and status fields are read-only. Saving requires confirmation.
+  ja: 設定を編集してから保存します。識別情報、バージョン、ステータスのフィールドは変更できません。保存の前に確認があります。
 k8s.save_yaml:
   zh-CN: 保存修改…
   en: Save changes…
+  ja: 変更を保存…
 k8s.restart:
   zh-CN: 重启
   en: Restart
+  ja: 再起動
 k8s.resource_actions:
   zh-CN: 资源操作
   en: Resource actions
+  ja: リソースの操作
 k8s.save_title:
   zh-CN: "保存 %{name} 的修改？"
   en: "Save changes to %{name}?"
+  ja: 「%{name}」の変更を保存しますか？
 k8s.restart_title:
   zh-CN: "重启 %{name}？"
   en: "Restart %{name}?"
+  ja: 「%{name}」を再起動しますか？
 k8s.delete_title:
   zh-CN: "删除 %{name}？"
   en: "Delete %{name}?"
+  ja: 「%{name}」を削除しますか？
 k8s.operation_scope:
   zh-CN: "集群：%{context}\n资源：%{resource}\n\n%{effect}"
   en: "Cluster: %{context}\nResource: %{resource}\n\n%{effect}"
+  ja: "クラスター：%{context}\nリソース：%{resource}\n\n%{effect}"
 k8s.save_effect:
   zh-CN: 配置将更新到集群，可能触发工作负载更新。如果资源已被修改，保存会提示冲突，请刷新后重新编辑。
   en: The configuration will be updated in the cluster and may trigger a workload rollout. If the resource has changed, saving will report a conflict. Refresh before editing again.
+  ja: 設定がクラスターに反映され、ワークロードのロールアウトが発生する場合があります。リソースがすでに変更されている場合は保存時に競合が報告されるので、最新の状態に更新してから編集し直してください。
 k8s.restart_effect:
   zh-CN: 按当前更新策略触发工作负载重启，运行中的 Pod 将被替换，服务可能短暂中断。
   en: Restart the workload using its update strategy. Running pods will be replaced and service may be interrupted.
+  ja: 現在の更新戦略に従ってワークロードを再起動します。実行中の Pod は置き換えられ、サービスが一時的に中断する可能性があります。
 k8s.pod_restart_effect:
   zh-CN: 删除当前 Pod，由控制器创建替代 Pod。临时数据可能丢失，服务可能中断；Job 中的任务可能重新执行。
   en: Delete this pod so its controller can create a replacement. Temporary data may be lost, service interrupted, and Job tasks may run again.
+  ja: この Pod を削除し、コントローラーに代わりの Pod を作成させます。一時データが失われたり、サービスが中断したりする可能性があります。Job のタスクが再実行される場合があります。
 k8s.delete_effect:
   zh-CN: 资源将从集群删除，受其控制的资源可能一并删除。此操作无法撤销。
   en: The resource will be deleted from the cluster. Resources it controls may also be deleted. This cannot be undone.
+  ja: リソースはクラスターから削除され、これが管理しているリソースも一緒に削除される場合があります。この操作は元に戻せません。
 k8s.pod_delete_effect:
   zh-CN: 删除当前 Pod，临时数据可能丢失；若有控制器管理，控制器可能创建替代 Pod。
   en: Delete this pod. Temporary data may be lost, and a managing controller may create a replacement.
+  ja: この Pod を削除します。一時データが失われる可能性があります。コントローラーに管理されている場合は、代わりの Pod が作成されることがあります。
 k8s.namespace_delete_effect:
   zh-CN: 命名空间及其中所有资源将被删除，服务和数据可能丢失。此操作无法撤销。
   en: The namespace and all resources in it will be deleted. Services and data may be lost. This cannot be undone.
+  ja: 名前空間とその中のすべてのリソースが削除されます。サービスやデータが失われる可能性があります。この操作は元に戻せません。
 k8s.volume_delete_effect:
   zh-CN: 删除存储资源可能导致持久数据丢失，结果取决于存储与回收策略。此操作无法撤销。
   en: Deleting this storage resource may destroy persistent data, depending on its storage and reclaim policy. This cannot be undone.
+  ja: ストレージリソースを削除すると、ストレージと回収ポリシーによっては永続データが失われる可能性があります。この操作は元に戻せません。
 k8s.saved:
   zh-CN: 资源修改已保存
   en: Resource changes saved
+  ja: リソースの変更を保存しました
 k8s.restart_requested:
   zh-CN: 重启请求已提交
   en: Restart requested
+  ja: 再起動を要求しました
 k8s.delete_requested:
   zh-CN: 删除请求已提交
   en: Deletion requested
+  ja: 削除を要求しました
 k8s.operation_failed:
   zh-CN: "操作失败：%{error}"
   en: "Operation failed: %{error}"
+  ja: 操作に失敗しました：%{error}
 k8s.operation_unsupported:
   zh-CN: 此资源不支持该操作。
   en: This operation is not supported for this resource.
+  ja: このリソースはこの操作に対応していません。
 k8s.mutation_identity_missing:
   zh-CN: 资源标识或版本不完整，请刷新详情后重试。
   en: The resource identity or version is incomplete. Refresh its details and retry.
+  ja: リソースの識別情報またはバージョンが不完全です。詳細を更新してから再試行してください。
 k8s.edit_identity_fixed:
   zh-CN: 不能修改 apiVersion、kind、名称、命名空间、UID 或资源版本。
   en: API version, kind, name, namespace, UID and resource version cannot be changed.
+  ja: apiVersion、kind、名前、名前空間、UID、リソースバージョンは変更できません。
 k8s.edit_status_readonly:
   zh-CN: YAML 必须是单个资源，不能包含 status 字段。
   en: YAML must contain a single resource without a status field.
+  ja: YAML は単一のリソースである必要があり、status フィールドを含めることはできません。
 k8s.yaml_invalid:
   zh-CN: "YAML 无效：%{error}"
   en: "Invalid YAML: %{error}"
+  ja: YAML が無効です：%{error}
 k8s.edit_unchanged:
   zh-CN: 配置没有变化。
   en: The configuration has not changed.
+  ja: 設定に変更はありません。
 k8s.discard_title:
   zh-CN: "放弃对 %{name} 的修改？"
   en: "Discard changes to %{name}?"
+  ja: 「%{name}」への変更を破棄しますか？
 k8s.discard_description:
   zh-CN: YAML 还没保存，关闭详情后这些修改会丢失。
   en: The YAML isn’t saved. Closing the details loses these changes.
+  ja: YAML はまだ保存されていません。詳細を閉じると、これらの変更は失われます。
 k8s.discard:
   zh-CN: 放弃修改
   en: Discard changes
+  ja: 変更を破棄
 k8s.edit_changed:
   zh-CN: 编辑内容已变化，请重新保存并确认。
   en: The draft has changed. Save and confirm it again.
+  ja: 編集内容が変わりました。もう一度保存して確認してください。
 k8s.confirmation_expired:
   zh-CN: 确认的目标已改变，请重新打开资源后重试。
   en: The confirmation target has changed. Reopen the resource and retry.
+  ja: 確認した対象が変わりました。リソースを開き直してから再試行してください。
 k8s.edit_too_large:
   zh-CN: 资源太大，无法经终端的连接保存（转成 JSON 后要在约 25 KB 以内），请在终端里用 kubectl 修改。
   en: The resource is too large to save over the terminal’s connection, which takes about 25 KB of JSON. Edit it with kubectl in the terminal.
+  ja: リソースが大きすぎるため、ターミナルの接続では保存できません（JSON に変換して約 25 KB 以内である必要があります）。ターミナルで kubectl を使って変更してください。
 k8s.pod_restart_unavailable:
   zh-CN: 此 Pod 没有可自动重建的工作负载控制器，或已运行结束，不能直接重启。
   en: This pod has no workload controller to recreate it, or has already finished. It cannot be restarted directly.
+  ja: この Pod には自動で再作成するワークロードコントローラーがないか、すでに実行を終えているため、直接再起動できません。
 k8s.rollout_restart_unavailable:
   zh-CN: 此工作负载已暂停或使用 OnDelete 策略。请恢复自动更新，或逐个重建其 Pod。
   en: This workload is paused or uses OnDelete. Resume automatic updates or recreate its pods individually.
+  ja: このワークロードは一時停止中か、OnDelete 戦略を使用しています。自動更新を再開するか、Pod を 1 つずつ再作成してください。
 k8s.restart_terminating:
   zh-CN: 此资源正在删除，不能重启。请等待删除完成后查看替代资源。
   en: This resource is being deleted and cannot be restarted. Wait for deletion to finish, then inspect its replacement.
+  ja: このリソースは削除中のため、再起動できません。削除が完了してから、代わりのリソースを確認してください。
 
 k8s.copy_name:
   zh-CN: 复制名称
   en: Copy name
+  ja: 名前をコピー
 k8s.copy_hint:
   zh-CN: 选择文字复制，或右键复制字段。
   en: Select text to copy, or right-click a field.
+  ja: テキストを選択してコピーするか、フィールドを右クリックしてコピーします。
 k8s.copy_overview:
   zh-CN: 复制概要
   en: Copy summary
+  ja: 概要をコピー
 k8s.more_properties:
   zh-CN: 显示全部属性
   en: Show all properties
+  ja: すべてのプロパティを表示
 k8s.fewer_properties:
   zh-CN: 收起次要属性
   en: Hide secondary properties
+  ja: その他のプロパティを折りたたむ
 k8s.performance:
   zh-CN: 性能
   en: Performance
+  ja: パフォーマンス
 k8s.metrics_interval:
   zh-CN: CPU、内存每 10 秒刷新，节点磁盘每 30 秒刷新。
   en: CPU and memory refresh every 10 s; node disk every 30 s.
+  ja: CPU とメモリは 10 秒ごと、ノードのディスクは 30 秒ごとに更新されます。
 k8s.metrics_unavailable:
   zh-CN: 用量暂不可用，悬停查看原因。保留上次读数，60 秒后重试。
   en: Usage unavailable. Hover for details. Previous readings are retained; retrying in 60 s.
+  ja: 使用量を取得できません。ポインターを合わせると理由を確認できます。前回の値を表示したまま、60 秒後に再試行します。
 k8s.of_capacity:
   zh-CN: 用量 / 节点总量
   en: Usage / node capacity
+  ja: 使用量 / ノードの総量
 k8s.of_limit:
   zh-CN: 用量 / 容器限制
   en: Usage / container limits
+  ja: 使用量 / コンテナーの制限
 k8s.no_metric_total:
   zh-CN: 总量或限制不可用，仅显示实际用量。
   en: Capacity or limits unavailable; showing usage only.
+  ja: 総量または制限を取得できないため、実際の使用量のみ表示しています。
 k8s.node_filesystem:
   zh-CN: 节点文件系统
   en: Node filesystem
+  ja: ノードのファイルシステム
 k8s.disk_unavailable:
   zh-CN: 磁盘用量暂不可用，悬停查看原因。保留上次读数。
   en: Disk usage unavailable. Hover for details. Previous readings are retained.
+  ja: ディスク使用量を取得できません。ポインターを合わせると理由を確認できます。前回の値を表示しています。
 
 k8s.nodes:
   zh-CN: 节点
   en: Nodes
+  ja: ノード
 k8s.resources:
   zh-CN: 资源
   en: Resources
+  ja: リソース
 k8s.relations:
   zh-CN: 关系图
   en: Relationships
+  ja: 関係図
 k8s.relations_partial:
   zh-CN: 部分关系未能读取，悬停查看原因，稍后可刷新。
   en: Some relationships could not be read. Hover for details or refresh to retry.
+  ja: 一部の関係を読み取れませんでした。ポインターを合わせると理由を確認できます。しばらくしてから更新してください。
 k8s.relations_limit:
   zh-CN: 关系数据已达到读取上限，可打开具体资源继续查看。
   en: Relationship data reached its retrieval limit. Open a specific resource to continue.
+  ja: 関係データが読み取りの上限に達しました。個別のリソースを開くと続きを確認できます。
 k8s.cluster_scope:
   zh-CN: 集群级资源
   en: Cluster scope
+  ja: クラスタースコープ
 k8s.reference_only:
   zh-CN: 仅引用
   en: Reference only
+  ja: 参照のみ
 k8s.container_missing:
   zh-CN: 此容器已不在 Pod 配置中。请返回 Pod 并刷新关系图。
   en: This container is no longer in the Pod configuration. Return to the Pod and refresh its relationships.
+  ja: このコンテナーは Pod の設定に含まれなくなりました。Pod に戻って関係図を更新してください。
 k8s.back:
   zh-CN: 返回上个资源
   en: Back to previous resource
+  ja: 前のリソースに戻る
 k8s.pod:
   zh-CN: 所属 Pod
   en: Pod
+  ja: 所属 Pod
 k8s.relation.owns:
   zh-CN: 控制
   en: Owns
+  ja: 所有
 k8s.relation.selects:
   zh-CN: 选择 Pod
   en: Selects pods
+  ja: Pod を選択
 k8s.relation.routes:
   zh-CN: 路由
   en: Routes to
+  ja: ルーティング
 k8s.relation.runs:
   zh-CN: 运行 Pod
   en: Runs pods
+  ja: Pod を実行
 k8s.relation.contains:
   zh-CN: 包含
   en: Contains
+  ja: 包含
 k8s.relation.uses:
   zh-CN: 使用
   en: Uses
+  ja: 使用
 k8s.relation.mounts:
   zh-CN: 挂载
   en: Mounts
+  ja: マウント
 k8s.relation.binds:
   zh-CN: 绑定
   en: Binds to
+  ja: バインド
 k8s.relation.scales:
   zh-CN: 扩缩容
   en: Scales
+  ja: スケーリング
 k8s.relation.protects:
   zh-CN: 保护 Pod
   en: Protects pods
+  ja: Pod を保護
 k8s.cpu_capacity:
   zh-CN: CPU 总量
   en: CPU capacity
+  ja: CPU 容量
 k8s.cpu_allocatable:
   zh-CN: CPU 可分配量
   en: Allocatable CPU
+  ja: 割り当て可能な CPU
 k8s.memory_capacity:
   zh-CN: 内存总量
   en: Memory capacity
+  ja: メモリ容量
 k8s.memory_allocatable:
   zh-CN: 内存可分配量
   en: Allocatable memory
+  ja: 割り当て可能なメモリ
 k8s.pod_capacity:
   zh-CN: Pod 可分配数量
   en: Allocatable pods
+  ja: 割り当て可能な Pod 数
 k8s.node_os:
   zh-CN: 操作系统
   en: Operating system
+  ja: オペレーティングシステム
 k8s.node_arch:
   zh-CN: 架构
   en: Architecture
+  ja: アーキテクチャ
 k8s.node_kernel:
   zh-CN: 内核
   en: Kernel
+  ja: カーネル
 k8s.node_kubelet:
   zh-CN: Kubelet 版本
   en: Kubelet version
+  ja: Kubelet のバージョン
 k8s.node_runtime:
   zh-CN: 容器运行时
   en: Container runtime
+  ja: コンテナーランタイム
 k8s.node_addresses:
   zh-CN: 节点地址
   en: Node addresses
+  ja: ノードのアドレス
 k8s.node_conditions:
   zh-CN: 节点状况
   en: Node conditions
+  ja: ノードのコンディション
 k8s.node_taints:
   zh-CN: 污点
   en: Taints
+  ja: Taint
 
 k8s.context:
   zh-CN: 集群
   en: Cluster
+  ja: クラスター
 k8s.namespace:
   zh-CN: 命名空间
   en: Namespace
+  ja: 名前空間
 k8s.all:
   zh-CN: 全部命名空间
   en: All namespaces
+  ja: すべての名前空間
 k8s.kind:
   zh-CN: 资源类型
   en: Type
+  ja: リソースの種類
 k8s.search:
   zh-CN: 搜索名称、状态、标签
   en: Search names, status, labels
+  ja: 名前、状態、ラベルを検索
 k8s.count:
   zh-CN: "%{count} 项资源 · %{namespaces} 个命名空间"
   en: "Resources: %{count} · Namespaces: %{namespaces}"
+  ja: リソース %{count} 件 · 名前空間 %{namespaces} 個
 k8s.empty:
   zh-CN: 当前范围内没有符合条件的资源，可切换命名空间或资源类型。
   en: No matching resources in this scope. Try another namespace or resource type.
+  ja: 現在の範囲には条件に一致するリソースがありません。名前空間かリソースの種類を切り替えてください。
 k8s.failed:
   zh-CN: "查询失败：%{error}。确认主机已安装 kubectl、已配置 kubeconfig 且有查询权限后重试。"
   en: "Query failed: %{error}. Check kubectl, kubeconfig and access permissions on the host, then retry."
+  ja: クエリに失敗しました：%{error}。ホストに kubectl がインストールされ、kubeconfig が設定済みで、参照する権限があることを確認してから再試行してください。
 k8s.incomplete:
   zh-CN: 返回数据不完整或超过 SSH 查询的 1 MB 上限，请缩小查询范围后重试。
   en: The response is incomplete or exceeds the SSH query limit of 1 MB. Narrow the scope and retry.
+  ja: 返されたデータが不完全か、SSH クエリの上限（1 MB）を超えています。クエリの範囲を絞ってから再試行してください。
 k8s.no_context:
   zh-CN: 主机没有可用的当前 context，请先配置 kubeconfig。
   en: No current context is available on the host. Configure kubeconfig first.
+  ja: ホストに使用できる現在のコンテキストがありません。先に kubeconfig を設定してください。
 k8s.open_details:
   zh-CN: 查看详情…
   en: View details…
+  ja: 詳細を表示…
 k8s.details:
   zh-CN: 详情
   en: Details
+  ja: 詳細
 k8s.logs:
   zh-CN: 日志
   en: Logs
+  ja: ログ
 k8s.commands:
   zh-CN: 生成命令
   en: Commands
+  ja: コマンド
 k8s.yaml:
   zh-CN: 资源 YAML（只读）
   en: Resource YAML (read-only)
+  ja: リソースの YAML（読み取り専用）
 k8s.related_pods:
   zh-CN: 关联 Pod（点击查看容器和日志）
   en: Related pods (open for containers and logs)
+  ja: 関連する Pod（クリックしてコンテナーとログを表示）
 k8s.choose_pod:
   zh-CN: 请选择关联 Pod，再选择容器查看日志。
   en: Open a related pod, then select a container to view logs.
+  ja: 関連する Pod を選択し、次にコンテナーを選択してログを表示してください。
 k8s.container:
   zh-CN: 容器
   en: Container
+  ja: コンテナー
 k8s.tail:
   zh-CN: 最近行数
   en: Tail lines
+  ja: 末尾の行数
 k8s.since:
   zh-CN: 时间范围
   en: Since
+  ja: 時間範囲
 k8s.previous:
   zh-CN: 上一次容器
   en: Previous container
+  ja: 前回のコンテナー
 k8s.read_logs:
   zh-CN: 查询日志
   en: Read logs
+  ja: ログを取得
 k8s.log_search:
   zh-CN: 检索已读取的日志（区分大小写）
   en: Search retrieved logs (case-sensitive)
+  ja: 取得したログを検索（大文字と小文字を区別）
 k8s.regex:
   zh-CN: 正则表达式
   en: Regex
+  ja: 正規表現
 k8s.log_count:
   zh-CN: "匹配 %{count} / %{total} 行"
   en: "%{count} / %{total} lines match"
+  ja: "%{count} / %{total} 行が一致"
 k8s.log_limit:
   zh-CN: 缓冲区保留当前范围内最新读取的日志，最多 512 KB / 10000 行。实时预览每 2 秒刷新；超长行仅预览前 16 KB，可复制完整内容。
   en: The buffer holds the latest retrieved window, up to 512 KB / 10000 lines. Live preview refreshes every 2 seconds; long lines display up to 16 KB and can be copied in full.
+  ja: バッファーには現在の範囲で最後に取得したログを、最大 512 KB / 10000 行まで保持します。リアルタイムプレビューは 2 秒ごとに更新されます。長すぎる行はプレビューに先頭の 16 KB だけを表示しますが、全文をコピーできます。
 k8s.command_note:
   zh-CN: 命令绑定当前 SSH 主机上的 context、命名空间和资源。复制后可粘贴到终端执行。
   en: Commands target this context, namespace and resource on the SSH host. Copy and paste into the terminal to run.
+  ja: コマンドは、この SSH ホストの現在のコンテキスト、名前空間、リソースを対象にしています。コピーしてターミナルに貼り付けると実行できます。
 k8s.command.describe:
   zh-CN: 查询状态与事件
   en: Describe status and events
+  ja: 状態とイベントを表示
 k8s.command.yaml:
   zh-CN: 查询 YAML
   en: Get YAML
+  ja: YAML を取得
 k8s.command.logs:
   zh-CN: 查询容器日志
   en: Get container logs
+  ja: コンテナーのログを取得
 k8s.command.follow:
   zh-CN: 实时跟踪日志
   en: Follow logs
+  ja: ログをリアルタイムで追跡
 k8s.command.exec:
   zh-CN: 进入容器（/bin/sh）
   en: Enter container (/bin/sh)
+  ja: コンテナーに入る（/bin/sh）
 k8s.summary:
   zh-CN: 状态与配置
   en: Status and configuration
+  ja: 状態と設定
 k8s.created:
   zh-CN: 创建时间
   en: Created
+  ja: 作成日時
 k8s.labels:
   zh-CN: 标签
   en: Labels
+  ja: ラベル
 k8s.images:
   zh-CN: 容器与镜像
   en: Containers and images
+  ja: コンテナーとイメージ
 k8s.no_pods:
   zh-CN: 当前选择器没有匹配的 Pod。
   en: No pods match this selector.
+  ja: このセレクターに一致する Pod はありません。
 k8s.no_selector:
   zh-CN: 此资源没有直接的 Pod 选择器，可在 Pod 列表中按名称或标签筛选。
   en: This resource has no direct pod selector. Filter the Pod list by name or label.
+  ja: このリソースには直接の Pod セレクターがありません。Pod の一覧を名前やラベルで絞り込んでください。
 k8s.no_logs:
   zh-CN: 所选范围内没有日志。
   en: No logs in this range.
+  ja: 選択した範囲にログはありません。
 k8s.no_log_matches:
   zh-CN: 没有符合检索条件的日志。
   en: No matching log lines.
+  ja: 検索条件に一致するログはありません。
 k8s.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 k8s.pod_ip:
   zh-CN: Pod IP
   en: Pod IP
+  ja: Pod IP
 k8s.host_ip:
   zh-CN: 主机 IP
   en: Host IP
+  ja: ホスト IP
 k8s.cluster_ip:
   zh-CN: Cluster IP
   en: Cluster IP
+  ja: Cluster IP
 k8s.external_ip:
   zh-CN: 外部地址
   en: External address
+  ja: 外部アドレス
 k8s.node:
   zh-CN: 节点
   en: Node
+  ja: ノード
 k8s.copied:
   zh-CN: 已复制
   en: Copied
+  ja: コピーしました
 k8s.live:
   zh-CN: 实时预览（2 秒）
   en: Live preview (2 s)
+  ja: リアルタイムプレビュー（2 秒）
 k8s.follow:
   zh-CN: 自动滚动
   en: Auto-scroll
+  ja: 自動スクロール
 k8s.copy_logs:
   zh-CN: 复制检索结果
   en: Copy search results
+  ja: 検索結果をコピー
 k8s.log_clipped:
   zh-CN: 本次日志已达到缓冲上限，仅显示已读取的有界窗口，可缩小时间范围或行数。
   en: Logs reached the buffer limit. This preview shows a bounded retrieved window; reduce the time range or tail.
+  ja: 今回のログはバッファーの上限に達したため、取得済みの範囲だけを表示しています。時間範囲か行数を減らしてください。
 
 k8s.key_properties:
   zh-CN: "重点属性"
   en: "Key properties"
+  ja: 主なプロパティ
 
 k8s.metadata:
   zh-CN: "基本信息"
   en: "Metadata"
+  ja: 基本情報
 
 k8s.relations_tree_note:
   zh-CN: "仅展示直接上下游，点击节点继续查看。"
   en: "Only direct relationships are shown. Open a node to continue."
+  ja: 直接の上流と下流だけを表示します。ノードをクリックすると続きを確認できます。
 
 
 
@@ -426,225 +562,284 @@ k8s.relations_tree_note:
 k8s.service_account:
   zh-CN: "ServiceAccount"
   en: "ServiceAccount"
+  ja: ServiceAccount
 
 k8s.ready_containers:
   zh-CN: "就绪容器"
   en: "Ready containers"
+  ja: 準備完了のコンテナー
 
 k8s.restarts:
   zh-CN: "重启次数"
   en: "Restarts"
+  ja: 再起動回数
 
 k8s.resource_requests:
   zh-CN: "资源请求"
   en: "Resource requests"
+  ja: リソース要求
 
 k8s.resource_limits:
   zh-CN: "资源限制"
   en: "Resource limits"
+  ja: リソース制限
 
 k8s.ports:
   zh-CN: "端口"
   en: "Ports"
+  ja: ポート
 
 k8s.phase:
   zh-CN: "阶段"
   en: "Phase"
+  ja: フェーズ
 
 k8s.qos:
   zh-CN: "QoS"
   en: "QoS"
+  ja: QoS
 
 k8s.started:
   zh-CN: "启动时间"
   en: "Started"
+  ja: 開始日時
 
 k8s.priority_class:
   zh-CN: "优先级类别"
   en: "Priority class"
+  ja: 優先度クラス
 
 k8s.desired_replicas:
   zh-CN: "期望副本"
   en: "Desired replicas"
+  ja: 目標レプリカ数
 
 k8s.ready_replicas:
   zh-CN: "就绪副本"
   en: "Ready replicas"
+  ja: 準備完了のレプリカ数
 
 k8s.updated_replicas:
   zh-CN: "更新副本"
   en: "Updated replicas"
+  ja: 更新済みのレプリカ数
 
 k8s.available_replicas:
   zh-CN: "可用副本"
   en: "Available replicas"
+  ja: 利用可能なレプリカ数
 
 k8s.unavailable_replicas:
   zh-CN: "不可用副本"
   en: "Unavailable replicas"
+  ja: 利用不可のレプリカ数
 
 k8s.update_strategy:
   zh-CN: "更新策略"
   en: "Update strategy"
+  ja: 更新戦略
 
 k8s.min_ready_seconds:
   zh-CN: "最短就绪时间（秒）"
   en: "Minimum ready time (seconds)"
+  ja: 最短準備完了時間（秒）
 
 k8s.service_type:
   zh-CN: "Service 类型"
   en: "Service type"
+  ja: Service の種類
 
 k8s.external_name:
   zh-CN: "外部域名"
   en: "External name"
+  ja: 外部ドメイン名
 
 k8s.external_traffic_policy:
   zh-CN: "外部流量策略"
   en: "External traffic policy"
+  ja: 外部トラフィックポリシー
 
 k8s.ingress_class:
   zh-CN: "IngressClass"
   en: "IngressClass"
+  ja: IngressClass
 
 k8s.routes:
   zh-CN: "路由规则"
   en: "Routes"
+  ja: ルーティングルール
 
 k8s.storage_class:
   zh-CN: "StorageClass"
   en: "StorageClass"
+  ja: StorageClass
 
 k8s.volume:
   zh-CN: "绑定卷"
   en: "Bound volume"
+  ja: バインドされたボリューム
 
 k8s.storage_requested:
   zh-CN: "申请容量"
   en: "Requested storage"
+  ja: 要求容量
 
 k8s.storage_capacity:
   zh-CN: "实际容量"
   en: "Storage capacity"
+  ja: 実際の容量
 
 k8s.reclaim_policy:
   zh-CN: "回收策略"
   en: "Reclaim policy"
+  ja: 回収ポリシー
 
 k8s.volume_mode:
   zh-CN: "卷模式"
   en: "Volume mode"
+  ja: ボリュームモード
 
 k8s.access_modes:
   zh-CN: "访问模式"
   en: "Access modes"
+  ja: アクセスモード
 
 k8s.completions:
   zh-CN: "目标完成数量"
   en: "Completions"
+  ja: 目標完了数
 
 k8s.parallelism:
   zh-CN: "并发数量"
   en: "Parallelism"
+  ja: 並列数
 
 k8s.active_pods:
   zh-CN: "运行中的 Pod"
   en: "Active pods"
+  ja: 実行中の Pod
 
 k8s.succeeded_pods:
   zh-CN: "成功的 Pod"
   en: "Succeeded pods"
+  ja: 成功した Pod
 
 k8s.failed_pods:
   zh-CN: "失败的 Pod"
   en: "Failed pods"
+  ja: 失敗した Pod
 
 k8s.backoff_limit:
   zh-CN: "重试上限"
   en: "Backoff limit"
+  ja: 再試行の上限
 
 k8s.completed:
   zh-CN: "完成时间"
   en: "Completed"
+  ja: 完了日時
 
 k8s.schedule:
   zh-CN: "调度表达式"
   en: "Schedule"
+  ja: スケジュール式
 
 k8s.time_zone:
   zh-CN: "时区"
   en: "Time zone"
+  ja: タイムゾーン
 
 k8s.suspended:
   zh-CN: "暂停调度"
   en: "Suspended"
+  ja: 一時停止
 
 k8s.concurrency_policy:
   zh-CN: "并发策略"
   en: "Concurrency policy"
+  ja: 同時実行ポリシー
 
 k8s.last_schedule:
   zh-CN: "最近调度"
   en: "Last scheduled"
+  ja: 最終スケジュール日時
 
 k8s.min_replicas:
   zh-CN: "最少副本"
   en: "Minimum replicas"
+  ja: 最小レプリカ数
 
 k8s.max_replicas:
   zh-CN: "最多副本"
   en: "Maximum replicas"
+  ja: 最大レプリカ数
 
 k8s.current_replicas:
   zh-CN: "当前副本"
   en: "Current replicas"
+  ja: 現在のレプリカ数
 
 k8s.scale_target:
   zh-CN: "扩缩容目标"
   en: "Scale target"
+  ja: スケーリング対象
 
 k8s.selector:
   zh-CN: "选择器"
   en: "Selector"
+  ja: セレクター
 
 k8s.conditions:
   zh-CN: "状态条件"
   en: "Conditions"
+  ja: コンディション
 
 k8s.graph.upstream:
   zh-CN: 上游
   en: Upstream
+  ja: 上流
 k8s.graph.current:
   zh-CN: 当前资源
   en: Current resource
+  ja: 現在のリソース
 k8s.graph.downstream:
   zh-CN: 下游
   en: Downstream
+  ja: 下流
 k8s.graph.empty:
   zh-CN: 无直接关联
   en: No direct relationships
+  ja: 直接の関連なし
 k8s.graph.previous:
   zh-CN: 上一页
   en: Previous page
+  ja: 前のページ
 k8s.graph.next:
   zh-CN: 下一页
   en: Next page
+  ja: 次のページ
 k8s.query_too_large:
   zh-CN: 单项资源或查询范围过大，请选择具体命名空间或更精确的资源后重试。
   en: The resource or query scope is too large. Select a namespace or a more specific resource and retry.
+  ja: 単一のリソースまたはクエリの範囲が大きすぎます。特定の名前空間か、より具体的なリソースを選択してから再試行してください。
 
 k8s.terminating:
   zh-CN: 删除中
   en: Terminating
+  ja: 削除中
 k8s.graph.dependencies:
   zh-CN: 配置与存储引用
   en: Configuration and storage references
+  ja: 設定とストレージの参照
 k8s.config_keys:
   zh-CN: 配置项
   en: Configuration keys
+  ja: 設定キー
 k8s.immutable:
   zh-CN: 禁止修改数据
   en: Immutable data
+  ja: データの変更不可
 k8s.reference_changed:
   zh-CN: 引用的资源已被删除或重建，请返回并刷新关系图。
   en: The referenced resource was deleted or recreated. Go back and refresh relationships.
+  ja: 参照先のリソースが削除されたか、再作成されました。戻って関係図を更新してください。

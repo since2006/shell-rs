@@ -6,417 +6,551 @@ _version: 2
 assistant.panel.placeholder:
   zh-CN: 问问这台主机的事…
   en: Ask about this host…
+  ja: このホストについて質問…
 assistant.panel.send:
   zh-CN: 发送
   en: Send
+  ja: 送信
 assistant.panel.stop:
   zh-CN: 停止
   en: Stop
+  ja: 停止
 assistant.panel.thinking:
   zh-CN: 正在思考…
   en: Thinking…
+  ja: 考え中…
 assistant.panel.new:
   zh-CN: 新建对话
   en: New conversation
+  ja: 新しい会話
 assistant.panel.new_title:
   zh-CN: 新对话
   en: New conversation
+  ja: 新しい会話
 assistant.panel.untitled:
   zh-CN: （未命名）
   en: (Untitled)
+  ja: （無題）
 assistant.panel.delete:
   zh-CN: 删除对话
   en: Delete conversation
+  ja: 会話を削除
 assistant.panel.history:
   zh-CN: 历史对话
   en: Conversations
+  ja: 会話の履歴
 assistant.panel.jump:
   zh-CN: 跳到最新
   en: Jump to latest
+  ja: 最新へ移動
 assistant.panel.copy:
   zh-CN: 复制
   en: Copy
+  ja: コピー
 assistant.panel.disabled:
   zh-CN: AI 助手还没有启用。到「设置 › AI 助手」添加模型服务，再打开「启用 AI 助手」。
   en: The AI assistant is off. In Settings › AI assistant, add a model service, then turn on Enable AI assistant.
+  ja: AI アシスタントは有効になっていません。「設定 › AI アシスタント」でモデルプロバイダーを追加してから、「AI アシスタントを有効にする」をオンにしてください。
 assistant.panel.open_settings:
   zh-CN: 打开设置
   en: Open settings
+  ja: 設定を開く
 assistant.panel.no_provider:
   zh-CN: 还没有模型服务。添加一个，就能在这里问这台主机的事。
   en: There’s no model service yet. Add one to ask about this host here.
+  ja: モデルプロバイダーがまだありません。追加すると、このホストについてここで質問できます。
 assistant.panel.no_provider_short:
   zh-CN: 没有模型服务
   en: No model service
+  ja: モデルプロバイダーなし
 assistant.model_of:
   zh-CN: "%{provider} · %{model}"
   en: "%{provider} · %{model}"
+  ja: "%{provider} · %{model}"
 assistant.panel.add_provider:
   zh-CN: 添加模型服务…
   en: Add model service…
+  ja: モデルプロバイダーを追加…
 assistant.panel.retrying:
   zh-CN: 重试中（%{attempt}/%{of}）…
   en: Retrying (%{attempt}/%{of})…
+  ja: 再試行中（%{attempt}/%{of}）…
 assistant.panel.approval_title:
   zh-CN: 应如何批准 AI 助手的操作？
   en: How should actions be approved?
+  ja: AI アシスタントの操作をどのように承認しますか？
 assistant.panel.continue:
   zh-CN: 继续
   en: Continue
+  ja: 続行
 assistant.panel.continue_message:
   zh-CN: 继续
   en: Continue
+  ja: 続けてください
 assistant.panel.usage:
   zh-CN: "%{tokens} tokens"
   en: "%{tokens} tokens"
+  ja: "%{tokens} トークン"
 assistant.panel.usage_unknown:
   zh-CN: 这个模型服务没有返回用量
   en: This model service doesn’t report usage
+  ja: このモデルプロバイダーは使用量を返しません
 assistant.panel.usage_detail:
   zh-CN: 输入 %{input} · 输出 %{output} · 缓存读取 %{cache_read} · 缓存写入 %{cache_write}
   en: Input %{input} · output %{output} · cache read %{cache_read} · cache write %{cache_write}
+  ja: 入力 %{input} · 出力 %{output} · キャッシュ読み取り %{cache_read} · キャッシュ書き込み %{cache_write}
 assistant.panel.usage_detail_context:
   zh-CN: 输入 %{input} · 输出 %{output} · 缓存读取 %{cache_read} · 缓存写入 %{cache_write} · 上下文 %{context} / %{window}
   en: Input %{input} · output %{output} · cache read %{cache_read} · cache write %{cache_write} · context %{context} / %{window}
+  ja: 入力 %{input} · 出力 %{output} · キャッシュ読み取り %{cache_read} · キャッシュ書き込み %{cache_write} · コンテキスト %{context} / %{window}
 
 assistant.menu.copy:
   zh-CN: 复制
   en: Copy
+  ja: コピー
 assistant.menu.copy_message:
   zh-CN: 复制消息
   en: Copy message
+  ja: メッセージをコピー
 assistant.menu.copy_command:
   zh-CN: 复制命令
   en: Copy command
+  ja: コマンドをコピー
 
 assistant.call.read_terminal:
   zh-CN: 读取终端最后 %{lines} 行
   en: Read the terminal’s last %{lines} lines
+  ja: ターミナルの最後の %{lines} 行を読み取り
 assistant.call.read_file:
   zh-CN: 读取文件 %{path}
   en: Read %{path}
+  ja: ファイル %{path} を読み取り
 assistant.call.asking:
   zh-CN: 等你确认
   en: Waiting for you
+  ja: 確認待ち
 assistant.call.running:
   zh-CN: 执行中…
   en: Running…
+  ja: 実行中…
 assistant.call.done:
   zh-CN: 完成
   en: Done
+  ja: 完了
 assistant.call.failed:
   zh-CN: 失败
   en: Failed
+  ja: 失敗
 assistant.call.denied:
   zh-CN: 已拒绝
   en: Declined
+  ja: 拒否済み
 assistant.call.cancelled:
   zh-CN: 已取消
   en: Cancelled
+  ja: キャンセル済み
 assistant.call.dangerous:
   zh-CN: 这条命令可能删除、改写或停止服务器上的东西，请看清再执行。
   en: This command may delete, overwrite or stop things on the server. Check it before you run it.
+  ja: このコマンドはサーバー上のものを削除、上書き、または停止する可能性があります。よく確認してから実行してください。
 assistant.call.run:
   zh-CN: 执行
   en: Run
+  ja: 実行
 assistant.call.run_always_similar:
   zh-CN: 执行，本对话不再问相似命令
   en: Run and don’t ask again here about similar commands
+  ja: 実行（この会話では類似コマンドを今後確認しない）
 assistant.call.run_always_similar_tip:
   zh-CN: 之后本对话里的 %{kinds} 命令都直接执行
   en: Later %{kinds} commands in this conversation run without asking
+  ja: この会話では、以降の %{kinds} コマンドを確認せずに実行します
 assistant.call.run_always_command:
   zh-CN: 执行，本对话不再问这条命令
   en: Run and don’t ask again here about this command
+  ja: 実行（この会話ではこのコマンドを今後確認しない）
 assistant.call.run_always_file:
   zh-CN: 执行，本对话不再问这个文件
   en: Run and don’t ask again here about this file
+  ja: 実行（この会話ではこのファイルを今後確認しない）
 assistant.call.insert:
   zh-CN: 插入终端
   en: Insert into terminal
+  ja: ターミナルに挿入
 assistant.call.deny:
   zh-CN: 拒绝
   en: Decline
+  ja: 拒否
 
 assistant.turn.refused:
   zh-CN: 模型拒绝了这个请求。
   en: The model declined this request.
+  ja: モデルがこのリクエストを拒否しました。
 assistant.turn.stopped:
   zh-CN: 已停止。
   en: Stopped.
+  ja: 停止しました。
 assistant.turn.trimmed:
   zh-CN: 较早的工具输出已不再发送，以节省空间。
   en: Older tool output is no longer sent, to save room.
+  ja: 容量を節約するため、古いツール出力は送信しなくなりました。
 assistant.turn.step_limit:
   zh-CN: 这一轮已经执行了很多步，要继续吗？
   en: This turn has taken many steps. Continue?
+  ja: このターンでは多くのステップを実行しました。続行しますか？
 assistant.turn.max_tokens:
   zh-CN: 回答达到了长度上限，可以让它继续。
   en: The answer reached its length limit. You can let it continue.
+  ja: 回答が長さの上限に達しました。続けて回答させることができます。
 assistant.turn.context_full:
   zh-CN: 这个对话太长了，模型装不下。请新建一个对话。
   en: This conversation is too long for the model. Start a new conversation.
+  ja: この会話は長すぎてモデルに収まりません。新しい会話を始めてください。
 
 assistant.error.key_rejected:
   zh-CN: API Key 被拒绝：检查 Key 是否正确、是否有权使用这个模型
   en: The API key was rejected. Check that it’s right and allowed to use this model
+  ja: API キーが拒否されました：キーが正しいか、このモデルを使用する権限があるかを確認してください
 assistant.error.key_unreadable:
   zh-CN: API Key 未能从系统钥匙串读出：%{error}
   en: "Couldn’t read the API key from the system keychain: %{error}"
+  ja: システムのキーチェーンから API キーを読み取れませんでした：%{error}
 assistant.error.not_found:
   zh-CN: 地址或模型名不对
   en: The address or the model name is wrong
+  ja: アドレスまたはモデル名が正しくありません
 assistant.error.quota:
   zh-CN: 账户余额或额度用完了
   en: The account is out of balance or quota
+  ja: アカウントの残高または利用枠を使い切りました
 assistant.error.rate_limited:
   zh-CN: 请求太频繁，稍后再试
   en: Too many requests. Try again later
+  ja: リクエストが多すぎます。しばらくしてからもう一度お試しください
 assistant.error.overloaded:
   zh-CN: 模型服务繁忙，稍后再试
   en: The model service is busy. Try again later
+  ja: モデルプロバイダーが混雑しています。しばらくしてからもう一度お試しください
 assistant.error.context:
   zh-CN: 对话太长，模型装不下，请新建对话
   en: The conversation is too long for the model. Start a new conversation
+  ja: 会話が長すぎてモデルに収まりません。新しい会話を始めてください
 assistant.error.bad_request:
   zh-CN: 模型服务拒绝了这个请求
   en: The model service refused the request
+  ja: モデルプロバイダーがリクエストを拒否しました
 assistant.error.server:
   zh-CN: 模型服务出错了
   en: The model service failed
+  ja: モデルプロバイダーでエラーが発生しました
 assistant.error.network:
   zh-CN: 连不上模型服务
   en: Couldn’t reach the model service
+  ja: モデルプロバイダーに接続できません
 assistant.error.timeout:
   zh-CN: 模型服务响应超时
   en: The model service took too long to answer
+  ja: モデルプロバイダーの応答がタイムアウトしました
 assistant.error.protocol:
   zh-CN: 模型服务的回答看不懂：检查地址和协议
   en: The model service’s answer couldn’t be read. Check the address and the protocol
+  ja: モデルプロバイダーの応答を解釈できません：アドレスとプロトコルを確認してください
 assistant.error.with_detail:
   zh-CN: "%{what}（%{detail}）"
   en: "%{what} (%{detail})"
+  ja: "%{what}（%{detail}）"
 assistant.error.store:
   zh-CN: 对话未能保存：%{error}
   en: "Couldn’t save the conversation: %{error}"
+  ja: 会話を保存できませんでした：%{error}
 assistant.error.conversation_gone:
   zh-CN: 这个对话已经不在了
   en: This conversation is gone
+  ja: この会話はもう存在しません
 
 assistant.run.not_connected:
   zh-CN: 终端没有连接
   en: The terminal isn’t connected
+  ja: ターミナルが接続されていません
 assistant.run.no_terminal:
   zh-CN: 终端已经关闭
   en: The terminal was closed
+  ja: ターミナルは閉じられています
 assistant.run.no_files:
   zh-CN: 这里不能读取文件
   en: Files can’t be read here
+  ja: ここではファイルを読み取れません
 assistant.run.unknown_shell:
   zh-CN: 认不出终端里的 shell：在终端中执行只支持 Linux 上的 bash、dash 和 busybox
   en: Couldn’t tell the terminal’s shell. Running in the terminal works with bash, dash and busybox on Linux
+  ja: ターミナルのシェルを判別できません：ターミナルでの実行は Linux 上の bash、dash、busybox にのみ対応しています
 assistant.run.unsupported_shell:
   zh-CN: 终端里的 shell 是 %{shell}：在终端中执行只支持 bash、dash 和 busybox
   en: The terminal’s shell is %{shell}. Running in the terminal works with bash, dash and busybox
+  ja: ターミナルのシェルは %{shell} です：ターミナルでの実行は bash、dash、busybox にのみ対応しています
 assistant.run.too_long:
   zh-CN: 命令太长，在终端中执行最多 %{limit} 字节
   en: The command is too long. Running in the terminal takes at most %{limit} bytes
+  ja: コマンドが長すぎます。ターミナルで実行できるのは最大 %{limit} バイトです
 assistant.run.full_screen:
   zh-CN: 终端里有全屏程序在运行
   en: A full-screen program is running in the terminal
+  ja: ターミナルで全画面プログラムが実行中です
 assistant.run.another_run:
   zh-CN: 终端里已有另一条命令在执行
   en: Another command is running in the terminal
+  ja: ターミナルでは別のコマンドを実行中です
 assistant.run.transfer:
   zh-CN: 终端正在用 ZMODEM 传文件
   en: The terminal is transferring files with ZMODEM
+  ja: ターミナルは ZMODEM でファイルを転送中です
 assistant.run.no_answer:
   zh-CN: 终端里的 shell 没有响应：它可能正忙
   en: The terminal’s shell didn’t answer. It may be busy
+  ja: ターミナルのシェルが応答しません：処理中の可能性があります
 assistant.run.disconnected:
   zh-CN: 命令执行时终端断开了：它可能只执行了一部分
   en: The terminal went away while the command ran. It may have run in part
+  ja: コマンドの実行中にターミナルが切断されました：一部しか実行されていない可能性があります
 assistant.run.not_started:
   zh-CN: 无法开始执行
   en: Couldn’t start running it
+  ja: 実行を開始できませんでした
 
 assistant.service.failed:
   zh-CN: AI 助手无法启动：%{error}
   en: "AI assistant couldn’t start: %{error}"
+  ja: AI アシスタントを起動できませんでした：%{error}
 assistant.service.no_thread:
   zh-CN: AI 助手无法启动后台线程
   en: AI assistant couldn’t start its background thread
+  ja: AI アシスタントのバックグラウンドスレッドを開始できませんでした
 assistant.service.unavailable:
   zh-CN: AI 助手现在不可用
   en: AI assistant isn’t available now
+  ja: AI アシスタントは現在使用できません
 
 
 assistant.dialog.title_new:
   zh-CN: 新建模型服务
   en: New model service
+  ja: 新しいモデルプロバイダー
 assistant.dialog.title_edit:
   zh-CN: 编辑模型服务
   en: Edit model service
+  ja: モデルプロバイダーを編集
 assistant.dialog.create:
   zh-CN: 创建
   en: Create
+  ja: 作成
 assistant.dialog.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 assistant.dialog.name_placeholder:
   zh-CN: 如 DeepSeek
   en: For example, DeepSeek
+  ja: 例：DeepSeek
 assistant.dialog.preset:
   zh-CN: 预设
   en: Preset
+  ja: プリセット
 assistant.dialog.protocol:
   zh-CN: 接口类型
   en: API type
+  ja: API の種類
 assistant.dialog.base_url:
   zh-CN: 地址
   en: Address
+  ja: アドレス
 assistant.dialog.models:
   zh-CN: 模型
   en: Models
+  ja: モデル
 assistant.dialog.model_placeholder:
   zh-CN: 模型名称
   en: Model name
+  ja: モデル名
 assistant.dialog.endpoint:
   zh-CN: 请求发到 %{url}
   en: Requests go to %{url}
+  ja: リクエスト先：%{url}
 assistant.dialog.endpoint_path:
   zh-CN: 请求发到地址后面加 %{path}；地址里已有版本号（如 /v1、/v4）时不再加 /v1
   en: Requests go to the address followed by %{path}, without its /v1 when the address already has a version such as /v1 or /v4
+  ja: リクエスト先はアドレスの後に %{path} を付けたものです。アドレスにすでにバージョン（/v1、/v4 など）が含まれている場合は /v1 を付けません
 assistant.dialog.no_models:
   zh-CN: 还没有模型。点「添加模型」填写，或点「刷新模型」从服务读取。
   en: No models yet. Add one, or read them from the service with Refresh models.
+  ja: モデルがまだありません。「モデルを追加」で入力するか、「モデルを更新」でプロバイダーから読み込んでください。
 assistant.dialog.add_model:
   zh-CN: 添加模型
   en: Add model
+  ja: モデルを追加
 assistant.dialog.remove_model:
   zh-CN: 删除这个模型
   en: Delete this model
+  ja: このモデルを削除
 assistant.dialog.fetch:
   zh-CN: 刷新模型
   en: Refresh models
+  ja: モデルを更新
 assistant.dialog.fetching:
   zh-CN: 正在读取模型…
   en: Loading models…
+  ja: モデルを読み込み中…
 assistant.dialog.fetched.one:
   en: The service lists 1 model. %{added} added
 assistant.dialog.fetched.other:
   zh-CN: 服务列出 %{count} 个模型，新加了 %{added} 个
   en: The service lists %{count} models. %{added} added
+  ja: プロバイダーに %{count} 個のモデルがあり、%{added} 個を新たに追加しました
 assistant.dialog.fetched_common.one:
   en: The service lists 1 model. Only the newest of common families are added; of %{common}, %{added} new
 assistant.dialog.fetched_common.other:
   zh-CN: 服务列出 %{count} 个模型，只加常用系列的最新一代：%{common} 个里新加了 %{added} 个
   en: The service lists %{count} models. Only the newest of common families are added; of %{common}, %{added} new
+  ja: プロバイダーに %{count} 個のモデルがあります。よく使われるシリーズの最新世代のみ追加します：%{common} 個のうち %{added} 個を新たに追加しました
 assistant.dialog.fetched_no_common.one:
   en: The service lists 1 model, not of a common family. Type the ones you use
 assistant.dialog.fetched_no_common.other:
   zh-CN: 服务列出 %{count} 个模型，没有常用系列的，请自己填写
   en: The service lists %{count} models, none of a common family. Type the ones you use
+  ja: プロバイダーに %{count} 個のモデルがありますが、よく使われるシリーズのものはありません。使用するモデルを入力してください
 assistant.dialog.fetched_none:
   zh-CN: 服务没有列出模型，请自己填写
   en: The service lists no models. Type the ones you use
+  ja: プロバイダーにモデルがありません。使用するモデルを入力してください
 assistant.dialog.no_model_list:
   zh-CN: 这个服务不提供模型列表，请自己填写
   en: This service doesn’t list its models. Type the ones you use
+  ja: このプロバイダーはモデルの一覧を提供していません。使用するモデルを入力してください
 assistant.dialog.check:
   zh-CN: 测试连接
   en: Test connection
+  ja: 接続テスト
 assistant.dialog.checking:
   zh-CN: 正在测试…
   en: Testing…
+  ja: テスト中…
 assistant.dialog.check_passed:
   zh-CN: 连接成功，%{model} 可以使用
   en: Connected. %{model} works
+  ja: 接続に成功しました。%{model} を使用できます
 assistant.dialog.key:
   zh-CN: API Key
   en: API key
+  ja: API キー
 assistant.dialog.key_optional:
   zh-CN: 本地服务可以不填
   en: Not needed for a local service
+  ja: ローカルのサービスでは不要
 assistant.dialog.key_keep:
   zh-CN: 留空则保持原来的 API Key
   en: Leave empty to keep the API key
+  ja: 空欄のままにすると現在の API キーを保持します
 assistant.dialog.error.name:
   zh-CN: 请填写名称
   en: Enter a name
+  ja: 名前を入力してください
 assistant.dialog.error.base_url:
   zh-CN: 请填写以 http:// 或 https:// 开头的地址
   en: Enter an address that starts with http:// or https://
+  ja: http:// または https:// で始まるアドレスを入力してください
 assistant.dialog.error.model:
   zh-CN: 请至少添加一个模型
   en: Add at least one model
+  ja: モデルを 1 つ以上追加してください
 assistant.dialog.error.context_window:
   zh-CN: 上下文大小要填 1K 到 100M 之间的数，如 128K、1M；留空按地址估算
   en: Enter a context size from 1K to 100M, such as 128K or 1M, or leave it empty to go by the address
+  ja: コンテキストサイズは 1K～100M の範囲で入力してください（例：128K、1M）。空欄にするとアドレスから推定します
 assistant.dialog.advanced:
   zh-CN: 高级设置
   en: Advanced
+  ja: 詳細設定
 assistant.dialog.context:
   zh-CN: 上下文大小
   en: Context size
+  ja: コンテキストサイズ
 assistant.dialog.context_automatic:
   zh-CN: 自动
   en: Automatic
+  ja: 自動
 assistant.dialog.context_note:
   zh-CN: 一次对话最多带多少 tokens，如 128K、1M。留空按地址估算，这个地址是 %{estimate}。
   en: How many tokens a conversation may hold, such as 128K or 1M. Leave it empty to go by the address, which gives %{estimate} here.
+  ja: 1 つの会話で扱える最大トークン数です（例：128K、1M）。空欄にするとアドレスから推定し、このアドレスでは %{estimate} になります。
 
 assistant.delete_provider.title:
   zh-CN: 删除模型服务“%{name}”？
   en: Delete the model service “%{name}”?
+  ja: モデルプロバイダー「%{name}」を削除しますか？
 assistant.delete_provider.description:
   zh-CN: 它的 API Key 也会从钥匙串删除，开启同步时其他设备上的也会删除。用过它的对话还在。
   en: Its API key is deleted from the keychain too, and from your other devices with sync on. Conversations that used it stay.
+  ja: その API キーもキーチェーンから削除され、同期がオンの場合はほかのデバイスからも削除されます。このプロバイダーを使った会話は残ります。
 assistant.delete.title:
   zh-CN: 删除这个对话？
   en: Delete this conversation?
+  ja: この会話を削除しますか？
 assistant.delete.description:
   zh-CN: 是否确认删除这条对话和消息记录。
   en: Delete this conversation and its messages?
+  ja: この会話とそのメッセージを削除します。よろしいですか？
 assistant.delete.confirm:
   zh-CN: 删除对话
   en: Delete conversation
+  ja: 会話を削除
 assistant.delete_all.title:
   zh-CN: 删除全部对话？
   en: Delete all conversations?
+  ja: すべての会話を削除しますか？
 assistant.delete_all.description:
   zh-CN: AI 助手在这台电脑上保存的对话都会删除，不能恢复。
   en: Every AI assistant conversation saved on this computer is deleted. This can’t be undone.
+  ja: このコンピューターに保存されている AI アシスタントの会話がすべて削除されます。元に戻すことはできません。
 assistant.delete_all.confirm:
   zh-CN: 删除全部对话
   en: Delete all conversations
+  ja: すべての会話を削除
 assistant.full_access.title:
   zh-CN: 改为完全访问权限？
   en: Switch to full access?
+  ja: フルアクセスに切り替えますか？
 assistant.full_access.description:
   zh-CN: 模型执行任何命令、读取任何文件都不再询问，包括删除文件、停止服务和重启。服务器上的内容可能诱导模型做这些事。
   en: The model then runs any command and reads any file without asking, deleting files, stopping services and rebooting included. What’s on the server can lead the model to do these things.
+  ja: モデルは、ファイルの削除、サービスの停止、再起動を含め、あらゆるコマンドの実行とファイルの読み取りを確認なしで行うようになります。サーバー上の内容によって、モデルがこうした操作をするよう誘導される可能性があります。
 assistant.full_access.confirm:
   zh-CN: 改为完全访问权限
   en: Switch to full access
+  ja: フルアクセスに切り替え
 assistant.link.title:
   zh-CN: 打开这个链接？
   en: Open this link?
+  ja: このリンクを開きますか？
 assistant.link.open:
   zh-CN: 打开
   en: Open
+  ja: 開く
 assistant.preset.qwen:
   zh-CN: 通义千问
   en: Qwen
+  ja: Qwen
 assistant.preset.glm:
   zh-CN: 智谱 GLM
   en: Zhipu GLM
+  ja: Zhipu GLM
 assistant.preset.doubao:
   zh-CN: 豆包
   en: Doubao
+  ja: Doubao
 assistant.preset.siliconflow:
   zh-CN: 硅基流动
   en: SiliconFlow
+  ja: SiliconFlow
 assistant.preset.custom:
   zh-CN: 自定义
   en: Custom
+  ja: カスタム

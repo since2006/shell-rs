@@ -1232,6 +1232,19 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
     })
     .unwrap();
 
+    choose(InterfaceLanguage::Japanese, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("settings-tab").label(), Some("設定"));
+        assert_eq!(window.find("show-hosts").label(), Some("ホスト"));
+        assert_eq!(appearance_dropdown(window, 0).as_deref(), Some("日本語"));
+        assert_eq!(
+            appearance_dropdown(window, 1).as_deref(),
+            Some("システムに合わせる")
+        );
+    })
+    .unwrap();
+
     choose(InterfaceLanguage::SimplifiedChinese, cx);
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);

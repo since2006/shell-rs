@@ -6,875 +6,1151 @@ _version: 2
 explorer.new.folder_title:
   zh-CN: 新建文件夹
   en: New folder
+  ja: 新しいフォルダー
 explorer.new.file_title:
   zh-CN: 新建文件
   en: New file
+  ja: 新しいファイル
 explorer.new.folder_name:
   zh-CN: 新建文件夹
   en: New folder
+  ja: 新しいフォルダー
 explorer.new.file_name:
   zh-CN: 新建文件.txt
   en: New file.txt
+  ja: 新しいファイル.txt
 
 explorer.kind.folder:
   zh-CN: 文件夹
   en: Folder
+  ja: フォルダー
 explorer.kind.file:
   zh-CN: 文件
   en: File
+  ja: ファイル
 explorer.kind.link:
   zh-CN: 链接
   en: Link
+  ja: リンク
 explorer.kind.parent:
   zh-CN: 上级目录
   en: Parent folder
+  ja: 親フォルダー
 explorer.kind.extension:
   zh-CN: "%{ext} 文件"
   en: "%{ext} file"
+  ja: "%{ext} ファイル"
 
 explorer.size_format.bytes:
   zh-CN: 字节
   en: Bytes
+  ja: バイト
 explorer.size_format.kilobytes:
   zh-CN: 千字节（KB）
   en: Kilobytes (KB)
+  ja: キロバイト（KB）
 explorer.size_format.short:
   zh-CN: 简短格式（B、KB、MB、GB）
   en: Short (B, KB, MB, GB)
+  ja: 短縮形式（B、KB、MB、GB）
 
 explorer.column.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 explorer.column.size:
   zh-CN: 大小
   en: Size
+  ja: サイズ
 explorer.column.type:
   zh-CN: 类型
   en: Type
+  ja: 種類
 explorer.column.modified:
   zh-CN: 修改时间
   en: Modified
+  ja: 更新日時
 explorer.column.rights:
   zh-CN: 权限
   en: Permissions
+  ja: パーミッション
 explorer.column.owner:
   zh-CN: 所有者
   en: Owner
+  ja: 所有者
 
 explorer.list.connecting:
   zh-CN: 正在连接 SFTP…
   en: Connecting to SFTP…
+  ja: SFTP に接続中…
 explorer.list.reading:
   zh-CN: 正在读取目录…
   en: Reading folder…
+  ja: フォルダーを読み込み中…
 explorer.list.only_hidden:
   zh-CN: 只有隐藏文件
   en: Only hidden files
+  ja: 隠しファイルのみ
 explorer.list.empty:
   zh-CN: 空目录
   en: Empty folder
+  ja: 空のフォルダー
 explorer.list.not_connected:
   zh-CN: 未连接
   en: Not connected
+  ja: 未接続
 explorer.list.unreadable:
   zh-CN: 无法读取目录
   en: Couldn’t read the folder
+  ja: フォルダーを読み込めませんでした
 explorer.list.read_failed:
   zh-CN: 无法读取目录：%{error}
   en: "Couldn’t read the folder: %{error}"
+  ja: フォルダーを読み込めませんでした：%{error}
 
 explorer.drag.upload.one:
   en: Upload %{count} item
 explorer.drag.upload.other:
   zh-CN: 上传 %{count} 个项目
   en: Upload %{count} items
+  ja: "%{count} 個の項目をアップロード"
 explorer.drag.download.one:
   en: Download %{count} item
 explorer.drag.download.other:
   zh-CN: 下载 %{count} 个项目
   en: Download %{count} items
+  ja: "%{count} 個の項目をダウンロード"
 
 explorer.status.opening:
   zh-CN: 正在打开 %{name}…
   en: Opening %{name}…
+  ja: "%{name} を開いています…"
 explorer.status.items.one:
   en: "%{count} item"
 explorer.status.items.other:
   zh-CN: "%{count} 个项目"
   en: "%{count} items"
+  ja: "%{count} 個の項目"
 explorer.status.hidden.other:
   zh-CN: 隐藏 %{count} 项
   en: "%{count} hidden"
+  ja: "%{count} 個が非表示"
 explorer.status.selected.other:
   zh-CN: 已选择 %{count} 项
   en: "%{count} selected"
+  ja: "%{count} 個を選択"
 
 explorer.path.local:
   zh-CN: 本地路径
   en: Local path
+  ja: ローカルのパス
 explorer.path.remote:
   zh-CN: 远程路径
   en: Remote path
+  ja: リモートのパス
 explorer.directory_select.local:
   zh-CN: 本地目录
   en: Local folder
+  ja: ローカルフォルダー
 explorer.directory_select.remote:
   zh-CN: 远程目录
   en: Remote folder
+  ja: リモートフォルダー
 explorer.directory_select.current:
   zh-CN: 当前路径
   en: Current path
+  ja: 現在のパス
 explorer.directory_select.places:
   zh-CN: 位置
   en: Places
+  ja: 場所
 
 explorer.command.open_directory:
   zh-CN: 打开目录/书签…
   en: Open folder or bookmark…
+  ja: フォルダーまたはブックマークを開く…
 explorer.command.up:
   zh-CN: 上级目录
   en: Parent folder
+  ja: 親フォルダー
 explorer.command.root:
   zh-CN: 根目录
   en: Root folder
+  ja: ルートフォルダー
 explorer.command.home:
   zh-CN: 主目录
   en: Home folder
+  ja: ホームフォルダー
 explorer.command.refresh:
   zh-CN: 刷新
   en: Refresh
+  ja: 更新
 explorer.command.back:
   zh-CN: 后退
   en: Back
+  ja: 戻る
 explorer.command.forward:
   zh-CN: 前进
   en: Forward
+  ja: 進む
 explorer.sync_browsing.name:
   zh-CN: 同步浏览
   en: Sync browsing
+  ja: 同期ブラウズ
 explorer.sync_browsing.turn_on:
   zh-CN: 开启同步浏览
   en: Turn on sync browsing
+  ja: 同期ブラウズをオンにする
 explorer.sync_browsing.turn_off:
   zh-CN: 关闭同步浏览
   en: Turn off sync browsing
+  ja: 同期ブラウズをオフにする
 explorer.sync_browsing.create_title:
   zh-CN: 创建对应的文件夹？
   en: Create the matching folder?
+  ja: 対応するフォルダーを作成しますか？
 explorer.sync_browsing.missing_remote:
   zh-CN: 服务器上打不开对应的文件夹「%{path}」：%{error}。创建这个文件夹，或者关闭同步浏览。
   en: "The matching folder “%{path}” couldn’t be opened on the server: %{error}. Create it, or turn off sync browsing."
+  ja: サーバー上で対応するフォルダー「%{path}」を開けませんでした：%{error}。このフォルダーを作成するか、同期ブラウズをオフにしてください。
 explorer.sync_browsing.missing_local:
   zh-CN: 本机上打不开对应的文件夹「%{path}」：%{error}。创建这个文件夹，或者关闭同步浏览。
   en: "The matching folder “%{path}” couldn’t be opened on this computer: %{error}. Create it, or turn off sync browsing."
+  ja: このコンピューター上で対応するフォルダー「%{path}」を開けませんでした：%{error}。このフォルダーを作成するか、同期ブラウズをオフにしてください。
 explorer.sync_browsing.create:
   zh-CN: 创建
   en: Create folder
+  ja: 作成
 explorer.sync_browsing.stopped:
   zh-CN: 另一侧跟不过去，同步浏览已关闭。
   en: The other side can’t make the same move, so sync browsing is off.
+  ja: 反対側が同じように移動できないため、同期ブラウズをオフにしました。
 explorer.sync_browsing.stopped_because:
   zh-CN: 同步浏览已关闭：%{error}
   en: "Sync browsing is off: %{error}"
+  ja: 同期ブラウズをオフにしました：%{error}
 explorer.sync_browsing.stopped_disconnected:
   zh-CN: SFTP 连接已断开，同步浏览已关闭。
   en: The SFTP connection is down, so sync browsing is off.
+  ja: SFTP 接続が切断されたため、同期ブラウズをオフにしました。
 explorer.command.show_hidden_files:
   zh-CN: 显示隐藏文件
   en: Show hidden files
+  ja: 隠しファイルを表示
 explorer.toolbar.hide_hidden_files:
   zh-CN: 不显示隐藏文件
   en: Hide hidden files
+  ja: 隠しファイルを表示しない
 explorer.command.upload:
   zh-CN: 上传…
   en: Upload…
+  ja: アップロード…
 explorer.command.paste:
   zh-CN: 粘贴
   en: Paste
+  ja: 貼り付け
 explorer.paste.no_files:
   zh-CN: 剪贴板里没有文件，先在文件管理器里复制要上传的文件或文件夹
   en: The clipboard has no files. Copy the files or folders to upload in your file manager first
+  ja: クリップボードにファイルがありません。アップロードするファイルやフォルダーを、先にファイルマネージャーでコピーしてください
 explorer.toolbar.upload_tip:
   zh-CN: 上传所选项目
   en: Upload the selected items
+  ja: 選択した項目をアップロード
 explorer.command.download:
   zh-CN: 下载…
   en: Download…
+  ja: ダウンロード…
 explorer.toolbar.download_tip:
   zh-CN: 下载所选项目
   en: Download the selected items
+  ja: 選択した項目をダウンロード
 explorer.toolbar.choose_files:
   zh-CN: 选择文件上传…
   en: Choose files to upload…
+  ja: アップロードするファイルを選択…
 explorer.command.rename:
   zh-CN: 重命名…
   en: Rename…
+  ja: 名前を変更…
 explorer.command.properties:
   zh-CN: 属性…
   en: Properties…
+  ja: プロパティ…
 explorer.command.new:
   zh-CN: 新建
   en: New
+  ja: 新規作成
 explorer.command.find_files:
   zh-CN: 查找文件…
   en: Find files…
+  ja: ファイルを検索…
 
 explorer.transfer.upload_title:
   zh-CN: 上传文件
   en: Upload
+  ja: アップロード
 explorer.transfer.download_title:
   zh-CN: 下载
   en: Download
+  ja: ダウンロード
 explorer.transfer.upload:
   zh-CN: 上传
   en: Upload
+  ja: アップロード
 explorer.transfer.download:
   zh-CN: 下载
   en: Download
+  ja: ダウンロード
 explorer.transfer.upload_summary:
   zh-CN: 上传 %{items}到 %{endpoint}
   en: Upload %{items} to %{endpoint}
+  ja: "%{items}を %{endpoint} にアップロード"
 explorer.transfer.download_summary:
   zh-CN: 从 %{endpoint} 下载 %{items}
   en: Download %{items} from %{endpoint}
+  ja: "%{endpoint} から %{items}をダウンロード"
 explorer.transfer.files.one:
   en: "%{count} file"
 explorer.transfer.files.other:
   zh-CN: "%{count} 个文件"
   en: "%{count} files"
+  ja: "%{count} 個のファイル"
 explorer.transfer.folders.one:
   en: "%{count} folder"
 explorer.transfer.folders.other:
   zh-CN: "%{count} 个文件夹"
   en: "%{count} folders"
+  ja: "%{count} 個のフォルダー"
 explorer.transfer.items.other:
   zh-CN: "%{count} 个项目（%{folders}、%{files}）"
   en: "%{count} items (%{folders}, %{files})"
+  ja: "%{count} 個の項目（%{folders}、%{files}）"
 explorer.transfer.in_folder:
   zh-CN: 位于 %{folder}
   en: In %{folder}
+  ja: "%{folder} 内"
 explorer.transfer.queued_note:
   zh-CN: 当前有传输在进行，这一批会排在传输队列里，轮到时自动开始。
   en: Another transfer is running. This one waits in Transfers and starts when its turn comes.
+  ja: ほかの転送が実行中です。この転送は転送キューで待機し、順番が来ると自動で開始します。
 explorer.transfer.target:
   zh-CN: 目标目录
   en: Destination folder
+  ja: 転送先フォルダー
 explorer.transfer.download_to:
   zh-CN: 下载到
   en: Download to
+  ja: ダウンロード先
 explorer.transfer.choose_download_folder:
   zh-CN: 选择下载到的目录
   en: Choose where to download to
+  ja: ダウンロード先のフォルダーを選択
 explorer.transfer.target_missing:
   zh-CN: 请输入目标目录
   en: Enter a destination folder
+  ja: 転送先フォルダーを入力してください
 explorer.transfer.local_target_relative:
   zh-CN: 请输入本机目录的完整路径
   en: Enter the full path of a folder on this computer
+  ja: このコンピューター上のフォルダーのフルパスを入力してください
 
 explorer.question.conflict_title:
   zh-CN: 同名文件已存在
   en: A file with this name already exists
+  ja: 同じ名前のファイルがすでに存在します
 explorer.question.overwrite:
   zh-CN: 覆盖
   en: Overwrite
+  ja: 上書き
 explorer.question.apply_to_all:
   zh-CN: 应用于本批剩余冲突
   en: Do the same for the rest of this batch
+  ja: 今回の転送の残りの競合にも適用
 explorer.question.resume_upload_title:
   zh-CN: 发现未完成的上传
   en: Unfinished upload found
+  ja: 未完了のアップロードが見つかりました
 explorer.question.resume_download_title:
   zh-CN: 发现未完成的下载
   en: Unfinished download found
+  ja: 未完了のダウンロードが見つかりました
 explorer.question.resume_upload:
   zh-CN: 继续上传
   en: Resume upload
+  ja: アップロードを再開
 explorer.question.resume_download:
   zh-CN: 继续下载
   en: Resume download
+  ja: ダウンロードを再開
 explorer.question.restart_upload:
   zh-CN: 重新上传
   en: Upload again
+  ja: 最初からアップロード
 explorer.question.restart_download:
   zh-CN: 重新下载
   en: Download again
+  ja: 最初からダウンロード
 explorer.question.invalid_resume_title:
   zh-CN: 无法继续此文件
   en: Can’t resume this file
+  ja: このファイルは再開できません
 explorer.question.upload_failed_title:
   zh-CN: 无法上传此项目
   en: Couldn’t upload this item
+  ja: この項目をアップロードできませんでした
 explorer.question.download_failed_title:
   zh-CN: 无法下载此项目
   en: Couldn’t download this item
+  ja: この項目をダウンロードできませんでした
 explorer.question.retry:
   zh-CN: 重试
   en: Retry
+  ja: 再試行
 explorer.question.skip:
   zh-CN: 跳过
   en: Skip
+  ja: スキップ
 explorer.question.cancel_upload:
   zh-CN: 取消上传
   en: Cancel upload
+  ja: アップロードをキャンセル
 explorer.question.cancel_download:
   zh-CN: 取消下载
   en: Cancel download
+  ja: ダウンロードをキャンセル
 
 explorer.close_transfer.upload_title:
   zh-CN: 停止上传并关闭？
   en: Stop the upload and close?
+  ja: アップロードを停止して閉じますか？
 explorer.close_transfer.download_title:
   zh-CN: 停止下载并关闭？
   en: Stop the download and close?
+  ja: ダウンロードを停止して閉じますか？
 explorer.close_transfer.upload_kept:
   zh-CN: 上传进度会保留，下次选择相同来源和目标目录时可以继续上传。
   en: "Progress is kept: choose the same source and destination folder later to resume the upload."
+  ja: アップロードの進行状況は保持されます。あとで同じ転送元と転送先フォルダーを選ぶと、アップロードを再開できます。
 explorer.close_transfer.download_kept:
   zh-CN: 下载进度会保留，下次选择相同来源和目标目录时可以继续下载。
   en: "Progress is kept: choose the same source and destination folder later to resume the download."
+  ja: ダウンロードの進行状況は保持されます。あとで同じ転送元と転送先フォルダーを選ぶと、ダウンロードを再開できます。
 explorer.close_transfer.two_sentences:
   zh-CN: "%{first}%{second}"
   en: "%{first} %{second}"
+  ja: "%{first}%{second}"
 explorer.close_transfer.stop_upload:
   zh-CN: 停止上传并关闭
   en: Stop and close
+  ja: アップロードを停止して閉じる
 explorer.close_transfer.stop_download:
   zh-CN: 停止下载并关闭
   en: Stop and close
+  ja: ダウンロードを停止して閉じる
 explorer.close_transfer.keep_uploading:
   zh-CN: 继续上传
   en: Keep uploading
+  ja: アップロードを続行
 explorer.close_transfer.keep_downloading:
   zh-CN: 继续下载
   en: Keep downloading
+  ja: ダウンロードを続行
 
 explorer.queue.title:
   zh-CN: 传输队列
   en: Transfers
+  ja: 転送キュー
 explorer.queue.title_count:
   zh-CN: 传输队列 (%{unfinished})
   en: Transfers (%{unfinished})
+  ja: 転送キュー（%{unfinished}）
 explorer.queue.resume:
   zh-CN: 继续
   en: Resume
+  ja: 再開
 explorer.queue.stop:
   zh-CN: 停止
   en: Stop
+  ja: 停止
 explorer.queue.remove:
   zh-CN: 移出队列
   en: Remove from queue
+  ja: キューから削除
 explorer.queue.discard:
   zh-CN: 丢弃续传进度
   en: Discard partial transfer
+  ja: 途中までの転送を破棄
 explorer.queue.clear_finished:
   zh-CN: 清除已完成
   en: Clear finished
+  ja: 完了した項目をクリア
 explorer.queue.column.operation:
   zh-CN: 操作
   en: Direction
+  ja: 操作
 explorer.queue.column.source:
   zh-CN: 来源
   en: Source
+  ja: 転送元
 explorer.queue.column.target:
   zh-CN: 目标
   en: Destination
+  ja: 転送先
 explorer.queue.column.transferred:
   zh-CN: 已传输
   en: Transferred
+  ja: 転送済み
 explorer.queue.column.time:
   zh-CN: 时间
   en: Time
+  ja: 時間
 explorer.queue.column.speed:
   zh-CN: 速度
   en: Speed
+  ja: 速度
 explorer.queue.column.progress:
   zh-CN: 进度
   en: Progress
+  ja: 進行状況
 explorer.queue.hide_results:
   zh-CN: 收起逐项结果
   en: Hide item results
+  ja: 項目ごとの結果を隠す
 explorer.queue.show_results:
   zh-CN: 展开逐项结果
   en: Show item results
+  ja: 項目ごとの結果を表示
 explorer.queue.not_started:
   zh-CN: 还没有开始
   en: Not started yet
+  ja: まだ開始していません
 explorer.queue.nothing_uploaded:
   zh-CN: 还没有上传完的项目，每完成一项会列在这里
   en: No items uploaded yet. Each one is listed here when it’s done.
+  ja: アップロードが完了した項目はまだありません。完了するごとにここに表示されます
 explorer.queue.nothing_downloaded:
   zh-CN: 还没有下载完的项目，每完成一项会列在这里
   en: No items downloaded yet. Each one is listed here when it’s done.
+  ja: ダウンロードが完了した項目はまだありません。完了するごとにここに表示されます
 explorer.queue.outcome.done:
   zh-CN: 完成
   en: Done
+  ja: 完了
 explorer.queue.outcome.skipped:
   zh-CN: 已跳过
   en: Skipped
+  ja: スキップ済み
 explorer.queue.outcome.failed:
   zh-CN: 失败
   en: Failed
+  ja: 失敗
 explorer.queue.several_places:
   zh-CN: 多个位置
   en: Several places
+  ja: 複数の場所
 explorer.queue.status.pending:
   zh-CN: 等待中
   en: Waiting
+  ja: 待機中
 explorer.queue.status.scanning:
   zh-CN: 正在扫描
   en: Scanning
+  ja: スキャン中
 explorer.queue.status.waiting:
   zh-CN: 等待回答
   en: Waiting for an answer
+  ja: 応答待ち
 explorer.queue.status.reconnecting:
   zh-CN: 正在重连
   en: Reconnecting
+  ja: 再接続中
 explorer.queue.status.stopped:
   zh-CN: 已停止
   en: Stopped
+  ja: 停止中
 explorer.queue.status.done:
   zh-CN: 已完成
   en: Done
+  ja: 完了
 explorer.queue.status.partly_failed.one:
   en: "%{count} item failed"
 explorer.queue.status.partly_failed.other:
   zh-CN: 部分失败（%{count} 项）
   en: "%{count} items failed"
+  ja: 一部失敗（%{count} 件）
 explorer.queue.status.discarded:
   zh-CN: 已丢弃续传进度
   en: Partial transfer discarded
+  ja: 途中までの転送を破棄しました
 explorer.queue.status.not_started:
   zh-CN: 无法开始：%{reason}
   en: "Couldn’t start: %{reason}"
+  ja: 開始できませんでした：%{reason}
 explorer.queue.status.removed:
   zh-CN: 已移出
   en: Removed
+  ja: キューから削除済み
 explorer.transfer_indicator.transferring:
   zh-CN: 正在传输
   en: Transferring
+  ja: 転送中
 explorer.transfer_indicator.completed:
   zh-CN: 传输完成
   en: Transfer complete
+  ja: 転送完了
 explorer.transfer_indicator.partly_failed:
   zh-CN: 部分失败
   en: Partially failed
+  ja: 一部失敗
 explorer.transfer_indicator.stopped:
   zh-CN: 已停止
   en: Stopped
+  ja: 停止中
 
 explorer.connection.start_failed:
   zh-CN: 无法启动 SFTP：%{error}
   en: "Couldn’t start SFTP: %{error}"
+  ja: SFTP を開始できませんでした：%{error}
 explorer.connection.lost:
   zh-CN: SFTP 已断开
   en: SFTP disconnected
+  ja: SFTP が切断されました
 explorer.connection.lost_title:
   zh-CN: 与 %{name} 的 SFTP 连接已断开
   en: Lost the SFTP connection to %{name}
+  ja: "%{name} との SFTP 接続が切断されました"
 explorer.connection.lost_reconnect:
   zh-CN: "%{reason}。重新连接后再操作远程文件。"
   en: "%{reason}. Reconnect to work with remote files."
+  ja: "%{reason}。再接続してからリモートのファイルを操作してください。"
 explorer.connection.lost_stopped_batch:
   zh-CN: "%{reason}。传输队列里有停止的批次，点它的「继续」会重新连接并接着传输。"
   en: "%{reason}. A stopped batch is waiting in Transfers; its Resume reconnects and carries on."
+  ja: "%{reason}。転送キューに停止した転送があります。その転送の「再開」を押すと、再接続して続きを転送します。"
 explorer.connection.lost_reconnecting:
   zh-CN: "%{reason}。正在自动重新连接，请稍候。"
   en: "%{reason}. Reconnecting automatically."
+  ja: "%{reason}。自動で再接続しています。しばらくお待ちください。"
 explorer.connection.reconnect:
   zh-CN: 重新连接
   en: Reconnect
+  ja: 再接続
 
 explorer.ok:
   zh-CN: 知道了
   en: OK
+  ja: OK
 explorer.browse:
   zh-CN: 浏览…
   en: Browse…
+  ja: 参照…
 explorer.choose_upload:
   zh-CN: 上传
   en: Upload
+  ja: アップロード
 
 explorer.tab.open_sftp_tip:
   zh-CN: 打开 SFTP 文件浏览
   en: Browse files over SFTP
+  ja: SFTP でファイルを参照
 explorer.tab.rename:
   zh-CN: 重命名标签…
   en: Rename tab…
+  ja: タブの名前を変更…
 explorer.tab.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP
+  ja: SFTP を開く
 explorer.tab.copy_ip:
   zh-CN: 复制 IP
   en: Copy IP
+  ja: IP をコピー
 explorer.tab.copy_host_name:
   zh-CN: 复制主机名
   en: Copy hostname
+  ja: ホスト名をコピー
 explorer.tab.reveal_host:
   zh-CN: 在主机列表中定位
   en: Show in host list
+  ja: ホスト一覧で表示
 
 explorer.name.empty:
   zh-CN: 名称不能为空
   en: The name can’t be empty
+  ja: 名前は空にできません
 explorer.name.dots:
   zh-CN: 名称不能是「.」或「..」
   en: The name can’t be “.” or “..”
+  ja: 名前に「.」や「..」は使えません
 explorer.name.slash:
   zh-CN: 名称不能包含「/」
   en: The name can’t contain “/”
+  ja: 名前に「/」は使えません
 explorer.name.unchanged:
   zh-CN: 名称未改变
   en: The name hasn’t changed
+  ja: 名前が変わっていません
 explorer.name.exists:
   zh-CN: 已有名为「%{name}」的项目
   en: An item named “%{name}” already exists
+  ja: 「%{name}」という名前の項目がすでに存在します
 
 explorer.delete.title_one:
   zh-CN: 删除「%{name}」？
   en: Delete “%{name}”?
+  ja: 「%{name}」を削除しますか？
 explorer.delete.title_several.other:
   zh-CN: 删除 %{count} 个项目？
   en: Delete %{count} items?
+  ja: "%{count} 個の項目を削除しますか？"
 explorer.delete.remote:
   zh-CN: 远程文件无法恢复，目录会连同其中全部内容一起删除。
   en: Remote files can’t be recovered. A folder is deleted with everything in it.
+  ja: リモートのファイルは元に戻せません。フォルダーは中身ごと削除されます。
 explorer.delete.trash:
   zh-CN: 项目会移到废纸篓。
   en: The items move to the Trash.
+  ja: 項目はゴミ箱に移動されます。
 explorer.delete.recycle_bin:
   zh-CN: 项目会移到废纸篓。
   en: The items move to the Recycle Bin.
+  ja: 項目はゴミ箱に移動されます。
 
 explorer.rename.title:
   zh-CN: 重命名「%{name}」
   en: Rename “%{name}”
+  ja: 「%{name}」の名前を変更
 explorer.rename.commit:
   zh-CN: 重命名
   en: Rename
+  ja: 名前を変更
 explorer.rename.label:
   zh-CN: 新名称
   en: New name
+  ja: 新しい名前
 explorer.new.commit:
   zh-CN: 创建
   en: Create
+  ja: 作成
 explorer.new.label:
   zh-CN: 名称
   en: Name
+  ja: 名前
 
 explorer.file.connection_lost:
   zh-CN: SFTP 连接已断开
   en: The SFTP connection was lost
+  ja: SFTP 接続が切断されました
 explorer.file.connecting:
   zh-CN: 正在连接 SFTP，请稍候再试。
   en: Connecting to SFTP. Try again in a moment.
+  ja: SFTP に接続中です。しばらくしてからもう一度お試しください。
 explorer.open_with.failed:
   zh-CN: 无法打开“%{name}”
   en: Couldn’t open “%{name}”
+  ja: 「%{name}」を開けませんでした
 explorer.open_with.no_program:
   zh-CN: 这台电脑上没有能打开这种文件的程序。
   en: No app on this computer opens this kind of file.
+  ja: このコンピューターには、この種類のファイルを開けるアプリがありません。
 explorer.open_with.bad_command:
   zh-CN: 「设置 › SFTP › 打开文件」里的外部编辑器有没配对的引号。
   en: The external editor in Settings › SFTP › Opening files has a quote that isn’t closed.
+  ja: 「設定 › SFTP › ファイルを開く」の外部エディターに、閉じていない引用符があります。
 explorer.open_with.program_failed:
   zh-CN: 程序没能打开这个文件。
   en: The app couldn’t open the file.
+  ja: アプリでこのファイルを開けませんでした。
 explorer.open_with.waiting:
   zh-CN: "“%{name}”已保存，重新连接后上传到服务器。"
   en: "“%{name}” was saved. It’s uploaded to the server when you reconnect."
+  ja: 「%{name}」を保存しました。再接続後にサーバーへアップロードします。
 explorer.open_with.not_uploaded:
   zh-CN: "“%{name}”还没上传"
   en: "“%{name}” isn’t uploaded yet"
+  ja: 「%{name}」はまだアップロードされていません
 explorer.open_with.waiting_away:
   zh-CN: SFTP 连接断开了，回到 ShellRS 重新连接后上传。
   en: The SFTP connection is down. Go back to ShellRS and reconnect to upload it.
+  ja: SFTP 接続が切断されました。ShellRS に戻って再接続すると、アップロードされます。
 explorer.open_with.changed_away:
   zh-CN: 服务器上的文件被别人改过，这次保存没有上传。回到 ShellRS 选择是否覆盖。
   en: The file on the server changed, so this save wasn’t uploaded. Go back to ShellRS to choose whether to overwrite it.
+  ja: サーバー上のファイルがほかの人に変更されたため、今回の保存はアップロードされませんでした。ShellRS に戻って、上書きするかどうかを選んでください。
 explorer.open_with.written:
   zh-CN: 已上传“%{name}”
   en: Uploaded “%{name}”
+  ja: 「%{name}」をアップロードしました
 explorer.open_with.changed_title:
   zh-CN: "“%{name}”在服务器上已被修改"
   en: "“%{name}” changed on the server"
+  ja: 「%{name}」はサーバー上で変更されています
 explorer.open_with.changed:
   zh-CN: 服务器上的这个文件在你打开或上次上传之后被改过或删除了。覆盖会用你在本机保存的内容替换它。
   en: This file on the server was changed or deleted after you opened or last uploaded it. Overwriting replaces it with what you saved on this computer.
+  ja: サーバー上のこのファイルは、開いた後または前回のアップロード後に変更または削除されました。上書きすると、このコンピューターで保存した内容で置き換えます。
 explorer.open_with.write_failed:
   zh-CN: 无法上传“%{name}”
   en: Couldn’t upload “%{name}”
+  ja: 「%{name}」をアップロードできませんでした
 explorer.open_with.interrupted:
   zh-CN: "%{message}。服务器上的文件可能只写了一部分，重新连接或再次保存时会重新上传。"
   en: "%{message}. The file on the server may be only partly written. It’s uploaded again when you reconnect or save again."
+  ja: "%{message}。サーバー上のファイルは一部しか書き込まれていない可能性があります。再接続するか、もう一度保存すると、改めてアップロードします。"
 explorer.file.edit_refused:
   zh-CN: 无法在编辑器中打开“%{name}”
   en: Can’t open “%{name}” in the editor
+  ja: 「%{name}」をエディターで開けません
 explorer.file.preview_refused:
   zh-CN: 无法预览“%{name}”
   en: Can’t preview “%{name}”
+  ja: 「%{name}」をプレビューできません
 explorer.file.too_large_for_editor:
   zh-CN: 文件有 %{size}，编辑器只打开 %{limit} 以内的文件。
   en: The file is %{size}. The editor opens files up to %{limit}.
+  ja: ファイルのサイズは %{size} です。エディターで開けるのは %{limit} までのファイルです。
 explorer.file.too_large_for_preview:
   zh-CN: 文件有 %{size}，预览只打开 %{limit} 以内的文件。
   en: The file is %{size}. Preview opens files up to %{limit}.
+  ja: ファイルのサイズは %{size} です。プレビューできるのは %{limit} までのファイルです。
 explorer.file.not_text:
   zh-CN: 它不是文本文件，可能是二进制文件，或者认不出它用的编码。
   en: It isn’t a text file. It may be binary, or in an encoding ShellRS can’t tell.
+  ja: テキストファイルではありません。バイナリファイルか、文字コードを判別できないファイルの可能性があります。
 explorer.file.not_file:
   zh-CN: 它不是普通文件。
   en: It isn’t a regular file.
+  ja: 通常のファイルではありません。
 explorer.file.open_failed:
   zh-CN: 无法打开“%{name}”
   en: Couldn’t open “%{name}”
+  ja: 「%{name}」を開けませんでした
 explorer.file.download_instead:
   zh-CN: "%{reason}可以下载到本机，用别的程序打开。"
   en: "%{reason} You can download it and open it in another app."
+  ja: "%{reason}このコンピューターにダウンロードして、ほかのアプリで開くことができます。"
 explorer.file.download:
   zh-CN: 下载…
   en: Download…
+  ja: ダウンロード…
 
 explorer.preview.image_info:
   zh-CN: "%{width} × %{height} 像素 · %{size}"
   en: "%{width} × %{height} pixels · %{size}"
+  ja: "%{width} × %{height} ピクセル · %{size}"
 explorer.preview.zoom_out:
   zh-CN: 缩小
   en: Zoom out
+  ja: 縮小
 explorer.preview.zoom_in:
   zh-CN: 放大
   en: Zoom in
+  ja: 拡大
 explorer.preview.fit:
   zh-CN: 适合窗口
   en: Fit to window
+  ja: ウィンドウに合わせる
 explorer.preview.actual_size:
   zh-CN: 原图
   en: Actual size
+  ja: 実際のサイズ
 explorer.preview.actual_size_tip:
   zh-CN: 原图（100%）
   en: Actual size (100%)
+  ja: 実際のサイズ（100%）
 explorer.preview.undecodable:
   zh-CN: 无法显示这张图片
   en: Can’t show this image
+  ja: この画像を表示できません
 explorer.preview.decoding:
   zh-CN: 正在显示图片…
   en: Loading image…
+  ja: 画像を読み込み中…
 
 explorer.open_directory.title:
   zh-CN: 打开目录
   en: Open folder
+  ja: フォルダーを開く
 explorer.open_directory.folder:
   zh-CN: 目录
   en: Folder
+  ja: フォルダー
 explorer.open_directory.bookmarks:
   zh-CN: 书签
   en: Bookmarks
+  ja: ブックマーク
 explorer.open_directory.add:
   zh-CN: 添加
   en: Add
+  ja: 追加
 explorer.open_directory.remove:
   zh-CN: 删除
   en: Remove
+  ja: 削除
 explorer.open_directory.up:
   zh-CN: 上移
   en: Up
+  ja: 上へ移動
 explorer.open_directory.down:
   zh-CN: 下移
   en: Down
+  ja: 下へ移動
 explorer.open_directory.open:
   zh-CN: 打开
   en: Open
+  ja: 開く
 explorer.open_directory.missing:
   zh-CN: 请输入要打开的目录
   en: Enter a folder to open
+  ja: 開くフォルダーを入力してください
 explorer.open_directory.choose:
   zh-CN: 选择要打开的目录
   en: Choose a folder to open
+  ja: 開くフォルダーを選択
 explorer.bookmarks.none:
   zh-CN: 暂无书签
   en: No bookmarks
+  ja: ブックマークはありません
 
 explorer.command.edit:
   zh-CN: 编辑
   en: Edit
+  ja: 編集
 explorer.command.preview:
   zh-CN: 预览
   en: Preview
+  ja: プレビュー
 explorer.command.edit_externally:
   zh-CN: 用外部编辑器编辑
   en: Edit in external editor
+  ja: 外部エディターで編集
 explorer.command.open_with_default:
   zh-CN: 用默认程序打开
   en: Open with default app
+  ja: 既定のアプリで開く
 explorer.command.copy_path:
   zh-CN: 复制路径
   en: Copy path
+  ja: パスをコピー
 explorer.command.go:
   zh-CN: 前往
   en: Go to
+  ja: 移動
 explorer.command.add_bookmark:
   zh-CN: 添加路径到书签
   en: Add path to bookmarks
+  ja: パスをブックマークに追加
 explorer.command.remove_bookmark:
   zh-CN: 从书签中移除路径
   en: Remove path from bookmarks
+  ja: パスをブックマークから削除
 explorer.command.size_format:
   zh-CN: 文件大小显示为
   en: Show file sizes as
+  ja: ファイルサイズの表示形式
 explorer.command.new_folder:
   zh-CN: 文件夹…
   en: Folder…
+  ja: フォルダー…
 explorer.command.new_file:
   zh-CN: 文件…
   en: File…
+  ja: ファイル…
 
 explorer.operation.delete_failed:
   zh-CN: 删除失败
   en: Couldn’t delete
+  ja: 削除できませんでした
 explorer.operation.rename_failed:
   zh-CN: 重命名失败
   en: Couldn’t rename
+  ja: 名前を変更できませんでした
 explorer.operation.create_failed:
   zh-CN: 新建失败
   en: Couldn’t create
+  ja: 作成できませんでした
 explorer.operation.permissions_failed:
   zh-CN: 修改权限失败
   en: Couldn’t change permissions
+  ja: パーミッションを変更できませんでした
 
 explorer.properties.title_one:
   zh-CN: 「%{name}」的属性
   en: Properties of “%{name}”
+  ja: 「%{name}」のプロパティ
 explorer.properties.title_several.other:
   zh-CN: "%{count} 个项目的属性"
   en: Properties of %{count} items
+  ja: "%{count} 個の項目のプロパティ"
 explorer.properties.apply:
   zh-CN: 应用
   en: Apply
+  ja: 適用
 explorer.properties.location:
   zh-CN: 位置
   en: Location
+  ja: 場所
 explorer.properties.group:
   zh-CN: 组
   en: Group
+  ja: グループ
 explorer.properties.size.one:
   en: "%{size} (%{count} byte)"
 explorer.properties.size.other:
   zh-CN: "%{size}（%{count} 字节）"
   en: "%{size} (%{count} bytes)"
+  ja: "%{size}（%{count} バイト）"
 explorer.properties.mixed:
   zh-CN: （不一致）
   en: (mixed)
+  ja: （混在）
 explorer.properties.class_owner:
   zh-CN: 所有者
   en: Owner
+  ja: 所有者
 explorer.properties.class_group:
   zh-CN: 组
   en: Group
+  ja: グループ
 explorer.properties.class_others:
   zh-CN: 其他
   en: Others
+  ja: その他
 explorer.properties.read:
   zh-CN: 读
   en: Read
+  ja: 読み取り
 explorer.properties.write:
   zh-CN: 写
   en: Write
+  ja: 書き込み
 explorer.properties.execute:
   zh-CN: 执行
   en: Execute
+  ja: 実行
 explorer.properties.octal:
   zh-CN: 八进制
   en: Octal
+  ja: 8 進数
 explorer.properties.mixed_note:
   zh-CN: 部分项目权限不同，未改动的位保持原样。
   en: The items’ permissions differ. Bits you leave alone stay as they are.
+  ja: 一部の項目でパーミッションが異なります。変更しなかったビットはそのまま残ります。
 explorer.properties.links:
   zh-CN: 符号链接没有独立的权限。
   en: Symbolic links have no permissions of their own.
+  ja: シンボリックリンクには独自のパーミッションがありません。
 explorer.properties.unsupported:
   zh-CN: 此系统不支持修改权限。
   en: This system doesn’t support changing permissions.
+  ja: このシステムではパーミッションを変更できません。
 explorer.properties.recursive:
   zh-CN: 同时应用到其中的文件和子目录
   en: Also apply to the files and subfolders inside
+  ja: 中のファイルとサブフォルダーにも適用
 explorer.properties.dir_x:
   zh-CN: 为目录添加执行权限（X）
   en: Add execute permission to folders (X)
+  ja: フォルダーに実行権限を追加（X）
 
 explorer.find.window_title:
   zh-CN: 查找文件 – %{host}
   en: Find files – %{host}
+  ja: ファイルを検索 – %{host}
 explorer.find.mask:
   zh-CN: 文件名
   en: File name
+  ja: ファイル名
 explorer.find.mask_placeholder:
   zh-CN: 例如 *.log; nginx.conf
   en: For example, *.log; nginx.conf
+  ja: 例：*.log; nginx.conf
 explorer.find.mask_hint:
   zh-CN: 多个名称用分号隔开，* 代表任意几个字符，? 代表一个，不分大小写；以 / 结尾的查找文件夹，如 logs/。
   en: "Separate several names with semicolons. * stands for any characters and ? for one, and case doesn’t matter. End a name with / to find folders, such as logs/."
+  ja: 複数の名前はセミコロンで区切ります。* は任意の文字列、? は任意の 1 文字を表し、大文字と小文字は区別しません。/ で終わる名前はフォルダーを検索します（例：logs/）。
 explorer.find.folder:
   zh-CN: 查找位置
   en: Search in
+  ja: 検索場所
 explorer.find.start:
   zh-CN: 查找
   en: Find
+  ja: 検索
 explorer.find.stop:
   zh-CN: 停止
   en: Stop
+  ja: 停止
 explorer.find.mask_missing:
   zh-CN: 请输入要查找的文件名
   en: Enter a file name to find
+  ja: 検索するファイル名を入力してください
 explorer.find.folder_missing:
   zh-CN: 请输入查找位置
   en: Enter a folder to search in
+  ja: 検索場所を入力してください
 explorer.find.column_folder:
   zh-CN: 目录
   en: Folder
+  ja: フォルダー
 explorer.find.searching:
   zh-CN: 正在查找 %{folder}
   en: Searching %{folder}
+  ja: "%{folder} を検索中"
 explorer.find.searching_short:
   zh-CN: 正在查找…
   en: Searching…
+  ja: 検索中…
 explorer.find.nothing:
   zh-CN: 没有找到
   en: Nothing found
+  ja: 見つかりませんでした
 explorer.find.found.one:
   en: Found %{count} item
 explorer.find.found.other:
   zh-CN: 找到 %{count} 个
   en: Found %{count} items
+  ja: "%{count} 件見つかりました"
 explorer.find.stopped.one:
   en: Stopped. Found %{count} item
 explorer.find.stopped.other:
   zh-CN: 已停止，找到 %{count} 个
   en: Stopped. Found %{count} items
+  ja: 停止しました。%{count} 件見つかりました
 explorer.find.unreadable.one:
   en: "%{count} folder couldn’t be read"
 explorer.find.unreadable.other:
   zh-CN: "%{count} 个文件夹无法读取"
   en: "%{count} folders couldn’t be read"
+  ja: "%{count} 個のフォルダーを読み込めませんでした"
 explorer.find.reveal:
   zh-CN: 定位
   en: Go to
+  ja: 移動
 explorer.find.reveal_tip:
   zh-CN: 在远程列表里选中它
   en: Select it in the remote list
+  ja: リモートの一覧で選択
 explorer.find.busy:
   zh-CN: 远程面板正在进行别的文件操作，等它完成后再删除。
   en: Another file operation is running on the remote side. Delete when it’s done.
+  ja: リモート側で別のファイル操作を実行中です。完了してから削除してください。
 explorer.find.copy:
   zh-CN: 复制结果
   en: Copy results
+  ja: 結果をコピー
 explorer.find.copy_tip:
   zh-CN: 复制全部结果的路径
   en: Copy the paths of all results
+  ja: すべての結果のパスをコピー
 
 # 目录跟随 in the right sidebar's 文件.
 explorer.follow.label:
   zh-CN: 目录跟随
   en: Follow
+  ja: フォルダー追従
 explorer.follow.tooltip:
   zh-CN: 跟随终端的当前目录
   en: Follow the terminal’s current folder
+  ja: ターミナルの現在のフォルダーに追従

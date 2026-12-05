@@ -7,102 +7,133 @@ gpu.panel.summary.one:
 gpu.panel.summary.other:
   zh-CN: 共 %{count} 个设备
   en: "%{count} devices"
+  ja: "%{count} 台のデバイス"
 gpu.panel.uptime:
   zh-CN: 已运行 %{duration}
   en: up %{duration}
+  ja: 稼働時間 %{duration}
 gpu.panel.refresh:
   zh-CN: 刷新（自动每 %{seconds} 秒一次）
   en: Refresh (automatically every %{seconds} s)
+  ja: 更新（%{seconds} 秒ごとに自動更新）
 gpu.panel.driver:
   zh-CN: 驱动 %{version}
   en: Driver %{version}
+  ja: ドライバー %{version}
 gpu.panel.paused:
   zh-CN: 已停止自动读取，点刷新按钮重试。
   en: Reading stopped. Click Refresh to try again.
+  ja: 自動読み込みを停止しました。更新ボタンをクリックすると再試行します。
 gpu.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机的 GPU 和 NPU。
   en: The terminal isn’t connected. Once it is, the host’s GPUs and NPUs show here.
+  ja: ターミナルが接続されていません。接続すると、ホストの GPU と NPU がここに表示されます。
 gpu.panel.no_tools:
   zh-CN: 这台主机上没有 nvidia-smi 或 npu-smi。目前支持 NVIDIA GPU 和华为昇腾 NPU。
   en: This host has neither nvidia-smi nor npu-smi. NVIDIA GPUs and Huawei Ascend NPUs are supported.
+  ja: このホストには nvidia-smi も npu-smi もありません。対応しているのは NVIDIA の GPU と Huawei Ascend の NPU です。
 gpu.panel.no_devices:
   zh-CN: 没有找到设备
   en: No devices found
+  ja: デバイスが見つかりません
 
 gpu.overview.utilization:
   zh-CN: 平均利用率
   en: Average utilization
+  ja: 平均使用率
 gpu.overview.memory:
   zh-CN: 显存
   en: Memory
+  ja: メモリ
 gpu.overview.temperature:
   zh-CN: 最高温度
   en: Highest temperature
+  ja: 最高温度
 gpu.overview.power:
   zh-CN: 总功耗
   en: Total power
+  ja: 合計消費電力
 
 gpu.devices.title:
   zh-CN: 设备
   en: Devices
+  ja: デバイス
 gpu.devices.utilization:
   zh-CN: 利用率
   en: Usage
+  ja: 使用率
 gpu.devices.memory:
   zh-CN: 显存
   en: Memory
+  ja: メモリ
 gpu.devices.unfold_all:
   zh-CN: 全部展开
   en: Expand all
+  ja: すべて展開
 gpu.devices.fold_all:
   zh-CN: 全部收起
   en: Collapse all
+  ja: すべて折りたたむ
 gpu.device.label:
   zh-CN: "%{device} · %{name} · 利用率 %{utilization} · 显存 %{memory} · %{temperature} · %{power}"
   en: "%{device} · %{name} · Utilization %{utilization} · Memory %{memory} · %{temperature} · %{power}"
+  ja: "%{device} · %{name} · 使用率 %{utilization} · メモリ %{memory} · %{temperature} · %{power}"
 
 # A device unfolded.
 gpu.detail.model:
   zh-CN: 型号
   en: Model
+  ja: 型番
 gpu.detail.bus:
   zh-CN: 总线 ID
   en: Bus ID
+  ja: バス ID
 gpu.detail.pstate:
   zh-CN: 性能状态
   en: Performance state
+  ja: パフォーマンス状態
 gpu.detail.power:
   zh-CN: 功耗
   en: Power
+  ja: 消費電力
 gpu.detail.fan:
   zh-CN: 风扇
   en: Fan
+  ja: ファン
 gpu.detail.health:
   zh-CN: 健康状态
   en: Health
+  ja: 正常性
 gpu.health.ok:
   zh-CN: 正常
   en: OK
+  ja: 正常
 gpu.health.ecc.one:
   en: "%{count} uncorrectable ECC error"
 gpu.health.ecc.other:
   zh-CN: "%{count} 个 ECC 不可纠正错误"
   en: "%{count} uncorrectable ECC errors"
+  ja: 訂正不能な ECC エラー %{count} 件
 
 gpu.processes.title:
   zh-CN: 计算进程
   en: Compute processes
+  ja: 計算プロセス
 gpu.processes.empty:
   zh-CN: 没有计算进程
   en: No compute processes
+  ja: 計算プロセスはありません
 gpu.process.label:
   zh-CN: "%{title} · %{device} · PID %{pid} · %{user} · 显存 %{memory}"
   en: "%{title} · %{device} · PID %{pid} · %{user} · Memory %{memory}"
+  ja: "%{title} · %{device} · PID %{pid} · %{user} · メモリ %{memory}"
 
 # Why a tool gave no answer.
 gpu.error.timed_out:
   zh-CN: "%{tool} 在 %{seconds} 秒内没有回答，已被停止。"
   en: "%{tool} didn’t answer within %{seconds} s and was stopped."
+  ja: "%{tool} が %{seconds} 秒以内に応答しなかったため、停止しました。"
 gpu.error.status:
   zh-CN: "%{tool} 出错退出（状态 %{status}）。"
   en: "%{tool} exited with status %{status}."
+  ja: "%{tool} がエラーで終了しました（ステータス %{status}）。"

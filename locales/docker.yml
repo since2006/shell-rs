@@ -6,251 +6,330 @@ _version: 2
 docker.tab.containers:
   zh-CN: 容器
   en: Containers
+  ja: コンテナー
 docker.tab.volumes:
   zh-CN: 卷
   en: Volumes
+  ja: ボリューム
 docker.tab.images:
   zh-CN: 镜像
   en: Images
+  ja: イメージ
 docker.tab.networks:
   zh-CN: 网络
   en: Networks
+  ja: ネットワーク
 
 docker.panel.no_containers:
   zh-CN: 没有容器
   en: No containers
+  ja: コンテナーがありません
 docker.panel.no_volumes:
   zh-CN: 没有卷
   en: No volumes
+  ja: ボリュームがありません
 docker.panel.no_images:
   zh-CN: 没有镜像
   en: No images
+  ja: イメージがありません
 docker.panel.no_networks:
   zh-CN: 没有网络
   en: No networks
+  ja: ネットワークがありません
 docker.panel.standalone:
   zh-CN: 独立容器
   en: Standalone containers
+  ja: 単独のコンテナー
 docker.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机上的容器。
   en: The terminal isn’t connected. Once it is, the host’s containers show here.
+  ja: ターミナルが接続されていません。接続すると、ホストのコンテナーがここに表示されます。
 docker.panel.missing:
   zh-CN: 这台主机没有安装 Docker。
   en: Docker isn’t installed on this host.
+  ja: このホストには Docker がインストールされていません。
 docker.panel.unsupported:
   zh-CN: 暂不支持这台主机上的 Docker。
   en: Docker on this host isn’t supported yet.
+  ja: このホストの Docker にはまだ対応していません。
 docker.panel.unreachable:
   zh-CN: 无法读取 Docker：%{error}
   en: "Couldn’t read Docker: %{error}"
+  ja: Docker を読み取れませんでした：%{error}
 docker.project.running:
   zh-CN: "%{running}/%{total} 运行中"
   en: "%{running}/%{total} running"
+  ja: "%{running}/%{total} 実行中"
 
 # What a container is doing, as `docker ps` says.
 docker.state.running:
   zh-CN: 运行中
   en: Running
+  ja: 実行中
 docker.state.paused:
   zh-CN: 已暂停
   en: Paused
+  ja: 一時停止中
 docker.state.restarting:
   zh-CN: 正在重启
   en: Restarting
+  ja: 再起動中
 docker.state.created:
   zh-CN: 已创建
   en: Created
+  ja: 作成済み
 docker.state.exited:
   zh-CN: 已停止
   en: Exited
+  ja: 停止済み
 docker.state.dead:
   zh-CN: 异常
   en: Dead
+  ja: 異常
 docker.state.removing:
   zh-CN: 正在删除
   en: Removing
+  ja: 削除中
 
 docker.command.start:
   zh-CN: 启动
   en: Start
+  ja: 開始
 docker.command.stop:
   zh-CN: 停止
   en: Stop
+  ja: 停止
 docker.command.restart:
   zh-CN: 重启
   en: Restart
+  ja: 再起動
 
 docker.object.container:
   zh-CN: 容器
   en: Container
+  ja: コンテナー
 docker.object.image:
   zh-CN: 镜像
   en: Image
+  ja: イメージ
 docker.object.volume:
   zh-CN: 卷
   en: Volume
+  ja: ボリューム
 docker.object.network:
   zh-CN: 网络
   en: Network
+  ja: ネットワーク
 docker.object.in_use:
   zh-CN: 使用中
   en: In use
+  ja: 使用中
 docker.object.unused:
   zh-CN: 未使用
   en: Unused
+  ja: 未使用
 docker.object.in_use_by_containers:
   zh-CN: 有容器在用，不能删除
   en: A container uses it, so it can’t be deleted
+  ja: コンテナーが使用しているため、削除できません
 docker.image.unnamed:
   zh-CN: 未命名镜像
   en: Untagged image
+  ja: 名前のないイメージ
 docker.network.builtin:
   zh-CN: 内置
   en: Built-in
+  ja: 組み込み
 docker.network.builtin_kept:
   zh-CN: Docker 自带的网络，不能删除
   en: Docker’s own network can’t be deleted
+  ja: Docker 組み込みのネットワークは削除できません
 docker.network.containers.one:
   en: "%{count} container"
 docker.network.containers.other:
   zh-CN: "%{count} 个容器"
   en: "%{count} containers"
+  ja: "%{count} 個のコンテナー"
 docker.network.in_use:
   zh-CN: 有容器连着，不能删除
   en: Containers are attached, so it can’t be deleted
+  ja: コンテナーが接続されているため、削除できません
 
 # Docker's complaints, where the user can do something about them.
 docker.error.permission:
   zh-CN: 没有权限：以 root 登录、把这个用户加入 docker 组，或给它配置免密码的 sudo
   en: "Permission denied: log in as root, add this user to the docker group, or give it passwordless sudo"
+  ja: 権限がありません：root でログインするか、このユーザーを docker グループに追加するか、パスワード不要の sudo を設定してください
 docker.error.not_running:
   zh-CN: Docker 没有运行
   en: Docker isn’t running
+  ja: Docker が実行されていません
 docker.error.status:
   zh-CN: docker 返回 %{status}
   en: docker exited with status %{status}
+  ja: docker が終了ステータス %{status} を返しました
 
 # The details dialogs.
 docker.details.tab_details:
   zh-CN: 详情
   en: Details
+  ja: 詳細
 docker.details.tab_logs:
   zh-CN: 日志
   en: Logs
+  ja: ログ
 docker.details.no_output:
   zh-CN: 没有输出
   en: No output
+  ja: 出力がありません
 docker.details.copy_logs:
   zh-CN: 复制日志
   en: Copy logs
+  ja: ログをコピー
 docker.details.container_gone:
   zh-CN: 读不到这个容器：它可能已经被删除
   en: Couldn’t read this container. It may have been deleted.
+  ja: このコンテナーを読み取れませんでした：削除された可能性があります
 docker.details.image_gone:
   zh-CN: 读不到这个镜像：它可能已经被删除
   en: Couldn’t read this image. It may have been deleted.
+  ja: このイメージを読み取れませんでした：削除された可能性があります
 docker.details.volume_gone:
   zh-CN: 读不到这个卷：它可能已经被删除
   en: Couldn’t read this volume. It may have been deleted.
+  ja: このボリュームを読み取れませんでした：削除された可能性があります
 docker.details.network_gone:
   zh-CN: 读不到这个网络：它可能已经被删除
   en: Couldn’t read this network. It may have been deleted.
+  ja: このネットワークを読み取れませんでした：削除された可能性があります
 
 docker.section.basics:
   zh-CN: 基础信息
   en: Overview
+  ja: 基本情報
 docker.section.ports:
   zh-CN: 端口映射
   en: Ports
+  ja: ポートマッピング
 docker.section.mounts:
   zh-CN: 挂载
   en: Mounts
+  ja: マウント
 docker.section.environment:
   zh-CN: 环境变量
   en: Environment
+  ja: 環境変数
 docker.section.labels:
   zh-CN: 标签
   en: Labels
+  ja: ラベル
 docker.section.users:
   zh-CN: 使用它的容器
   en: Used by
+  ja: 使用しているコンテナー
 docker.section.options:
   zh-CN: 选项
   en: Options
+  ja: オプション
 docker.section.config:
   zh-CN: 运行配置
   en: Configuration
+  ja: 実行設定
 docker.section.subnets:
   zh-CN: 子网
   en: Subnets
+  ja: サブネット
 docker.section.containers:
   zh-CN: 容器
   en: Containers
+  ja: コンテナー
 
 docker.field.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 docker.field.image:
   zh-CN: 镜像
   en: Image
+  ja: イメージ
 docker.field.created:
   zh-CN: 创建时间
   en: Created
+  ja: 作成日時
 docker.field.entrypoint:
   zh-CN: 入口
   en: Entrypoint
+  ja: エントリーポイント
 docker.field.command:
   zh-CN: 命令
   en: Command
+  ja: コマンド
 docker.field.driver:
   zh-CN: 驱动
   en: Driver
+  ja: ドライバー
 docker.field.mountpoint:
   zh-CN: 挂载点
   en: Mountpoint
+  ja: マウントポイント
 docker.field.scope:
   zh-CN: 范围
   en: Scope
+  ja: スコープ
 docker.field.tags:
   zh-CN: 标签
   en: Tags
+  ja: タグ
 docker.field.digests:
   zh-CN: 摘要
   en: Digests
+  ja: ダイジェスト
 docker.field.size:
   zh-CN: 大小
   en: Size
+  ja: サイズ
 docker.field.platform:
   zh-CN: 平台
   en: Platform
+  ja: プラットフォーム
 docker.field.layers:
   zh-CN: 层数
   en: Layers
+  ja: レイヤー数
 docker.field.author:
   zh-CN: 作者
   en: Author
+  ja: 作成者
 docker.field.working_dir:
   zh-CN: 工作目录
   en: Working directory
+  ja: 作業ディレクトリ
 docker.field.user:
   zh-CN: 用户
   en: User
+  ja: ユーザー
 docker.field.exposed_ports:
   zh-CN: 暴露端口
   en: Exposed ports
+  ja: 公開ポート
 docker.field.internal:
   zh-CN: 内部网络
   en: Internal
+  ja: 内部ネットワーク
 
 docker.value.yes:
   zh-CN: 是
   en: "Yes"
+  ja: はい
 docker.value.no:
   zh-CN: 否
   en: "No"
+  ja: いいえ
 docker.mount.read_only:
   zh-CN: "%{path}（只读）"
   en: "%{path} (read-only)"
+  ja: "%{path}（読み取り専用）"
 docker.network.gateway:
   zh-CN: 网关 %{address}
   en: Gateway %{address}
+  ja: ゲートウェイ %{address}

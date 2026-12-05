@@ -4,29 +4,38 @@ _version: 2
 serial.open.not_found:
   zh-CN: "找不到串口设备 %{device}"
   en: "Couldn’t find the serial port %{device}"
+  ja: シリアルポート %{device} が見つかりません
 serial.open.busy:
   zh-CN: "串口 %{device} 已被占用：另一个标签或程序正在用它"
   en: "The serial port %{device} is in use by another tab or program"
+  ja: シリアルポート %{device} は別のタブまたはプログラムで使用中です
 serial.open.denied:
   zh-CN: "没有权限打开串口 %{device}"
   en: "You don’t have permission to open the serial port %{device}"
+  ja: シリアルポート %{device} を開く権限がありません
 serial.open.denied_linux:
   zh-CN: "没有权限打开串口 %{device}：把当前用户加入 dialout 组，重新登录后再试"
   en: "You don’t have permission to open the serial port %{device}. Add your user to the dialout group, then log in again."
+  ja: シリアルポート %{device} を開く権限がありません。現在のユーザーを dialout グループに追加し、ログインし直してからもう一度お試しください。
 serial.open.failed:
   zh-CN: "无法打开串口 %{device}：%{error}"
   en: "Couldn’t open the serial port %{device}: %{error}"
+  ja: シリアルポート %{device} を開けませんでした：%{error}
 
 # While it runs
 serial.reader_thread:
   zh-CN: 无法启动串口读取线程
   en: Couldn’t start reading the serial port
+  ja: シリアルポートの読み取りスレッドを開始できませんでした
 serial.lost:
   zh-CN: "串口 %{device} 已断开"
   en: "The serial port %{device} is gone"
+  ja: シリアルポート %{device} が切断されました
 serial.lost_error:
   zh-CN: "串口 %{device} 已断开：%{error}"
   en: "The serial port %{device} is gone: %{error}"
+  ja: シリアルポート %{device} が切断されました：%{error}
 serial.write_error:
   zh-CN: "无法写入串口 %{device}：%{error}"
   en: "Couldn’t write to the serial port %{device}: %{error}"
+  ja: シリアルポート %{device} に書き込めませんでした：%{error}

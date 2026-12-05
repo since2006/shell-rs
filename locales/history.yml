@@ -6,44 +6,56 @@ _version: 2
 history.panel.search:
   zh-CN: 搜索命令
   en: Search commands
+  ja: コマンドを検索
 history.panel.count.one:
   en: "%{count} command"
 history.panel.count.other:
   zh-CN: 共 %{count} 条
   en: "%{count} commands"
+  ja: "%{count} 件"
 # The button on the file's name when the host has history files of more
 # than one shell, or more than one of zsh.
 history.panel.pick_file:
   zh-CN: 选择读取哪个历史文件
   en: Choose which history file to read
+  ja: 読み込む履歴ファイルを選択
 history.panel.truncated:
   zh-CN: 历史文件太长，只读了最后 %{size} KB。
   en: The history file is long, so only its last %{size} KB were read.
+  ja: 履歴ファイルが長いため、最後の %{size} KB だけを読み込みました。
 # Why the command just run is not listed yet; fish writes it at once.
 history.panel.note.bash:
   zh-CN: 这个终端里执行的命令，bash 退出后才会出现在这里。
   en: Commands run in this terminal show up here once bash exits.
+  ja: このターミナルで実行したコマンドは、bash が終了した後にここに表示されます。
 history.panel.note.zsh:
   zh-CN: 这个终端里执行的命令，zsh 退出后才会出现在这里；开了 SHARE_HISTORY 或 INC_APPEND_HISTORY 时（oh-my-zsh 默认开），刷新就能看到。
   en: Commands run in this terminal show up here once zsh exits, or on refresh with SHARE_HISTORY or INC_APPEND_HISTORY set, as oh-my-zsh does.
+  ja: このターミナルで実行したコマンドは、zsh が終了した後にここに表示されます。SHARE_HISTORY または INC_APPEND_HISTORY が有効な場合（oh-my-zsh では既定で有効）は、更新すると表示されます。
 history.panel.empty:
   zh-CN: 没有历史命令
   en: No history
+  ja: コマンド履歴はありません
 history.panel.no_match:
   zh-CN: 没有符合条件的命令
   en: No matching commands
+  ja: 条件に一致するコマンドはありません
 history.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机上的历史命令。
   en: The terminal isn’t connected. Once it is, the host’s command history shows here.
+  ja: ターミナルが接続されていません。接続すると、ホストのコマンド履歴がここに表示されます。
 history.panel.missing:
   zh-CN: 这台主机上还没有历史命令：没有找到 bash、zsh 或 fish 的历史文件。bash 和 zsh 一般在退出时才写入。
   en: This host has no command history yet. There’s no bash, zsh or fish history file, and bash and zsh usually write theirs when they exit.
+  ja: このホストにはまだコマンド履歴がありません。bash、zsh、fish の履歴ファイルが見つかりませんでした。bash と zsh は通常、終了時に履歴を書き込みます。
 history.panel.unsupported:
   zh-CN: 暂不支持读取这台主机的历史命令，只支持 bash、zsh 和 fish。
   en: This host’s history can’t be read yet. Only bash, zsh and fish are supported.
+  ja: このホストのコマンド履歴の読み込みにはまだ対応していません。対応しているのは bash、zsh、fish だけです。
 history.menu.copy:
   zh-CN: 复制
   en: Copy
+  ja: コピー
 
 # Under each command: when it last ran, and how often.
 history.entry.runs.one:
@@ -51,21 +63,26 @@ history.entry.runs.one:
 history.entry.runs.other:
   zh-CN: 执行 %{count} 次
   en: Ran %{count} times
+  ja: "%{count} 回実行"
 history.when.just_now:
   zh-CN: 刚刚
   en: Just now
+  ja: たった今
 history.when.minutes.one:
   en: "%{count} minute ago"
 history.when.minutes.other:
   zh-CN: "%{count} 分钟前"
   en: "%{count} minutes ago"
+  ja: "%{count} 分前"
 history.when.hours.one:
   en: "%{count} hour ago"
 history.when.hours.other:
   zh-CN: "%{count} 小时前"
   en: "%{count} hours ago"
+  ja: "%{count} 時間前"
 history.when.days.one:
   en: "%{count} day ago"
 history.when.days.other:
   zh-CN: "%{count} 天前"
   en: "%{count} days ago"
+  ja: "%{count} 日前"

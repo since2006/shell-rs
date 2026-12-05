@@ -5,88 +5,114 @@ _version: 2
 monitor.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机的 CPU、内存、网络和磁盘。
   en: The terminal isn’t connected. Once it is, the host’s CPU, memory, network and disks show here.
+  ja: ターミナルが接続されていません。接続すると、ホストの CPU、メモリ、ネットワーク、ディスクがここに表示されます。
 monitor.panel.unsupported_system:
   zh-CN: 暂不支持 %{system} 的监控，目前只支持 Linux 主机。
   en: Monitoring %{system} isn’t supported yet. Only Linux hosts are supported.
+  ja: "%{system} の監視にはまだ対応していません。現在対応しているのは Linux ホストだけです。"
 monitor.panel.unsupported:
   zh-CN: 暂不支持这台主机的监控，目前只支持 Linux 主机。
   en: Monitoring this host isn’t supported yet. Only Linux hosts are supported.
+  ja: このホストの監視にはまだ対応していません。現在対応しているのは Linux ホストだけです。
 
 monitor.system.title:
   zh-CN: 系统
   en: System
+  ja: システム
 monitor.system.host:
   zh-CN: 主机
   en: Host
+  ja: ホスト
 monitor.system.arch:
   zh-CN: 架构
   en: Architecture
+  ja: アーキテクチャ
 monitor.system.os:
   zh-CN: 系统
   en: OS
+  ja: OS
 monitor.system.uptime:
   zh-CN: 运行时长
   en: Uptime
+  ja: 稼働時間
 
 monitor.cpu.cores.one:
   en: "%{count} core"
 monitor.cpu.cores.other:
   zh-CN: "%{count} 核"
   en: "%{count} cores"
+  ja: "%{count} コア"
 monitor.cpu.unfold_cores:
   zh-CN: 显示更多核的占用
   en: Show every core
+  ja: すべてのコアの使用率を表示
 monitor.cpu.fold_cores:
   zh-CN: 收起更多核的占用
   en: Show fewer cores
+  ja: コアの使用率を折りたたむ
 monitor.cpu.average:
   zh-CN: 平均使用率
   en: Average
+  ja: 平均使用率
 # 「核 0：100.0%，核 1：33.3%」: each core, and the list they make.
 monitor.cpu.core:
   zh-CN: 核 %{index}：%{load}
   en: "Core %{index}: %{load}"
+  ja: コア %{index}：%{load}
 monitor.cpu.core_list:
   zh-CN: "%{list}，%{core}"
   en: "%{list}, %{core}"
+  ja: "%{list}、%{core}"
 
 monitor.memory.title:
   zh-CN: 内存
   en: Memory
+  ja: メモリ
 monitor.memory.physical:
   zh-CN: 物理内存
   en: Physical memory
+  ja: 物理メモリ
 monitor.memory.swap:
   zh-CN: 交换空间
   en: Swap
+  ja: スワップ
 
 monitor.network.title:
   zh-CN: 网络
   en: Network
+  ja: ネットワーク
 monitor.network.interfaces.one:
   en: "%{count} interface"
 monitor.network.interfaces.other:
   zh-CN: "%{count} 个网卡"
   en: "%{count} interfaces"
+  ja: "%{count} 個のインターフェイス"
 monitor.network.unfold:
   zh-CN: 显示全部网卡
   en: Show all interfaces
+  ja: すべてのインターフェイスを表示
 monitor.network.fold:
   zh-CN: 只显示主网卡
   en: Show only the main interface
+  ja: メインのインターフェイスだけを表示
 monitor.network.none:
   zh-CN: 没有在用的网卡
   en: No interfaces in use
+  ja: 使用中のインターフェイスはありません
 monitor.network.label:
   zh-CN: 上传 %{up}，下载 %{down}
   en: Up %{up}, down %{down}
+  ja: 送信 %{up}、受信 %{down}
 
 monitor.disks.title:
   zh-CN: 磁盘
   en: Disks
+  ja: ディスク
 monitor.disks.none:
   zh-CN: 没有读到磁盘
   en: No disks found
+  ja: ディスクが見つかりません
 monitor.disks.label:
   zh-CN: "%{percent}，%{used} / %{total}"
   en: "%{percent}, %{used} / %{total}"
+  ja: "%{percent}、%{used} / %{total}"

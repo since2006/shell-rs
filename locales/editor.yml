@@ -6,69 +6,90 @@ _version: 2
 editor.status.cursor:
   zh-CN: 行 %{line}，列 %{column}
   en: Ln %{line}, Col %{column}
+  ja: 行 %{line}、列 %{column}
 
 editor.state.saving:
   zh-CN: 正在保存…
   en: Saving…
+  ja: 保存中…
 editor.state.reloading:
   zh-CN: 正在重新加载…
   en: Reloading…
+  ja: 再読み込み中…
 editor.state.modified:
   zh-CN: 已修改
   en: Modified
+  ja: 変更済み
 
 editor.command.reload:
   zh-CN: 重新加载
   en: Reload
+  ja: 再読み込み
 editor.command.copy_path:
   zh-CN: 复制路径
   en: Copy path
+  ja: パスをコピー
 editor.text_label:
   zh-CN: 编辑 %{name}
   en: Edit %{name}
+  ja: "%{name} を編集"
 
 editor.reload.title:
   zh-CN: 放弃对“%{name}”的修改并重新加载？
   en: Discard changes to “%{name}” and reload?
+  ja: 「%{name}」への変更を破棄して再読み込みしますか？
 editor.reload.description:
   zh-CN: 编辑器里没有保存的修改会丢失。
   en: Changes not saved in the editor will be lost.
+  ja: エディターで保存していない変更は失われます。
 editor.reload.failed:
   zh-CN: 无法重新加载“%{name}”
   en: Couldn’t reload “%{name}”
+  ja: 「%{name}」を再読み込みできませんでした
 
 editor.changed.title:
   zh-CN: “%{name}”在打开后已被修改
   en: “%{name}” changed after it was opened
+  ja: 「%{name}」は開いた後に変更されています
 editor.changed.remote:
   zh-CN: 服务器上的这个文件在你打开或上次保存之后被改过或删除了。覆盖会用编辑器里的内容替换它。
   en: This file on the server was changed or deleted after you opened or last saved it. Overwriting replaces it with what’s in the editor.
+  ja: サーバー上のこのファイルは、開いた後または前回保存した後に変更または削除されています。上書きすると、エディターの内容で置き換えます。
 editor.changed.local:
   zh-CN: 本机上的这个文件在你打开或上次保存之后被改过或删除了。覆盖会用编辑器里的内容替换它。
   en: This file on this computer was changed or deleted after you opened or last saved it. Overwriting replaces it with what’s in the editor.
+  ja: このコンピューター上のこのファイルは、開いた後または前回保存した後に変更または削除されています。上書きすると、エディターの内容で置き換えます。
 editor.changed.overwrite:
   zh-CN: 覆盖
   en: Overwrite
+  ja: 上書き
 
 editor.save.interrupted:
   zh-CN: "%{message}。文件可能只写了一部分，请重新连接后再保存一次。"
   en: "%{message}. The file may be only partly written. Reconnect and save it again."
+  ja: "%{message}。ファイルが一部しか書き込まれていない可能性があります。再接続してから、もう一度保存してください。"
 editor.save.interrupted_title:
   zh-CN: 没有保存完“%{name}”
   en: Couldn’t finish saving “%{name}”
+  ja: 「%{name}」を最後まで保存できませんでした
 editor.save.failed:
   zh-CN: 无法保存“%{name}”
   en: Couldn’t save “%{name}”
+  ja: 「%{name}」を保存できませんでした
 editor.save.unencodable:
   zh-CN: 这个文件是 %{encoding} 编码，存不下“%{character}”，文件没有改动。删掉或换掉它再保存。
   en: This file is in %{encoding}, which can’t hold “%{character}”, so nothing was written. Delete or replace it, then save again.
+  ja: このファイルは %{encoding} のため、「%{character}」を保存できません。ファイルは変更されていません。この文字を削除するか置き換えてから、もう一度保存してください。
 
 editor.close.title:
   zh-CN: 保存对“%{name}”的修改？
   en: Save changes to “%{name}”?
+  ja: 「%{name}」への変更を保存しますか？
 editor.close.description:
   zh-CN: 不保存的话，这些修改会丢失。
   en: Your changes will be lost if you don’t save them.
+  ja: 保存しない場合、変更は失われます。
 editor.close.discard:
   zh-CN: 放弃修改
   en: Discard changes
+  ja: 変更を破棄

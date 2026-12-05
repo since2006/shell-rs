@@ -16,7 +16,8 @@
 //! `enabled` turns them all off from the site, the items kept in the file:
 //! absent or `true`, they show; anything else, they do not (a switch to
 //! hide them must not fail to). A field that can be translated is a string
-//! for every language, or an object keyed `zh-CN` and `en`. An item that
+//! for every language, or an object keyed `zh-CN`, `en` and `ja` (`ja` came
+//! later: versions before it show Japanese readers the `en` value). An item that
 //! cannot be read is left out and the rest are kept; a document that
 //! cannot be read is no document.
 
@@ -39,7 +40,11 @@ const MAX_URL: usize = 2048;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Localized<T> {
     Same(T),
-    ByLocale { zh_cn: Option<T>, en: Option<T> },
+    ByLocale {
+        zh_cn: Option<T>,
+        en: Option<T>,
+        ja: Option<T>,
+    },
 }
 
 impl<T> Localized<T> {
@@ -47,17 +52,18 @@ impl<T> Localized<T> {
     pub fn get(&self, locale: &str) -> Option<&T> {
         match self {
             Self::Same(value) => Some(value),
-            Self::ByLocale { zh_cn, en } if locale == "zh-CN" => zh_cn.as_ref().or(en.as_ref()),
+            Self::ByLocale { zh_cn, en, .. } if locale == "zh-CN" => zh_cn.as_ref().or(en.as_ref()),
+            Self::ByLocale { en, ja, .. } if locale == "ja" => ja.as_ref().or(en.as_ref()),
             Self::ByLocale { en, .. } => en.as_ref(),
         }
     }
 
     fn values(&self) -> impl Iterator<Item = &T> {
-        let (one, two) = match self {
-            Self::Same(value) => (Some(value), None),
-            Self::ByLocale { zh_cn, en } => (zh_cn.as_ref(), en.as_ref()),
+        let (one, two, three) = match self {
+            Self::Same(value) => (Some(value), None, None),
+            Self::ByLocale { zh_cn, en, ja } => (zh_cn.as_ref(), en.as_ref(), ja.as_ref()),
         };
-        one.into_iter().chain(two)
+        one.into_iter().chain(two).chain(three)
     }
 }
 
@@ -201,15 +207,19 @@ fn link(item: &Value, base: &Url) -> Option<TextLink> {
     })
 }
 
-/// A string for every language, or `{ "zh-CN": …, "en": … }`; other
-/// languages are left alone. `None` when no language has a good value.
+/// A string for every language, or `{ "zh-CN": …, "en": …, "ja": … }`;
+/// other languages are left alone. `None` when no language has a good value.
 fn localized<T>(value: Option<&Value>, read: impl Fn(&str) -> Option<T>) -> Option<Localized<T>> {
     match value? {
         Value::String(value) => read(value).map(Localized::Same),
         Value::Object(values) => {
             let read = |key| values.get(key).and_then(Value::as_str).and_then(&read);
-            let (zh_cn, en) = (read("zh-CN"), read("en"));
-            (zh_cn.is_some() || en.is_some()).then_some(Localized::ByLocale { zh_cn, en })
+            let (zh_cn, en, ja) = (read("zh-CN"), read("en"), read("ja"));
+            (zh_cn.is_some() || en.is_some() || ja.is_some()).then_some(Localized::ByLocale {
+                zh_cn,
+                en,
+                ja,
+            })
         }
         _ => None,
     }
@@ -289,10 +299,12 @@ mod tests {
                 image: Localized::ByLocale {
                     zh_cn: Some(url("https://shellrs.com/promotions/zh.jpg")),
                     en: Some(url("https://shellrs.com/promotions/en.jpg")),
+                    ja: None,
                 },
                 alt: Localized::ByLocale {
                     zh_cn: Some("手机版".into()),
                     en: Some("Mobile".into()),
+                    ja: None,
                 },
                 url: Localized::Same(url("https://shellrs.com/download")),
             }]
@@ -354,6 +366,25 @@ mod tests {
     }
 
     #[test]
+    fn japanese_has_its_own_text_when_the_document_gives_one() {
+        let document = read(json!({
+            "schema": 1,
+            "links": [{
+                "text": { "en": "Mobile", "ja": "モバイル版" },
+                "url": { "en": "/download", "ja": "/ja/download" }
+            }]
+        }))
+        .unwrap();
+        let link = &document.links[0];
+        assert_eq!(link.text.get("ja").map(String::as_str), Some("モバイル版"));
+        assert_eq!(link.text.get("zh-CN").map(String::as_str), Some("Mobile"));
+        assert_eq!(
+            link.url.get("ja").map(Url::as_str),
+            Some("https://shellrs.com/ja/download")
+        );
+    }
+
+    #[test]
     fn an_item_it_cannot_read_is_left_out_and_the_rest_kept() {
         let good = json!({ "text": "Mobile", "url": "https://shellrs.com/download" });
         let document = read(json!({
@@ -372,7 +403,8 @@ mod tests {
             "banners": [
                 // A picture from elsewhere: ShellRS talks to shellrs.com only.
                 { "image": "https://example.com/a.jpg", "alt": "A", "url": "/download" },
-                { "image": "/a.jpg", "alt": { "ja": "日本語" }, "url": "/download" },
+                // Only in a language ShellRS has no text in.
+                { "image": "/a.jpg", "alt": { "ko": "한국어" }, "url": "/download" },
                 { "image": "/a.jpg", "alt": "A", "url": "/download" },
                 { "image": "/b.jpg", "alt": "B", "url": "/download" },
                 { "image": "/c.jpg", "alt": "C", "url": "/download" },
@@ -396,23 +428,29 @@ mod tests {
 
     #[test]
     fn a_language_without_its_own_text_falls_back_to_english() {
-        let both = Localized::ByLocale {
+        let all = Localized::ByLocale {
             zh_cn: Some("中文"),
             en: Some("English"),
+            ja: Some("日本語"),
         };
-        assert_eq!(both.get("zh-CN"), Some(&"中文"));
-        assert_eq!(both.get("en"), Some(&"English"));
+        assert_eq!(all.get("zh-CN"), Some(&"中文"));
+        assert_eq!(all.get("en"), Some(&"English"));
+        assert_eq!(all.get("ja"), Some(&"日本語"));
         let english = Localized::ByLocale {
             zh_cn: None,
             en: Some("English"),
+            ja: None,
         };
         assert_eq!(english.get("zh-CN"), Some(&"English"));
-        // Only for Chinese: nothing in English.
+        assert_eq!(english.get("ja"), Some(&"English"));
+        // Only for Chinese: nothing in English or Japanese.
         let chinese = Localized::ByLocale {
             zh_cn: Some("中文"),
             en: None,
+            ja: None,
         };
         assert_eq!(chinese.get("en"), None);
+        assert_eq!(chinese.get("ja"), None);
         assert_eq!(Localized::Same("all").get("en"), Some(&"all"));
     }
 

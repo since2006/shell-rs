@@ -7,307 +7,405 @@ _version: 2
 sync.error.unavailable:
   zh-CN: 这台电脑上没有可用的系统钥匙串，同步的密钥无处保存。
   en: This computer has no system keychain to keep the sync keys in.
+  ja: このコンピューターには使用できるシステムのキーチェーンがないため、同期の鍵を保存できません。
 sync.error.no_keyring:
   zh-CN: 钥匙串里没有同步的密钥，需要再输入一次同步密码。
   en: The keychain doesn’t have the sync keys. Enter the sync password again.
+  ja: キーチェーンに同期の鍵がありません。同期パスワードをもう一度入力してください。
 sync.error.no_login:
   zh-CN: 钥匙串里没有同步位置的密码或密钥。
   en: The keychain doesn’t have the sync location’s password or key.
+  ja: キーチェーンに同期先のパスワードまたは鍵がありません。
 sync.error.in_progress:
   zh-CN: 正在同步，等这一轮结束再试。
   en: Sync is running. Try again once it’s done.
+  ja: 同期中です。この同期が終わってから、もう一度お試しください。
 sync.error.busy:
   zh-CN: 同步期间数据一直在变，下次再同步。
   en: The data kept changing while syncing. It syncs next time.
+  ja: 同期中にデータが変わり続けたため、次回に同期します。
 sync.error.vault_missing:
   zh-CN: 同步文件夹里没有同步数据。如果网盘还在下载，稍后再试。
   en: The sync folder has no sync data. If the cloud drive is still downloading, try again later.
+  ja: 同期フォルダーに同期データがありません。クラウドドライブがまだダウンロード中の場合は、しばらくしてからもう一度お試しください。
 sync.error.vault_exists:
   zh-CN: 另一台设备刚在这个文件夹里开启了同步。重新开启同步，改为加入它。
   en: Another device just set up sync in this folder. Turn on sync again to join it.
+  ja: 別のデバイスがこのフォルダーで同期を開始したところです。もう一度同期をオンにして、その同期に参加してください。
 sync.error.vault_too_new:
   zh-CN: 这个文件夹里的同步来自更新版本的 ShellRS，升级后才能使用。
   en: The sync in this folder is from a newer ShellRS. Update to use it.
+  ja: このフォルダーの同期は新しいバージョンの ShellRS で作成されています。使用するには ShellRS をアップデートしてください。
 sync.error.bad_vault:
   zh-CN: 同步文件夹里的 vault.json 已损坏：%{reason}
   en: "The vault.json in the sync folder is damaged: %{reason}"
+  ja: 同期フォルダーの vault.json が壊れています：%{reason}
 sync.error.wrong_password:
   zh-CN: 同步密码不对。
   en: That’s not the sync password.
+  ja: 同期パスワードが正しくありません。
 sync.error.needs_password:
   zh-CN: 同步密码已在别的设备上更改。
   en: The sync password was changed on another device.
+  ja: 同期パスワードが別のデバイスで変更されました。
 sync.error.vault_replaced:
   zh-CN: 同步已在别的设备上重置。
   en: Sync was reset on another device.
+  ja: 同期が別のデバイスでリセットされました。
 sync.error.state_unreadable:
   zh-CN: 这台电脑的同步状态读不出来：%{reason}。关闭同步再开启即可恢复。
   en: "This computer’s sync state can’t be read: %{reason}. Turn sync off and on again to recover."
+  ja: このコンピューターの同期状態を読み取れません：%{reason}。同期をオフにしてからもう一度オンにすると回復します。
 sync.error.mass_delete.one:
   en: This sync would delete %{count} of %{of} records.
 sync.error.mass_delete.other:
   zh-CN: 这次同步会删除 %{of} 条记录中的 %{count} 条。
   en: This sync would delete %{count} of %{of} records.
+  ja: この同期で %{of} 件のレコードのうち %{count} 件が削除されます。
 sync.error.read_only:
   zh-CN: 另一台设备的 ShellRS 更新，这台电脑升级后才能继续同步。
   en: Another device runs a newer ShellRS. Update this computer to keep syncing.
+  ja: 別のデバイスの ShellRS のほうが新しいため、このコンピューターをアップデートするまで同期を続けられません。
 sync.error.random:
   zh-CN: 系统的随机数源出错了。
   en: The system’s random number source failed.
+  ja: システムの乱数生成でエラーが発生しました。
 sync.error.bad_setup_code:
   zh-CN: 这不是有效的配置码，可能没有复制完整。
   en: That’s not a valid setup code. It may not have been copied whole.
+  ja: 有効なセットアップコードではありません。すべてがコピーされていない可能性があります。
 sync.error.setup_code_too_new:
   zh-CN: 这个配置码来自更新版本的 ShellRS，升级后才能使用。
   en: This setup code is from a newer ShellRS. Update to use it.
+  ja: このセットアップコードは新しいバージョンの ShellRS で作成されています。使用するには ShellRS をアップデートしてください。
 sync.error.setup_code_wrong_password:
   zh-CN: 同步密码不对，或者这个配置码是更换同步密码之前生成的。
   en: That’s not the sync password, or the setup code was made before the password was changed.
+  ja: 同期パスワードが正しくないか、このセットアップコードは同期パスワードを変更する前に作成されたものです。
 sync.error.store.not_found:
   zh-CN: 同步文件夹里找不到需要的文件。
   en: A file sync needs isn’t in the sync folder.
+  ja: 同期フォルダーに必要なファイルが見つかりません。
 sync.error.store.changed:
   zh-CN: 同步文件夹里的文件刚被别的设备改过，稍后再试。
   en: Another device just changed the files in the sync folder. Try again later.
+  ja: 同期フォルダーのファイルが別のデバイスで変更されたところです。しばらくしてからもう一度お試しください。
 sync.error.store.too_large:
   zh-CN: 同步文件夹里有文件大得不正常。
   en: A file in the sync folder is unusually large.
+  ja: 同期フォルダーに異常に大きいファイルがあります。
 sync.error.store.timeout:
   zh-CN: 同步文件夹没有响应。
   en: The sync folder isn’t responding.
+  ja: 同期フォルダーが応答しません。
 sync.error.store.unauthorized:
   zh-CN: 同步的位置拒绝了访问：检查用户名和密码，或文件夹的权限。
   en: The sync location refused access. Check the username and password, or the folder’s permissions.
+  ja: 同期先がアクセスを拒否しました。ユーザー名とパスワード、またはフォルダーのパーミッションを確認してください。
 sync.error.store.unavailable:
   zh-CN: 同步文件夹暂时用不了：%{reason}
   en: "The sync folder isn’t available for now: %{reason}"
+  ja: 同期フォルダーは現在使用できません：%{reason}
 sync.error.store.io:
   zh-CN: 读写同步文件夹失败：%{reason}
   en: "Couldn’t read or write the sync folder: %{reason}"
+  ja: 同期フォルダーの読み書きに失敗しました：%{reason}
 # The server's HTTPS certificate was refused (WebDAV, S3), so nothing was sent.
 sync.error.store.certificate_untrusted:
   zh-CN: 这台电脑不信任服务器的证书，可能是自签证书（群晖等 NAS 默认就是）。请给服务器换一张受信任的证书，或者让系统信任这一张。
   en: This computer doesn’t trust the server’s certificate. It may be self-signed, as a NAS such as Synology’s is out of the box. Give the server a trusted certificate, or have the system trust this one.
+  ja: このコンピューターはサーバーの証明書を信頼していません。自己署名証明書の可能性があります（Synology などの NAS は初期状態で自己署名証明書です）。信頼された証明書をサーバーに設定するか、この証明書をシステムで信頼するよう設定してください。
 sync.error.store.certificate_name:
   zh-CN: 服务器证书上的名字和这个地址对不上（比如证书给的是域名，连接用的却是 IP）。请用证书上的名字连接，或者换一张证书。
   en: The server’s certificate is for another name than this address (say it names a domain and you connect by IP). Connect by the name on the certificate, or use another certificate.
+  ja: サーバー証明書の名前がこのアドレスと一致しません（例：証明書はドメイン名向けなのに、IP アドレスで接続している）。証明書の名前で接続するか、別の証明書を使用してください。
 sync.error.store.certificate_expired:
   zh-CN: 服务器的证书已过期或还没生效，也可能是这台电脑的时间不对。
   en: The server’s certificate has expired or isn’t valid yet, or this computer’s clock is wrong.
+  ja: サーバーの証明書の有効期限が切れているか、まだ有効になっていません。このコンピューターの時刻が正しくない可能性もあります。
 sync.error.store.certificate_other:
   zh-CN: 系统没有接受服务器的证书：%{reason}
   en: "The system didn’t accept the server’s certificate: %{reason}"
+  ja: システムがサーバーの証明書を受け入れませんでした：%{reason}
 
 # The password dialogs.
 sync.dialog.create_title:
   zh-CN: 创建同步
   en: Set up sync
+  ja: 同期を作成
 sync.dialog.join_title:
   zh-CN: 加入同步
   en: Join sync
+  ja: 同期に参加
 sync.dialog.new_password_title:
   zh-CN: 输入新的同步密码
   en: Enter the new sync password
+  ja: 新しい同期パスワードを入力
 sync.dialog.reset_title:
   zh-CN: 重新加入同步
   en: Rejoin sync
+  ja: 同期に再参加
 sync.dialog.change_title:
   zh-CN: 更换同步密码
   en: Change sync password
+  ja: 同期パスワードを変更
 sync.dialog.create_description:
   zh-CN: 这个文件夹里还没有同步。设一个同步密码，别的电脑加入时要输入它。
   en: This folder has no sync yet. Choose a sync password; your other computers ask for it when they join.
+  ja: このフォルダーにはまだ同期がありません。同期パスワードを設定してください。ほかのコンピューターが参加するときに入力します。
 sync.dialog.join_description:
   zh-CN: 这个文件夹里已有同步。输入创建时设的同步密码，这台电脑上的数据会和其他设备的合并。
   en: This folder has sync already. Enter its sync password; what’s on this computer is merged with the other devices’.
+  ja: このフォルダーにはすでに同期があります。作成時に設定した同期パスワードを入力してください。このコンピューターのデータはほかのデバイスのデータと統合されます。
 sync.dialog.new_password_description:
   zh-CN: 同步密码已在别的设备上更改，输入新密码后继续同步。
   en: The sync password was changed on another device. Enter the new one to keep syncing.
+  ja: 同期パスワードがほかのデバイスで変更されました。新しいパスワードを入力すると同期を再開します。
 sync.dialog.reset_description:
   zh-CN: 同步已在别的设备上重置。输入现在的同步密码重新加入，这台电脑上的数据会和其他设备的合并。
   en: Sync was reset on another device. Enter its sync password to rejoin; what’s on this computer is merged with the other devices’.
+  ja: 同期が別のデバイスでリセットされました。現在の同期パスワードを入力して再参加してください。このコンピューターのデータはほかのデバイスのデータと統合されます。
 sync.dialog.change_description:
   zh-CN: 同时换一把新的数据密钥：已移除的设备即使知道旧密码，也读不了之后的数据。别的设备下次同步时要输入新密码。
   en: A new data key comes with it, so a removed device can’t read anything newer even with the old password. Your other devices ask for the new password when they next sync.
+  ja: データ鍵も新しくなるため、削除したデバイスは古いパスワードを知っていても以降のデータを読み取れません。ほかのデバイスでは、次回の同期時に新しいパスワードの入力が必要です。
 sync.dialog.create:
   zh-CN: 创建同步
   en: Set up sync
+  ja: 同期を作成
 sync.dialog.join:
   zh-CN: 加入同步
   en: Join sync
+  ja: 同期に参加
 sync.dialog.continue:
   zh-CN: 继续同步
   en: Keep syncing
+  ja: 同期を続行
 sync.dialog.change:
   zh-CN: 更换
   en: Change
+  ja: 変更
 sync.dialog.creating:
   zh-CN: 正在创建同步…
   en: Setting up sync…
+  ja: 同期を作成中…
 sync.dialog.joining:
   zh-CN: 正在加入同步…
   en: Joining sync…
+  ja: 同期に参加中…
 sync.dialog.changing:
   zh-CN: 正在更换…
   en: Changing…
+  ja: 変更中…
 sync.dialog.too_short:
   zh-CN: 同步密码至少要 %{count} 个字符。
   en: The sync password needs at least %{count} characters.
+  ja: 同期パスワードは %{count} 文字以上にしてください。
 sync.dialog.mismatch:
   zh-CN: 两次输入的同步密码不一样。
   en: The two passwords don’t match.
+  ja: 2 回入力した同期パスワードが一致しません。
 sync.dialog.password_missing:
   zh-CN: 输入同步密码。
   en: Enter the sync password.
+  ja: 同期パスワードを入力してください。
 sync.dialog.new_password:
   zh-CN: 新的同步密码
   en: New sync password
+  ja: 新しい同期パスワード
 sync.dialog.password:
   zh-CN: 同步密码
   en: Sync password
+  ja: 同期パスワード
 sync.dialog.repeat:
   zh-CN: 再输入一次
   en: Confirm password
+  ja: パスワードの確認
 sync.dialog.generate:
   zh-CN: 生成随机密码
   en: Generate password
+  ja: ランダムなパスワードを生成
 sync.dialog.cannot_recover:
   zh-CN: 忘了同步密码就无法找回，记在安全的地方。
   en: A forgotten sync password can’t be recovered. Keep it somewhere safe.
+  ja: 同期パスワードを忘れると復元できません。安全な場所に保管してください。
 
 # 配置码: this sync's, shown, and another device's, to join with.
 sync.code.show_title:
   zh-CN: 同步配置码
   en: Sync setup code
+  ja: 同期のセットアップコード
 sync.code.show_description:
   zh-CN: 在另一台设备上扫描这个二维码，或者粘贴配置码，再输入同步密码。
   en: On another device, scan this QR code or paste the setup code, then enter the sync password.
+  ja: 別のデバイスでこの QR コードをスキャンするか、セットアップコードを貼り付けてから、同期パスワードを入力してください。
 sync.code.warning:
   zh-CN: 配置码里有同步位置的地址和登录密钥，已用同步密码加密。不要发到公开的地方。
   en: The setup code holds the sync location and its login, encrypted with the sync password. Don’t post it anywhere public.
+  ja: セットアップコードには同期先のアドレスとログイン情報が含まれており、同期パスワードで暗号化されています。公開の場所に投稿しないでください。
 sync.code.making:
   zh-CN: 正在生成配置码…
   en: Making the setup code…
+  ja: セットアップコードを生成中…
 sync.code.failed:
   zh-CN: 未能生成配置码：%{reason}
   en: "Couldn’t make the setup code: %{reason}"
+  ja: セットアップコードを生成できませんでした：%{reason}
 sync.code.copy:
   zh-CN: 复制配置码
   en: Copy setup code
+  ja: セットアップコードをコピー
 sync.code.copied:
   zh-CN: 配置码已复制
   en: Setup code copied
+  ja: セットアップコードをコピーしました
 sync.code.join_title:
   zh-CN: 用配置码加入同步
   en: Join sync with a setup code
+  ja: セットアップコードで同期に参加
 sync.code.join_description:
   zh-CN: 粘贴另一台设备显示的配置码，输入同步密码。这台电脑上的数据会和其他设备的合并。
   en: Paste the setup code another device shows and enter the sync password. What’s on this computer is merged with the other devices’.
+  ja: 別のデバイスに表示されたセットアップコードを貼り付け、同期パスワードを入力してください。このコンピューターのデータはほかのデバイスのデータと統合されます。
 sync.code.code:
   zh-CN: 配置码
   en: Setup code
+  ja: セットアップコード
 sync.code.missing:
   zh-CN: 粘贴配置码。
   en: Paste the setup code.
+  ja: セットアップコードを貼り付けてください。
 
 # 关闭同步.
 sync.turn_off.title:
   zh-CN: 关闭同步？
   en: Turn off sync?
+  ja: 同期をオフにしますか？
 sync.turn_off.description:
   zh-CN: 这台电脑上的数据保留不动，之后的改动不再同步。
   en: What’s on this computer stays as it is; later changes aren’t synced.
+  ja: このコンピューターのデータはそのまま残り、以降の変更は同期されません。
 sync.turn_off.delete_file:
   zh-CN: 同时删除这台电脑在同步文件夹里的文件
   en: Also delete this computer’s file in the sync folder
+  ja: 同期フォルダー内のこのコンピューターのファイルも削除
 sync.turn_off.commit:
   zh-CN: 关闭同步
   en: Turn off sync
+  ja: 同期をオフにする
 
 # The WebDAV dialog.
 sync.webdav.set_up_title:
   zh-CN: 连接 WebDAV
   en: Connect WebDAV
+  ja: WebDAV に接続
 sync.webdav.login_title:
   zh-CN: 重新登录 WebDAV
   en: Sign in to WebDAV
+  ja: WebDAV に再ログイン
 sync.webdav.url:
   zh-CN: 地址
   en: Address
+  ja: アドレス
 sync.webdav.username:
   zh-CN: 用户名
   en: Username
+  ja: ユーザー名
 sync.webdav.password:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 sync.webdav.app_password:
   zh-CN: 地址是服务器上放同步数据的文件夹，不存在会自动建。Nextcloud 要用「设置 › 安全」里生成的应用密码。
   en: The address is the server folder sync goes in; it’s made if missing. For Nextcloud, use an app password from “Settings › Security”.
+  ja: アドレスには、サーバー上で同期データを置くフォルダーを指定します。存在しない場合は自動的に作成されます。Nextcloud では「設定 › セキュリティ」で生成したアプリパスワードを使用してください。
 sync.webdav.test:
   zh-CN: 测试连接
   en: Test connection
+  ja: 接続テスト
 sync.webdav.next:
   zh-CN: 继续
   en: Continue
+  ja: 続行
 sync.webdav.connecting:
   zh-CN: 正在连接…
   en: Connecting…
+  ja: 接続中…
 sync.webdav.test_ok:
   zh-CN: 连接成功，可以在这里读写。
   en: Connected. Sync can read and write there.
+  ja: 接続に成功しました。ここで読み書きできます。
 sync.webdav.test_failed:
   zh-CN: 连接失败
   en: Couldn’t connect
+  ja: 接続できませんでした
 sync.webdav.url_invalid:
   zh-CN: 地址要以 https:// 或 http:// 开头，比如 https://dav.example.com/ShellRS。
   en: The address starts with https:// or http://, such as https://dav.example.com/ShellRS.
+  ja: アドレスは https:// または http:// で始めてください（例：https://dav.example.com/ShellRS）。
 sync.webdav.username_missing:
   zh-CN: 输入用户名。
   en: Enter the username.
+  ja: ユーザー名を入力してください。
 sync.webdav.password_missing:
   zh-CN: 输入密码。
   en: Enter the password.
+  ja: パスワードを入力してください。
 
 # The S3 dialog; its test, buttons and progress are WebDAV's.
 sync.s3.set_up_title:
   zh-CN: 连接 S3
   en: Connect S3
+  ja: S3 に接続
 sync.s3.login_title:
   zh-CN: 更换 S3 访问密钥
   en: Change S3 access key
+  ja: S3 のアクセスキーを変更
 sync.s3.endpoint:
   zh-CN: 服务地址
   en: Endpoint
+  ja: エンドポイント
 sync.s3.region:
   zh-CN: 区域
   en: Region
+  ja: リージョン
 sync.s3.bucket:
   zh-CN: 存储桶
   en: Bucket
+  ja: バケット
 sync.s3.prefix:
   zh-CN: 桶里的文件夹
   en: Folder in the bucket
+  ja: バケット内のフォルダー
 sync.s3.path_style:
   zh-CN: 路径式地址（MinIO 等自建的服务要勾选）
   en: Path-style addresses (for MinIO and other self-hosted services)
+  ja: パス形式のアドレス（MinIO などセルフホストのサービスではオンにします）
 sync.s3.access_key:
   zh-CN: Access Key ID
   en: Access key ID
+  ja: Access Key ID
 sync.s3.secret_key:
   zh-CN: Secret Access Key
   en: Secret access key
+  ja: Secret Access Key
 sync.s3.note:
   zh-CN: 区域留空就是 us-east-1，Cloudflare R2 填 auto。阿里云 OSS、腾讯云 COS 等填它们兼容 S3 的服务地址。
   en: An empty region is us-east-1; Cloudflare R2’s is auto. For Alibaba Cloud OSS, Tencent Cloud COS and the like, enter their S3-compatible endpoint.
+  ja: リージョンを空欄にすると us-east-1 になります。Cloudflare R2 では auto を入力します。Alibaba Cloud OSS、Tencent Cloud COS などでは、それぞれの S3 互換エンドポイントを入力してください。
 sync.s3.endpoint_invalid:
   zh-CN: 服务地址要以 https:// 或 http:// 开头，比如 Cloudflare R2 的 https://<ACCOUNT_ID>.r2.cloudflarestorage.com。
   en: The endpoint starts with https:// or http://, such as Cloudflare R2’s https://<ACCOUNT_ID>.r2.cloudflarestorage.com.
+  ja: エンドポイントは https:// または http:// で始めてください（例：Cloudflare R2 では https://<ACCOUNT_ID>.r2.cloudflarestorage.com）。
 sync.s3.bucket_invalid:
   zh-CN: 输入存储桶的名称。
   en: Enter the bucket’s name.
+  ja: バケット名を入力してください。
 sync.s3.access_key_missing:
   zh-CN: 输入 Access Key ID。
   en: Enter the access key ID.
+  ja: Access Key ID を入力してください。
 sync.s3.secret_key_missing:
   zh-CN: 输入 Secret Access Key。
   en: Enter the secret access key.
+  ja: Secret Access Key を入力してください。

@@ -5,1191 +5,1567 @@ _version: 2
 host.state.disconnected:
   zh-CN: 未连接
   en: Not connected
+  ja: 未接続
 host.state.connecting:
   zh-CN: 连接中
   en: Connecting
+  ja: 接続中
 host.state.connected:
   zh-CN: 已连接
   en: Connected
+  ja: 接続済み
 
 host.proxy_kind.http:
   zh-CN: HTTP 代理
   en: HTTP proxy
+  ja: HTTP プロキシ
 host.proxy_kind.socks5:
   zh-CN: SOCKS5 代理
   en: SOCKS5 proxy
+  ja: SOCKS5 プロキシ
 
 host.draft.address:
   zh-CN: 请输入地址
   en: Enter an address
+  ja: アドレスを入力してください
 host.draft.port:
   zh-CN: 端口必须是 1 到 65535 之间的数字
   en: The port must be a number from 1 to 65535
+  ja: ポートには 1～65535 の数値を指定してください
 host.draft.no_jump_hosts:
   zh-CN: 请添加跳板主机
   en: Add a jump host
+  ja: 踏み台ホストを追加してください
 host.draft.deleted_jump_host:
   zh-CN: 请移除已删除的跳板主机
   en: Remove the deleted jump host
+  ja: 削除済みの踏み台ホストを外してください
 host.draft.proxy_address:
   zh-CN: 请输入代理地址
   en: Enter the proxy address
+  ja: プロキシのアドレスを入力してください
 host.draft.proxy_port:
   zh-CN: 代理端口必须是 1 到 65535 之间的数字
   en: The proxy port must be a number from 1 to 65535
+  ja: プロキシのポートには 1～65535 の数値を指定してください
 host.draft.proxy_command:
   zh-CN: 请填写代理命令
   en: Enter a proxy command
+  ja: プロキシコマンドを入力してください
 host.draft.proxy_command_needs_ssh:
   zh-CN: 只有 SSH 主机能经代理命令连接
   en: Only SSH hosts can connect through a proxy command
+  ja: プロキシコマンドで接続できるのは SSH ホストだけです
 host.draft.device:
   zh-CN: 请输入串口设备
   en: Enter a serial port
+  ja: シリアルポートを入力してください
 host.draft.baud:
   zh-CN: 波特率必须是正整数
   en: The baud rate must be a whole number above 0
+  ja: ボーレートには正の整数を指定してください
 
 host.protocol.ssh:
   zh-CN: SSH
   en: SSH
+  ja: SSH
 host.protocol.telnet:
   zh-CN: Telnet
   en: Telnet
+  ja: Telnet
 host.protocol.serial:
   zh-CN: 串口
   en: Serial
+  ja: シリアル
 
 host.parity.none:
   zh-CN: 无
   en: None
+  ja: なし
 host.parity.odd:
   zh-CN: 奇校验
   en: Odd
+  ja: 奇数
 host.parity.even:
   zh-CN: 偶校验
   en: Even
+  ja: 偶数
 
 host.flow.none:
   zh-CN: 无
   en: None
+  ja: なし
 
 host.credential_kind.password:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 host.credential_kind.key:
   zh-CN: 密钥
   en: Key
+  ja: 鍵
+host.credential_kind.agent:
+  zh-CN: SSH Agent
+  en: SSH Agent
+  ja: SSH エージェント
 
 host.credential_draft.name:
   zh-CN: 请输入名称
   en: Enter a name
+  ja: 名前を入力してください
 host.credential_draft.key_path:
   zh-CN: 密钥凭据需要选择私钥文件
   en: Choose a private key file for a key credential
+  ja: 鍵の認証情報には秘密鍵ファイルを選択してください
 
 host.database.newer:
   zh-CN: 数据库来自更新版本的 ShellRS（结构版本 %{version}，本版本支持到 %{supported}），请安装最新版本
   en: The database is from a newer version of ShellRS (schema version %{version}; this version supports up to %{supported}). Install the latest version.
+  ja: データベースは新しいバージョンの ShellRS で作成されています（スキーマバージョン %{version}、このバージョンの対応は %{supported} まで）。最新バージョンをインストールしてください。
 host.database.too_old:
   zh-CN: 数据库来自 ShellRS 的早期开发版本（结构版本 %{version}），无法升级
   en: The database is from an early development version of ShellRS (schema version %{version}) and can’t be upgraded.
+  ja: データベースは ShellRS の初期の開発版で作成されているため（スキーマバージョン %{version}）、アップグレードできません。
 
 host.forward_kind.local:
   zh-CN: 本地转发
   en: Local
+  ja: ローカルフォワード
 host.forward_kind.remote:
   zh-CN: 远程转发
   en: Remote
+  ja: リモートフォワード
 host.forward_kind.dynamic:
   zh-CN: 动态转发
   en: Dynamic
+  ja: ダイナミックフォワード
 
 host.forward_draft.bind_host:
   zh-CN: 请输入监听地址，地址中不能有空格
   en: Enter a listening address without spaces
+  ja: 待ち受けアドレスを入力してください（空白は使えません）
 host.forward_draft.bind_port:
   zh-CN: 监听端口应为 1–65535 的数字
   en: The listening port must be a number from 1 to 65535
+  ja: 待ち受けポートには 1～65535 の数値を指定してください
 host.forward_draft.target_host:
   zh-CN: 请输入目标地址，地址中不能有空格
   en: Enter a destination address without spaces
+  ja: 転送先アドレスを入力してください（空白は使えません）
 host.forward_draft.target_port:
   zh-CN: 目标端口应为 1–65535 的数字
   en: The destination port must be a number from 1 to 65535
+  ja: 転送先ポートには 1～65535 の数値を指定してください
 
 host.auth.password:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 host.auth.credential:
   zh-CN: 使用凭据
   en: Credential
+  ja: 認証情報
 host.auth.no_password:
   zh-CN: 无密码
   en: No password
+  ja: パスワードなし
 host.telnet_auth.manual:
   zh-CN: 手动输入
   en: Manual
+  ja: 手動で入力
 
 host.route.direct:
   zh-CN: 直接连接
   en: Direct
+  ja: 直接接続
 host.route.jump:
   zh-CN: SSH 跳板
   en: Jump hosts
+  ja: 踏み台
 host.route.proxy:
   zh-CN: 代理连接
   en: Proxy
+  ja: プロキシ
 host.route.proxy_command:
   zh-CN: 代理命令
   en: Proxy command
+  ja: プロキシコマンド
 
 host.dialog.title_new:
   zh-CN: 新建主机
   en: New host
+  ja: 新しいホスト
 host.dialog.title_edit:
   zh-CN: 编辑主机
   en: Edit host
+  ja: ホストを編集
 host.dialog.title_temporary:
   zh-CN: 临时连接
   en: Quick connect
+  ja: クイック接続
 host.dialog.create:
   zh-CN: 创建
   en: Create
+  ja: 作成
 host.dialog.connect:
   zh-CN: 连接
   en: Connect
+  ja: 接続
 host.dialog.test_connection:
   zh-CN: 测试连接
   en: Test connection
+  ja: 接続テスト
 host.dialog.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 host.dialog.name_placeholder:
   zh-CN: 可选，默认用地址
   en: Optional; the address if left empty
+  ja: 省略可（空欄ならアドレス）
 host.dialog.temporary_name_placeholder:
   zh-CN: 可选，默认用地址
   en: Optional; the address if left empty
+  ja: 省略可（空欄ならアドレス）
 host.dialog.name_placeholder_serial:
   zh-CN: 可选，默认用串口设备
   en: Optional; the serial port if left empty
+  ja: 省略可（空欄ならシリアルポート）
 host.dialog.protocol:
   zh-CN: 协议
   en: Protocol
+  ja: プロトコル
 host.dialog.protocol_jump_users.one:
   en: "%{count} host uses it as a jump host, so it stays SSH"
 host.dialog.protocol_jump_users.other:
   zh-CN: 有 %{count} 台主机把它当作跳板，只能是 SSH
   en: "%{count} hosts use it as a jump host, so it stays SSH"
+  ja: "%{count} 台のホストの踏み台になっているため、SSH から変更できません"
 host.dialog.protocol_forwards.one:
   en: "%{count} port forward goes via it, so it stays SSH"
 host.dialog.protocol_forwards.other:
   zh-CN: 有 %{count} 条端口转发经由它，只能是 SSH
   en: "%{count} port forwards go via it, so it stays SSH"
+  ja: "%{count} 件のポートフォワーディングが経由しているため、SSH から変更できません"
 host.dialog.serial_device:
   zh-CN: 串口设备
   en: Serial port
+  ja: シリアルポート
 host.dialog.serial_device_placeholder:
   zh-CN: "例如 %{example}"
   en: "e.g. %{example}"
+  ja: 例：%{example}
 host.dialog.serial_ports:
   zh-CN: 本机的串口
   en: Serial ports on this computer
+  ja: このコンピューターのシリアルポート
 host.dialog.looking_for_ports:
   zh-CN: 正在查找串口…
   en: Looking for serial ports…
+  ja: シリアルポートを検索中…
 host.dialog.no_ports:
   zh-CN: 未找到串口设备
   en: No serial ports found
+  ja: シリアルポートが見つかりません
 host.dialog.look_for_ports_again:
   zh-CN: 重新检测
   en: Look again
+  ja: 再検出
 host.dialog.baud_rate:
   zh-CN: 波特率
   en: Baud rate
+  ja: ボーレート
 host.dialog.baud_rates:
   zh-CN: 常用波特率
   en: Common baud rates
+  ja: よく使うボーレート
 host.dialog.data_bits:
   zh-CN: 数据位
   en: Data bits
+  ja: データビット
 host.dialog.parity:
   zh-CN: 校验位
   en: Parity
+  ja: パリティ
 host.dialog.stop_bits:
   zh-CN: 停止位
   en: Stop bits
+  ja: ストップビット
 host.dialog.flow_control:
   zh-CN: 流控
   en: Flow control
+  ja: フロー制御
 host.dialog.address:
   zh-CN: 地址
   en: Address
+  ja: アドレス
 host.dialog.address_placeholder:
   zh-CN: 主机名或 IP 地址
   en: Hostname or IP address
+  ja: ホスト名または IP アドレス
 host.dialog.port:
   zh-CN: 端口
   en: Port
+  ja: ポート
 host.dialog.auth:
   zh-CN: 认证方式
   en: Authentication
+  ja: 認証方式
 host.dialog.no_password_note:
   zh-CN: 依次尝试服务器免认证、SSH Agent 和 ~/.ssh 中的默认私钥。
   en: Tries logging in without authentication, then the SSH agent, then the default private keys in ~/.ssh.
+  ja: 認証なしのログイン、SSH エージェント、~/.ssh の既定の秘密鍵を順に試します。
 host.dialog.user:
   zh-CN: 用户名
   en: Username
+  ja: ユーザー名
 host.dialog.password:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 host.dialog.credential:
   zh-CN: 凭据
   en: Credential
+  ja: 認証情報
 host.dialog.choose_credential:
   zh-CN: 请选择凭据
   en: Choose a credential
+  ja: 認証情報を選択してください
 host.dialog.credential_user_placeholder:
   zh-CN: 凭据中的用户名
   en: The credential's
+  ja: 認証情報のユーザー名
 host.dialog.search_credentials:
   zh-CN: 搜索凭据
   en: Search credentials
+  ja: 認証情報を検索
 host.dialog.no_credentials:
   zh-CN: 还没有凭据
   en: No credentials yet
+  ja: 認証情報はまだありません
 host.dialog.no_credentials_hint:
   zh-CN: 还没有凭据，可在侧栏的「凭据」中新建
   en: No credentials yet. Create one in the sidebar’s Credentials list.
+  ja: 認証情報はまだありません。サイドバーの「認証情報」で作成できます。
 host.dialog.no_password_credentials:
   zh-CN: 还没有密码凭据
   en: No password credentials yet
+  ja: パスワードの認証情報はまだありません
 host.dialog.no_password_credentials_hint:
   zh-CN: 还没有密码凭据，可在侧栏的「凭据」中新建
   en: No password credentials yet. Create one in the sidebar’s Credentials list.
+  ja: パスワードの認証情報はまだありません。サイドバーの「認証情報」で作成できます。
 host.dialog.credential_option:
   zh-CN: "%{name}（%{summary}）"
   en: "%{name} (%{summary})"
+  ja: "%{name}（%{summary}）"
 host.dialog.logs_in_with.password:
   zh-CN: 以 %{user} 登录，使用凭据保存的密码
   en: Logs in as %{user} with the password saved in the credential
+  ja: 認証情報に保存されたパスワードで %{user} としてログインします
 host.dialog.logs_in_with.kept_key:
   zh-CN: 以 %{user} 登录，使用 ShellRS 保存的私钥
   en: Logs in as %{user} with the private key ShellRS keeps
+  ja: ShellRS が保管している秘密鍵で %{user} としてログインします
 host.dialog.logs_in_with.key:
   zh-CN: 以 %{user} 登录，使用私钥 %{path}
   en: Logs in as %{user} with the private key %{path}
+  ja: 秘密鍵 %{path} で %{user} としてログインします
 host.dialog.logs_in_with.agent:
   zh-CN: 以 %{user} 登录，使用 SSH Agent 中的密钥
   en: Logs in as %{user} with the keys in the SSH agent
+  ja: SSH エージェントの鍵で %{user} としてログインします
 host.dialog.enter_user:
   zh-CN: 请输入用户名
   en: Enter a username
+  ja: ユーザー名を入力してください
 host.dialog.group:
   zh-CN: 分组
   en: Group
+  ja: グループ
 host.dialog.no_group:
   zh-CN: （无分组）
   en: (No group)
+  ja: （グループなし）
 host.dialog.notes:
   zh-CN: 备注
   en: Notes
+  ja: メモ
 host.dialog.advanced:
   zh-CN: 高级设置
   en: Advanced
+  ja: 詳細設定
 host.dialog.totp:
   zh-CN: 启用动态验证码
   en: Fill in one-time codes
+  ja: ワンタイムパスワードを自動入力
 host.dialog.totp_note:
   zh-CN: 启用后匹配 SSH 交互认证提示，并自动提交当前 6 位动态验证码。
   en: When a keyboard-interactive prompt matches, ShellRS sends the current 6-digit code.
+  ja: SSH のキーボードインタラクティブ認証のプロンプトが一致すると、現在の 6 桁のワンタイムパスワードを自動で送信します。
 host.dialog.totp_secret:
   zh-CN: OTP 密钥
   en: OTP secret
+  ja: OTP シークレット
 host.dialog.totp_secret_placeholder:
   zh-CN: Base32 密钥
   en: Base32 secret
+  ja: Base32 のシークレット
 host.dialog.totp_prompt:
   zh-CN: 交互认证识别文本
   en: Prompt to match
+  ja: 照合するプロンプト
 host.dialog.totp_prompt_placeholder:
   zh-CN: 留空使用常见提示
   en: Leave empty for the usual prompts
+  ja: 空欄なら一般的なプロンプト
 host.dialog.totp_secret_required:
   zh-CN: 填写 OTP 密钥
   en: Enter the OTP secret
+  ja: OTP シークレットを入力してください
 host.dialog.totp_secret_invalid:
   zh-CN: OTP 密钥不是有效的 Base32
   en: The OTP secret isn’t valid Base32
+  ja: OTP シークレットが有効な Base32 ではありません
 host.dialog.legacy_algorithms:
   zh-CN: 允许旧算法
   en: Allow old algorithms
+  ja: 古いアルゴリズムを許可
 host.dialog.legacy_algorithms_note:
   zh-CN: 服务器只支持旧的加密或密钥交换算法（如 aes128-cbc、diffie-hellman-group1-sha1）时才需要。
   en: Needed only when the server supports nothing but old ciphers or key exchanges, such as aes128-cbc or diffie-hellman-group1-sha1.
+  ja: サーバーが古い暗号方式や鍵交換方式（aes128-cbc、diffie-hellman-group1-sha1 など）にしか対応していない場合にだけ必要です。
 host.dialog.shell_only:
   zh-CN: 网络设备 / 受限 Shell
   en: Network device / restricted shell
+  ja: ネットワーク機器 / 制限付きシェル
 host.dialog.shell_only_note:
   zh-CN: 适用于交换机、路由器、防火墙等：只打开终端，不探测系统等。
   en: "For switches, routers, firewalls and the like: opens only the terminal, without detecting the system and so on."
+  ja: スイッチ、ルーター、ファイアウォールなど向けです。ターミナルだけを開き、システムの検出などは行いません。
 host.dialog.login_commands:
   zh-CN: 登录后执行的命令
   en: Commands after login
+  ja: ログイン後のコマンド
 host.dialog.login_commands_placeholder:
   zh-CN: 每行一条，例如 cd /srv/app
   en: One per line, such as cd /srv/app
+  ja: 1 行に 1 つ。例：cd /srv/app
 host.dialog.login_commands_note:
   zh-CN: 每次连上后逐行输入终端，每行等输出停下再发。
   en: Typed into the terminal a line at a time on every connection, each once the output pauses.
+  ja: 接続するたびに 1 行ずつターミナルに入力します。各行は出力が止まってから送信します。
 host.dialog.login_rules_note:
   zh-CN: 登录后依次执行：出现「等待」的文字就发送，留空则直接发送。
   en: Run in order after login, each once its text shows, or straight away if it has none.
+  ja: ログイン後に上から順に実行します。待つ文字列が表示されたら送信し、空欄ならすぐに送信します。
 host.dialog.login_rules_empty:
   zh-CN: 还没有命令
   en: No commands
+  ja: コマンドはまだありません
 host.dialog.login_rule_add:
   zh-CN: 添加
   en: Add
+  ja: 追加
 host.dialog.login_rule_expect_placeholder:
   zh-CN: 等待出现的文字
   en: Text to wait for
+  ja: 表示を待つ文字列
 host.dialog.login_rule_send_placeholder:
   zh-CN: 要发送的内容
   en: Text to send
+  ja: 送信する内容
 host.dialog.login_rule_hidden:
   zh-CN: 密码
   en: Password
+  ja: パスワード
 host.dialog.login_rule_up:
   zh-CN: 上移
   en: Move up
+  ja: 上へ移動
 host.dialog.login_rule_down:
   zh-CN: 下移
   en: Move down
+  ja: 下へ移動
 host.dialog.login_rule_remove:
   zh-CN: 删除
   en: Delete
+  ja: 削除
 host.dialog.login_rule_password_required:
   zh-CN: 第 %{number} 条命令勾选了「密码」，填写要发送的密码
   en: Enter the password command %{number} sends
+  ja: "%{number} 番目のコマンドで「パスワード」がオンになっています。送信するパスワードを入力してください"
 host.dialog.backspace:
   zh-CN: 退格键发送
   en: Backspace sends
+  ja: Backspace キーで送信
 host.dialog.backspace_note:
   zh-CN: 按退格键删不了字时（如有些交换机），改成 Ctrl+H。
   en: If Backspace doesn’t delete, as on some switches, choose Ctrl+H.
+  ja: Backspace キーで文字を消せない場合（一部のスイッチなど）は Ctrl+H にしてください。
 host.dialog.backspace_delete:
   zh-CN: DEL（默认）
   en: DEL (default)
+  ja: DEL（既定）
 host.dialog.backspace_control_h:
   zh-CN: Ctrl+H
   en: Ctrl+H
+  ja: Ctrl+H
 host.dialog.line_delay:
   zh-CN: 行延迟（毫秒）
   en: Line delay (ms)
+  ja: 行の遅延（ミリ秒）
 host.dialog.line_delay_note:
   zh-CN: 粘贴或发送多行时，每行回车后等待。
   en: Wait after each line’s Enter when pasting or sending lines.
+  ja: 複数行を貼り付けたり送信したりするとき、各行の Enter の後で待ちます。
 host.dialog.character_delay:
   zh-CN: 字符延迟（毫秒）
   en: Character delay (ms)
+  ja: 文字の遅延（ミリ秒）
 host.dialog.character_delay_note:
   zh-CN: 每个字符之间等待。粘贴时丢字的设备（如有些交换机）用得上。
   en: Wait between characters, for devices that drop some of a paste, such as some switches.
+  ja: 1 文字ごとに待ちます。貼り付けると文字が欠ける機器（一部のスイッチなど）で使います。
 host.dialog.line_delay_invalid:
   zh-CN: 行延迟必须是 0 到 %{max} 之间的整数
   en: The line delay must be a whole number from 0 to %{max}
+  ja: 行の遅延には 0～%{max} の整数を指定してください
 host.dialog.character_delay_invalid:
   zh-CN: 字符延迟必须是 0 到 %{max} 之间的整数
   en: The character delay must be a whole number from 0 to %{max}
+  ja: 文字の遅延には 0～%{max} の整数を指定してください
 host.dialog.optional:
   zh-CN: 可选
   en: Optional
+  ja: 省略可
 host.dialog.keychain_note:
   zh-CN: 密码保存在系统钥匙串，不会写入 ShellRS 的数据库。
   en: Passwords are kept in the system keychain, never in ShellRS’s database.
+  ja: パスワードはシステムのキーチェーンに保存され、ShellRS のデータベースには書き込まれません。
 host.dialog.no_keychain_note:
   zh-CN: 系统钥匙串不可用，这台机器上无法保存密码，每次连接都会询问。
   en: The system keychain isn’t available, so passwords can’t be saved on this computer and are asked for at each connection.
+  ja: システムのキーチェーンを利用できないため、このコンピューターではパスワードを保存できません。接続するたびに入力を求めます。
 host.dialog.telnet_no_keychain_note:
   zh-CN: 系统钥匙串不可用，这台机器上无法保存密码，连接后自己输入。
   en: The system keychain isn’t available, so the password can’t be saved on this computer. Type it after connecting.
+  ja: システムのキーチェーンを利用できないため、このコンピューターではパスワードを保存できません。接続後に入力してください。
 host.dialog.telnet_auto_login:
   zh-CN: Telnet 自动登录
   en: Log in automatically
+  ja: Telnet の自動ログイン
 host.dialog.telnet_password_placeholder:
   zh-CN: 可选，留空则连接后自己输入
   en: Optional; type it after connecting if left empty
+  ja: 省略可（空欄なら接続後に入力）
 host.dialog.telnet_user_prompt:
   zh-CN: 用户名提示文本
   en: Username prompt
+  ja: ユーザー名のプロンプト
 host.dialog.telnet_password_prompt:
   zh-CN: 密码提示文本
   en: Password prompt
+  ja: パスワードのプロンプト
 host.dialog.telnet_prompt_note:
   zh-CN: 留空使用常见提示，匹配时忽略大小写。用户名可留空以支持仅密码登录。
   en: Leave a prompt empty for the usual ones; matching ignores case. Leave the username empty for a device that asks only for a password.
+  ja: 空欄の場合は一般的なプロンプトを使います。照合では大文字と小文字を区別しません。パスワードだけを求める機器では、ユーザー名を空欄にしてください。
 host.dialog.next_connection_note:
   zh-CN: 已打开的连接不受影响，下次连接时使用新的设置。
   en: Open connections stay as they are; the new settings apply the next time you connect.
+  ja: 開いている接続はそのままで、次回の接続から新しい設定が使われます。
 host.dialog.temporary_note:
   zh-CN: 仅当前使用的临时会话，不会保存到主机列表。
   en: For this connection only. It won’t be added to your hosts.
+  ja: 今回の接続だけに使い、ホスト一覧には保存しません。
 
 host.dialog.route:
   zh-CN: 连接方式
   en: Connection
+  ja: 接続方式
 host.dialog.jump_note:
   zh-CN: 依次经过跳板主机连接到当前主机，可添加多台。
   en: Connects to this host through each jump host in turn. You can add several.
+  ja: 踏み台ホストを順に経由してこのホストに接続します。複数台追加できます。
 host.dialog.this_computer:
   zh-CN: 本机
   en: This computer
+  ja: このコンピューター
 host.dialog.this_host:
   zh-CN: 当前主机
   en: This host
+  ja: このホスト
 host.dialog.deleted_host:
   zh-CN: 已删除的主机
   en: Deleted host
+  ja: 削除済みのホスト
 host.dialog.jump_host_title:
   zh-CN: "%{name}（%{address}）"
   en: "%{name} (%{address})"
+  ja: "%{name}（%{address}）"
 host.dialog.remove_hop:
   zh-CN: 移除
   en: Remove
+  ja: 外す
 host.dialog.add_jump_host:
   zh-CN: 添加跳板主机
   en: Add jump host
+  ja: 踏み台ホストを追加
 host.dialog.search_hosts:
   zh-CN: 搜索主机
   en: Search hosts
+  ja: ホストを検索
 host.dialog.no_matching_hosts:
   zh-CN: 没有匹配的主机
   en: No matching hosts
+  ja: 一致するホストがありません
 host.dialog.no_other_hosts:
   zh-CN: 还没有其他主机可做跳板
   en: No other hosts to jump through
+  ja: 踏み台にできるほかのホストはまだありません
 host.dialog.all_hosts_added:
   zh-CN: 其他主机都已添加
   en: All other hosts are added
+  ja: ほかのホストはすべて追加済みです
 host.dialog.proxy_kind:
   zh-CN: 代理类型
   en: Proxy type
+  ja: プロキシの種類
 host.dialog.proxy_address:
   zh-CN: 代理地址
   en: Proxy address
+  ja: プロキシのアドレス
 host.dialog.proxy_host_placeholder:
   zh-CN: 例如 127.0.0.1
   en: e.g. 127.0.0.1
+  ja: 例：127.0.0.1
 host.dialog.proxy_note:
   zh-CN: 目标地址由代理服务器解析；代理不需要认证时，用户名和密码留空。
   en: The proxy server resolves the host’s address. Leave the username and password empty if the proxy doesn’t need them.
+  ja: 接続先のアドレスはプロキシサーバーが解決します。プロキシに認証が不要な場合は、ユーザー名とパスワードを空欄にしてください。
 host.dialog.proxy_password_needs_user:
   zh-CN: 填写代理密码时请同时填写用户名
   en: Enter a username to go with the proxy password
+  ja: プロキシのパスワードを入力する場合は、ユーザー名も入力してください
 host.dialog.proxy_command:
   zh-CN: 命令
   en: Command
+  ja: コマンド
 host.dialog.proxy_command_placeholder:
   zh-CN: 例如 cloudflared access ssh --hostname %h
   en: e.g. cloudflared access ssh --hostname %h
+  ja: 例：cloudflared access ssh --hostname %h
 host.dialog.proxy_command_note:
   zh-CN: ShellRS 运行这条命令，经它的标准输入输出连到主机，同 OpenSSH 的 ProxyCommand。%h、%p、%r 换成地址、端口和用户名。
   en: ShellRS runs this command and reaches the host through its standard input and output, like OpenSSH’s ProxyCommand. %h, %p and %r become the address, port and username.
+  ja: ShellRS はこのコマンドを実行し、その標準入出力を通してホストに接続します（OpenSSH の ProxyCommand と同じ）。%h、%p、%r はアドレス、ポート、ユーザー名に置き換わります。
 
 host.dialog.test_start_failed:
   zh-CN: 无法启动连接测试：%{error}
   en: "Couldn’t start the connection test: %{error}"
+  ja: 接続テストを開始できませんでした：%{error}
 host.dialog.test_aborted:
   zh-CN: 连接测试意外中止
   en: The connection test stopped unexpectedly
+  ja: 接続テストが予期せず中断しました
 host.test.connected:
   zh-CN: 连接成功
   en: Connection succeeded
+  ja: 接続に成功しました
 host.test.serial_opened:
   zh-CN: "串口 %{device} 成功打开"
   en: "Opened the serial port %{device}"
+  ja: シリアルポート %{device} を開きました
 host.test.telnet_reached:
   zh-CN: "%{address}:%{port} 连接成功（未测试自动登录）"
   en: "Reached %{address}:%{port} (automatic login isn’t tested)"
+  ja: "%{address}:%{port} に接続しました（自動ログインはテストしていません）"
 host.test.failed:
   zh-CN: 连接失败
   en: Couldn’t connect
+  ja: 接続できませんでした
 
 host.trust.title:
   zh-CN: 首次连接此主机
   en: First connection to this host
+  ja: このホストへの初めての接続
 host.trust.trust:
   zh-CN: 信任并继续
   en: Trust and continue
+  ja: 信頼して続行
 
 host.delete.forwards.one:
   en: "%{count} port forward through this host will also be deleted."
 host.delete.forwards.other:
   zh-CN: 将同时删除经由该主机的 %{count} 条端口转发。
   en: "%{count} port forwards through this host will also be deleted."
+  ja: このホストを経由する %{count} 件のポートフォワーディングも削除されます。
 host.delete.jump_users.one:
   en: "%{count} host uses it as a jump host and will need another one to connect."
 host.delete.jump_users.other:
   zh-CN: 有 %{count} 台主机把它用作跳板主机，删除后要重新选择跳板主机才能连接。
   en: "%{count} hosts use it as a jump host and will need another one to connect."
+  ja: "%{count} 台のホストがこのホストを踏み台にしています。削除すると、踏み台ホストを選び直すまでそれらのホストに接続できません。"
 
 host.count.hosts.one:
   en: "%{count} host"
 host.count.hosts.other:
   zh-CN: "%{count} 台主机"
   en: "%{count} hosts"
+  ja: "%{count} 台のホスト"
 host.count.subgroups.one:
   en: "%{count} subgroup"
 host.count.subgroups.other:
   zh-CN: "%{count} 个子分组"
   en: "%{count} subgroups"
+  ja: "%{count} 個のサブグループ"
 
 host.group_dialog.title_new:
   zh-CN: 新建分组
   en: New group
+  ja: 新しいグループ
 host.group_dialog.title_rename:
   zh-CN: 重命名分组
   en: Rename group
+  ja: グループ名を変更
 host.group_dialog.create:
   zh-CN: 创建
   en: Create
+  ja: 作成
 host.group_dialog.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 host.group_dialog.name_placeholder:
   zh-CN: 例如 生产
   en: e.g. Production
+  ja: 例：本番
 host.group_dialog.parent:
   zh-CN: 上级分组
   en: Parent group
+  ja: 親グループ
 host.group_dialog.top_level:
   zh-CN: （顶层）
   en: (Top level)
+  ja: （最上位）
 host.group_dialog.enter_name:
   zh-CN: 请输入分组名称
   en: Enter a group name
+  ja: グループ名を入力してください
 host.group_dialog.duplicate:
   zh-CN: 同一层级下已有同名分组
   en: A group with this name is already at this level
+  ja: 同じ階層に同じ名前のグループがあります
 host.group_dialog.into_itself:
   zh-CN: 无法把分组移动到它自己的下级
   en: A group can’t move into one of its own subgroups
+  ja: グループを自身のサブグループに移動することはできません
 
 host.delete_group.contents:
   zh-CN: 将同时删除其中的 %{items}。
   en: This also deletes the group’s %{items}.
+  ja: グループ内の %{items}も削除されます。
 host.delete_group.forwards.one:
   en: "%{count} port forward through these hosts will also be deleted."
 host.delete_group.forwards.other:
   zh-CN: 这些主机的 %{count} 条端口转发会一并删除。
   en: "%{count} port forwards through these hosts will also be deleted."
+  ja: これらのホストを経由する %{count} 件のポートフォワーディングも削除されます。
 host.delete_group.jump_users.one:
   en: "%{count} host outside the group jumps through these hosts and will need another jump host to connect."
 host.delete_group.jump_users.other:
   zh-CN: 分组外有 %{count} 台主机经由这些主机跳转，删除后要重新选择跳板主机才能连接。
   en: "%{count} hosts outside the group jump through these hosts and will need another jump host to connect."
+  ja: グループ外の %{count} 台のホストがこれらのホストを踏み台にしています。削除すると、踏み台ホストを選び直すまでそれらのホストに接続できません。
 
 host.panel.title:
   zh-CN: 主机
   en: Hosts
+  ja: ホスト
 host.panel.search:
   zh-CN: 搜索主机或分组
   en: Search hosts or groups
+  ja: ホストまたはグループを検索
 host.panel.show_details:
   zh-CN: 显示主机详情
   en: Show host details
+  ja: ホストの詳細を表示
 
 host.menu.connect:
   zh-CN: 连接
   en: Connect
+  ja: 接続
 host.menu.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP
+  ja: SFTP を開く
 host.menu.edit_host:
   zh-CN: 编辑主机…
   en: Edit host…
+  ja: ホストを編集…
 host.menu.duplicate:
   zh-CN: 创建副本
   en: Duplicate
+  ja: 複製
 host.menu.copy_ip:
   zh-CN: 复制 IP
   en: Copy IP
+  ja: IP をコピー
 host.menu.copy_host_name:
   zh-CN: 复制主机名
   en: Copy hostname
+  ja: ホスト名をコピー
 host.menu.copy_id:
   zh-CN: 复制 ID
   en: Copy ID
+  ja: ID をコピー
 host.menu.new_host:
   zh-CN: 新建主机…
   en: New host…
+  ja: 新しいホスト…
 host.menu.new_group:
   zh-CN: 新建分组…
   en: New group…
+  ja: 新しいグループ…
 host.menu.import_ssh_config:
   zh-CN: 从 ~/.ssh/config 导入…
   en: Import from ~/.ssh/config…
+  ja: ~/.ssh/config からインポート…
 host.menu.import_known_hosts:
   zh-CN: 从 ~/.ssh/known_hosts 导入…
   en: Import from ~/.ssh/known_hosts…
+  ja: ~/.ssh/known_hosts からインポート…
 host.menu.import_tabby:
   zh-CN: 从 Tabby 导入…
   en: Import from Tabby…
+  ja: Tabby からインポート…
 host.menu.import_xshell:
   zh-CN: 从 Xshell 导入…
   en: Import from Xshell…
+  ja: Xshell からインポート…
 host.menu.import_mobaxterm:
   zh-CN: 从 MobaXterm 导入…
   en: Import from MobaXterm…
+  ja: MobaXterm からインポート…
 host.menu.import_securecrt:
   zh-CN: 从 SecureCRT 导入…
   en: Import from SecureCRT…
+  ja: SecureCRT からインポート…
 host.menu.export_ssh_config:
   zh-CN: 导出为 SSH 配置…
   en: Export as SSH config…
+  ja: SSH 設定ファイルとしてエクスポート…
 # The comment lines an exported SSH config starts with.
 host.export.header.title:
   zh-CN: ShellRS 导出的 SSH 配置，%{date}。
   en: SSH config exported from ShellRS on %{date}.
+  ja: ShellRS からエクスポートした SSH 設定ファイル（%{date}）。
 host.export.header.contents:
   zh-CN: 不含密码。Telnet 和串口主机写不进 SSH 配置，不在其中。
   en: Passwords aren’t included. Telnet and serial hosts can’t be written in an SSH config and aren’t in it.
+  ja: パスワードは含まれていません。Telnet とシリアルのホストは SSH 設定ファイルに書けないため、含まれていません。
 # The comment in a host's block for the proxy it connects through.
 host.export.proxy.http:
   zh-CN: ShellRS 经 HTTP 代理 %{address} 连接这台主机，SSH 配置没有对应的写法，需要自己配置。
   en: ShellRS connects to this host through the HTTP proxy %{address}, which an SSH config has no setting for; set it up yourself.
+  ja: ShellRS は HTTP プロキシ %{address} を経由してこのホストに接続しています。SSH 設定ファイルには対応する書き方がないため、手動で設定してください。
 host.export.proxy.socks5:
   zh-CN: ShellRS 经 SOCKS5 代理 %{address} 连接这台主机，SSH 配置没有对应的写法，需要自己配置。
   en: ShellRS connects to this host through the SOCKS5 proxy %{address}, which an SSH config has no setting for; set it up yourself.
+  ja: ShellRS は SOCKS5 プロキシ %{address} を経由してこのホストに接続しています。SSH 設定ファイルには対応する書き方がないため、手動で設定してください。
 host.export.nothing:
   zh-CN: 没有可以导出的 SSH 主机。
   en: There are no SSH hosts to export.
+  ja: エクスポートできる SSH ホストがありません。
 host.export.done.one:
   en: "%{count} host exported"
 host.export.done.other:
   zh-CN: 已导出 %{count} 台主机
   en: "%{count} hosts exported"
+  ja: "%{count} 台のホストをエクスポートしました"
 host.export.saved_to:
   zh-CN: 保存在 %{path}。
   en: Saved to %{path}.
+  ja: "%{path} に保存しました。"
 host.export.left_out.one:
   en: "%{count} Telnet or serial host can’t be written in an SSH config and was left out."
 host.export.left_out.other:
   zh-CN: "%{count} 台 Telnet 或串口主机写不进 SSH 配置，没有导出。"
   en: "%{count} Telnet or serial hosts can’t be written in an SSH config and were left out."
+  ja: "%{count} 台の Telnet またはシリアルのホストは SSH 設定ファイルに書けないため、エクスポートしませんでした。"
 host.export.proxied.one:
   en: "%{count} host connects through an HTTP or SOCKS proxy, which is written as a comment for you to set up."
 host.export.proxied.other:
   zh-CN: "%{count} 台经 HTTP 或 SOCKS 代理连接，代理写成了注释，需要自己配置。"
   en: "%{count} hosts connect through an HTTP or SOCKS proxy, which is written as a comment for you to set up."
+  ja: "%{count} 台は HTTP または SOCKS プロキシを経由して接続するため、プロキシをコメントとして書き出しました。手動で設定してください。"
 host.export.failed:
   zh-CN: 未能保存 %{path}：%{error}
   en: "Couldn’t save %{path}: %{error}"
+  ja: "%{path} を保存できませんでした：%{error}"
 host.menu.connect_group:
   zh-CN: 连接组内主机
   en: Connect all in group
+  ja: グループ内のホストに接続
 host.menu.new_subgroup:
   zh-CN: 新建子分组…
   en: New subgroup…
+  ja: 新しいサブグループ…
 host.menu.expand_all:
   zh-CN: 展开全部分组
   en: Expand all groups
+  ja: すべてのグループを展開
 host.menu.collapse_all:
   zh-CN: 折叠全部分组
   en: Collapse all groups
+  ja: すべてのグループを折りたたむ
 host.menu.rename_group:
   zh-CN: 重命名分组…
   en: Rename group…
+  ja: グループ名を変更…
 host.menu.delete_group:
   zh-CN: 删除分组
   en: Delete group
+  ja: グループを削除
 
 host.pasted_key.empty:
   zh-CN: 请粘贴私钥
   en: Paste a private key
+  ja: 秘密鍵を貼り付けてください
 host.pasted_key.public_key:
   zh-CN: 这是公钥，请粘贴私钥（以 -----BEGIN 开头的那一段）
   en: This is a public key. Paste the private key, the part that starts with -----BEGIN.
+  ja: これは公開鍵です。秘密鍵（-----BEGIN で始まる部分）を貼り付けてください
 host.pasted_key.unreadable:
   zh-CN: 无法识别这段私钥，支持 OpenSSH、PEM 和 PuTTY 格式
   en: This private key can’t be read. Use the OpenSSH, PEM or PuTTY format.
+  ja: この秘密鍵を認識できません。対応している形式は OpenSSH、PEM、PuTTY です
 
 host.quick_connect.title:
   zh-CN: 快速连接
   en: Find a host
+  ja: ホストを検索
 host.quick_connect.search:
   zh-CN: 搜索主机名称、地址、用户名、备注或分组
   en: Search by name, address, username, notes or group
+  ja: 名前、アドレス、ユーザー名、メモ、グループで検索
 host.quick_connect.no_hosts:
   zh-CN: 还没有保存的主机
   en: No saved hosts yet
+  ja: 保存したホストはまだありません
 host.quick_connect.no_matches:
   zh-CN: 没有匹配的主机
   en: No matching hosts
+  ja: 一致するホストがありません
 host.quick_connect.choose:
   zh-CN: 选中
   en: Select
+  ja: 選択
 host.quick_connect.choose_all:
   zh-CN: 全选
   en: Select all
+  ja: すべて選択
 host.quick_connect.connect_chosen:
   zh-CN: 批量连接
   en: Connect selected
+  ja: 選択したホストに接続
 
 host.secret_fields.ask_each_time:
   zh-CN: 留空则每次连接都询问
   en: Leave empty to be asked at each connection
+  ja: 空欄なら接続のたびに入力
 host.secret_fields.key_path_placeholder:
   zh-CN: 选择 OpenSSH 私钥文件
   en: Choose an OpenSSH private key file
+  ja: OpenSSH の秘密鍵ファイルを選択
 host.secret_fields.choose_key_prompt:
   zh-CN: 选择 SSH 私钥
   en: Choose an SSH private key
+  ja: SSH の秘密鍵を選択
 host.secret_fields.choose:
   zh-CN: 选择…
   en: Choose…
+  ja: 選択…
 
 host.snippet_draft.name:
   zh-CN: 请输入名称
   en: Enter a name
+  ja: 名前を入力してください
 host.snippet_draft.command:
   zh-CN: 请输入命令
   en: Enter a command
+  ja: コマンドを入力してください
 
 host.link.missing:
   zh-CN: 启动参数里没有要连接的地址，应为 ssh://用户@地址[:端口]（打开 SFTP 用 sftp://）。
   en: The launch arguments have no address to connect to. Use ssh://user@address[:port], or sftp:// to open SFTP.
+  ja: 起動引数に接続先のアドレスがありません。ssh://ユーザー@アドレス[:ポート] の形式で指定してください（SFTP を開くには sftp://）。
 host.link.malformed:
   zh-CN: 链接的格式不对，应为 ssh://用户[:密码]@地址[:端口]（打开 SFTP 用 sftp://）。
   en: The link isn’t in the right format. Use ssh://user[:password]@address[:port], or sftp:// to open SFTP.
+  ja: リンクの形式が正しくありません。ssh://ユーザー[:パスワード]@アドレス[:ポート] の形式で指定してください（SFTP を開くには sftp://）。
 host.link.invalid_port:
   zh-CN: 链接里的端口无效。
   en: The port in the link isn’t valid.
+  ja: リンクのポートが無効です。
 host.link.no_address:
   zh-CN: 链接里没有地址。
   en: The link has no address.
+  ja: リンクにアドレスがありません。
 host.link.unsupported_scheme:
   zh-CN: 只支持 ssh:// 和 sftp:// 链接，不支持 %{scheme}://。
   en: Only ssh:// and sftp:// links are supported, not %{scheme}://.
+  ja: 対応しているのは ssh:// と sftp:// のリンクだけです。%{scheme}:// には対応していません。
 host.link.no_user:
   zh-CN: 链接里没有用户名，应为 %{scheme}://用户@地址[:端口]。
   en: The link has no username. Use %{scheme}://user@address[:port].
+  ja: リンクにユーザー名がありません。%{scheme}://ユーザー@アドレス[:ポート] の形式で指定してください。
 host.link.unreadable:
   zh-CN: 链接里有无法识别的字符。
   en: The link has characters that can’t be read.
+  ja: リンクに認識できない文字が含まれています。
 host.session_file.missing:
   zh-CN: 找不到会话文件 %{path}。
   en: Couldn’t find the session file %{path}.
+  ja: セッションファイル %{path} が見つかりません。
 host.session_file.unreadable:
   zh-CN: 无法读取会话文件 %{path}：%{error}
   en: "Couldn’t read the session file %{path}: %{error}"
+  ja: セッションファイル %{path} を読み込めませんでした：%{error}
 host.session_file.unsupported_protocol:
   zh-CN: 会话文件 %{path} 的协议是 %{protocol}，只支持 SSH。
   en: The session file %{path} uses %{protocol}. Only SSH is supported.
+  ja: セッションファイル %{path} のプロトコルは %{protocol} です。対応しているのは SSH だけです。
 host.session_file.no_address:
   zh-CN: 会话文件 %{path} 里没有地址。
   en: The session file %{path} has no address.
+  ja: セッションファイル %{path} にアドレスがありません。
 host.session_file.invalid_port:
   zh-CN: 会话文件 %{path} 里的端口无效。
   en: The port in the session file %{path} isn’t valid.
+  ja: セッションファイル %{path} のポートが無効です。
 host.session_file.no_user:
   zh-CN: 会话文件 %{path} 里没有用户名。
   en: The session file %{path} has no username.
+  ja: セッションファイル %{path} にユーザー名がありません。
 
 # 本地数据库: a change that stands in memory but is not on disk.
 host.store.not_saved.new_host:
   zh-CN: 新建主机未能保存到本地数据库：%{error}
   en: "Couldn’t save the new host to the local database: %{error}"
+  ja: 新しいホストをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_host:
   zh-CN: 保存主机未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s changes to the local database: %{error}"
+  ja: ホストの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_host:
   zh-CN: 删除主机未能保存到本地数据库：%{error}
   en: "Couldn’t delete the host from the local database: %{error}"
+  ja: ホストの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.duplicate_host:
   zh-CN: 复制主机未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s copy to the local database: %{error}"
+  ja: ホストの複製をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.host_order:
   zh-CN: 保存主机顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the order of the hosts to the local database: %{error}"
+  ja: ホストの順序をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_group:
   zh-CN: 新建分组未能保存到本地数据库：%{error}
   en: "Couldn’t save the new group to the local database: %{error}"
+  ja: 新しいグループをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_group:
   zh-CN: 保存分组未能保存到本地数据库：%{error}
   en: "Couldn’t save the group’s changes to the local database: %{error}"
+  ja: グループの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.add_bookmark:
   zh-CN: 添加书签未能保存到本地数据库：%{error}
   en: "Couldn’t save the new bookmark to the local database: %{error}"
+  ja: ブックマークの追加をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_bookmark:
   zh-CN: 删除书签未能保存到本地数据库：%{error}
   en: "Couldn’t delete the bookmark from the local database: %{error}"
+  ja: ブックマークの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.bookmark_order:
   zh-CN: 调整书签顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the order of the bookmarks to the local database: %{error}"
+  ja: ブックマークの順序をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_forward:
   zh-CN: 新建端口转发未能保存到本地数据库：%{error}
   en: "Couldn’t save the new port forward to the local database: %{error}"
+  ja: 新しいポートフォワーディングをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_forward:
   zh-CN: 保存端口转发未能保存到本地数据库：%{error}
   en: "Couldn’t save the port forward’s changes to the local database: %{error}"
+  ja: ポートフォワーディングの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_forward:
   zh-CN: 删除端口转发未能保存到本地数据库：%{error}
   en: "Couldn’t delete the port forward from the local database: %{error}"
+  ja: ポートフォワーディングの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_credential:
   zh-CN: 新建凭据未能保存到本地数据库：%{error}
   en: "Couldn’t save the new credential to the local database: %{error}"
+  ja: 新しい認証情報をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_credential:
   zh-CN: 保存凭据未能保存到本地数据库：%{error}
   en: "Couldn’t save the credential’s changes to the local database: %{error}"
+  ja: 認証情報の変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_credential:
   zh-CN: 删除凭据未能保存到本地数据库：%{error}
   en: "Couldn’t delete the credential from the local database: %{error}"
+  ja: 認証情報の削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.group_expanded:
   zh-CN: 保存分组展开状态未能保存到本地数据库：%{error}
   en: "Couldn’t save whether the group is expanded to the local database: %{error}"
+  ja: グループの展開状態をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.all_groups_expanded:
   zh-CN: 保存所有分组展开状态未能保存到本地数据库：%{error}
   en: "Couldn’t save whether the groups are expanded to the local database: %{error}"
+  ja: すべてのグループの展開状態をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.move_node:
   zh-CN: 调整主机顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the rearranged host list to the local database: %{error}"
+  ja: ホストの並べ替えをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_group:
   zh-CN: 删除分组未能保存到本地数据库：%{error}
   en: "Couldn’t delete the group from the local database: %{error}"
+  ja: グループの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.recent:
   zh-CN: 记录最近连接未能保存到本地数据库：%{error}
   en: "Couldn’t save the recent connections to the local database: %{error}"
+  ja: 最近の接続をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.host_os:
   zh-CN: 记录主机系统未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s operating system to the local database: %{error}"
+  ja: ホストの OS をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.sidebar_tool:
   zh-CN: 记录主机的右侧栏未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s right sidebar to the local database: %{error}"
+  ja: ホストの右サイドバーの状態をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.directory_follow:
   zh-CN: 主机的「目录跟随」开关未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s Follow switch to the local database: %{error}"
+  ja: ホストの「フォルダー追従」のオン/オフをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.sync_browsing:
   zh-CN: 主机的「同步浏览」开关未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s Sync browsing switch to the local database: %{error}"
+  ja: ホストの「同期ブラウズ」のオン/オフをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.history_file:
   zh-CN: 主机的历史命令文件未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s history file to the local database: %{error}"
+  ja: ホストのコマンド履歴ファイルをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.legacy_server:
   zh-CN: 这个地址「允许旧算法」未能保存到本地数据库，下次连接还要再允许一次：%{error}
   en: "Couldn’t save “Allow old algorithms” for this address to the local database, so it’s needed again next time: %{error}"
+  ja: このアドレスの「古いアルゴリズムを許可」をローカルデータベースに保存できなかったため、次回の接続でもう一度許可する必要があります：%{error}
 host.store.not_saved.new_snippet:
   zh-CN: 新建命令片段未能保存到本地数据库：%{error}
   en: "Couldn’t save the new snippet to the local database: %{error}"
+  ja: 新しいスニペットをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_snippet:
   zh-CN: 保存命令片段未能保存到本地数据库：%{error}
   en: "Couldn’t save the snippet’s changes to the local database: %{error}"
+  ja: スニペットの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_snippet:
   zh-CN: 删除命令片段未能保存到本地数据库：%{error}
   en: "Couldn’t delete the snippet from the local database: %{error}"
+  ja: スニペットの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_snippet_category:
   zh-CN: 新建片段分类未能保存到本地数据库：%{error}
   en: "Couldn’t save the new snippet category to the local database: %{error}"
+  ja: 新しいスニペットのカテゴリをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_snippet_category:
   zh-CN: 保存片段分类未能保存到本地数据库：%{error}
   en: "Couldn’t save the snippet category’s changes to the local database: %{error}"
+  ja: スニペットのカテゴリの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_snippet_category:
   zh-CN: 删除片段分类未能保存到本地数据库：%{error}
   en: "Couldn’t delete the snippet category from the local database: %{error}"
+  ja: スニペットのカテゴリの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_ai_provider:
   zh-CN: 新建模型服务未能保存到本地数据库：%{error}
   en: "Couldn’t save the new model service to the local database: %{error}"
+  ja: 新しいモデルプロバイダーをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_ai_provider:
   zh-CN: 修改模型服务未能保存到本地数据库：%{error}
   en: "Couldn’t save the model service to the local database: %{error}"
+  ja: モデルプロバイダーの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_ai_provider:
   zh-CN: 删除模型服务未能保存到本地数据库：%{error}
   en: "Couldn’t delete the model service from the local database: %{error}"
+  ja: モデルプロバイダーの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.move_snippet_node:
   zh-CN: 调整片段顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the rearranged snippet list to the local database: %{error}"
+  ja: スニペットの並べ替えをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.batch:
   zh-CN: 这批改动未能保存到本地数据库：%{error}
   en: "Couldn’t save these changes to the local database: %{error}"
+  ja: これらの変更をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_terminal_group:
   zh-CN: 新建分组未能保存到本地数据库：%{error}
   en: "Couldn’t save the new group to the local database: %{error}"
+  ja: 新しいグループをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_terminal_group:
   zh-CN: 重命名分组未能保存到本地数据库：%{error}
   en: "Couldn’t save the group’s new name to the local database: %{error}"
+  ja: グループの新しい名前をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_terminal_group:
   zh-CN: 删除分组未能保存到本地数据库：%{error}
   en: "Couldn’t delete the group from the local database: %{error}"
+  ja: グループの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.new_saved_terminal:
   zh-CN: 新建的本地终端未能保存到本地数据库：%{error}
   en: "Couldn’t save the new local terminal to the local database: %{error}"
+  ja: 新しいローカルターミナルをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.save_saved_terminal:
   zh-CN: 本地终端的名称或所在文件夹未能保存到本地数据库：%{error}
   en: "Couldn’t save the local terminal’s name or folder to the local database: %{error}"
+  ja: ローカルターミナルの名前またはフォルダーをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.delete_saved_terminal:
   zh-CN: 删除本地终端未能保存到本地数据库：%{error}
   en: "Couldn’t delete the local terminal from the local database: %{error}"
+  ja: ローカルターミナルの削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.move_terminal_node:
   zh-CN: 项目的新顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the new order of Projects to the local database: %{error}"
+  ja: プロジェクトの新しい順序をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.saved_terminal_tabs:
   zh-CN: 打开的本地终端未能保存到本地数据库，下次启动不会恢复：%{error}
   en: "Couldn’t save the open local terminals to the local database, so the next launch won’t reopen them: %{error}"
+  ja: 開いているローカルターミナルをローカルデータベースに保存できなかったため、次回の起動時には復元されません：%{error}
 
 # A new terminal of 项目 kept at the top, numbered: 「终端 1」.
 host.saved_terminal.name:
   zh-CN: 终端
   en: Terminal
+  ja: ターミナル
 
 host.store.copy_name:
   zh-CN: "%{name} 副本"
   en: "%{name} copy"
+  ja: "%{name} のコピー"
 host.store.no_key_dir:
   zh-CN: 没有可以保存私钥的目录
   en: There’s no folder to keep private keys in
+  ja: 秘密鍵を保存できるフォルダーがありません
 host.store.key_unreadable:
   zh-CN: 读不出这个私钥文件，或它太大，不像私钥
   en: Couldn’t read the key file, or it’s too large to be a key
+  ja: この秘密鍵ファイルを読み込めないか、秘密鍵にしては大きすぎます
 host.store.key_not_deleted:
   zh-CN: ShellRS 保存的私钥未能删除：%{error}
   en: "Couldn’t delete a private key ShellRS keeps: %{error}"
+  ja: ShellRS が保管している秘密鍵を削除できませんでした：%{error}
 
 host.store.sync.not_saved:
   zh-CN: 同步来的改动未能保存，这一轮没有应用：%{error}
   en: "Couldn’t save what sync brought, so none of it was applied: %{error}"
+  ja: 同期で受け取った変更を保存できなかったため、今回は何も適用していません：%{error}
 host.store.sync.secret_not_saved:
   zh-CN: 同步来的密码或私钥未能保存到这台设备：%{error}
   en: "Couldn’t keep a synced password or key on this device: %{error}"
+  ja: 同期で受け取ったパスワードまたは秘密鍵をこのデバイスに保存できませんでした：%{error}
 host.store.sync.state_not_saved:
   zh-CN: 同步状态未能保存：%{error}
   en: "Couldn’t save the sync state: %{error}"
+  ja: 同期の状態を保存できませんでした：%{error}
 
 host.store.secret.password_write:
   zh-CN: 密码未能写入系统钥匙串：%{error}
   en: "Couldn’t save the password to the system keychain: %{error}"
+  ja: パスワードをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.password_delete:
   zh-CN: 密码未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the password from the system keychain: %{error}"
+  ja: パスワードをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.passphrase_write:
   zh-CN: 私钥口令未能写入系统钥匙串：%{error}
   en: "Couldn’t save the private key’s passphrase to the system keychain: %{error}"
+  ja: 秘密鍵のパスフレーズをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.passphrase_delete:
   zh-CN: 私钥口令未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the private key’s passphrase from the system keychain: %{error}"
+  ja: 秘密鍵のパスフレーズをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.credential_write:
   zh-CN: 凭据的密码未能写入系统钥匙串：%{error}
   en: "Couldn’t save the credential’s password to the system keychain: %{error}"
+  ja: 認証情報のパスワードをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.credential_delete:
   zh-CN: 凭据的密码未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the credential’s password from the system keychain: %{error}"
+  ja: 認証情報のパスワードをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.proxy_write:
   zh-CN: 代理的密码未能写入系统钥匙串：%{error}
   en: "Couldn’t save the proxy’s password to the system keychain: %{error}"
+  ja: プロキシのパスワードをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.proxy_delete:
   zh-CN: 代理的密码未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the proxy’s password from the system keychain: %{error}"
+  ja: プロキシのパスワードをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.totp_write:
   zh-CN: 动态验证码的密钥未能写入系统钥匙串：%{error}
   en: "Couldn’t save the OTP secret to the system keychain: %{error}"
+  ja: OTP シークレットをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.totp_delete:
   zh-CN: 动态验证码的密钥未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the OTP secret from the system keychain: %{error}"
+  ja: OTP シークレットをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.login_rule_write:
   zh-CN: 登录后执行的命令里的密码未能写入系统钥匙串：%{error}
   en: "Couldn’t save the password in Commands after login to the system keychain: %{error}"
+  ja: 「ログイン後のコマンド」のパスワードをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.login_rule_delete:
   zh-CN: 登录后执行的命令里的密码未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the password in Commands after login from the system keychain: %{error}"
+  ja: 「ログイン後のコマンド」のパスワードをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.ai_key_write:
   zh-CN: 模型服务的 API Key 未能写入系统钥匙串：%{error}
   en: "Couldn’t save the model service’s API key to the system keychain: %{error}"
+  ja: モデルプロバイダーの API キーをシステムのキーチェーンに保存できませんでした：%{error}
 host.store.secret.ai_key_delete:
   zh-CN: 模型服务的 API Key 未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the model service’s API key from the system keychain: %{error}"
+  ja: モデルプロバイダーの API キーをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.temporary:
   zh-CN: 这次连接的密码未能记下：%{error}
   en: "Couldn’t keep the password for this connection: %{error}"
+  ja: この接続のパスワードを記憶できませんでした：%{error}
 
 host.store.secret.sync_keyring:
   zh-CN: 同步的密钥未能在钥匙串里更新：%{error}
   en: "Couldn’t update the sync keys in the keychain: %{error}"
+  ja: 同期用の鍵をキーチェーンで更新できませんでした：%{error}
 
 # 导入主机: the dialog that adds the hosts ~/.ssh/config or known_hosts names.
 host.import.key_not_copied:
   zh-CN: 私钥未能复制到 ShellRS 保存私钥的目录，凭据仍用原文件：%{error}
   en: "Couldn’t copy a key to the folder ShellRS keeps keys in, so its credential uses the file where it is: %{error}"
+  ja: 秘密鍵を ShellRS の秘密鍵フォルダーにコピーできなかったため、認証情報は元のファイルを使います：%{error}
 host.import.title.ssh_config:
   zh-CN: 从 ~/.ssh/config 导入
   en: Import from ~/.ssh/config
+  ja: ~/.ssh/config からインポート
 host.import.title.known_hosts:
   zh-CN: 从 ~/.ssh/known_hosts 导入
   en: Import from ~/.ssh/known_hosts
+  ja: ~/.ssh/known_hosts からインポート
 host.import.title.tabby:
   zh-CN: 从 Tabby 导入
   en: Import from Tabby
+  ja: Tabby からインポート
 host.import.title.xshell:
   zh-CN: 从 Xshell 导入
   en: Import from Xshell
+  ja: Xshell からインポート
 host.import.title.mobaxterm:
   zh-CN: 从 MobaXterm 导入
   en: Import from MobaXterm
+  ja: MobaXterm からインポート
 host.import.title.securecrt:
   zh-CN: 从 SecureCRT 导入
   en: Import from SecureCRT
+  ja: SecureCRT からインポート
 host.import.note.ssh_config:
   zh-CN: 列出 Host 行里写明名称的主机，通配符条目里的设置会带上。ProxyCommand 照样导入；ProxyJump 不导入，这些主机按直接连接导入；Match 块不读。
   en: Lists the hosts named on Host lines, with the settings of the wildcard entries that match them. ProxyCommand is imported; ProxyJump isn’t, so those hosts connect directly. Match blocks are skipped.
+  ja: Host 行で名前を指定しているホストを一覧表示します。一致するワイルドカードのエントリの設定も反映します。ProxyCommand はインポートしますが、ProxyJump はインポートしないため、それらのホストは直接接続になります。Match ブロックは読み込みません。
 host.import.note.known_hosts:
   zh-CN: 列出连接过的主机。known_hosts 里没有用户名，都填 root。
   en: Lists the hosts you’ve connected to. known_hosts has no usernames, so each one is set to root.
+  ja: 接続したことのあるホストを一覧表示します。known_hosts にはユーザー名がないため、すべて root にします。
 host.import.note.tabby:
   zh-CN: 列出 Tabby 配置文件里的 SSH 和 Telnet 配置，连同分组、私钥文件和代理命令。密码存在 Tabby 的密码库或系统钥匙串里，读不到，连接时再输入；跳板不导入。
   en: Lists the SSH and Telnet profiles in Tabby’s config file, with their groups, key files and proxy commands. Passwords are in Tabby’s vault or the system keychain and can’t be read, so you enter them when connecting. Jump hosts aren’t imported.
+  ja: Tabby の設定ファイルにある SSH と Telnet のプロファイルを、グループ、秘密鍵ファイル、プロキシコマンドとともに一覧表示します。パスワードは Tabby の保管庫またはシステムのキーチェーンにあって読み取れないため、接続時に入力してください。踏み台はインポートしません。
 host.import.note.xshell:
   zh-CN: 列出会话文件夹里的 SSH 和 Telnet 会话（.xsh），子文件夹是分组。Xshell 加密保存的密码和它自己的用户密钥读不到，连接时再输入密码，或改用凭据。
   en: Lists the SSH and Telnet sessions (.xsh) in the sessions folder, with its subfolders as groups. Xshell’s encrypted passwords and its own user keys can’t be read, so you enter passwords when connecting, or choose a credential.
+  ja: セッションフォルダーにある SSH と Telnet のセッション（.xsh）を一覧表示します。サブフォルダーはグループになります。Xshell が暗号化して保存しているパスワードと Xshell 独自のユーザー鍵は読み取れないため、接続時にパスワードを入力するか、認証情報を使ってください。
 host.import.note.mobaxterm:
   zh-CN: 列出 MobaXterm.ini 或导出的 .mxtsessions 里的 SSH 和 Telnet 会话，文件夹是分组。密码在 MobaXterm 加密的密码库里，读不到，连接时再输入。
   en: Lists the SSH and Telnet sessions in MobaXterm.ini or an exported .mxtsessions file, with their folders as groups. Passwords are in MobaXterm’s encrypted store and can’t be read, so you enter them when connecting.
+  ja: MobaXterm.ini またはエクスポートした .mxtsessions にある SSH と Telnet のセッションを一覧表示します。フォルダーはグループになります。パスワードは MobaXterm の暗号化された保管庫にあって読み取れないため、接続時に入力してください。
 host.import.note.securecrt:
   zh-CN: 列出会话文件夹里的 SSH 和 Telnet 会话，子文件夹是分组，连同私钥文件。SecureCRT 加密保存的密码读不到，连接时再输入。
   en: Lists the SSH and Telnet sessions in the sessions folder, with its subfolders as groups and their key files. SecureCRT’s encrypted passwords can’t be read, so you enter them when connecting.
+  ja: セッションフォルダーにある SSH と Telnet のセッションを、秘密鍵ファイルとともに一覧表示します。サブフォルダーはグループになります。SecureCRT が暗号化して保存しているパスワードは読み取れないため、接続時に入力してください。
 host.import.note.hashed.one:
   en: "%{count} hashed entry can’t be read."
 host.import.note.hashed.other:
   zh-CN: 另有 %{count} 条经过哈希的记录，读不出地址。
   en: "%{count} hashed entries can’t be read."
+  ja: ほかに、ハッシュ化されていてアドレスを読み取れないエントリが %{count} 件あります。
 host.import.source:
   zh-CN: 来源：%{path}
   en: "Source: %{path}"
+  ja: 読み込み元：%{path}
 host.import.choose_file:
   zh-CN: 选择文件…
   en: Choose file…
+  ja: ファイルを選択…
 host.import.choose_folder:
   zh-CN: 选择文件夹…
   en: Choose folder…
+  ja: フォルダーを選択…
 host.import.choose_prompt.ssh_config:
   zh-CN: 选择 OpenSSH 配置文件
   en: Choose an OpenSSH config file
+  ja: OpenSSH の設定ファイルを選択
 host.import.choose_prompt.known_hosts:
   zh-CN: 选择 known_hosts 文件
   en: Choose a known_hosts file
+  ja: known_hosts ファイルを選択
 host.import.choose_prompt.tabby:
   zh-CN: 选择 Tabby 的配置文件（config.yaml）
   en: Choose Tabby’s config file (config.yaml)
+  ja: Tabby の設定ファイル（config.yaml）を選択
 host.import.choose_prompt.xshell:
   zh-CN: 选择 Xshell 的会话文件夹（Sessions）
   en: Choose Xshell’s sessions folder (Sessions)
+  ja: Xshell のセッションフォルダー（Sessions）を選択
 host.import.choose_prompt.mobaxterm:
   zh-CN: 选择 MobaXterm.ini 或导出的会话文件（.mxtsessions）
   en: Choose MobaXterm.ini or an exported sessions file (.mxtsessions)
+  ja: MobaXterm.ini またはエクスポートしたセッションファイル（.mxtsessions）を選択
 host.import.choose_prompt.securecrt:
   zh-CN: 选择 SecureCRT 的会话文件夹（Sessions）
   en: Choose SecureCRT’s sessions folder (Sessions)
+  ja: SecureCRT のセッションフォルダー（Sessions）を選択
 host.import.count.found.one:
   en: "%{count} host"
 host.import.count.found.other:
   zh-CN: 共 %{count} 台
   en: "%{count} hosts"
+  ja: 全 %{count} 台
 host.import.count.existing.one:
   en: "%{count} already saved"
 host.import.count.existing.other:
   zh-CN: "%{count} 台已存在"
   en: "%{count} already saved"
+  ja: 既存 %{count} 台
 host.import.count.selected.one:
   en: "%{count} selected"
 host.import.count.selected.other:
   zh-CN: 已选 %{count} 台
   en: "%{count} selected"
+  ja: "%{count} 台を選択中"
 host.import.select_all:
   zh-CN: 全选
   en: Select all
+  ja: すべて選択
 host.import.column.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 host.import.column.group:
   zh-CN: 分组
   en: Group
+  ja: グループ
 host.import.column.address:
   zh-CN: 地址
   en: Address
+  ja: アドレス
 host.import.column.port:
   zh-CN: 端口
   en: Port
+  ja: ポート
 host.import.column.user:
   zh-CN: 用户名
   en: Username
+  ja: ユーザー名
 host.import.column.auth:
   zh-CN: 认证
   en: Authentication
+  ja: 認証
 host.import.column.status:
   zh-CN: 状态
   en: Status
+  ja: 状態
 host.import.group_placeholder:
   zh-CN: 例如 生产/华东
   en: e.g. Production/East
+  ja: 例：本番/東日本
 host.import.auth.new_key:
   zh-CN: "%{name}（新建凭据）"
   en: "%{name} (new credential)"
+  ja: "%{name}（新しい認証情報）"
 host.import.user_from_credential:
   zh-CN: 用户名取自所选凭据
   en: The username comes from the chosen credential
+  ja: ユーザー名は選択した認証情報のものを使います
 host.import.existing:
   zh-CN: 已存在
   en: Saved
+  ja: 既存
 host.import.new:
   zh-CN: 新增
   en: New
+  ja: 新規
 host.import.loading:
   zh-CN: 正在读取…
   en: Loading…
+  ja: 読み込み中…
 host.import.missing:
   zh-CN: 找不到 %{path}
   en: "%{path} doesn’t exist"
+  ja: "%{path} が見つかりません"
 host.import.failed:
   zh-CN: 读取失败：%{error}
   en: "Couldn’t read the file: %{error}"
+  ja: 読み込めませんでした：%{error}
 host.import.empty.ssh_config:
   zh-CN: 这个文件里没有写明名称的 Host
   en: This file names no hosts
+  ja: このファイルには名前を指定した Host がありません
 host.import.empty.tabby:
   zh-CN: 这个配置文件里没有 SSH 或 Telnet 配置
   en: This config file has no SSH or Telnet profiles
+  ja: この設定ファイルには SSH または Telnet のプロファイルがありません
 host.import.empty.xshell:
   zh-CN: 这个文件夹里没有 SSH 或 Telnet 会话
   en: This folder has no SSH or Telnet sessions
+  ja: このフォルダーには SSH または Telnet のセッションがありません
 host.import.empty.mobaxterm:
   zh-CN: 这个文件里没有 SSH 或 Telnet 会话
   en: This file has no SSH or Telnet sessions
+  ja: このファイルには SSH または Telnet のセッションがありません
 host.import.empty.securecrt:
   zh-CN: 这个文件夹里没有 SSH 或 Telnet 会话
   en: This folder has no SSH or Telnet sessions
+  ja: このフォルダーには SSH または Telnet のセッションがありません
 host.import.empty.known_hosts:
   zh-CN: 这个文件里没有读得出的主机
   en: This file has no readable hosts
+  ja: このファイルには読み取れるホストがありません
 host.import.commit.one:
   en: Import %{count} host
 host.import.commit.other:
   zh-CN: 导入 %{count} 台主机
   en: Import %{count} hosts
+  ja: "%{count} 台のホストをインポート"
 host.import.error.group_empty_level:
   zh-CN: 「%{name}」的分组「%{path}」里有空的一级
   en: "The group “%{path}” for “%{name}” has an empty level."
+  ja: 「%{name}」のグループ「%{path}」に空の階層があります
 host.import.error.group_ambiguous:
   zh-CN: 「%{name}」的分组：有 %{count} 个分组的路径都是「%{path}」，先给它们改名
   en: "%{count} groups have the path “%{path}”, given for “%{name}”. Rename them first."
+  ja: 「%{name}」のグループ：パスが「%{path}」のグループが %{count} 個あります。先に名前を変更してください
 host.import.error.host:
   zh-CN: 「%{name}」：%{error}
   en: "“%{name}”: %{error}"
+  ja: 「%{name}」：%{error}
 host.import.done.one:
   en: Imported %{count} host
 host.import.done.other:
   zh-CN: 已导入 %{count} 台主机
   en: Imported %{count} hosts
+  ja: "%{count} 台のホストをインポートしました"
 host.import.new_credentials.one:
   en: Added %{count} key credential.
 host.import.new_credentials.other:
   zh-CN: 新建了 %{count} 个密钥凭据。
   en: Added %{count} key credentials.
+  ja: 鍵の認証情報を %{count} 件作成しました。

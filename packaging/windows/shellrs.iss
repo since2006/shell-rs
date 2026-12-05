@@ -46,7 +46,8 @@ UninstallDisplayName=ShellRS
 ; making the setup fail on files in use.
 CloseApplications=yes
 ; The setup speaks the language Windows shows, without asking: Simplified
-; Chinese on a Chinese Windows, English on any other, as ShellRS itself.
+; Chinese on a Chinese Windows, Japanese on a Japanese one, English on any
+; other, as ShellRS itself.
 ShowLanguageDialog=no
 ; Not the language of the copy it replaces: up to 0.1.9-beta.1 every setup
 ; was English, which would otherwise stay with each installed copy.
@@ -62,6 +63,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 ; Files/Languages/Unofficial/ChineseSimplified.isl at is-6_7_1, the version
 ; on the windows-2025 runner. Update it with Inno Setup.
 Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
+; One of the translations Inno Setup installs.
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

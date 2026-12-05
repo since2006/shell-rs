@@ -5,121 +5,159 @@ _version: 2
 snippets.panel.search:
   zh-CN: 搜索名称或命令
   en: Search names and commands
+  ja: 名前またはコマンドを検索
 snippets.panel.count.one:
   en: "%{count} snippet"
 snippets.panel.count.other:
   zh-CN: 共 %{count} 个片段
   en: "%{count} snippets"
+  ja: "%{count} 件のスニペット"
 snippets.panel.categories.one:
   en: "%{count} category"
 snippets.panel.categories.other:
   zh-CN: "%{count} 个分类"
   en: "%{count} categories"
+  ja: "%{count} 個のカテゴリ"
 snippets.panel.new_snippet:
   zh-CN: 新建片段
   en: New snippet
+  ja: 新しいスニペット
 snippets.panel.new_category:
   zh-CN: 新建分类
   en: New category
+  ja: 新しいカテゴリ
 snippets.panel.empty:
   zh-CN: 还没有命令片段
   en: No snippets yet
+  ja: スニペットはまだありません
 snippets.panel.empty_description:
   zh-CN: 把常用的命令存成片段，点一下就输入到当前终端。
   en: Save the commands you use often as snippets, then type one into the terminal with a click.
+  ja: よく使うコマンドをスニペットとして保存すると、クリックするだけで現在のターミナルに入力できます。
 snippets.panel.no_match:
   zh-CN: 没有符合条件的片段
   en: No matching snippets
+  ja: 条件に一致するスニペットがありません
 snippets.card.runs_on_click:
   zh-CN: 点击时自动执行
   en: Runs on click
+  ja: クリック時に自動実行
 
 snippets.menu.new_snippet:
   zh-CN: 新建片段…
   en: New snippet…
+  ja: 新しいスニペット…
 snippets.menu.new_category:
   zh-CN: 新建分类…
   en: New category…
+  ja: 新しいカテゴリ…
 snippets.menu.new_subcategory:
   zh-CN: 新建子分类…
   en: New subcategory…
+  ja: 新しいサブカテゴリ…
 snippets.menu.rename_category:
   zh-CN: 重命名分类…
   en: Rename category…
+  ja: カテゴリの名前を変更…
 snippets.menu.delete_category:
   zh-CN: 删除分类…
   en: Delete category…
+  ja: カテゴリを削除…
 snippets.menu.copy:
   zh-CN: 复制命令
   en: Copy command
+  ja: コマンドをコピー
 snippets.menu.edit:
   zh-CN: 编辑…
   en: Edit…
+  ja: 編集…
 snippets.menu.delete:
   zh-CN: 删除…
   en: Delete…
+  ja: 削除…
 
 snippets.dialog.new_title:
   zh-CN: 新建命令片段
   en: New snippet
+  ja: 新しいスニペット
 snippets.dialog.edit_title:
   zh-CN: 编辑命令片段
   en: Edit snippet
+  ja: スニペットを編集
 snippets.dialog.create:
   zh-CN: 创建
   en: Create
+  ja: 作成
 snippets.dialog.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 snippets.dialog.name_placeholder:
   zh-CN: 例如 查看容器
   en: e.g. List containers
+  ja: 例：コンテナーの一覧
 snippets.dialog.category:
   zh-CN: 分类
   en: Category
+  ja: カテゴリ
 snippets.dialog.no_category:
   zh-CN: （无分类）
   en: (No category)
+  ja: （カテゴリなし）
 snippets.dialog.command:
   zh-CN: 命令
   en: Command
+  ja: コマンド
 snippets.dialog.command_placeholder:
   zh-CN: 例如 docker ps -a
   en: e.g. docker ps -a
+  ja: 例：docker ps -a
 snippets.dialog.command_description:
   zh-CN: 可以有多行。
   en: It can span several lines.
+  ja: 複数行で入力できます。
 snippets.dialog.run_on_click:
   zh-CN: 点击时自动执行
   en: Run on click
+  ja: クリック時に自動実行
 snippets.dialog.run_on_click_description:
   zh-CN: 启用后将自动执行命令，否则只将内容填入终端
   en: A click runs the command; otherwise it’s only typed into the terminal
+  ja: 有効にするとコマンドを自動で実行し、無効にするとターミナルに入力するだけです
 
 snippets.category.new_title:
   zh-CN: 新建分类
   en: New category
+  ja: 新しいカテゴリ
 snippets.category.rename_title:
   zh-CN: 重命名分类
   en: Rename category
+  ja: カテゴリの名前を変更
 snippets.category.name:
   zh-CN: 名称
   en: Name
+  ja: 名前
 snippets.category.name_placeholder:
   zh-CN: 例如 Docker
   en: e.g. Docker
+  ja: 例：Docker
 snippets.category.parent:
   zh-CN: 上级分类
   en: Parent category
+  ja: 親カテゴリ
 snippets.category.top_level:
   zh-CN: （顶层）
   en: (Top level)
+  ja: （最上位）
 snippets.category.name_missing:
   zh-CN: 请输入分类名称
   en: Enter a category name
+  ja: カテゴリ名を入力してください
 snippets.category.name_taken:
   zh-CN: 同一层级下已有同名分类
   en: A category with this name is already at this level
+  ja: 同じ階層に同じ名前のカテゴリがすでにあります
 snippets.category.into_itself:
   zh-CN: 无法把分类移动到它自己的下级
   en: A category can’t move into one of its own subcategories
+  ja: カテゴリをそのサブカテゴリに移動することはできません

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目是什么
 
-ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH 主机管理工具，基于 `gpui-kit` 0.12.0（GPUI + gpui-base + gpui-component）。界面有简体中文和英文（中文是源语言），标识符用英文。功能说明见使用手册 `docs/manual/zh/` / `docs/manual/en/`（一章一个文件，就是官网 shellrs.com/docs，写法见 `docs/manual/README.md`）；开源首页 `README.md`（英文）/ `README.zh-CN.md`；截图在 `docs/screenshots/`。
+ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH 主机管理工具，基于 `gpui-kit` 0.12.0（GPUI + gpui-base + gpui-component）。界面有简体中文、英文和日文（中文是源语言），标识符用英文。功能说明见使用手册 `docs/manual/zh/` / `docs/manual/en/` / `docs/manual/ja/`（一章一个文件，就是官网 shellrs.com/docs，写法见 `docs/manual/README.md`）；开源首页 `README.md`（英文）/ `README.zh-CN.md`；截图在 `docs/screenshots/`。
 
 - **术语**：保存的一项叫「主机」（量词「台」），代码里叫 host（`Host`、`HostStore`、`hosts` 表）；以前叫「会话」/ `Session`，别再用。IP / 域名字段叫「地址」。SSH 协议层的 session 照旧叫 session。
 - **两种不保存的连接**：「外部连接」是堡垒机用 `ssh://` / `-url` / `sftp://` / 不带 scheme 的 WinSCP 地址 / Xshell 会话文件（`.xsh`）拉起 ShellRS，只开一个标签；「临时连接」从标题栏打开，功能齐全。代码里统称 temporary。
@@ -16,7 +16,7 @@ ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH �
 
 用户定过的事，不要改回去。细节以使用手册和代码为准。
 
-- **界面语言**：跟随系统（默认）/ 简体中文 / English，即时生效；用 gpui-kit 自带的 `rust-i18n`。
+- **界面语言**：跟随系统（默认）/ 简体中文 / English / 日本語，即时生效；用 gpui-kit 自带的 `rust-i18n`。跟随系统时系统语言是中文用简体中文、日语用日语，其他都用英文。日语（2026-12，用户定的：Aptabase 里日本是第三大用户群体）界面、手册、安装程序（Inno Setup 自带的 `Japanese.isl`）、macOS 的 `ja.lproj` 都有；AI 助手照界面语言用日语回答；更新日志链官网的 `/ja/changelog`（内容仍是英文）。
 - **SFTP**：Dock 标签，每次打开新开一个、各自连接；操作对标 WinSCP Commander，本地、远程两侧对称，本地删除进废纸篓。传输在标签底部的队列里排队，不弹前台进度框；小文件按 WinSCP 并行传，共用标签那条 SFTP 会话（不另登录，堡垒机上也能用）。文件图标默认彩色，设置里可换单色。「查找文件」只在远程侧，规则同 WinSCP，是单独的非模态窗口。远程一侧按 ⌘V / Ctrl+V（非 macOS 另有 Shift+Insert）或右键空白处「粘贴」，把在资源管理器、访达、IDE 里复制的文件上传到当前目录，同拖放（issue #129，用户定的）；本机一侧不做粘贴。本地、远程两侧可在「设置 › SFTP › 文件列表 › 左右分栏顺序」里对调（issue #61，PR #167 及其后续），同 WinSCP 的 Swap panels：已打开的标签立即整块换边、各自保持宽度，传输队列和右侧栏「文件」不动。传输状态（issue #133，PR #166 及其后续）：传输队列顶部栏和 SFTP 标签标题后面各显示一份，「正在传输」（排队等着的也算）/「已停止」（队首停了，或断开连接后排队的在等重连）/ 全部结束后这一轮的「传输完成」或「部分失败」（一轮是队列空闲后加进来的批次，以前几轮的失败不算）；标签上的结果看过就消失（结束时焦点在这个标签里，或之后焦点回来），顶部栏留到「清除已完成」或下一轮；标签上的图标有提示。Windows 快捷方式（`.lnk`）在本机一侧当链接（issue #144，用户定的）：指向文件夹的双击进入目标文件夹，指向文件的编辑、预览打开目标文件；删除、重命名、上传作用于快捷方式本身。「同步浏览」（issue #61，用户定的）同 WinSCP 的 synchronized browsing：一侧进子目录、上级、根目录、后退前进、点上面某一级，另一侧做同样的相对移动（按共同上级算，`explorer/sync_browsing.rs`），「主目录」两侧各回各的；书签、「打开目录」里输入的、「目录列表」的其他位置、Windows 快捷方式、只共用根目录的跳转都只动这一侧；另一侧没有对应文件夹就问「创建」（连上级一起建，SSH 核心的 `CreateDirectories`）或关闭，跟不过去就自动关闭并通知；开关在两侧导航工具栏「前进」后面和标签右键菜单，按主机记住（主机表的 `sync_browsing`，不同步），快捷键默认不设（WinSCP 的 Ctrl+Alt+B 在这里是右侧栏）。书签绑定本地和远程目录（WinSCP 的 Location Profiles，#61 的另一半）还没做。暂不做目录同步、过滤、目录树。
 - **标签各自记着打开时的主机**（同 Xshell、SecureCRT）：编辑、删除主机或分组都不碰已打开的标签（不重连、不改标题、不关）；没有主机级的连接状态，状态栏显示当前标签自己的连接。
 - **询问后输入的密码按标签记**（issue #156，同 Xshell）：主机没存密码（或存的被拒）时，连接询问、输入后服务器接受的密码（私钥口令也一样）只记在这个标签的内存里（`RememberedSecrets`），不进钥匙串；这个标签重新连接、复制会话、从它打开 SFTP（终端标签的按钮和菜单、⌘⇧S，SFTP 标签的「SFTP」按钮和菜单）时不再问，新标签拿一份副本、之后各记各的。从主机列表新开的连接照旧问；被拒的、键盘交互里像验证码的回答不记。
@@ -123,33 +123,37 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - **登录快照在 UI 线程解析**：工作线程拿到的是查好凭据和跳板的 `HostLogin`，不读 store。
 - **对外只给 `PublicId`**，不给内部 id。
 - **改表**：升 `SCHEMA_VERSION`、加一步迁移和「旧库升级后与新库比对」的测试；表都是 `STRICT`；库只往前升，迁移前先备份。推到 main 的迁移步骤就当已发布、不再改（开发版的库已经跑过它），没发版也一样，再加列另起一步。
-- **发布后不能改的标识**：更新清单地址和平台 key、开始页推荐的清单地址和字段名、统计计数的键和安装类型、凭据的 `keychain_id`、同步密钥和同步位置登录密钥（WebDAV 密码、S3 Secret Key）的钥匙串账户 `sync:keyring`、`sync:login`、`Shortcut` 的 `id`、`ToolKind::key`（含 `assistant`）、主题 key、AI 助手模型服务的钥匙串账户 `ai_key:`、Telnet 登录规则密码的钥匙串账户 `login_rule:`、主机「退格键发送」存的值（`delete` / `control-h`）、批准方式和执行方式的设置值（`ask` / `approve_for_me` / `full_access`、`background` / `terminal`）、模型服务的接口类型（`anthropic`、`openai`、`openai_responses`）、`panel_name()`、目录跟随的标记文本、导出 SSH 配置里分组注释的写法（`# ShellRS group:`）；同步的一切（`crates/shellrs-sync/FORMAT.md`：远程目录和文件名、`SRSY` 信封、`vault.json` 字段、记录的 kind 和字段名、配置码的 `shellrs-sync:` 前缀和 `SRSC` 信封及其载荷的字段名）。
+- **发布后不能改的标识**：更新清单地址和平台 key、开始页推荐的清单地址和字段名、统计计数的键和安装类型、凭据的 `keychain_id`、同步密钥和同步位置登录密钥（WebDAV 密码、S3 Secret Key）的钥匙串账户 `sync:keyring`、`sync:login`、`Shortcut` 的 `id`、`ToolKind::key`（含 `assistant`）、主题 key、界面语言的设置值（`system` / `zh-CN` / `en` / `ja`）、AI 助手模型服务的钥匙串账户 `ai_key:`、Telnet 登录规则密码的钥匙串账户 `login_rule:`、主机「退格键发送」存的值（`delete` / `control-h`）、批准方式和执行方式的设置值（`ask` / `approve_for_me` / `full_access`、`background` / `terminal`）、模型服务的接口类型（`anthropic`、`openai`、`openai_responses`）、`panel_name()`、目录跟随的标记文本、导出 SSH 配置里分组注释的写法（`# ShellRS group:`）；同步的一切（`crates/shellrs-sync/FORMAT.md`：远程目录和文件名、`SRSY` 信封、`vault.json` 字段、记录的 kind 和字段名、配置码的 `shellrs-sync:` 前缀和 `SRSC` 信封及其载荷的字段名）。
 - **一个数据目录只跑一个 ShellRS**：启动时先连外部 CLI 的套接字，连得上就交给已在运行的那个。CLI 协议只加变体，不升版本。
 
 ### 多语言
 
-- 文案在 `locales/<模块>.yml`，最外层写键的全名，下面 `zh-CN`、`en` 并排。代码用 `crate::i18n::t!` / `tn!`（带数量，英文分 `.one` / `.other`）。
+- 文案在 `locales/<模块>.yml`，最外层写键的全名，下面 `zh-CN`、`en`、`ja` 并排。代码用 `crate::i18n::t!` / `tn!`（带数量，英文分 `.one` / `.other`，中文、日文只有 `.other`）。
 - 键说用途，一句话一个键，不拼片段；插值写 `%{name}`。以 `%`、`{` 开头或含 `: ` 的值要加引号，否则那条文案会悄悄没了。
-- 中文是源语言，改中文时英文一起改。实体里不存翻译好的字符串，render 时翻译，语言切换即时生效。
+- 中文是源语言，改中文时英文、日文一起改，加文案就三种一起加。实体里不存翻译好的字符串，render 时翻译，语言切换即时生效。
 - 英文按 Design Guides：sentence case、单字符 `…`、按钮写结果，不写 Please / successfully。
-- `src/i18n.rs` 的守卫测试检查两种语言齐全、键都被用到、`src/` 和 `crates/shellrs-ssh`、`crates/shellrs-hosts`、`crates/shellrs-mobile` 里测试以外没有中文字面量（语言名那种要留的加 `// i18n: keep`）。
+- 日文同官网的日文页：句子用です・ます，按钮、菜单、标题用短的名词短语（「保存」「名前を変更」）；日文和英文、数字之间加半角空格（「SSH ホスト」「%{count} 台のホスト」），全角标点（、。（）：？）旁边不加；引用界面文字和名称用「」；不用简体字（守卫测试查常见的几十个，还有中文的「，」）；长音照微软的写法（フォルダー、サーバー、ユーザー、エディター）。
+- `src/i18n.rs` 的守卫测试检查三种语言齐全、占位符相同、键都被用到、`src/` 和 `crates/shellrs-ssh`、`crates/shellrs-hosts`、`crates/shellrs-mobile` 里测试以外没有中文字面量（语言名那种要留的加 `// i18n: keep`）。
 
 用词表（新文案照此）：
 
-| 中文 | English |
-|---|---|
-| 主机（台）/ 分组 / 地址 / 用户名 | host / group / address / username |
-| 凭据 / 密码 / 密钥 / 私钥 / 口令 | credential / password / key / private key / passphrase |
-| 认证：密码 / 使用凭据 / 无密码 | Password / Credential / No password |
-| 连接方式：直接连接 / SSH 跳板 / 代理连接 | Direct / Jump hosts / Proxy |
-| 临时连接… / 开始页「快速连接」 / 外部连接 / 最近连接 | Quick connect… / Find a host / external connection / Recent |
-| 本地终端 / 远程终端 | local terminal / remote terminal |
-| 连接 / 断开连接 / 重新连接 | Connect / Disconnect / Reconnect |
-| 目录、文件夹 | folder |
-| 本机 | this computer |
-| 项目 / 新建本地终端 | Projects / New local terminal |
-| 删除 | Delete（不用 Remove） |
-| 正在读取… / 读取失败 | Loading… / Couldn’t load |
+| 中文 | English | 日本語 |
+|---|---|---|
+| 主机（台）/ 分组 / 地址 / 用户名 | host / group / address / username | ホスト（台）/ グループ / アドレス / ユーザー名 |
+| 凭据 / 密码 / 密钥 / 私钥 / 口令 | credential / password / key / private key / passphrase | 認証情報 / パスワード / 鍵 / 秘密鍵 / パスフレーズ |
+| 认证：密码 / 使用凭据 / 无密码 | Password / Credential / No password | パスワード / 認証情報 / パスワードなし |
+| 连接方式：直接连接 / SSH 跳板 / 代理连接 | Direct / Jump hosts / Proxy | 直接接続 / 踏み台 / プロキシ |
+| 跳板 / 堡垒机 | jump host / bastion host | 踏み台 / 踏み台サーバー |
+| 临时连接… / 开始页「快速连接」 / 外部连接 / 最近连接 | Quick connect… / Find a host / external connection / Recent | クイック接続… / ホストを検索 / 外部接続 / 最近の接続 |
+| 本地终端 / 远程终端 | local terminal / remote terminal | ローカルターミナル / リモートターミナル |
+| 连接 / 断开连接 / 重新连接 | Connect / Disconnect / Reconnect | 接続 / 切断 / 再接続 |
+| 目录、文件夹 | folder | フォルダー |
+| 本机 | this computer | このコンピューター |
+| 项目 / 新建本地终端 | Projects / New local terminal | プロジェクト / 新しいローカルターミナル |
+| 删除 | Delete（不用 Remove） | 削除 |
+| 正在读取… / 读取失败 | Loading… / Couldn’t load | 読み込み中… / 読み込めませんでした |
+| 端口转发 / 命令片段 / 右侧栏 / 撰写窗格 / 命令广播 | port forwarding / snippets / right sidebar / compose pane / broadcast input | ポートフォワーディング / スニペット / 右サイドバー / 入力ペイン / ブロードキャスト入力 |
+| 同步 / 配置码 / 钥匙串 / 便携版 | sync / setup code / keychain / portable | 同期 / セットアップコード / キーチェーン / ポータブル版 |
 
 ### GPUI / gpui-kit
 
@@ -265,13 +269,13 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 
 ## 使用手册
 
-`docs/manual/` 就是官网的使用手册（shellrs.com/docs）：`zh/` 中文，`en/` 英文（日文页也显示英文），一章一个文件。官网（shellrs-site 仓库）构建时读 `main` 上的这个文件夹，用 Starlight 生成页面、侧栏、「本页目录」和搜索。规则也写在 `docs/manual/README.md`（给人看的）。
+`docs/manual/` 就是官网的使用手册（shellrs.com/docs）：`zh/` 中文，`en/` 英文，`ja/` 日文，一章一个文件。官网（shellrs-site 仓库）构建时读 `main` 上的这个文件夹，用 Starlight 生成页面、侧栏、「本页目录」和搜索。规则也写在 `docs/manual/README.md`（给人看的）。
 
-- **改功能就改手册**：用户看得到的变化（新功能、设置项、快捷键、默认值、限制、报错）在同一个提交里改两种语言对应的章，两边说的要一样。`docs/manual.md`、`docs/manual.zh.md` 只是给旧链接的跳转说明，不往里写内容。
-- **文件名就是网址**：`zh/hosts.md` 是 `/zh/docs/hosts`，`en/hosts.md` 是 `/docs/hosts`，`index.md` 是概览 `/docs`。不改文件名：旧地址会 404，官网文章链到的页没了，官网构建会失败。加一章就 `zh/`、`en/` 各加一个同名文件，两种语言的文件对不上，官网构建也会失败。
-- **frontmatter** 三项：`title`（页面标题，也是侧栏里的名字）；`description`（一两句，用在搜索结果和链接预览里，中文 90 字、英文 160 个字符以内，章的开头改了它也跟着改）；`sidebar.order`（侧栏顺序，按 10 递增，插到两章之间就取中间的数，两种语言一样）。
-- **小节**：正文不写 `#`，从 `##` 开始，`##` 和 `###` 进页面右侧的「本页目录」。每章开头一两段引言，不加标题；后面按话题分 `##` 小节，一节通常是几段，或者一段加它的列表、表格；`###` 只用在长小节里明显的子部分。标题用短名词短语，不加标点和编号，英文句首大写（`Editing files` / `编辑文件`），两种语言的小节一一对应。新内容放进合适的小节，没有就加一节，两种语言一起加。
-- **小节标题就是锚点**（`#editing-files`、`#编辑文件`，同 GitHub 的规则），外面有人链：官网文章（shellrs-site 的 `src/content/articles/`，构建时检查，链不到就失败）、`README.md` / `README.zh-CN.md`（如 `#windows-portable`、`#kubernetes`）。改小节标题先搜一下谁在链，一起改。
+- **改功能就改手册**：用户看得到的变化（新功能、设置项、快捷键、默认值、限制、报错）在同一个提交里改三种语言对应的章，三边说的要一样。`docs/manual.md`、`docs/manual.zh.md` 只是给旧链接的跳转说明，不往里写内容。
+- **文件名就是网址**：`zh/hosts.md` 是 `/zh/docs/hosts`，`en/hosts.md` 是 `/docs/hosts`，`ja/hosts.md` 是 `/ja/docs/hosts`，`index.md` 是概览 `/docs`。不改文件名：旧地址会 404，官网文章链到的页没了，官网构建会失败。加一章就 `zh/`、`en/`、`ja/` 各加一个同名文件，三种语言的文件对不上，官网构建也会失败。
+- **frontmatter** 三项：`title`（页面标题，也是侧栏里的名字）；`description`（一两句，用在搜索结果和链接预览里，中文、日文 90 字左右、英文 160 个字符以内，章的开头改了它也跟着改）；`sidebar.order`（侧栏顺序，按 10 递增，插到两章之间就取中间的数，三种语言一样）。
+- **小节**：正文不写 `#`，从 `##` 开始，`##` 和 `###` 进页面右侧的「本页目录」。每章开头一两段引言，不加标题；后面按话题分 `##` 小节，一节通常是几段，或者一段加它的列表、表格；`###` 只用在长小节里明显的子部分。标题用短名词短语，不加标点和编号，英文句首大写（`Editing files` / `编辑文件` / `ファイルの編集`），三种语言的小节一一对应。新内容放进合适的小节，没有就加一节，三种语言一起加。
+- **小节标题就是锚点**（`#editing-files`、`#编辑文件`、`#ファイルの編集`，同 GitHub 的规则），外面有人链：官网文章（shellrs-site 的 `src/content/articles/`，日文文章链日文的小节，构建时检查，链不到就失败）、`README.md` / `README.zh-CN.md`（如 `#windows-portable`、`#kubernetes`）。改小节标题先搜一下谁在链，一起改。
 - **链接和图片**：章与章之间写相对路径（`hosts.md#认证方式`），链到仓库里别的文件也写相对路径（`../../kubernetes.md`）。官网把它们换成本站的页或 GitHub 上的地址，GitHub 上也能直接点。不要写 `https://shellrs.com/docs/...` 指回手册自己。图片放 `docs/manual/images/`，用相对路径（`../images/xxx.png`）：官网构建时只取这个文件夹，放在别处（如 `docs/screenshots/`）构建会失败。只用普通 Markdown（GitHub 上也要能读），不用 Starlight 的 `:::note` 这类写法。
-- **写法**：写用户看到什么、要怎么做，不讲实现。界面上的文字照界面原样引用，中文用「」，英文用 “”；快捷键写成 `⌘B（其他平台 Ctrl+Shift+B）` / `⌘B (Ctrl+Shift+B on Windows and Linux)`。
+- **写法**：写用户看到什么、要怎么做，不讲实现。界面上的文字照界面原样引用，中文、日文用「」，英文用 “”；快捷键写成 `⌘B（其他平台 Ctrl+Shift+B）` / `⌘B (Ctrl+Shift+B on Windows and Linux)` / `⌘B（Windows と Linux では Ctrl+Shift+B）`。日文的写法同上面「多语言」一节。
 - **上线和预览**：发版时发布流程调用官网的部署挂钩，官网重建后手册就上线，推送 shellrs-site 也会重建。推送之前想看效果，在 shellrs-site 里运行 `SHELLRS_DOCS_DIR=../shell-rs/docs npm run dev`。

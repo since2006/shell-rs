@@ -3,191 +3,252 @@ _version: 2
 app.database_unavailable:
   zh-CN: 无法打开本地数据库，本次运行的改动不会被保存：%{error}
   en: "Couldn’t open the local database, so changes last only until ShellRS quits: %{error}"
+  ja: ローカルデータベースを開けませんでした。今回の変更は ShellRS を終了すると失われます：%{error}
 
 app.tray.show:
   zh-CN: 显示窗口
   en: Show window
+  ja: ウィンドウを表示
 app.tray.quit:
   zh-CN: 退出
   en: Quit
+  ja: 終了
 app.tray.failed:
   zh-CN: 无法使用系统托盘，窗口将保持打开：%{error}
   en: "The system tray is unavailable. The window will stay open: %{error}"
+  ja: システムトレイを使用できないため、ウィンドウは開いたままになります：%{error}
 
 # The macOS menu bar, worded as macOS words these items in every app: in
 # English in title case, as native menu commands are.
 app.menu.about:
   zh-CN: 关于 ShellRS
   en: About ShellRS
+  ja: ShellRS について
 app.menu.settings:
   zh-CN: 设置…
   en: Settings…
+  ja: 設定…
 app.menu.hide:
   zh-CN: 隐藏 ShellRS
   en: Hide ShellRS
+  ja: ShellRS を隠す
 app.menu.hide_others:
   zh-CN: 隐藏其他
   en: Hide Others
+  ja: ほかを隠す
 app.menu.show_all:
   zh-CN: 全部显示
   en: Show All
+  ja: すべてを表示
 app.menu.quit:
   zh-CN: 退出 ShellRS
   en: Quit ShellRS
+  ja: ShellRS を終了
 app.menu.window:
   zh-CN: 窗口
   en: Window
+  ja: ウインドウ
 app.menu.minimize:
   zh-CN: 最小化
   en: Minimize
+  ja: しまう
 app.menu.zoom:
   zh-CN: 缩放
   en: Zoom
+  ja: 拡大/縮小
 
 # 设置 › 键盘快捷键: each shortcut by its id, in the order the page lists them.
 app.shortcut.new_host:
   zh-CN: 新建主机
   en: New host
+  ja: 新しいホスト
 app.shortcut.new_group:
   zh-CN: 新建分组
   en: New group
+  ja: 新しいグループ
 app.shortcut.open_settings:
   zh-CN: 打开设置
   en: Open settings
+  ja: 設定を開く
 app.shortcut.toggle_sidebar:
   zh-CN: 显示或隐藏侧栏
   en: Show or hide sidebar
+  ja: サイドバーの表示/非表示
 app.shortcut.toggle_tool_sidebar:
   zh-CN: 显示或隐藏右侧栏
   en: Show or hide right sidebar
+  ja: 右サイドバーの表示/非表示
 app.shortcut.toggle_files:
   zh-CN: 显示或隐藏「文件」
   en: Show or hide Files
+  ja: 「ファイル」の表示/非表示
 app.shortcut.toggle_compose_pane:
   zh-CN: 显示或隐藏撰写窗格
   en: Show or hide compose pane
+  ja: 入力ペインの表示/非表示
 app.shortcut.maximize_window:
   zh-CN: 最大化窗口
   en: Maximize window
+  ja: ウィンドウを最大化
 app.shortcut.restore_window:
   zh-CN: 还原窗口
   en: Restore window
+  ja: ウィンドウを元のサイズに戻す
 app.shortcut.show_hide_app:
   zh-CN: 显示或隐藏 ShellRS（全局）
   en: Show or hide ShellRS (system-wide)
+  ja: ShellRS の表示/非表示（システム全体）
 app.shortcut.quick_connect:
   zh-CN: 快速连接
   en: Find a host
+  ja: ホストを検索
 app.shortcut.zoom_in:
   zh-CN: 放大界面
   en: Zoom in
+  ja: 画面を拡大
 app.shortcut.zoom_out:
   zh-CN: 缩小界面
   en: Zoom out
+  ja: 画面を縮小
 app.shortcut.zoom_reset:
   zh-CN: 界面实际大小
   en: Actual size
+  ja: 画面を実際のサイズに戻す
 app.shortcut.quit:
   zh-CN: 退出
   en: Quit
+  ja: 終了
 app.shortcut.new_local_terminal:
   zh-CN: 新建本地终端
   en: New local terminal
+  ja: 新しいローカルターミナル
 app.shortcut.duplicate_terminal:
   zh-CN: 复制会话
   en: Duplicate session
+  ja: セッションを複製
 app.shortcut.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP
+  ja: SFTP を開く
 app.shortcut.reconnect_terminal:
   zh-CN: 重新连接
   en: Reconnect
+  ja: 再接続
 app.shortcut.sync_browsing:
   zh-CN: SFTP 同步浏览
   en: SFTP sync browsing
+  ja: SFTP の同期ブラウズ
 app.shortcut.close_tab:
   zh-CN: 关闭标签
   en: Close tab
+  ja: タブを閉じる
 app.shortcut.next_tab:
   zh-CN: 下一个标签
   en: Next tab
+  ja: 次のタブ
 app.shortcut.previous_tab:
   zh-CN: 上一个标签
   en: Previous tab
+  ja: 前のタブ
 app.shortcut.terminal_copy:
   zh-CN: 复制
   en: Copy
+  ja: コピー
 app.shortcut.terminal_paste:
   zh-CN: 粘贴
   en: Paste
+  ja: 貼り付け
 app.shortcut.terminal_select_all:
   zh-CN: 全选
   en: Select all
+  ja: すべて選択
 app.shortcut.terminal_find:
   zh-CN: 查找
   en: Find
+  ja: 検索
 app.shortcut.terminal_find_next:
   zh-CN: 查找下一个
   en: Find next
+  ja: 次を検索
 app.shortcut.terminal_find_previous:
   zh-CN: 查找上一个
   en: Find previous
+  ja: 前を検索
 app.shortcut.terminal_clear:
   zh-CN: 清屏
   en: Clear screen
+  ja: 画面をクリア
 app.shortcut.terminal_page_up:
   zh-CN: 向上翻页
   en: Scroll up a page
+  ja: 1 ページ上へスクロール
 app.shortcut.terminal_page_down:
   zh-CN: 向下翻页
   en: Scroll down a page
+  ja: 1 ページ下へスクロール
 app.shortcut.terminal_zoom_in:
   zh-CN: 放大字号
   en: Bigger text
+  ja: フォントサイズを大きく
 app.shortcut.terminal_zoom_out:
   zh-CN: 缩小字号
   en: Smaller text
+  ja: フォントサイズを小さく
 app.shortcut.terminal_zoom_reset:
   zh-CN: 默认字号
   en: Default text size
+  ja: 既定のフォントサイズ
 app.shortcut.editor_save:
   zh-CN: 保存
   en: Save
+  ja: 保存
 app.shortcut.switch_to_tab:
   zh-CN: 切换到标签 1…9
   en: Switch to tab 1…9
+  ja: タブ 1…9 に切り替え
 
 app.shortcut_group.general:
   zh-CN: 通用
   en: General
+  ja: 一般
 app.shortcut_group.tabs:
   zh-CN: 标签
   en: Tabs
+  ja: タブ
 app.shortcut_group.terminal:
   zh-CN: 终端
   en: Terminal
+  ja: ターミナル
 app.shortcut_group.editor:
   zh-CN: 编辑器
   en: Editor
+  ja: エディター
 
 app.shortcut_refusal.needs_modifier_mac:
   zh-CN: 快捷键要带 ⌘、⌥ 或 ⌃，或者使用 F1–F12。
   en: A shortcut needs ⌘, ⌥ or ⌃, or one of F1–F12.
+  ja: ショートカットには ⌘、⌥、⌃ のいずれかを含めるか、F1–F12 を使用してください。
 app.shortcut_refusal.needs_modifier:
   zh-CN: 快捷键要带 Ctrl 或 Alt，或者使用 F1–F12。
   en: A shortcut needs Ctrl or Alt, or one of F1–F12.
+  ja: ショートカットには Ctrl または Alt を含めるか、F1–F12 を使用してください。
 app.shortcut_refusal.needs_digit_mac:
   zh-CN: 这一项要按带修饰键的数字 1，例如 ⌘1。
   en: Press the digit 1 with a modifier, such as ⌘1.
+  ja: この項目には、修飾キーと数字の 1 を組み合わせて押してください（例：⌘1）。
 app.shortcut_refusal.needs_digit:
   zh-CN: 这一项要按带修饰键的数字 1，例如 Alt+1。
   en: Press the digit 1 with a modifier, such as Alt+1.
+  ja: この項目には、修飾キーと数字の 1 を組み合わせて押してください（例：Alt+1）。
 app.shortcut_refusal.used_by:
   zh-CN: "%{keys} 已用于「%{label}」。"
   en: "%{keys} is already used by “%{label}”."
+  ja: "%{keys} はすでに「%{label}」に使用されています。"
 app.shortcut_refusal.reserved:
   zh-CN: "%{keys} 已被输入框等内置功能使用。"
   en: "%{keys} is used by text fields and other built-in features."
+  ja: "%{keys} は入力欄などの組み込み機能で使用されています。"
 app.shortcut_refusal.unavailable:
   zh-CN: "%{keys} 不能用作全局快捷键，可能已被其他程序占用。"
   en: "%{keys} can’t be used system-wide. Another app may be using it."
+  ja: "%{keys} はシステム全体のショートカットとして使用できません。ほかのアプリが使用している可能性があります。"

@@ -6,275 +6,362 @@ _version: 2
 tools.kind.snippets:
   zh-CN: 命令片段
   en: Snippets
+  ja: スニペット
 tools.kind.assistant:
   zh-CN: AI 助手
   en: AI assistant
+  ja: AI アシスタント
 tools.kind.history:
   zh-CN: 历史命令
   en: History
+  ja: コマンド履歴
 tools.kind.files:
   zh-CN: 文件
   en: Files
+  ja: ファイル
 tools.kind.services:
   zh-CN: 系统服务
   en: Services
+  ja: サービス
 tools.kind.processes:
   zh-CN: 进程管理
   en: Processes
+  ja: プロセス
 tools.kind.connections:
   zh-CN: 网络连接
   en: Network
+  ja: ネットワーク接続
 tools.kind.monitor:
   zh-CN: 系统监控
   en: Monitor
+  ja: システム監視
 tools.kind.projects:
   zh-CN: 项目
   en: Projects
+  ja: プロジェクト
 
 # Shared by the tools.
 tools.refresh:
   zh-CN: 刷新
   en: Refresh
+  ja: 更新
 tools.reading:
   zh-CN: 正在读取…
   en: Loading…
+  ja: 読み込み中…
 tools.read_failed:
   zh-CN: 读取失败：%{error}
   en: "Couldn’t load: %{error}"
+  ja: 読み込めませんでした：%{error}
 tools.not_connected:
   zh-CN: 终端没有连接
   en: The terminal isn’t connected
+  ja: ターミナルが接続されていません
 tools.no_answer:
   zh-CN: 主机没有回答
   en: The host didn’t answer
+  ja: ホストが応答しませんでした
 tools.details_and_logs:
   zh-CN: 详情和日志
   en: Details and logs
+  ja: 詳細とログ
 tools.run:
   zh-CN: 执行
   en: Run
+  ja: 実行
 tools.menu.insert:
   zh-CN: 输入到终端
   en: Insert into terminal
+  ja: ターミナルに入力
 tools.menu.details:
   zh-CN: 查看详情
   en: View details
+  ja: 詳細を表示
 
 # A command of 命令片段 or 历史命令 onto the terminal's input line.
 tools.command.run_failed:
   zh-CN: 无法执行命令：%{error}
   en: "Couldn’t run the command: %{error}"
+  ja: コマンドを実行できませんでした：%{error}
 tools.command.enter_failed:
   zh-CN: 无法输入命令：%{error}
   en: "Couldn’t insert the command: %{error}"
+  ja: コマンドを入力できませんでした：%{error}
 tools.command.copied:
   zh-CN: 已复制命令
   en: Command copied
+  ja: コマンドをコピーしました
 
 # Docker: a container, or a compose project's containers.
 tools.container.start.done:
   zh-CN: 容器“%{name}”已启动
   en: Container “%{name}” started
+  ja: コンテナー「%{name}」を開始しました
 tools.container.start.failed:
   zh-CN: 无法启动容器“%{name}”：%{error}
   en: "Couldn’t start container “%{name}”: %{error}"
+  ja: コンテナー「%{name}」を開始できませんでした：%{error}
 tools.container.stop.title:
   zh-CN: 停止容器“%{name}”？
   en: Stop container “%{name}”?
+  ja: コンテナー「%{name}」を停止しますか？
 tools.container.stop.description:
   zh-CN: 停止后它提供的服务就不可用了，直到再次启动。
   en: What it serves is unavailable until it’s started again.
+  ja: 停止すると、再び開始するまで提供中のサービスは使用できなくなります。
 tools.container.stop.done:
   zh-CN: 容器“%{name}”已停止
   en: Container “%{name}” stopped
+  ja: コンテナー「%{name}」を停止しました
 tools.container.stop.failed:
   zh-CN: 无法停止容器“%{name}”：%{error}
   en: "Couldn’t stop container “%{name}”: %{error}"
+  ja: コンテナー「%{name}」を停止できませんでした：%{error}
 tools.container.restart.title:
   zh-CN: 重启容器“%{name}”？
   en: Restart container “%{name}”?
+  ja: コンテナー「%{name}」を再起動しますか？
 tools.container.restart.description:
   zh-CN: 会先停止再启动，中间短暂不可用。
   en: It stops and starts again, so it’s briefly unavailable.
+  ja: いったん停止してから開始するため、その間は短時間使用できなくなります。
 tools.container.restart.done:
   zh-CN: 容器“%{name}”已重启
   en: Container “%{name}” restarted
+  ja: コンテナー「%{name}」を再起動しました
 tools.container.restart.failed:
   zh-CN: 无法重启容器“%{name}”：%{error}
   en: "Couldn’t restart container “%{name}”: %{error}"
+  ja: コンテナー「%{name}」を再起動できませんでした：%{error}
 
 tools.project.start.done:
   zh-CN: 项目“%{name}”已启动
   en: Project “%{name}” started
+  ja: プロジェクト「%{name}」を開始しました
 tools.project.start.failed:
   zh-CN: 无法启动项目“%{name}”：%{error}
   en: "Couldn’t start project “%{name}”: %{error}"
+  ja: プロジェクト「%{name}」を開始できませんでした：%{error}
 tools.project.stop.title:
   zh-CN: 停止项目“%{name}”？
   en: Stop project “%{name}”?
+  ja: プロジェクト「%{name}」を停止しますか？
 tools.project.stop.description:
   zh-CN: 停止后它提供的服务就不可用了，直到再次启动。
   en: What its containers serve is unavailable until they’re started again.
+  ja: 停止すると、再び開始するまで提供中のサービスは使用できなくなります。
 tools.project.stop.done:
   zh-CN: 项目“%{name}”已停止
   en: Project “%{name}” stopped
+  ja: プロジェクト「%{name}」を停止しました
 tools.project.stop.failed:
   zh-CN: 无法停止项目“%{name}”：%{error}
   en: "Couldn’t stop project “%{name}”: %{error}"
+  ja: プロジェクト「%{name}」を停止できませんでした：%{error}
 tools.project.restart.title:
   zh-CN: 重启项目“%{name}”？
   en: Restart project “%{name}”?
+  ja: プロジェクト「%{name}」を再起動しますか？
 tools.project.restart.description:
   zh-CN: 会先停止再启动，中间短暂不可用。
   en: Its containers stop and start again, so they’re briefly unavailable.
+  ja: いったん停止してから開始するため、その間は短時間使用できなくなります。
 tools.project.restart.done:
   zh-CN: 项目“%{name}”已重启
   en: Project “%{name}” restarted
+  ja: プロジェクト「%{name}」を再起動しました
 tools.project.restart.failed:
   zh-CN: 无法重启项目“%{name}”：%{error}
   en: "Couldn’t restart project “%{name}”: %{error}"
+  ja: プロジェクト「%{name}」を再起動できませんでした：%{error}
 
 tools.remove.container.title:
   zh-CN: 删除容器“%{name}”？
   en: Delete container “%{name}”?
+  ja: コンテナー「%{name}」を削除しますか？
 tools.remove.container.description:
   zh-CN: 容器和它里面没有存进卷的数据会一起删除，不能恢复。
   en: The container is deleted with any data not kept in a volume. This can’t be undone.
+  ja: コンテナーと、その中のボリュームに保存されていないデータが削除されます。元に戻すことはできません。
 tools.remove.container.done:
   zh-CN: 容器“%{name}”已删除
   en: Container “%{name}” deleted
+  ja: コンテナー「%{name}」を削除しました
 tools.remove.container.failed:
   zh-CN: 无法删除容器“%{name}”：%{error}
   en: "Couldn’t delete container “%{name}”: %{error}"
+  ja: コンテナー「%{name}」を削除できませんでした：%{error}
 tools.remove.image.title:
   zh-CN: 删除镜像“%{name}”？
   en: Delete image “%{name}”?
+  ja: イメージ「%{name}」を削除しますか？
 tools.remove.image.description:
   zh-CN: 删除后再要用它，需要重新拉取或构建。
   en: To use it again, you’ll need to pull or build it again.
+  ja: 削除後にもう一度使うには、再びプルまたはビルドする必要があります。
 tools.remove.image.done:
   zh-CN: 镜像“%{name}”已删除
   en: Image “%{name}” deleted
+  ja: イメージ「%{name}」を削除しました
 tools.remove.image.failed:
   zh-CN: 无法删除镜像“%{name}”：%{error}
   en: "Couldn’t delete image “%{name}”: %{error}"
+  ja: イメージ「%{name}」を削除できませんでした：%{error}
 tools.remove.volume.title:
   zh-CN: 删除卷“%{name}”？
   en: Delete volume “%{name}”?
+  ja: ボリューム「%{name}」を削除しますか？
 tools.remove.volume.description:
   zh-CN: 卷里的数据会一起删除，不能恢复。
   en: The data in it is deleted too. This can’t be undone.
+  ja: ボリューム内のデータも削除されます。元に戻すことはできません。
 tools.remove.volume.done:
   zh-CN: 卷“%{name}”已删除
   en: Volume “%{name}” deleted
+  ja: ボリューム「%{name}」を削除しました
 tools.remove.volume.failed:
   zh-CN: 无法删除卷“%{name}”：%{error}
   en: "Couldn’t delete volume “%{name}”: %{error}"
+  ja: ボリューム「%{name}」を削除できませんでした：%{error}
 tools.remove.network.title:
   zh-CN: 删除网络“%{name}”？
   en: Delete network “%{name}”?
+  ja: ネットワーク「%{name}」を削除しますか？
 tools.remove.network.description:
   zh-CN: 删除后再要用它，需要重新创建。
   en: To use it again, you’ll need to create it again.
+  ja: 削除後にもう一度使うには、再び作成する必要があります。
 tools.remove.network.done:
   zh-CN: 网络“%{name}”已删除
   en: Network “%{name}” deleted
+  ja: ネットワーク「%{name}」を削除しました
 tools.remove.network.failed:
   zh-CN: 无法删除网络“%{name}”：%{error}
   en: "Couldn’t delete network “%{name}”: %{error}"
+  ja: ネットワーク「%{name}」を削除できませんでした：%{error}
 
 # 系统服务: a systemd service.
 tools.service.start.done:
   zh-CN: "%{name} 已启动"
   en: "%{name} started"
+  ja: "%{name} を開始しました"
 tools.service.start.failed:
   zh-CN: 无法启动 %{name}：%{error}
   en: "Couldn’t start %{name}: %{error}"
+  ja: "%{name} を開始できませんでした：%{error}"
 tools.service.stop.title:
   zh-CN: 停止服务“%{name}”？
   en: Stop service “%{name}”?
+  ja: サービス「%{name}」を停止しますか？
 tools.service.stop.description:
   zh-CN: 停止后它提供的功能就不可用了，直到再次启动。
   en: What it provides is unavailable until it’s started again.
+  ja: 停止すると、再び開始するまでこのサービスが提供する機能は使用できなくなります。
 tools.service.stop.description_ssh:
   zh-CN: 这是 SSH 服务：停止后新的连接都连不上这台主机，直到它再次启动。
   en: This is the SSH service. Until it’s started again, no new connection can reach this host.
+  ja: これは SSH サービスです。停止すると、再び開始するまでこのホストに新しく接続できなくなります。
 tools.service.stop.done:
   zh-CN: "%{name} 已停止"
   en: "%{name} stopped"
+  ja: "%{name} を停止しました"
 tools.service.stop.failed:
   zh-CN: 无法停止 %{name}：%{error}
   en: "Couldn’t stop %{name}: %{error}"
+  ja: "%{name} を停止できませんでした：%{error}"
 tools.service.restart.title:
   zh-CN: 重启服务“%{name}”？
   en: Restart service “%{name}”?
+  ja: サービス「%{name}」を再起動しますか？
 tools.service.restart.description:
   zh-CN: 服务会先停止再启动，中间短暂不可用。
   en: The service stops and starts again, so it’s briefly unavailable.
+  ja: サービスはいったん停止してから開始するため、その間は短時間使用できなくなります。
 tools.service.restart.done:
   zh-CN: "%{name} 已重启"
   en: "%{name} restarted"
+  ja: "%{name} を再起動しました"
 tools.service.restart.failed:
   zh-CN: 无法重启 %{name}：%{error}
   en: "Couldn’t restart %{name}: %{error}"
+  ja: "%{name} を再起動できませんでした：%{error}"
 tools.service.enable.done:
   zh-CN: "%{name} 已设为开机启动"
   en: "%{name} now starts at boot"
+  ja: "%{name} の自動起動を有効にしました"
 tools.service.enable.failed:
   zh-CN: 无法启用开机启动 %{name}：%{error}
   en: "Couldn’t enable %{name} at boot: %{error}"
+  ja: "%{name} の自動起動を有効にできませんでした：%{error}"
 tools.service.disable.done:
   zh-CN: "%{name} 已取消开机启动"
   en: "%{name} no longer starts at boot"
+  ja: "%{name} の自動起動を無効にしました"
 tools.service.disable.failed:
   zh-CN: 无法禁用开机启动 %{name}：%{error}
   en: "Couldn’t disable %{name} at boot: %{error}"
+  ja: "%{name} の自動起動を無効にできませんでした：%{error}"
 
 # 进程管理: ending a process.
 tools.process.end.title:
   zh-CN: 结束进程“%{name}”？
   en: End process “%{name}”?
+  ja: プロセス「%{name}」を終了しますか？
 tools.process.end.description:
   zh-CN: PID %{pid}，用户 %{user}。进程会收到结束信号（SIGTERM），可以先做完收尾再退出。
   en: PID %{pid}, user %{user}. The process gets SIGTERM, so it can clean up before it exits.
+  ja: PID %{pid}、ユーザー %{user}。プロセスに終了シグナル（SIGTERM）が送られるため、後処理をしてから終了できます。
 tools.process.end.confirm:
   zh-CN: 结束进程
   en: End process
+  ja: プロセスを終了
 tools.process.kill.title:
   zh-CN: 强制结束进程“%{name}”？
   en: Kill process “%{name}”?
+  ja: プロセス「%{name}」を強制終了しますか？
 tools.process.kill.description:
   zh-CN: PID %{pid}，用户 %{user}。进程会立即被终止（SIGKILL），来不及保存数据；只在「结束进程」不起作用时使用。
   en: PID %{pid}, user %{user}. The process is stopped at once (SIGKILL), with no chance to save its data. Use this only when “End process” doesn’t work.
+  ja: PID %{pid}、ユーザー %{user}。プロセスはただちに終了され（SIGKILL）、データを保存する余裕はありません。「プロセスを終了」が効かない場合にのみ使用してください。
 tools.process.kill.confirm:
   zh-CN: 强制结束
   en: Kill
+  ja: 強制終了
 tools.process.ended:
   zh-CN: 已向 %{name}（PID %{pid}）发送结束信号
   en: Sent SIGTERM to %{name} (PID %{pid})
+  ja: "%{name}（PID %{pid}）に終了シグナルを送信しました"
 tools.process.killed:
   zh-CN: 已强制结束 %{name}（PID %{pid}）
   en: Killed %{name} (PID %{pid})
+  ja: "%{name}（PID %{pid}）を強制終了しました"
 tools.process.end_failed:
   zh-CN: 无法结束 %{name}（PID %{pid}）：%{error}
   en: "Couldn’t end %{name} (PID %{pid}): %{error}"
+  ja: "%{name}（PID %{pid}）を終了できませんでした：%{error}"
 
 # Setting a host's shell up to report its folder, for 文件 to follow.
 tools.follow.title:
   zh-CN: 启用目录跟随？
   en: Turn on folder following?
+  ja: フォルダー追従を有効にしますか？
 tools.follow.description:
   zh-CN: ShellRS 没有在当前 %{shell} shell 使用的 %{file} 中检测到目录跟随配置（OSC 7）。是否现在自动配置？
   en: ShellRS didn’t find folder reporting (OSC 7) in %{file}, which your %{shell} shell reads. Set it up now?
+  ja: ShellRS は、現在の %{shell} シェルが読み込む %{file} にフォルダー追従の設定（OSC 7）を見つけられませんでした。今すぐ自動で設定しますか？
 tools.follow.set_up:
   zh-CN: 自动配置
   en: Set up
+  ja: 自動で設定
 tools.follow.done:
   zh-CN: 已在 %{file} 中配置目录跟随
   en: Folder following is set up in %{file}
+  ja: "%{file} にフォルダー追従を設定しました"
 tools.follow.done_reconnect:
   zh-CN: 已在 %{file} 中配置目录跟随，重新连接后生效
   en: Folder following is set up in %{file}. It takes effect after you reconnect.
+  ja: "%{file} にフォルダー追従を設定しました。再接続後に有効になります"
 tools.follow.failed:
   zh-CN: 无法配置目录跟随：%{error}
   en: "Couldn’t set up folder following: %{error}"
+  ja: フォルダー追従を設定できませんでした：%{error}

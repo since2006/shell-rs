@@ -3,12 +3,16 @@ _version: 2
 telnet.lost:
   zh-CN: Telnet 连接已断开：%{error}
   en: "The Telnet connection was lost: %{error}"
+  ja: Telnet 接続が切断されました：%{error}
 telnet.write_failed:
   zh-CN: 无法发送到 Telnet 服务器：%{error}
   en: "Couldn’t send to the Telnet server: %{error}"
+  ja: Telnet サーバーに送信できませんでした：%{error}
 telnet.login_rules.not_shown:
   zh-CN: 登录后执行的命令：%{seconds} 秒内没有出现「%{expect}」，后面的命令没有发送。
   en: "Commands after login: “%{expect}” didn’t show within %{seconds} seconds, so the rest weren’t sent."
+  ja: ログイン後のコマンド：%{seconds} 秒以内に「%{expect}」が表示されなかったため、以降のコマンドは送信しませんでした。
 telnet.login_rules.no_password:
   zh-CN: 登录后执行的命令：第 %{number} 条要发送的密码没有保存，它和后面的命令没有发送。编辑主机重新填写密码。
   en: "Commands after login: the password rule %{number} sends isn’t saved, so it and the rest weren’t sent. Edit the host to enter it again."
+  ja: ログイン後のコマンド：%{number} 番目のコマンドで送信するパスワードが保存されていないため、そのコマンドと以降のコマンドは送信しませんでした。ホストを編集してパスワードを入力し直してください。

@@ -16,7 +16,7 @@ Sync keeps what you save alike on your computers, through a folder, a WebDAV ser
 ## Timing and scope
 
 - **When it syncs**: when it’s turned on, when ShellRS starts, when its window comes forward (at most once a minute), 5 seconds after you stop editing, when you click “Sync now”, and before quitting (waiting 3 seconds at most). It never polls on a timer. A record changed on two computers keeps the later change. “Settings › Cloud sync” shows where it stands; errors show there only, with no notification.
-- **What doesn’t sync**: serial hosts (the port is this computer’s), quick and external connections, local-side bookmarks, the local terminals in Projects, the AI assistant’s conversations, and the settings (whether the AI assistant is on, its default model, approval and where commands run included). A host’s system, the tool its right sidebar shows, whether a group is expanded and whether a forward starts with ShellRS stay on this computer too. Keys that credentials made before this version only name by their path don’t sync; choose the key file in the credential again and it does.
+- **What doesn’t sync**: serial hosts (the port is this computer’s), quick and external connections, local-side bookmarks, the local terminals in Projects, the AI assistant’s conversations, and the settings (whether the AI assistant is on, its default model, approval and where commands run included). A host’s system, the tool its right sidebar shows, its Follow and Sync browsing switches, whether a group is expanded and whether a forward starts with ShellRS stay on this computer too. Keys that credentials made before this version only name by their path don’t sync; choose the key file in the credential again and it does.
 
 ## Encryption and devices
 

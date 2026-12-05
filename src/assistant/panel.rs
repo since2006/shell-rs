@@ -187,10 +187,10 @@ impl EventEmitter<AssistantPanelEvent> for AssistantPanel {}
 
 /// The language the model answers in, by the name it understands.
 fn language() -> &'static str {
-    if crate::i18n::locale().starts_with("zh") {
-        "Simplified Chinese"
-    } else {
-        "English"
+    match crate::i18n::locale() {
+        "zh-CN" => "Simplified Chinese",
+        "ja" => "Japanese",
+        _ => "English",
     }
 }
 

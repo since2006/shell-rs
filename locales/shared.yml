@@ -3,43 +3,56 @@ _version: 2
 shared.tab.unsaved:
   zh-CN: 未保存
   en: Unsaved changes
+  ja: 未保存
 shared.host_mark.unknown_os:
   zh-CN: 未探测到系统
   en: System not detected
+  ja: システム未検出
 shared.host_mark.serial:
   zh-CN: 串口
   en: Serial port
+  ja: シリアルポート
 shared.host_mark.telnet:
   zh-CN: Telnet
   en: Telnet
+  ja: Telnet
 shared.host_mark.with_state:
   zh-CN: "%{mark} · %{state}"
   en: "%{mark} · %{state}"
+  ja: "%{mark} · %{state}"
 shared.duration.days.one:
   en: "%{count} day %{clock}"
 shared.duration.days.other:
   zh-CN: "%{count} 天 %{clock}"
   en: "%{count} days %{clock}"
+  ja: "%{count} 日 %{clock}"
 
 shared.rename_tab.title:
   zh-CN: 重命名标签
   en: Rename tab
+  ja: タブ名を変更
 shared.rename_tab.name:
   zh-CN: 标签名称
   en: Tab name
+  ja: タブ名
 shared.rename_tab.default:
   zh-CN: 留空则使用「%{title}」。
   en: Leave empty to use “%{title}”.
+  ja: 空欄の場合は「%{title}」を使います。
 
 shared.tab_menu.close_left:
   zh-CN: 关闭左侧
   en: Close to the left
+  ja: 左側を閉じる
 shared.tab_menu.close_right:
   zh-CN: 关闭右侧
   en: Close to the right
+  ja: 右側を閉じる
 shared.tab_menu.close_others:
   zh-CN: 关闭其他
   en: Close others
+  ja: その他を閉じる
 shared.tab_menu.close_all:
   zh-CN: 关闭全部
   en: Close all
+  ja: すべて閉じる

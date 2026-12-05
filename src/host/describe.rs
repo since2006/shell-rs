@@ -25,7 +25,7 @@ impl KindLabel for CredentialKind {
         match self {
             CredentialKind::Password => t!("host.credential_kind.password"),
             CredentialKind::Key => t!("host.credential_kind.key"),
-            CredentialKind::Agent => "SSH Agent".into(),
+            CredentialKind::Agent => t!("host.credential_kind.agent"),
         }
     }
 }

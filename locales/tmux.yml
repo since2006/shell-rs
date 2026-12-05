@@ -6,111 +6,146 @@ _version: 2
 tmux.panel.new:
   zh-CN: 新建
   en: New
+  ja: 新規作成
 tmux.panel.detach:
   zh-CN: 退出当前
   en: Detach
+  ja: デタッチ
 tmux.panel.detach_tooltip:
   zh-CN: 终端退出所在的 tmux 会话，会话在后台继续运行
   en: Detach the terminal from its tmux session, which keeps running
+  ja: ターミナルを tmux セッションからデタッチします。セッションはバックグラウンドで動き続けます
 tmux.panel.missing:
   zh-CN: 远端未安装 tmux
   en: tmux isn’t installed on the host
+  ja: ホストに tmux がインストールされていません
 tmux.panel.not_connected:
   zh-CN: 终端没有连接。连接后这里显示主机上的 tmux 会话。
   en: The terminal isn’t connected. Once it is, the host’s tmux sessions show here.
+  ja: ターミナルが接続されていません。接続すると、ホストの tmux セッションがここに表示されます。
 tmux.panel.unsupported:
   zh-CN: 暂不支持这台主机上的 tmux。
   en: tmux on this host isn’t supported yet.
+  ja: このホストの tmux にはまだ対応していません。
 tmux.panel.unlisted:
   zh-CN: 无法列出 tmux 会话：%{error}
   en: "Couldn’t list the tmux sessions: %{error}"
+  ja: tmux セッションの一覧を取得できませんでした：%{error}
 tmux.panel.no_sessions:
   zh-CN: 没有 tmux 会话
   en: No tmux sessions
+  ja: tmux セッションはありません
 
 tmux.session.attached:
   zh-CN: 已连接 %{count}
   en: "%{count} attached"
+  ja: アタッチ中 %{count}
 tmux.session.detached:
   zh-CN: 未连接
   en: Detached
+  ja: デタッチ済み
 tmux.session.current:
   zh-CN: 当前
   en: Current
+  ja: 現在
 tmux.session.attach:
   zh-CN: 连接
   en: Attach
+  ja: アタッチ
 tmux.session.attached_here:
   zh-CN: 终端已在这个会话里
   en: The terminal is in this session
+  ja: ターミナルはこのセッション内にあります
 tmux.session.rename:
   zh-CN: 重命名
   en: Rename
+  ja: 名前を変更
 tmux.session.kill:
   zh-CN: 结束会话
   en: End session
+  ja: セッションを終了
 
 # The 新建 and 重命名 dialog.
 tmux.name.label:
   zh-CN: 名称
   en: Name
+  ja: 名前
 tmux.name.placeholder:
   zh-CN: 例如 train
   en: For example, train
+  ja: 例：train
 tmux.name.description:
   zh-CN: 留空时由 tmux 编号。只能用字母、数字、- 和 _。
   en: Leave it empty for tmux to number it. Letters, digits, - and _ only.
+  ja: 空欄にすると tmux が番号を付けます。使えるのは英字、数字、- と _ のみです。
 tmux.name.missing:
   zh-CN: 请输入会话名称
   en: Enter a session name
+  ja: セッション名を入力してください
 tmux.name.invalid:
   zh-CN: 名称只能用字母、数字、- 和 _，且不能以 - 开头
   en: A name can have only letters, digits, - and _, and can’t start with -
+  ja: 名前に使えるのは英字、数字、- と _ のみで、- で始めることはできません
 tmux.name.taken:
   zh-CN: 已有名为“%{name}”的会话
   en: There’s already a session named “%{name}”
+  ja: 「%{name}」という名前のセッションがすでに存在します
 tmux.new.title:
   zh-CN: 新建 tmux 会话
   en: New tmux session
+  ja: 新しい tmux セッション
 tmux.new.confirm:
   zh-CN: 新建
   en: Create
+  ja: 作成
 tmux.rename.title:
   zh-CN: 重命名 tmux 会话
   en: Rename tmux session
+  ja: tmux セッションの名前を変更
 
 tmux.new.failed:
   zh-CN: 无法新建 tmux 会话：%{error}
   en: "Couldn’t start a tmux session: %{error}"
+  ja: tmux セッションを作成できませんでした：%{error}
 tmux.attach.failed:
   zh-CN: 无法连接 tmux 会话“%{name}”：%{error}
   en: "Couldn’t attach to tmux session “%{name}”: %{error}"
+  ja: tmux セッション「%{name}」にアタッチできませんでした：%{error}
 tmux.detach.failed:
   zh-CN: 无法退出 tmux 会话：%{error}
   en: "Couldn’t detach from the tmux session: %{error}"
+  ja: tmux セッションからデタッチできませんでした：%{error}
 tmux.rename.failed:
   zh-CN: 无法重命名 tmux 会话“%{name}”：%{error}
   en: "Couldn’t rename tmux session “%{name}”: %{error}"
+  ja: tmux セッション「%{name}」の名前を変更できませんでした：%{error}
 
 tmux.kill.title:
   zh-CN: 结束 tmux 会话“%{name}”？
   en: End tmux session “%{name}”?
+  ja: tmux セッション「%{name}」を終了しますか？
 tmux.kill.description:
   zh-CN: 会话里运行的程序都会被结束。
   en: Every program running in it ends.
+  ja: セッション内で実行中のプログラムはすべて終了します。
 tmux.kill.description_current:
   zh-CN: 终端正在这个会话里，结束后回到 shell。会话里运行的程序都会被结束。
   en: The terminal is in this session and goes back to its shell. Every program running in it ends.
+  ja: ターミナルはこのセッション内にあり、終了後はシェルに戻ります。セッション内で実行中のプログラムはすべて終了します。
 tmux.kill.confirm:
   zh-CN: 结束会话
   en: End session
+  ja: セッションを終了
 tmux.kill.done:
   zh-CN: tmux 会话“%{name}”已结束
   en: tmux session “%{name}” ended
+  ja: tmux セッション「%{name}」を終了しました
 tmux.kill.failed:
   zh-CN: 无法结束 tmux 会话“%{name}”：%{error}
   en: "Couldn’t end tmux session “%{name}”: %{error}"
+  ja: tmux セッション「%{name}」を終了できませんでした：%{error}
 
 tmux.error.status:
   zh-CN: tmux 返回 %{status}
   en: tmux exited with status %{status}
+  ja: tmux が終了ステータス %{status} を返しました

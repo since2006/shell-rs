@@ -5,17 +5,22 @@ _version: 2
 connection.unknown_host.description:
   zh-CN: "主机：%{host}:%{port}\n算法：%{algorithm}\nSHA-256 指纹：%{fingerprint}\n\n请先确认该指纹来自可信渠道。"
   en: "Host: %{host}:%{port}\nAlgorithm: %{algorithm}\nSHA-256 fingerprint: %{fingerprint}\n\nMake sure the fingerprint matches one from a source you trust."
+  ja: "ホスト：%{host}:%{port}\nアルゴリズム：%{algorithm}\nSHA-256 フィンガープリント：%{fingerprint}\n\nこのフィンガープリントが、信頼できる経路で確認したものと一致することを確かめてください。"
 connection.unknown_host.jump_host_description:
   zh-CN: "跳板主机：%{jump_host}\n主机：%{host}:%{port}\n算法：%{algorithm}\nSHA-256 指纹：%{fingerprint}\n\n请先确认该指纹来自可信渠道。"
   en: "Jump host: %{jump_host}\nHost: %{host}:%{port}\nAlgorithm: %{algorithm}\nSHA-256 fingerprint: %{fingerprint}\n\nMake sure the fingerprint matches one from a source you trust."
+  ja: "踏み台ホスト：%{jump_host}\nホスト：%{host}:%{port}\nアルゴリズム：%{algorithm}\nSHA-256 フィンガープリント：%{fingerprint}\n\nこのフィンガープリントが、信頼できる経路で確認したものと一致することを確かめてください。"
 
 connection.jump_host.instructions:
   zh-CN: 跳板主机「%{name}」
   en: Jump host “%{name}”
+  ja: 踏み台ホスト「%{name}」
 connection.jump_host.with_instructions:
   zh-CN: 跳板主机「%{name}」：%{instructions}
   en: "Jump host “%{name}”: %{instructions}"
+  ja: 踏み台ホスト「%{name}」：%{instructions}
 
 connection.latency.timed_out:
   zh-CN: 超时
   en: Timed out
+  ja: タイムアウト

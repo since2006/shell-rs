@@ -894,16 +894,24 @@ pub enum InterfaceLanguage {
     SimplifiedChinese,
     #[serde(rename = "en")]
     English,
+    #[serde(rename = "ja")]
+    Japanese,
 }
 
 impl Choice for InterfaceLanguage {
-    const ALL: &'static [Self] = &[Self::System, Self::SimplifiedChinese, Self::English];
+    const ALL: &'static [Self] = &[
+        Self::System,
+        Self::SimplifiedChinese,
+        Self::English,
+        Self::Japanese,
+    ];
 
     fn key(self) -> &'static str {
         match self {
             Self::System => "system",
             Self::SimplifiedChinese => "zh-CN",
             Self::English => "en",
+            Self::Japanese => "ja",
         }
     }
 
@@ -914,24 +922,29 @@ impl Choice for InterfaceLanguage {
             // who cannot read the rest of the menu.
             Self::SimplifiedChinese => "简体中文".into(), // i18n: keep
             Self::English => "English".into(),
+            Self::Japanese => "日本語".into(), // i18n: keep
         }
     }
 }
 
 impl InterfaceLanguage {
     /// The locale the interface runs in. `system` is the operating system's
-    /// preferred language tag, such as `zh-Hans-CN` or `en-US`; any Chinese
-    /// gets Simplified Chinese, the only Chinese there is, and anything else
-    /// English. When the system does not say, the interface stays Chinese.
+    /// preferred language tag, such as `zh-Hans-CN`, `ja-JP` or `en-US`; any
+    /// Chinese gets Simplified Chinese, the only Chinese there is, Japanese
+    /// Japanese, and anything else English. When the system does not say,
+    /// the interface stays Chinese.
     pub fn locale(self, system: Option<&str>) -> &'static str {
         match self {
             Self::SimplifiedChinese => "zh-CN",
             Self::English => "en",
+            Self::Japanese => "ja",
             Self::System => match system {
                 Some(tag) => {
                     let language = tag.split(['-', '_']).next().unwrap_or_default();
                     if language.eq_ignore_ascii_case("zh") {
                         "zh-CN"
+                    } else if language.eq_ignore_ascii_case("ja") {
+                        "ja"
                     } else {
                         "en"
                     }
@@ -1534,19 +1547,30 @@ mod tests {
     }
 
     #[test]
-    fn following_the_system_language_picks_chinese_or_english() {
+    fn following_the_system_language_picks_chinese_japanese_or_english() {
         let system = InterfaceLanguage::System;
         assert_eq!(system.locale(Some("zh-Hans-CN")), "zh-CN");
         assert_eq!(system.locale(Some("zh_TW")), "zh-CN");
         assert_eq!(system.locale(Some("ZH")), "zh-CN");
         assert_eq!(system.locale(Some("en-US")), "en");
-        assert_eq!(system.locale(Some("ja-JP")), "en");
+        assert_eq!(system.locale(Some("ja-JP")), "ja");
+        assert_eq!(system.locale(Some("ja")), "ja");
+        assert_eq!(system.locale(Some("ko-KR")), "en");
         assert_eq!(system.locale(None), "zh-CN");
         assert_eq!(InterfaceLanguage::English.locale(Some("zh-CN")), "en");
+        assert_eq!(InterfaceLanguage::Japanese.locale(Some("en-US")), "ja");
         assert_eq!(
             InterfaceLanguage::SimplifiedChinese.locale(Some("en-US")),
             "zh-CN"
         );
+    }
+
+    #[test]
+    fn japanese_is_kept_in_the_settings_file_as_ja() {
+        let json = serde_json::to_string(&InterfaceLanguage::Japanese).expect("json");
+        assert_eq!(json, "\"ja\"");
+        let read: InterfaceLanguage = serde_json::from_str(&json).expect("read");
+        assert_eq!(read, InterfaceLanguage::Japanese);
     }
 
     #[test]

@@ -4,318 +4,415 @@ _version: 2
 terminal.remote.label:
   zh-CN: "%{host} 的终端"
   en: "Terminal on %{host}"
+  ja: "%{host} のターミナル"
 terminal.remote.sftp_tooltip:
   zh-CN: 打开 SFTP 文件浏览
   en: Browse files over SFTP
+  ja: SFTP でファイルを参照
 terminal.remote.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP
+  ja: SFTP を開く
 terminal.remote.reconnect:
   zh-CN: 重新连接
   en: Reconnect
+  ja: 再接続
 terminal.remote.disconnect:
   zh-CN: 断开连接
   en: Disconnect
+  ja: 切断
 terminal.remote.copy_ip:
   zh-CN: 复制 IP
   en: Copy IP
+  ja: IP をコピー
 terminal.remote.copy_host_name:
   zh-CN: 复制主机名
   en: Copy hostname
+  ja: ホスト名をコピー
 terminal.remote.copy_id:
   zh-CN: 复制 ID
   en: Copy ID
+  ja: ID をコピー
 terminal.remote.rename:
   zh-CN: 重命名标签…
   en: Rename tab…
+  ja: タブの名前を変更…
 terminal.remote.duplicate:
   zh-CN: 复制会话
   en: Duplicate session
+  ja: セッションを複製
 terminal.remote.restore_directory_failed:
   zh-CN: "无法恢复原标签的工作目录：%{error}"
   en: "Couldn’t restore the original tab’s working directory: %{error}"
+  ja: 元のタブの作業ディレクトリを復元できませんでした：%{error}
 terminal.remote.edit_host:
   zh-CN: 编辑主机…
   en: Edit host…
+  ja: ホストを編集…
 terminal.remote.reveal_host:
   zh-CN: 在主机列表中定位
   en: Show in host list
+  ja: ホスト一覧で表示
 terminal.remote.send_break:
   zh-CN: 发送 Break
   en: Send break
+  ja: Break を送信
 
 # Local terminal tab
 terminal.local.title:
   zh-CN: 本地终端 %{number}
   en: Local terminal %{number}
+  ja: ローカルターミナル %{number}
 terminal.local.restart:
   zh-CN: 重新启动
   en: Restart
+  ja: 再起動
 
 # Notes written into the terminal itself
 terminal.notice.disconnected:
   zh-CN: 已断开连接
   en: Disconnected
+  ja: 切断されました
 terminal.notice.cancelled:
   zh-CN: 连接已取消
   en: Connection cancelled
+  ja: 接続をキャンセルしました
 terminal.notice.exited_signal:
   zh-CN: 进程已退出：%{signal}，退出码 %{code}
   en: "Process exited on signal %{signal}, exit code %{code}"
+  ja: プロセスがシグナル %{signal} で終了しました（終了コード %{code}）
 terminal.notice.exited:
   zh-CN: 进程已退出，退出码 %{code}
   en: Process exited with code %{code}
+  ja: プロセスが終了しました（終了コード %{code}）
 terminal.notice.error:
   zh-CN: 终端错误：%{error}
   en: "Terminal error: %{error}"
+  ja: ターミナルエラー：%{error}
 terminal.notice.lost:
   zh-CN: 连接已断开：%{reason}
   en: "Connection lost: %{reason}"
+  ja: 接続が切断されました：%{reason}
 
 # A command put on the input line (history, snippets)
 terminal.command.not_connected:
   zh-CN: 终端没有连接
   en: The terminal isn’t connected
+  ja: ターミナルが接続されていません
 terminal.command.full_screen:
   zh-CN: 终端里正在运行全屏程序，先退出它
   en: A full-screen program is running in the terminal. Quit it first
+  ja: ターミナルで全画面プログラムが実行中です。先に終了してください
 terminal.command.multiline:
   zh-CN: 这是一条多行命令，在这个终端里只能直接执行
   en: This is a multi-line command, which this terminal can only run directly
+  ja: 複数行のコマンドです。このターミナルでは直接実行することしかできません
 
 # State of a terminal
 terminal.lifecycle.starting:
   zh-CN: 正在启动
   en: Starting
+  ja: 起動中
 terminal.lifecycle.running:
   zh-CN: 运行中
   en: Running
+  ja: 実行中
 terminal.lifecycle.exited:
   zh-CN: 已退出
   en: Exited
+  ja: 終了済み
 terminal.lifecycle.failed:
   zh-CN: 启动失败
   en: Couldn’t start
+  ja: 起動に失敗
 terminal.lifecycle.closing:
   zh-CN: 正在关闭
   en: Closing
+  ja: 終了中
 terminal.lifecycle.exited_signal:
   zh-CN: 已退出（%{signal}，退出码 %{code}）
   en: Exited (%{signal}, exit code %{code})
+  ja: 終了済み（%{signal}、終了コード %{code}）
 terminal.lifecycle.exited_code:
   zh-CN: 已退出（退出码 %{code}）
   en: Exited (exit code %{code})
+  ja: 終了済み（終了コード %{code}）
 terminal.lifecycle.failed_with:
   zh-CN: 启动失败：%{error}
   en: "Couldn’t start: %{error}"
+  ja: 起動できませんでした：%{error}
 
 # Context menu
 terminal.menu.copy:
   zh-CN: 复制
   en: Copy
+  ja: コピー
 terminal.menu.paste:
   zh-CN: 粘贴
   en: Paste
+  ja: 貼り付け
 terminal.menu.select_all:
   zh-CN: 全选
   en: Select all
+  ja: すべて選択
 terminal.menu.find:
   zh-CN: 查找…
   en: Find…
+  ja: 検索…
 terminal.menu.clear:
   zh-CN: 清屏
   en: Clear screen
+  ja: 画面をクリア
 terminal.menu.record:
   zh-CN: 录制当前终端…
   en: Start recording…
+  ja: このターミナルを記録…
 terminal.menu.stop_recording:
   zh-CN: 停止录制当前终端
   en: Stop recording
+  ja: このターミナルの記録を停止
 # The badge at the top right while a terminal is recorded, and where to.
 terminal.recording.badge:
   zh-CN: 录制中
   en: Recording
+  ja: 記録中
 terminal.recording.file:
   zh-CN: 录制到 %{path}
   en: Recording to %{path}
+  ja: "%{path} に記録中"
 terminal.menu.compose:
   zh-CN: 撰写窗格
   en: Compose pane
+  ja: 入力ペイン
 
 # Links
 terminal.link.open_hint:
   zh-CN: "%{key} 单击打开"
   en: "%{key}-click to open"
+  ja: "%{key}+クリックで開く"
 
 # Find bar
 terminal.find.placeholder:
   zh-CN: 查找
   en: Find
+  ja: 検索
 terminal.find.previous:
   zh-CN: 上一项（⇧↩）
   en: Previous (⇧↩)
+  ja: 前へ（⇧↩）
 terminal.find.next:
   zh-CN: 下一项（↩）
   en: Next (↩)
+  ja: 次へ（↩）
 terminal.find.close:
   zh-CN: 关闭（Esc）
   en: Close (Esc)
+  ja: 閉じる（Esc）
 terminal.find.no_results:
   zh-CN: 无结果
   en: No results
+  ja: 結果なし
 terminal.find.count.one:
   en: "%{count} match"
 terminal.find.count.other:
   zh-CN: "%{count} 项"
   en: "%{count} matches"
+  ja: "%{count} 件"
 
 # Font preview in settings, for screen readers
 terminal.font.preview:
   zh-CN: "%{family} %{size} px，行高 %{line_height}"
   en: "%{family} %{size} px, line height %{line_height}"
+  ja: "%{family} %{size} px、行の高さ %{line_height}"
 
 # Keyword highlighting
 # The examples up to 0.1.18, as a settings file may still hold them
 terminal.highlight.example.error:
   zh-CN: 错误
   en: Error
+  ja: エラー
 terminal.highlight.example.warning:
   zh-CN: 警告
   en: Warning
+  ja: 警告
 terminal.highlight.example.ipv4:
   zh-CN: IPv4 地址
   en: IPv4 address
+  ja: IPv4 アドレス
 # The presets (issue #113)
 terminal.highlight.preset.error:
   zh-CN: 错误、故障、断线
   en: Errors, failures, links down
+  ja: エラー、障害、リンクダウン
 terminal.highlight.preset.success:
   zh-CN: 成功、正常、连通
   en: Success, normal, links up
+  ja: 成功、正常、リンクアップ
 terminal.highlight.preset.warning:
   zh-CN: 警告、状态变化、备用
   en: Warnings, changes, standby
+  ja: 警告、状態の変化、スタンバイ
 terminal.highlight.preset.ipv4:
   zh-CN: IPv4 地址
   en: IPv4 address
+  ja: IPv4 アドレス
 terminal.highlight.preset.ipv6:
   zh-CN: IPv6 地址
   en: IPv6 address
+  ja: IPv6 アドレス
 terminal.highlight.preset.mac:
   zh-CN: MAC 地址
   en: MAC address
+  ja: MAC アドレス
 terminal.highlight.preset.unspec:
   zh-CN: unspec 字段
   en: The unspec field
+  ja: unspec フィールド
 terminal.highlight.preset.size:
   zh-CN: 带单位的大小
   en: Sizes with units
+  ja: 単位付きのサイズ
 terminal.highlight.preset.date:
   zh-CN: 日期和时间
   en: Dates and times
+  ja: 日付と時刻
 terminal.highlight.preset.time:
   zh-CN: 时间
   en: Times
+  ja: 時刻
 terminal.highlight.preset.number:
   zh-CN: 数字
   en: Numbers
+  ja: 数値
 terminal.highlight.too_long:
   zh-CN: 不能超过 %{limit} 个字符
   en: Can’t be longer than %{limit} characters
+  ja: "%{limit} 文字を超えることはできません"
 terminal.highlight.too_complex:
   zh-CN: 正则表达式过于复杂
   en: This regular expression is too complex
+  ja: 正規表現が複雑すぎます
 terminal.highlight.invalid:
   zh-CN: 正则表达式写法有误
   en: Not a valid regular expression
+  ja: 正規表現が正しくありません
 
 # Local shell
 terminal.pty.open_failed:
   zh-CN: 无法创建本地 PTY
   en: Couldn’t create a local PTY
+  ja: ローカル PTY を作成できませんでした
 terminal.pty.shell_failed:
   zh-CN: 无法启动系统默认 shell
   en: Couldn’t start the default shell
+  ja: システムの既定のシェルを起動できませんでした
 # The program 设置 › 终端 › 本地终端 names, as written there, and why.
 terminal.pty.command_failed:
   zh-CN: 无法启动 %{command}：%{error}
   en: "Couldn’t start %{command}: %{error}"
+  ja: "%{command} を起動できませんでした：%{error}"
 terminal.pty.unmatched_quote:
   zh-CN: 设置 → 终端 → 本地终端里的 Shell 有引号没有配对：%{command}
   en: "The shell in Settings → Terminal → Local terminal has an unmatched quote: %{command}"
+  ja: 「設定 → ターミナル → ローカルターミナル」のシェルに対になっていない引用符があります：%{command}
 terminal.pty.reader_failed:
   zh-CN: 无法读取本地 PTY
   en: Couldn’t read from the local PTY
+  ja: ローカル PTY から読み取れませんでした
 terminal.pty.writer_failed:
   zh-CN: 无法写入本地 PTY
   en: Couldn’t write to the local PTY
+  ja: ローカル PTY に書き込めませんでした
 terminal.pty.reader_thread:
   zh-CN: 无法启动 PTY 读取线程
   en: Couldn’t start the PTY reader thread
+  ja: PTY の読み取りスレッドを開始できませんでした
 terminal.pty.read_error:
   zh-CN: 读取 PTY 失败：%{error}
   en: "Couldn’t read from the PTY: %{error}"
+  ja: PTY から読み取れませんでした：%{error}
 terminal.pty.write_error:
   zh-CN: 写入 PTY 失败：%{error}
   en: "Couldn’t write to the PTY: %{error}"
+  ja: PTY に書き込めませんでした：%{error}
 terminal.pty.resize_error:
   zh-CN: 调整 PTY 尺寸失败：%{error}
   en: "Couldn’t resize the PTY: %{error}"
+  ja: PTY のサイズを変更できませんでした：%{error}
 terminal.pty.exit_status:
   zh-CN: 无法读取 shell 退出状态
   en: Couldn’t read the shell’s exit status
+  ja: シェルの終了ステータスを読み取れませんでした
 
 terminal.notice.reconnect_or_close:
   zh-CN: 按 Enter 重新连接，按 Space 关闭标签页
   en: Press Enter to reconnect or Space to close the tab
+  ja: Enter キーで再接続、Space キーでタブを閉じます
 terminal.zmodem.uploading:
   zh-CN: 正在用 ZMODEM 上传，按 Ctrl+C 取消
   en: Uploading with ZMODEM. Press Ctrl+C to cancel.
+  ja: ZMODEM でアップロード中です。Ctrl+C でキャンセルできます
 terminal.zmodem.downloading:
   zh-CN: 正在用 ZMODEM 下载到 %{folder}，按 Ctrl+C 取消
   en: Downloading with ZMODEM to %{folder}. Press Ctrl+C to cancel.
+  ja: ZMODEM で %{folder} にダウンロード中です。Ctrl+C でキャンセルできます
 terminal.zmodem.uploaded:
   zh-CN: "%{name}  100%  %{size}  %{rate}  已上传"
   en: "%{name}  100%  %{size}  %{rate}  Uploaded"
+  ja: "%{name}  100%  %{size}  %{rate}  アップロード完了"
 terminal.zmodem.downloaded:
   zh-CN: "%{name}  100%  %{size}  %{rate}  已下载"
   en: "%{name}  100%  %{size}  %{rate}  Downloaded"
+  ja: "%{name}  100%  %{size}  %{rate}  ダウンロード完了"
 terminal.zmodem.skipped:
   zh-CN: "%{name}  已跳过：远端已有同名文件"
   en: "%{name}  Skipped: the other end already has a file with this name"
+  ja: "%{name}  スキップ：相手側に同じ名前のファイルがあります"
 terminal.zmodem.file_failed:
   zh-CN: 无法上传 %{name}：%{error}
   en: "Couldn’t upload %{name}: %{error}"
+  ja: "%{name} をアップロードできませんでした：%{error}"
 terminal.zmodem.too_large:
   zh-CN: 文件超过 4 GB，ZMODEM 传不了
   en: The file is larger than 4 GB, more than ZMODEM can send
+  ja: ファイルが 4 GB を超えているため、ZMODEM では転送できません
 terminal.zmodem.no_answer:
   zh-CN: 传输失败：对方没有回应
   en: "Transfer failed: the other end stopped answering."
+  ja: 転送に失敗しました：相手側が応答しません
 terminal.zmodem.peer_cancelled:
   zh-CN: 对方取消了传输
   en: The other end cancelled the transfer.
+  ja: 相手側が転送をキャンセルしました
 terminal.zmodem.corrupt:
   zh-CN: 传输失败：收到的数据有误
   en: "Transfer failed: the data arrived corrupted."
+  ja: 転送に失敗しました：受信したデータが壊れています
 terminal.zmodem.garbled:
   zh-CN: 传输失败：同一段数据重发多次，对方仍然收不对。中间如果还经过 telnet 这类会改动字符的程序，可以改用 rz -e
   en: "Transfer failed: the same data was sent again and again and never arrived intact. If something on the way changes characters, such as telnet, try rz -e."
+  ja: 転送に失敗しました：同じデータを何度も再送しましたが、相手側で正しく受信できませんでした。途中に telnet など文字を書き換えるプログラムがある場合は、rz -e を使ってください
 terminal.zmodem.read_failed:
   zh-CN: 传输失败：无法读取 %{path}：%{error}
   en: "Transfer failed: couldn’t read %{path}: %{error}"
+  ja: 転送に失敗しました：%{path} を読み取れませんでした：%{error}
 terminal.zmodem.write_failed:
   zh-CN: 传输失败：无法写入 %{path}：%{error}
   en: "Transfer failed: couldn’t write %{path}: %{error}"
+  ja: 転送に失敗しました：%{path} に書き込めませんでした：%{error}
 terminal.zmodem.disconnected:
   zh-CN: 传输中断：连接已断开
   en: "Transfer stopped: the connection was lost."
+  ja: 転送が中断されました：接続が切断されました
 terminal.zmodem.protocol:
   zh-CN: 传输失败：%{error}
   en: "Transfer failed: %{error}"
+  ja: 転送に失敗しました：%{error}
 terminal.zmodem.cancelled:
   zh-CN: 已取消
   en: Cancelled
+  ja: キャンセルしました
 terminal.zmodem.busy:
   zh-CN: 终端正在用 ZMODEM 传输文件
   en: The terminal is transferring files with ZMODEM.
+  ja: ターミナルは ZMODEM でファイルを転送中です
