@@ -4,6 +4,54 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.22]
+
+### 新增
+
+- 界面支持日语：「外观 › 常规 › 界面语言」新增「日本語」，跟随系统时日语系统直接用日语。使用手册也有了日文版（[shellrs.com/ja/docs](https://shellrs.com/ja/docs)），AI 助手在日语界面里用日语回答，Windows 安装程序也会说日语。
+- 从 Tabby、Xshell、MobaXterm、SecureCRT 导入主机：在主机列表的「…」菜单（或空白处右键）里选，同从 `~/.ssh` 导入一样先预览、只追加。读 SSH 和 Telnet 会话，分组照它们原来的文件夹或分组带过来；密码不读，要在 ShellRS 里重新填。([#117](https://github.com/since2006/shell-rs/issues/117))
+- 导出为 SSH 配置：主机列表的「…」菜单、空白处和分组的右键菜单里「导出为 SSH 配置…」，把 SSH 主机写成 OpenSSH 的配置文件，给 `ssh`、VS Code 的 Remote-SSH 等使用。用户名、私钥、代理命令和跳板都写进去，分组写成注释，再导入 ShellRS 时还原；密码不导出。([#197](https://github.com/since2006/shell-rs/issues/197))
+- Linux ARM64（aarch64）版：`ShellRS-<版本>-linux-aarch64.AppImage`，和 x64 版一样会自动更新。([#195](https://github.com/since2006/shell-rs/issues/195))
+- Linux 便携版，x64、ARM64 各一个 tar.gz，给运行不了 AppImage 的系统用（不需要 FUSE）：解压后运行 `ShellRS/shellrs`。和 Windows 便携版一样，数据都在程序旁边的 `data` 文件夹里，同样会自动更新。([#195](https://github.com/since2006/shell-rs/issues/195))
+- SFTP 列表里文件右键新增「用默认程序打开」（系统为这类文件设的程序）和「用外部编辑器编辑」（「设置 › SFTP › 打开文件 › 外部编辑器」里设的程序）。远程文件先复制到本机再打开，每次保存自动传回服务器；这期间服务器上的文件被改过时，先问你再覆盖。双击内置编辑器打不开的文件（不是文本）时用默认程序打开。([#168](https://github.com/since2006/shell-rs/issues/168)、[#187](https://github.com/since2006/shell-rs/issues/187))
+- 终端里按住 Alt（Mac 上 Option）拖动是矩形选区，同 PuTTY、Windows Terminal：每行只取同样的几列，用来复制表格里的一列（如 `docker ps` 的容器 ID）、左右分栏里的一栏。程序用着鼠标时（tmux、vim 等）按 Shift+Alt 拖动。([#186](https://github.com/since2006/shell-rs/issues/186))
+- 主机的「高级设置」新增「行延迟」「字符延迟」（毫秒），同 Xshell、SecureCRT，给粘贴时丢字的设备用（如串口连接的交换机）：粘贴、从撰写窗格发送、命令片段和历史命令逐行逐字发出。都是 0（默认）时同以前一样一次发出；发送途中按任意键（如 Ctrl+C）停止发送剩下的。SSH、Telnet、串口主机都有。([#55](https://github.com/since2006/shell-rs/pull/55))
+- Telnet 主机也有「登录后执行的命令」：在「高级设置」里同 SecureCRT、Xshell 写成「等待 / 发送」规则，输出里出现等待的文字就发送这一行，用来登录后自动 `enable`（华为、H3C 是 `super`）、关掉分页等。勾选「密码」的内容只存进系统钥匙串，可以用来回答 enable 的特权密码。([#188](https://github.com/since2006/shell-rs/issues/188)、[#102](https://github.com/since2006/shell-rs/issues/102))
+- SSH 主机的「高级设置」新增「网络设备 / 受限 Shell」：给交换机、路由器、防火墙等用，连接只打开终端，不探测系统，右侧栏不在设备上执行命令，适合一多开通道就卡住或断开的设备。([#102](https://github.com/since2006/shell-rs/issues/102))
+- 主机的「高级设置」新增「退格键发送」：DEL（默认）或 Ctrl+H，给按退格键删不了字的交换机用。SSH、Telnet、串口主机都有。([#102](https://github.com/since2006/shell-rs/issues/102))
+- 主机「高级设置」新增「允许旧算法」，给只支持 aes128-cbc 这类旧加密算法、或 SHA-1 密钥交换的老服务器和堡垒机用。连到这样的服务器时会提示，点「允许旧算法并重新连接」就能连上；堡垒机拉起的外部连接按地址记住，下次直接连上。能用新算法的服务器照样用新算法。([#4](https://github.com/since2006/shell-rs/issues/4))
+- 支持绿盟 OSMS 等堡垒机用 Xshell 会话文件拉起 ShellRS（`ShellRS -newtab 标签名 C:\…\会话.xsh`），以及以 WinSCP 的方式拉起（地址不带 `sftp://`，密码放在 `/rawsettings PasswordPlain=…` 里），分别打开终端和 SFTP 标签连过去。([#3](https://github.com/since2006/shell-rs/issues/3))
+- 从访达（资源管理器）把文件拖到本地终端上，就把文件的完整路径输入到光标处，同系统自带的终端：空格和特殊字符自动转义，多个文件用空格隔开，不会回车。在 Claude Code 里拖进图片就附上图片。拖到远程终端上照旧用 ZMODEM 上传。([#181](https://github.com/since2006/shell-rs/issues/181))
+- 跳板主机可以经它自己的代理连接：第 1 台跳板主机设了 HTTP / SOCKS5 代理或代理命令时，ShellRS 经它连到这台跳板主机，同单独连接它时一样。([#175](https://github.com/since2006/shell-rs/issues/175)、[#178](https://github.com/since2006/shell-rs/pull/178))
+- 「外观 › 常规」新增「紧凑模式」：标题栏和状态栏更矮、右侧工具栏更窄、按钮和图标换成小号，终端多出一些空间；默认关闭。([#182](https://github.com/since2006/shell-rs/pull/182))
+- 「设置 › 终端 › 终端交互」新增「中键行为」：在终端里按鼠标中键（滚轮按下）时无动作（默认）、粘贴剪贴板或显示菜单，选项同「右键行为」。([#180](https://github.com/since2006/shell-rs/pull/180))
+
+### 改进
+
+- 右侧栏「历史命令」支持 zsh（包括 oh-my-zsh）和 fish，以前只读 bash 的。默认读登录 shell 的历史文件；主机上有不止一个历史文件时，点列表上方的文件名可以换一个读，这台主机会记住（开着云同步时其他设备也一样）。([#194](https://github.com/since2006/shell-rs/issues/194))
+- 主机没存密码时，连接时输入的密码（或私钥口令）由这个标签记住，直到关掉标签：重新连接、复制会话、从它打开 SFTP 都不再问。只记在内存里，不存进钥匙串。([#156](https://github.com/since2006/shell-rs/issues/156))
+- 云同步连不上时说清楚原因：服务器的证书不被信任（如群晖等 NAS 默认的自签证书）、名字和地址对不上或已过期时单独说明，并告诉你怎么办；WebDAV 服务器拒绝时写明是哪个请求、哪个路径和服务器给的说明，以前只有一个 HTTP 状态码。([#120](https://github.com/since2006/shell-rs/issues/120))
+- 密码登录时，服务器同时支持键盘交互认证和密码认证的，先用键盘交互，同 OpenSSH、PuTTY。绿盟 OSMS 等只在键盘交互里认密码的堡垒机，以前输入正确的密码也登录不上，现在能直接登录。([#4](https://github.com/since2006/shell-rs/issues/4))
+- 只支持 hmac-sha1 消息校验算法的老服务器现在默认就能连上，同 OpenSSH。
+- 程序要了鼠标时（herdr、开了鼠标的 tmux、vim 等），右键交给程序：在 herdr 的标签上右键，弹出的是 herdr 自己的菜单，同 xterm、Ghostty、Windows Terminal。要 ShellRS 的菜单，按住 Shift 再右键。中键也是这样。([#89](https://github.com/since2006/shell-rs/issues/89))
+- AI 助手的对话都能选中复制：自己发的消息、展开后的命令和输出也能拖动选中，⌘C / Ctrl+C 复制；对话区有右键菜单「复制」，点在消息上还有「复制消息」，点在命令上有「复制命令」。([#177](https://github.com/since2006/shell-rs/issues/177))
+- 剪贴板里只有图片时（截图、「复制图片」），在终端里粘贴（⌘V，其他平台 Ctrl+Shift+V）会替你按一下 Ctrl+V，Claude Code、Codex 这类工具随即从剪贴板读入图片；以前什么也不会发生。([#181](https://github.com/since2006/shell-rs/issues/181))
+- AI 助手从系统钥匙串读不出 API Key 时（钥匙串被锁、解锁框被取消等），在对话里说明原因；以前照样发出请求，显示成「API Key 被拒绝」。([#190](https://github.com/since2006/shell-rs/issues/190))
+- Windows 上标题栏和右侧工具栏的按钮和图标改为和 macOS 一样大（32 像素按钮配 16 像素图标），不再随界面字号变化；觉得偏大可以打开「紧凑模式」。右侧工具栏也窄了一点。([#182](https://github.com/since2006/shell-rs/pull/182))
+- SSH 库 russh 升到 0.65.4，对恶意服务器更严格：主机密钥和签名必须是协商好的类型（同 OpenSSH），服务器也不能再没完没了地发扩展信息。
+- 界面组件库升级到 gpui-kit 0.12：设置里的一组单选项用键盘时，按 Tab 进入整组、方向键切换选项，同系统的单选按钮；AI 助手的回答里，中文之间的换行不再多出一个空格。
+
+### 修复
+
+- Windows 上在本地终端（Git Bash、PowerShell）里运行 Pi 这类全屏程序，鼠标滚轮滚不动，变成了上下键。安装版和便携版现在随附微软的 ConPTY（Windows Terminal 用的控制台主机），本地终端不再用系统自带的旧版。([#189](https://github.com/since2006/shell-rs/issues/189))
+- 在服务器上又 ssh 到别处再用 `rz` 上传时，文件里换行后面的 `~` 被中间那层 ssh 当成转义吞掉，上传卡在某个百分比不动。现在不用加 `ssh -e none` 也能传；`rz -e` 也能用了，中间经过 telnet 时可以用它。同一段数据重发多次仍然出错时，ShellRS 取消这次传输并说明原因，不再一直卡着。([#193](https://github.com/since2006/shell-rs/issues/193))
+- Linux 上登录时钥匙串没有解锁的（如自动登录），在 Fedora 45 等以 oo7 为系统钥匙串的发行版上，每次重启后保存的 AI 助手 API Key、主机密码等都像是丢了。现在读不到时会请系统解锁钥匙串，登录后第一次用到时弹出一次解锁框。([#190](https://github.com/since2006/shell-rs/issues/190))
+- 连不上华为 VRP 等使用 ecdsa-sha2-nistp521 主机密钥的设备，输入密码前就报「SshKey: mpint encoding invalid」。([#183](https://github.com/since2006/shell-rs/issues/183))
+- 有的设备（如 VTY 线路占满的 H3C 交换机）不回应探测系统用的第二个通道，SSH 终端连上后只有光标闪、什么也不显示；现在终端照常显示，探测不到系统就算了。([#102](https://github.com/since2006/shell-rs/issues/102))
+- 连接时停在输入密码或确认主机密钥超过 30 秒，ShellRS 会一直占满一个 CPU 核，直到登录完成或取消。
+- Linux 的 X11 桌面上有时完全用不了输入法：ShellRS 的窗口在和 fcitx5 等输入法连接好之前就拿到了焦点，之后这次运行里切换输入法都没用。输入中文时，输入法的候选框也常常不在光标旁边。([#72](https://github.com/since2006/shell-rs/issues/72))
+- Linux 上窗口自己画标题栏的桌面（如 GNOME）点标题栏的关闭按钮时，窗口大小和位置记不住，「退出前确认」也不问。([#172](https://github.com/since2006/shell-rs/issues/172))
+
 ## [0.1.22-beta.8]
 
 ### 新增
