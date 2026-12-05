@@ -32,6 +32,9 @@ win="ShellRS-$version-windows-x86_64-setup.exe"
 win_portable="ShellRS-$version-windows-x86_64-portable.zip"
 linux="ShellRS-$version-linux-x86_64.AppImage"
 linux_arm="ShellRS-$version-linux-aarch64.AppImage"
+# A portable copy on Linux likewise updates from the tar.gz a person downloads.
+linux_portable="ShellRS-$version-linux-x86_64-portable.tar.gz"
+linux_arm_portable="ShellRS-$version-linux-aarch64-portable.tar.gz"
 
 sha256() {
     if command -v sha256sum >/dev/null; then
@@ -69,12 +72,16 @@ jq -n -j \
     --argjson win_portable "$(asset "$win_portable")" \
     --argjson linux "$(asset "$linux")" \
     --argjson linux_arm "$(asset "$linux_arm")" \
+    --argjson linux_portable "$(asset "$linux_portable")" \
+    --argjson linux_arm_portable "$(asset "$linux_arm_portable")" \
     --arg dmg_arm "$base/$dmg_arm" \
     --arg dmg_intel "$base/$dmg_intel" \
     --arg win_url "$base/$win" \
     --arg win_portable_url "$base/$win_portable" \
     --arg linux_url "$base/$linux" \
     --arg linux_arm_url "$base/$linux_arm" \
+    --arg linux_portable_url "$base/$linux_portable" \
+    --arg linux_arm_portable_url "$base/$linux_arm_portable" \
     '{
         schema: 1,
         channel: $channel,
@@ -90,7 +97,9 @@ jq -n -j \
             "windows-x86_64": $win,
             "windows-x86_64-portable": $win_portable,
             "linux-x86_64": $linux,
-            "linux-aarch64": $linux_arm
+            "linux-aarch64": $linux_arm,
+            "linux-x86_64-portable": $linux_portable,
+            "linux-aarch64-portable": $linux_arm_portable
         },
         installers: {
             "macos-aarch64": $dmg_arm,
@@ -98,7 +107,9 @@ jq -n -j \
             "windows-x86_64": $win_url,
             "windows-x86_64-portable": $win_portable_url,
             "linux-x86_64": $linux_url,
-            "linux-aarch64": $linux_arm_url
+            "linux-aarch64": $linux_arm_url,
+            "linux-x86_64-portable": $linux_portable_url,
+            "linux-aarch64-portable": $linux_arm_portable_url
         }
     }' >"$work/manifest.json"
 

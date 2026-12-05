@@ -101,8 +101,8 @@ update.unsupported.not_installed:
   zh-CN: 这份 ShellRS 不是用安装程序安装的，也不是便携版（shellrs.exe 旁边没有 data 文件夹），无法自动更新
   en: This copy of ShellRS wasn’t installed by the setup program and isn’t portable (there’s no data folder next to shellrs.exe), so it can’t update itself
 update.unsupported.not_appimage:
-  zh-CN: 这份 ShellRS 不是 AppImage，请用安装它的方式更新
-  en: This copy of ShellRS isn’t an AppImage. Update it the way you installed it
+  zh-CN: 这份 ShellRS 不是 AppImage，也不是便携版（shellrs 旁边没有 data 文件夹），请用安装它的方式更新
+  en: This copy of ShellRS isn’t an AppImage or portable (there’s no data folder next to shellrs). Update it the way you installed it
 update.unsupported.platform:
   zh-CN: ShellRS 没有为这个系统提供更新
   en: ShellRS has no updates for this system
@@ -263,3 +263,9 @@ update.restart.and_unsaved_files:
 update.platform.windows_portable:
   zh-CN: Windows · x64 · 便携版
   en: Windows · x64 · portable
+update.platform.linux_x64_portable:
+  zh-CN: Linux · x64 · 便携版
+  en: Linux · x64 · portable
+update.platform.linux_arm64_portable:
+  zh-CN: Linux · ARM64 · 便携版
+  en: Linux · ARM64 · portable

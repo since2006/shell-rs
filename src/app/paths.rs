@@ -6,16 +6,21 @@ use std::sync::OnceLock;
 /// Overrides the data directory. Set by tests and handy during development.
 const DATA_DIR_ENV: &str = "SHELLRS_DATA_DIR";
 
-/// The folder beside `shellrs.exe` that makes a Windows copy portable: its
-/// data lives there instead of in the user's profile.
+/// The folder beside the program that makes a copy on Windows or Linux
+/// portable: its data lives there instead of in the user's profile.
 pub const PORTABLE_DATA: &str = "data";
 
-/// The folder of a portable copy that its `shellrs` command is copied into,
-/// for the PATH (设置 › 外部 CLI).
+/// The folder of a portable copy on Windows that its `shellrs` command is
+/// copied into, for the PATH (设置 › 外部 CLI). On Linux the command is a
+/// link to the program itself.
 pub const PORTABLE_BIN: &str = "bin";
 
 /// The program a portable copy is started as.
-const PROGRAM: &str = "shellrs.exe";
+const PROGRAM: &str = if cfg!(windows) {
+    "shellrs.exe"
+} else {
+    "shellrs"
+};
 
 /// What the Windows setup program leaves beside the copy it installed. Its
 /// uninstaller deletes the whole folder, so a `data` folder there must not
@@ -117,21 +122,42 @@ pub fn cli_endpoint(dir: &Path) -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(pipe_name(dir))
     } else {
-        dir.join("cli.sock")
+        socket_path(dir, std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
     }
 }
 
-/// The folder a portable copy of ShellRS runs from, on Windows: the one
-/// holding `shellrs.exe` and a `data` folder. Looked up once; `None` for an
-/// installed copy and on every other system.
+/// The longest path a socket can be bound to, without the closing NUL:
+/// `sun_path` holds 104 bytes on macOS and 108 on Linux.
+const SOCKET_PATH_MAX: usize = if cfg!(target_os = "macos") { 103 } else { 107 };
+
+/// `cli.sock` in `dir`, unless that is too long a path for a socket, as a
+/// portable copy deep in folders or on a USB drive can make it: then a
+/// socket named for the directory in `runtime`, `$XDG_RUNTIME_DIR`, which
+/// only the user can enter. Without one it stays in `dir`, and ShellRS
+/// cannot start there.
+fn socket_path(dir: &Path, runtime: Option<PathBuf>) -> PathBuf {
+    let socket = dir.join("cli.sock");
+    if socket.as_os_str().len() <= SOCKET_PATH_MAX {
+        return socket;
+    }
+    match runtime.filter(|runtime| runtime.is_absolute()) {
+        Some(runtime) => runtime.join(format!("shellrs-cli-{}.sock", directory_hash(dir, false))),
+        None => socket,
+    }
+}
+
+/// The folder a portable copy of ShellRS runs from, on Windows and Linux:
+/// the one holding the program and a `data` folder. Looked up once; `None`
+/// for an installed copy, an AppImage, and on macOS.
 pub fn portable_root() -> Option<&'static Path> {
     static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
     ROOT.get_or_init(|| {
-        if !cfg!(windows) {
+        if !cfg!(any(windows, target_os = "linux")) {
             return None;
         }
         // The path as the system spells it: a short 8.3 name or another
-        // letter case would give the command on the PATH another pipe.
+        // letter case would give the command on the PATH another pipe. On
+        // Linux it is the program itself, not a link to it.
         let exe = std::env::current_exe().ok()?;
         let exe = dunce::canonicalize(&exe).unwrap_or(exe);
         portable_root_of(&exe)
@@ -161,23 +187,33 @@ pub(crate) fn portable_root_of(exe: &Path) -> Option<PathBuf> {
 /// `\\.\pipe\shellrs-cli-` and a hash of the directory. Windows paths
 /// ignore case, so the hash does too.
 fn pipe_name(dir: &Path) -> String {
+    format!(r"\\.\pipe\shellrs-cli-{}", directory_hash(dir, true))
+}
+
+/// 16 hex digits naming the directory `dir`.
+fn directory_hash(dir: &Path, ignore_case: bool) -> String {
     use sha2::{Digest as _, Sha256};
 
     let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    let digest = Sha256::digest(dir.to_string_lossy().to_lowercase().as_bytes());
-    let hex: String = digest[..8]
+    let mut text = dir.to_string_lossy().into_owned();
+    if ignore_case {
+        text = text.to_lowercase();
+    }
+    Sha256::digest(text.as_bytes())[..8]
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!(r"\\.\pipe\shellrs-cli-{hex}")
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    use super::{PORTABLE_DATA, SETUP_UNINSTALLER, pipe_name, portable_root_of};
+    use super::{
+        PORTABLE_DATA, PROGRAM, SETUP_UNINSTALLER, SOCKET_PATH_MAX, pipe_name, portable_root_of,
+        socket_path,
+    };
 
     #[test]
     fn a_data_folder_beside_the_program_makes_it_portable() {
@@ -216,12 +252,41 @@ mod tests {
         let command = bin.join("shellrs.exe");
         // Only beside the program it belongs to.
         assert_eq!(portable_root_of(&command), None);
-        fs::write(root.path().join("shellrs.exe"), "").unwrap();
+        fs::write(root.path().join(PROGRAM), "").unwrap();
         assert_eq!(portable_root_of(&command).as_deref(), Some(root.path()));
         // Any other folder above is not looked at.
         let other = root.path().join("tools");
         fs::create_dir(&other).unwrap();
         assert_eq!(portable_root_of(&other.join("shellrs.exe")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_path_too_long_to_bind_moves_to_the_runtime_directory() {
+        let runtime = || Some(PathBuf::from("/run/user/1000"));
+        let usual = Path::new("/home/me/.local/share/shellrs");
+        assert_eq!(socket_path(usual, runtime()), usual.join("cli.sock"));
+
+        let deep = Path::new("/media/me/U 盘/软件/网络工具/SSH 客户端")
+            .join("ShellRS-0.2.0-linux-aarch64-portable/ShellRS/data");
+        assert!(deep.join("cli.sock").as_os_str().len() > SOCKET_PATH_MAX);
+        let moved = socket_path(&deep, runtime());
+        assert_eq!(moved.parent(), Some(Path::new("/run/user/1000")));
+        let name = moved.file_name().unwrap().to_string_lossy();
+        assert!(
+            name.starts_with("shellrs-cli-") && name.ends_with(".sock"),
+            "{name}"
+        );
+        assert!(moved.as_os_str().len() <= SOCKET_PATH_MAX);
+        // The command finds the same one; another folder gets its own.
+        assert_eq!(socket_path(&deep, runtime()), moved);
+        assert_ne!(socket_path(&deep.join("other"), runtime()), moved);
+        // Without a runtime directory it stays, and cannot be bound.
+        assert_eq!(socket_path(&deep, None), deep.join("cli.sock"));
+        assert_eq!(
+            socket_path(&deep, Some("run".into())),
+            deep.join("cli.sock")
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! 在线升级: checking, downloading, the update dialog, restarting and
 //! 设置 › 关于.
 
-use shellrs::update::platform::WINDOWS_PORTABLE;
+use shellrs::update::platform::{LINUX_X64_PORTABLE, WINDOWS_PORTABLE};
 
 use crate::support::*;
 
@@ -151,6 +151,7 @@ impl UpdateFixture {
 /// platform's package.
 const PORTABLE_PACKAGE: &str = "https://dl.shellrs.com/releases/portable.zip";
 const PORTABLE_INSTALLER: &str = "https://dl.shellrs.com/releases/portable-installer.zip";
+const LINUX_PORTABLE_PACKAGE: &str = "https://dl.shellrs.com/releases/portable.tar.gz";
 
 /// `channel`'s manifest offering `version` for this platform and for the
 /// Windows portable copy, signed by `pair`.
@@ -182,11 +183,17 @@ fn signed_manifest(
                 "urls": [PORTABLE_PACKAGE],
                 "size": package.len(),
                 "sha256": sha256,
+            },
+            LINUX_X64_PORTABLE: {
+                "urls": [LINUX_PORTABLE_PACKAGE],
+                "size": package.len(),
+                "sha256": sha256,
             }
         },
         "installers": {
             platform: "https://dl.shellrs.com/releases/installer",
             WINDOWS_PORTABLE: PORTABLE_INSTALLER,
+            LINUX_X64_PORTABLE: LINUX_PORTABLE_PACKAGE,
         },
     })
     .to_string();
@@ -557,7 +564,8 @@ async fn an_unsupported_install_offers_the_download_page(cx: &mut TestAppContext
         window.click("check-for-updates", cx)
     });
     wait_for_update_status(cx, handle, |status| {
-        status == "发现新版本 0.2.0。这份 ShellRS 不是 AppImage，请用安装它的方式更新。"
+        status
+            == "发现新版本 0.2.0。这份 ShellRS 不是 AppImage，也不是便携版（shellrs 旁边没有 data 文件夹），请用安装它的方式更新。"
     })
     .await;
     assert_eq!(fixture.downloads(), 0);
@@ -578,7 +586,7 @@ async fn a_portable_copy_downloads_the_portable_zip(cx: &mut TestAppContext) {
         cx,
         &workspace,
         Ok("0.2.0"),
-        InstallKind::WindowsPortable {
+        InstallKind::Portable {
             root: r"D:\Tools\ShellRS".into(),
         },
         WINDOWS_PORTABLE,
@@ -592,6 +600,34 @@ async fn a_portable_copy_downloads_the_portable_zip(cx: &mut TestAppContext) {
     })
     .await;
     assert_eq!(fixture.downloaded(), [vec![PORTABLE_PACKAGE.to_string()]]);
+    let install = cx.update(|cx| workspace.read(cx).updater().read(cx).install_type());
+    assert_eq!(install, "portable");
+}
+
+#[gpui_kit::test]
+async fn a_portable_copy_on_linux_downloads_the_portable_tar_gz(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    let fixture = serve_updates_as(
+        cx,
+        &workspace,
+        Ok("0.2.0"),
+        InstallKind::Portable {
+            root: "/home/me/Apps/ShellRS".into(),
+        },
+        LINUX_X64_PORTABLE,
+    );
+    open_about_settings(cx, handle);
+    in_frame(cx, handle, |window, cx| {
+        window.click("check-for-updates", cx)
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(3), |_, _| {
+        !fixture.downloaded().is_empty()
+    })
+    .await;
+    assert_eq!(
+        fixture.downloaded(),
+        [vec![LINUX_PORTABLE_PACKAGE.to_string()]]
+    );
     let install = cx.update(|cx| workspace.read(cx).updater().read(cx).install_type());
     assert_eq!(install, "portable");
 }

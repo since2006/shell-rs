@@ -3,7 +3,7 @@
 #   verify   the tag, the CHANGELOG sections (English and Chinese), the update keys
 #   macos    per-architecture apps: signed, notarized, stapled; update zip and DMG
 #   windows  per-user Inno Setup installer (unsigned for now) and portable zip
-#   linux    per-architecture AppImages (x86_64, aarch64)
+#   linux    per-architecture AppImages and portable tar.gz files (x86_64, aarch64)
 #   publish  (environment `release`, approved by hand) uploads to R2 behind
 #            dl.shellrs.com, creates the GitHub release, and only then
 #            replaces the channel's manifest, which is what clients follow;
@@ -309,6 +309,9 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
             packaging/linux/appimage.sh target/release/shellrs "$VERSION" "$ARCH" dist
+      # The portable package, also what a portable copy updates from.
+      - name: Portable package
+        run: packaging/linux/portable.sh target/release/shellrs "$VERSION" "$ARCH" dist
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}

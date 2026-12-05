@@ -298,7 +298,7 @@ impl Updater {
     /// update itself.
     pub fn install_type(&self) -> &'static str {
         match &self.services {
-            Some(services) if services.platform == super::platform::WINDOWS_PORTABLE => "portable",
+            Some(services) if super::platform::is_portable(services.platform) => "portable",
             Some(services) => services.installer.kind().install_type(),
             None => "other",
         }

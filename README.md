@@ -132,10 +132,11 @@ Download from [shellrs.com/download](https://shellrs.com/download), which offers
 | Windows x64 (portable) | `ShellRS-<version>-windows-x86_64-portable.zip` | Unzip into a folder you can write to and run `shellrs.exe`; its data stays in the `data` folder beside it. See [Windows portable](https://shellrs.com/docs/download-and-updates#windows-portable) |
 | Linux x64 | `ShellRS-<version>-linux-x86_64.AppImage` | `chmod +x` and run. Needs glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later) |
 | Linux ARM64 | `ShellRS-<version>-linux-aarch64.AppImage` | The same, for 64-bit ARM (aarch64) computers |
+| Linux (portable) | `ShellRS-<version>-linux-x86_64-portable.tar.gz`, `ShellRS-<version>-linux-aarch64-portable.tar.gz` | No AppImage (and no FUSE) needed: unpack and run `ShellRS/shellrs`; its data stays in the `data` folder beside it. See [Linux portable](https://shellrs.com/docs/download-and-updates#linux-portable) |
 
 Every package comes with a minisign signature (`.minisig`), and each release has a `SHA256SUMS` file.
 
-Once installed, ShellRS keeps itself up to date: it checks, downloads and verifies new versions in the background, then shows an icon in the top-right corner of the title bar; click it and choose "Restart to update", or just quit and the update is installed on the way out. Automatic updates are unavailable when ShellRS runs from inside the DMG or outside the Applications folder, on Linux when it isn't run as the AppImage, or when the Windows portable copy's folder can't be written to.
+Once installed, ShellRS keeps itself up to date: it checks, downloads and verifies new versions in the background, then shows an icon in the top-right corner of the title bar; click it and choose "Restart to update", or just quit and the update is installed on the way out. Automatic updates are unavailable when ShellRS runs from inside the DMG or outside the Applications folder, on Linux when it's neither the AppImage nor the portable copy, or when a portable copy's folder can't be written to.
 
 ## Getting started
 

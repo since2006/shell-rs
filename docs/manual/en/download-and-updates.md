@@ -14,8 +14,9 @@ Packages are on [GitHub Releases](https://github.com/since2006/shell-rs/releases
 | Windows x64 portable | Zip; unzip it into any folder you can write to and run it, with its data in the `data` folder beside it (see “Windows portable” below) | Yes |
 | Linux x64 | AppImage | Yes |
 | Linux ARM64 (aarch64) | AppImage | Yes |
+| Linux portable (one each for x64 and ARM64) | tar.gz; unpack it into any folder you can write to and run the `shellrs` inside, with its data in the `data` folder beside it (see “Linux portable” below) | Yes |
 
-The Linux AppImages need glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later), on x64 and ARM64 alike.
+The Linux AppImages and portable copies need glibc 2.31 or newer (Ubuntu 20.04, Debian 11 and later), on x64 and ARM64 alike.
 
 ShellRS checks for a new version 30 seconds after it starts, then every 6 hours. When there is one, it downloads and verifies it in the background, and then a green update button appears at the top right of the title bar. Click it: “What’s new” opens the changelog on the website, and “Restart to update” switches to the new version and reopens. Restarting closes open connections and stops transfers (keeping their progress for resuming) and port forwards; the dialog lists exactly which.
 
@@ -27,7 +28,7 @@ ShellRS checks for a new version 30 seconds after it starts, then every 6 hours.
 
 - **Verification**: the update manifest is signed with ShellRS’s release key, and the package is checked against the size and SHA-256 in the manifest; if any step doesn’t match, nothing is installed. On macOS, the new version’s developer signature is checked as well.
 - **Privacy**: checking for updates sends only ShellRS’s version number, the operating system and the CPU architecture, nothing that could identify this computer or you. For anonymous usage statistics, see “Privacy”.
-- **When automatic updates aren’t possible**: when ShellRS runs straight from the DMG or outside the Applications folder, you can’t write to where it’s installed, on Linux it isn’t run as the AppImage, on Windows it’s neither installed by the setup program nor portable, or it’s a development build you compiled yourself. The About page then says why, and offers “Open download page” when a new version is out.
+- **When automatic updates aren’t possible**: when ShellRS runs straight from the DMG or outside the Applications folder, you can’t write to where it’s installed, on Linux it’s neither run as the AppImage nor portable, on Windows it’s neither installed by the setup program nor portable, or it’s a development build you compiled yourself. The About page then says why, and offers “Open download page” when a new version is out.
 - **Going back to an older version**: before the database is upgraded to a new schema, it’s backed up as `shellrs.db.v<old version>.bak`. An older version refuses to open a database with a newer schema, so as not to mess up data a newer version saved; to go back, rename the backup to `shellrs.db`.
 
 ## Windows portable
@@ -44,3 +45,23 @@ The portable copy is a zip (`ShellRS-<version>-windows-x86_64-portable.zip`) hol
   - Passwords and private key passphrases still go to Windows Credential Manager and don’t travel with the folder: on another computer you enter them again, and passwords saved on someone else’s computer stay there; leave the password empty (asked at each connection) to avoid that. The installed copy shares them: deleting a host or credential in one, or changing its address or username, can remove a password the other still uses, which that one then asks for again.
   - The PATH entry added when you install the external CLI, and Agent Skills (in your user folder).
   - The notification identity Windows records in the registry the first time ShellRS shows a system notification (`HKCU\Software\Classes\AppUserModelId\com.shellrs.ShellRS.Portable`).
+
+## Linux portable
+
+The portable copy is a tar.gz (`ShellRS-<version>-linux-x86_64-portable.tar.gz` for x64, `ShellRS-<version>-linux-aarch64-portable.tar.gz` for ARM64) that runs once unpacked, without the FUSE an AppImage needs, for systems that can’t run AppImages. It unpacks to a `ShellRS` folder holding the program `shellrs` and an empty `data` folder:
+
+```sh
+tar -xzf ShellRS-<version>-linux-x86_64-portable.tar.gz
+./ShellRS/shellrs
+```
+
+A `shellrs` with a `data` folder beside it is portable: hosts, credentials, settings, `known_hosts`, pasted and generated private keys, the window’s place and update downloads all live in `data`, and nothing goes to `~/.local/share/shellrs`. The version number’s tooltip on the About page says “portable”. Like the AppImage, it carries only ShellRS itself and uses the system’s graphics drivers and fonts, so it needs the same system.
+
+- Keep it in a folder you can write to, such as `~/Apps/ShellRS` or a USB stick. When the folder can’t be written to, it can’t update itself, and “Open download page” gives the portable tar.gz.
+- Don’t rename `shellrs` (updates replace the file by that name) and don’t delete `data` (without it, the copy is no longer portable).
+- Automatic updates download and verify in the background as for the AppImage; “Restart to update”, or quitting, swaps `shellrs` and leaves `data` alone. The old program is renamed to a hidden name like `.shellrs.old-…` and deleted once the new version has started.
+- Use one portable folder from one user account at a time. It can run beside the AppImage, each with its own data.
+- **Moving over from the AppImage**: quit both, then copy the files in `~/.local/share/shellrs` into the portable copy’s `data`. Pasted and generated private keys switch to the copies in `data/keys` by themselves; on the same computer, saved passwords keep working.
+- **What stays on the computer**:
+  - Passwords and private key passphrases still go to the system keyring (Secret Service) and don’t travel with the folder: on another computer you enter them again, and passwords saved on someone else’s computer stay there; leave the password empty (asked at each connection) to avoid that. The AppImage shares them: deleting a host or credential in one, or changing its address or username, can remove a password the other still uses, which that one then asks for again.
+  - The link `~/.local/bin/shellrs` made when you install the external CLI (it points to this portable copy’s `shellrs`; install it again after moving the folder), and Agent Skills (in your user folder).

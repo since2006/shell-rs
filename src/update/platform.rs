@@ -4,8 +4,8 @@
 //! packages match the running binary's architecture. Existing universal
 //! builds select their native half's package; an Intel build under Rosetta
 //! keeps receiving Intel packages until the user installs the ARM build. A
-//! portable copy on Windows has a key of its own: its package is a zip, not
-//! the setup program.
+//! portable copy has a key of its own: on Windows its package is a zip, not
+//! the setup program; on Linux a tar.gz, not the AppImage.
 
 use gpui_kit::SharedString;
 
@@ -13,6 +13,10 @@ use crate::i18n::t;
 
 /// The manifest's key for the Windows portable zip.
 pub const WINDOWS_PORTABLE: &str = "windows-x86_64-portable";
+
+/// The manifest's keys for the Linux portable tar.gz files.
+pub const LINUX_X64_PORTABLE: &str = "linux-x86_64-portable";
+pub const LINUX_ARM64_PORTABLE: &str = "linux-aarch64-portable";
 
 /// The manifest's key for this build's platform.
 pub fn platform_key() -> &'static str {
@@ -32,12 +36,20 @@ pub fn platform_key() -> &'static str {
 }
 
 /// The manifest's key for the package this copy updates with: this
-/// build's, or the portable zip's for a portable copy on Windows.
+/// build's, or for a portable copy on Windows or Linux the portable
+/// package's.
 pub fn package_key(portable: bool) -> &'static str {
     match platform_key() {
         "windows-x86_64" if portable => WINDOWS_PORTABLE,
+        "linux-x86_64" if portable => LINUX_X64_PORTABLE,
+        "linux-aarch64" if portable => LINUX_ARM64_PORTABLE,
         key => key,
     }
+}
+
+/// Whether `key` is a portable package's.
+pub fn is_portable(key: &str) -> bool {
+    [WINDOWS_PORTABLE, LINUX_X64_PORTABLE, LINUX_ARM64_PORTABLE].contains(&key)
 }
 
 /// The platform as 设置 › 关于 names it.
@@ -49,6 +61,8 @@ pub fn platform_label(portable: bool) -> SharedString {
         WINDOWS_PORTABLE => t!("update.platform.windows_portable"),
         "linux-x86_64" => "Linux · x64".into(),
         "linux-aarch64" => "Linux · ARM64".into(),
+        LINUX_X64_PORTABLE => t!("update.platform.linux_x64_portable"),
+        LINUX_ARM64_PORTABLE => t!("update.platform.linux_arm64_portable"),
         _ => std::env::consts::OS.into(),
     }
 }
@@ -85,13 +99,26 @@ mod tests {
     }
 
     #[test]
-    fn only_windows_has_a_portable_package() {
+    fn windows_and_linux_have_portable_packages() {
         assert_eq!(package_key(false), platform_key());
-        if platform_key() == "windows-x86_64" {
-            assert_eq!(package_key(true), WINDOWS_PORTABLE);
-            assert_eq!(platform_label(true), "Windows · x64 · 便携版");
-        } else {
-            assert_eq!(package_key(true), platform_key());
+        assert!(!is_portable(package_key(false)));
+        match platform_key() {
+            "windows-x86_64" => {
+                assert_eq!(package_key(true), WINDOWS_PORTABLE);
+                assert_eq!(platform_label(true), "Windows · x64 · 便携版");
+            }
+            "linux-x86_64" => {
+                assert_eq!(package_key(true), LINUX_X64_PORTABLE);
+                assert_eq!(platform_label(true), "Linux · x64 · 便携版");
+            }
+            "linux-aarch64" => {
+                assert_eq!(package_key(true), LINUX_ARM64_PORTABLE);
+                assert_eq!(platform_label(true), "Linux · ARM64 · 便携版");
+            }
+            _ => assert_eq!(package_key(true), platform_key()),
+        }
+        if package_key(true) != platform_key() {
+            assert!(is_portable(package_key(true)));
         }
     }
 }

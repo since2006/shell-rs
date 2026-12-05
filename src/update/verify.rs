@@ -325,6 +325,8 @@ pub(crate) mod tests {
             "ShellRS-0.2.0-windows-x86_64-portable.zip",
             "ShellRS-0.2.0-linux-x86_64.AppImage",
             "ShellRS-0.2.0-linux-aarch64.AppImage",
+            "ShellRS-0.2.0-linux-x86_64-portable.tar.gz",
+            "ShellRS-0.2.0-linux-aarch64-portable.tar.gz",
         ] {
             std::fs::write(dist.join(name), name).unwrap();
         }
@@ -389,27 +391,46 @@ pub(crate) mod tests {
             ),
             Err(UpdateError::Corrupt)
         );
-        // Linux has one AppImage per architecture, and each is its own
-        // download for a person installing by hand.
+        // Linux has one AppImage and one portable tar.gz per architecture,
+        // and each is its own download for a person installing by hand.
         for arch in ["x86_64", "aarch64"] {
-            let key = format!("linux-{arch}");
-            let name = format!("ShellRS-0.2.0-{key}.AppImage");
+            for (key, name) in [
+                (
+                    format!("linux-{arch}"),
+                    format!("ShellRS-0.2.0-linux-{arch}.AppImage"),
+                ),
+                (
+                    format!("linux-{arch}-portable"),
+                    format!("ShellRS-0.2.0-linux-{arch}-portable.tar.gz"),
+                ),
+            ] {
+                assert_eq!(
+                    verify_file(&dist.join(&name), &manifest.assets[&key]),
+                    Ok(())
+                );
+                assert_eq!(
+                    manifest.installers[&key],
+                    format!("https://dl.shellrs.com/releases/0.2.0/{name}")
+                );
+            }
+        }
+        for (file, key) in [
+            ("ShellRS-0.2.0-linux-x86_64.AppImage", "linux-aarch64"),
+            (
+                "ShellRS-0.2.0-linux-x86_64.AppImage",
+                "linux-x86_64-portable",
+            ),
+            (
+                "ShellRS-0.2.0-linux-x86_64-portable.tar.gz",
+                "linux-aarch64-portable",
+            ),
+        ] {
             assert_eq!(
-                verify_file(&dist.join(&name), &manifest.assets[&key]),
-                Ok(())
-            );
-            assert_eq!(
-                manifest.installers[&key],
-                format!("https://dl.shellrs.com/releases/0.2.0/{name}")
+                verify_file(&dist.join(file), &manifest.assets[key]),
+                Err(UpdateError::Corrupt),
+                "{file} as {key}"
             );
         }
-        assert_eq!(
-            verify_file(
-                &dist.join("ShellRS-0.2.0-linux-x86_64.AppImage"),
-                &manifest.assets["linux-aarch64"],
-            ),
-            Err(UpdateError::Corrupt)
-        );
         assert!(
             manifest.installers["windows-x86_64"].ends_with("windows-x86_64-setup.exe"),
             "{:?}",

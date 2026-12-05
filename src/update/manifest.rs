@@ -307,6 +307,8 @@ pub(crate) mod tests {
             "windows-x86_64-portable",
             "linux-x86_64",
             "linux-aarch64",
+            "linux-x86_64-portable",
+            "linux-aarch64-portable",
         ] {
             assert!(manifest.assets.contains_key(platform), "{platform}");
             assert!(manifest.installers.contains_key(platform), "{platform}");

@@ -161,6 +161,11 @@ libc = "0.2"
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 secret-service = { version = "5", features = ["crypto-rust"] }
 
+# The Linux portable package updates itself from a tar.gz (gzip through our
+# own flate2). Without xattr: the package carries none.
+[target.'cfg(target_os = "linux")'.dependencies]
+tar = { version = "0.4", default-features = false }
+
 # The Dock icon when running outside an app bundle (`cargo run`), and the
 # menu bar's window menu and about panel. GPUI already builds these crates.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -227,8 +232,10 @@ tokio = { version = "1", features = ["process", "test-util"] }
 gpui-kit = { version = "0.12.0", features = ["test-support"] }
 tempfile = "3"
 minisign = "0.7"
-# The portable installer's tests build and unpack zips on every platform.
+# The portable installer's tests build and unpack zips and tar.gz files on
+# every platform.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+tar = { version = "0.4", default-features = false }
 # The hosts core's fixtures, such as a database in memory.
 shellrs-hosts = { path = "crates/shellrs-hosts", features = ["testing"] }
 shellrs-assistant = { path = "crates/shellrs-assistant", features = ["testing"] }

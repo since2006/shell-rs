@@ -8,7 +8,7 @@ ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH �
 
 - **术语**：保存的一项叫「主机」（量词「台」），代码里叫 host（`Host`、`HostStore`、`hosts` 表）；以前叫「会话」/ `Session`，别再用。IP / 域名字段叫「地址」。SSH 协议层的 session 照旧叫 session。
 - **两种不保存的连接**：「外部连接」是堡垒机用 `ssh://` / `-url` / `sftp://` / 不带 scheme 的 WinSCP 地址 / Xshell 会话文件（`.xsh`）拉起 ShellRS，只开一个标签；「临时连接」从标题栏打开，功能齐全。代码里统称 temporary。
-- **全是真的**：SQLite（默认在系统数据目录，`SHELLRS_DATA_DIR` 可覆盖，Windows 便携版在 exe 旁的 `data`）、本地终端、SSH（`russh`）、Telnet（自己写）、串口（`serial2`）、SFTP、端口转发、凭据、右侧栏工具、编辑器、外部 CLI、在线升级、匿名统计。密码和口令只进系统钥匙串，**数据库里永远不出现秘密**。
+- **全是真的**：SQLite（默认在系统数据目录，`SHELLRS_DATA_DIR` 可覆盖，便携版在程序旁的 `data`）、本地终端、SSH（`russh`）、Telnet（自己写）、串口（`serial2`）、SFTP、端口转发、凭据、右侧栏工具、编辑器、外部 CLI、在线升级、匿名统计。密码和口令只进系统钥匙串，**数据库里永远不出现秘密**。
 
 做 UI 之前先读 `gpui-kit` 与 `gpui-kit-design-guides` 两个技能，里面的 Coding Guides 和 Design Guides 在本仓库是规范。不要凭记忆臆造 gpui-kit API，以 `~/.cargo/registry/src/*/gpui-component-0.12.0/`、`gpui-base-0.12.0/` 的源码为准。
 
@@ -41,7 +41,7 @@ ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH �
 - **在线升级**：后台检查并下载，校验完才在标题栏亮按钮；对话框只有「查看更新内容」（打开官网更新日志）和「重启并安装」；不点也在退出时装好。检查只发 User-Agent。
 - **撰写窗格**：中间区底部一个（Xshell 式），发给在前的终端（本地远程都算，同右侧栏），Enter 发送、Shift+Enter 换行；快捷键和终端右键菜单开关，开没开记在设置里。
 - **命令广播**：标签图标前出现复选框，勾满两个自动排成分屏，撰写窗格改为发给全部（广播时它就是命令栏）；命令原样发出、不先清行；同步按键默认关。
-- **Windows 便携版**：一个 zip 既是首次下载也是升级包；exe 旁有 `data` 才算便携版。密码仍进凭据管理器、和安装版共用（用户定的）。
+- **便携版**：Windows 一个 zip、Linux 每个架构一个 tar.gz（issue #195，用户定的：给运行不了 AppImage 的麒麟、统信等，`ShellRS` 文件夹里是 `shellrs` 和空的 `data`），既是首次下载也是升级包；程序旁有 `data` 才算便携版。密码仍进系统钥匙串（凭据管理器 / Secret Service）、和安装版（AppImage）共用（用户定的）。
 - **软件渲染**：CPU 渲染时终端少画几帧、光标不闪、关动画。
 - **匿名使用统计**（Aptabase）：默认开、可关；只发版本、系统、设置快照和功能次数，不发内容和任何标识。不用定时器（用户明确不要），只有发布构建发。
 - **编辑器**：中间区 Dock 标签，内置编辑器是默认，「编辑」、F4、双击文本文件都用它；上限 5 MB。编码（issue #159，用户定的）：UTF-8 优先，不是 UTF-8 的由 `chardetng`（Firefox 的识别库）猜，`encoding_rs` 读写（`crates/shellrs-ssh/src/sftp/edit.rs`）；解码再编码和原文件逐字节相同才打开，保存后没改的部分不变；原编码存不下的字（GBK 里的 emoji）拒绝保存、说明是哪个字，不写成 `&#…;`；不做「以其他编码重新打开」，猜错再说。远程文件原地改写，保存前核对是否被改过。保存时保留 BOM 和换行：全 CRLF 的照旧写 CRLF，纯 LF 的把粘贴进来的 CRLF 换成 LF（Windows 剪贴板的 CRLF 会让脚本的 `\` 续行失效，issue #129），本来就混着的原样写。语法高亮按文件路径选（`editor/model.rs` 的 `language_for`）：gpui-kit 没有的 XML、`.properties`、INI、nginx 由 `editor/languages.rs` 注册（issue #142）；`.conf` 只认 nginx 的（`nginx.conf`、nginx 目录里的 `.conf` 和站点），其余 `.conf` 保持纯文本（用户定的）。
@@ -197,7 +197,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 
 ### 外部 CLI、升级、发布、平台
 
-- 外部 CLI 经正在运行的应用执行，命令本身不读钥匙串、不开数据库；改动在 UI 线程逐条做。Unix 套接字 0600 并核对 uid，Windows 用带 DACL 的命名管道。exec 和传输都不许挂住。
+- 外部 CLI 经正在运行的应用执行，命令本身不读钥匙串、不开数据库；改动在 UI 线程逐条做。Unix 套接字 0600 并核对 uid，路径超过 `sun_path` 的上限（便携版放得很深时）就改放 `$XDG_RUNTIME_DIR`、按数据目录的散列命名，否则绑不上、ShellRS 起不来；Windows 用带 DACL 的命名管道。exec 和传输都不许挂住。
 - `exec --terminal` 的细节在 `terminal/run.rs`；真实 shell 的测试在 Docker 里（CI：`shells.yml`）。
 - **Windows** 只在 CI 上编译和测试：`windows.yml` 按路径触发，新加 `cfg(windows)` 代码的文件要加进那个列表。发布版是 GUI 子系统，命令行由 `shellrs-cli.exe` 承担。C 运行库静态链接（`.cargo/config.toml` 的 `+crt-static`）：动态链接要 `VCRUNTIME140.dll`，LTSC 版和没装 VC++ 运行库的系统启动不了；`scripts/windows-runtime.ps1` 在 CI 里查两个 exe 的导入表。
 - **Windows 的本地终端用随附的 ConPTY**（issue #189）：`conpty.dll`、`OpenConsole.exe` 放在 `shellrs.exe` 旁边，进安装程序和便携版 zip。portable-pty 优先加载程序旁的 `conpty.dll`，它再启动旁边的 `OpenConsole.exe`，不用系统的 conhost：系统的落后于 Windows Terminal 的，滚轮到了 Pi 这类全屏程序那里变成上下键，Pi 在本地 Git Bash、PowerShell 里滚不动，SSH 上和 Zed 里正常（用户把 Zed 的这两个文件拷过来就好了）。来自微软的 NuGet 包 `Microsoft.Windows.Console.ConPTY`（MIT），版本和 SHA-256 钉在 `scripts/windows-conpty.ps1`，换版本只改那里；`windows-runtime.ps1` 连它们的导入表一起查；windows CI 把它放进 `target/debug/deps`，测试里的本地终端也跑在它上面。`cargo run` 的开发构建没有，用系统的。

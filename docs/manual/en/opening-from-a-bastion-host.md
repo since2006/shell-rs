@@ -36,7 +36,7 @@ ShellRS /ini=… user@address[:port] /rawsettings PasswordPlain=password
 - The program for the bastion host to launch:
   - Windows: `shellrs.exe` in the installation folder (by default `%LOCALAPPDATA%\Programs\ShellRS\shellrs.exe`), or in the portable folder for the portable copy. Don’t use the `shellrs.exe` on the PATH (the one in the portable copy’s `bin` included): that’s the external CLI’s copy.
   - macOS: `/Applications/ShellRS.app/Contents/MacOS/shellrs`. Don’t use `open -a ShellRS --args …`: when ShellRS is already running, the system drops the arguments.
-  - Linux: the AppImage itself.
+  - Linux: the AppImage itself, or `shellrs` in the portable folder for the portable copy.
 
 ## External CLI
 

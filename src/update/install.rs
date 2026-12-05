@@ -2,8 +2,8 @@
 //!
 //! Who replaces ShellRS depends on how it was installed: a macOS bundle is
 //! swapped whole, the Windows setup program updates its own install, a
-//! Windows portable folder has its program files swapped, an AppImage is
-//! one file renamed over. Anything else (a development build, a
+//! portable folder on Windows or Linux has its program files swapped, an
+//! AppImage is one file renamed over. Anything else (a development build, a
 //! copy still on its disk image, a distribution package) still hears about
 //! new versions but is sent to the download page.
 //!
@@ -32,9 +32,9 @@ pub enum InstallKind {
     WindowsSetup {
         exe: PathBuf,
     },
-    /// A portable copy on Windows: the folder holding `shellrs.exe` and its
-    /// `data`, in a place the user can write to.
-    WindowsPortable {
+    /// A portable copy on Windows or Linux: the folder holding the program
+    /// and its `data`, in a place the user can write to.
+    Portable {
         root: PathBuf,
     },
     /// An AppImage file in a folder the user can write to.
@@ -51,7 +51,7 @@ impl InstallKind {
         match self {
             Self::MacBundle { .. } => "bundle",
             Self::WindowsSetup { .. } => "setup",
-            Self::WindowsPortable { .. } => "portable",
+            Self::Portable { .. } => "portable",
             Self::AppImage { .. } => "appimage",
             Self::Unsupported(_) => "other",
         }
@@ -74,7 +74,8 @@ pub enum Unsupported {
     NotBundled,
     /// Windows, neither installed by the setup program nor portable.
     NotInstalled,
-    /// Linux, not an AppImage: a distribution package or a build of its own.
+    /// Linux, neither an AppImage nor portable: a distribution package or a
+    /// build of its own.
     NotAppImage,
     /// No package of ShellRS for this platform.
     Platform,
@@ -110,7 +111,7 @@ pub struct Surroundings<'a> {
     pub bundle: Option<&'a Path>,
     /// Linux: `$APPIMAGE`, set by the AppImage runtime.
     pub appimage: Option<&'a Path>,
-    /// Windows: the portable folder this copy runs from
+    /// Windows and Linux: the portable folder this copy runs from
     /// (`crate::app::portable_root`).
     pub portable: Option<&'a Path>,
     pub writable: &'a dyn Fn(&Path) -> bool,
@@ -153,19 +154,13 @@ pub fn detect(at: &Surroundings) -> InstallKind {
                     exe: at.exe.to_path_buf(),
                 }
             } else if let Some(root) = at.portable {
-                if (at.writable)(root) {
-                    InstallKind::WindowsPortable {
-                        root: root.to_path_buf(),
-                    }
-                } else {
-                    InstallKind::Unsupported(Unsupported::ReadOnly(root.to_path_buf()))
-                }
+                portable(at, root)
             } else {
                 InstallKind::Unsupported(Unsupported::NotInstalled)
             }
         }
-        "linux" => match at.appimage {
-            Some(file) => {
+        "linux" => match (at.appimage, at.portable) {
+            (Some(file), _) => {
                 let folder = file.parent().unwrap_or(Path::new("/"));
                 if (at.writable)(folder) {
                     InstallKind::AppImage {
@@ -175,9 +170,21 @@ pub fn detect(at: &Surroundings) -> InstallKind {
                     InstallKind::Unsupported(Unsupported::ReadOnly(folder.to_path_buf()))
                 }
             }
-            None => InstallKind::Unsupported(Unsupported::NotAppImage),
+            (None, Some(root)) => portable(at, root),
+            (None, None) => InstallKind::Unsupported(Unsupported::NotAppImage),
         },
         _ => InstallKind::Unsupported(Unsupported::Platform),
+    }
+}
+
+/// The portable folder `root`, if ShellRS can write to it.
+fn portable(at: &Surroundings, root: &Path) -> InstallKind {
+    if (at.writable)(root) {
+        InstallKind::Portable {
+            root: root.to_path_buf(),
+        }
+    } else {
+        InstallKind::Unsupported(Unsupported::ReadOnly(root.to_path_buf()))
     }
 }
 
@@ -296,8 +303,18 @@ pub fn system_installer(bundle: Option<PathBuf>) -> Arc<dyn Installer> {
             Arc::new(super::install_windows::SetupInstaller::new(exe))
         }
         #[cfg(windows)]
-        InstallKind::WindowsPortable { root } => {
-            Arc::new(super::install_portable::PortableInstaller::new(root))
+        InstallKind::Portable { root } => {
+            Arc::new(super::install_portable::PortableInstaller::new(
+                root,
+                super::install_portable::Package::Zip,
+            ))
+        }
+        #[cfg(target_os = "linux")]
+        InstallKind::Portable { root } => {
+            Arc::new(super::install_portable::PortableInstaller::new(
+                root,
+                super::install_portable::Package::TarGz,
+            ))
         }
         #[cfg(target_os = "linux")]
         InstallKind::AppImage { file } => {
@@ -459,7 +476,7 @@ mod tests {
         };
         assert_eq!(
             detect(&portable),
-            InstallKind::WindowsPortable { root: root.into() }
+            InstallKind::Portable { root: root.into() }
         );
         assert_eq!(
             detect(&Surroundings {
@@ -487,13 +504,34 @@ mod tests {
                 bundle: path.clone(),
             },
             InstallKind::WindowsSetup { exe: path.clone() },
-            InstallKind::WindowsPortable { root: path.clone() },
+            InstallKind::Portable { root: path.clone() },
             InstallKind::AppImage { file: path },
             InstallKind::Unsupported(Unsupported::NotInstalled),
         ];
         assert_eq!(
             kinds.map(|kind| kind.install_type()),
             ["bundle", "setup", "portable", "appimage", "other"]
+        );
+    }
+
+    #[test]
+    fn a_portable_folder_updates_itself_on_linux() {
+        let root = Path::new("/home/me/Apps/ShellRS");
+        let exe = Path::new("/home/me/Apps/ShellRS/shellrs");
+        let portable = Surroundings {
+            portable: Some(root),
+            ..at("linux", exe)
+        };
+        assert_eq!(
+            detect(&portable),
+            InstallKind::Portable { root: root.into() }
+        );
+        assert_eq!(
+            detect(&Surroundings {
+                writable: &|_| false,
+                ..portable
+            }),
+            InstallKind::Unsupported(Unsupported::ReadOnly(root.into()))
         );
     }
 

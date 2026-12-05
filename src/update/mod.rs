@@ -16,7 +16,7 @@ pub mod install;
 pub mod install_linux;
 #[cfg(any(target_os = "macos", test))]
 pub mod install_macos;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 pub mod install_portable;
 #[cfg(any(windows, test))]
 pub mod install_windows;

@@ -36,7 +36,7 @@ ShellRS /ini=… 用户@地址[:端口] /rawsettings PasswordPlain=密码
 - 堡垒机要调用的程序：
   - Windows：安装目录里的 `shellrs.exe`（默认 `%LOCALAPPDATA%\Programs\ShellRS\shellrs.exe`），便携版是便携版文件夹里的 `shellrs.exe`。不要用 PATH 里的 `shellrs.exe`（包括便携版 `bin` 里的那个）：那是外部 CLI 的副本。
   - macOS：`/Applications/ShellRS.app/Contents/MacOS/shellrs`。不要用 `open -a ShellRS --args …`：ShellRS 已在运行时，系统会把参数丢掉。
-  - Linux：AppImage 本身。
+  - Linux：AppImage 本身，便携版是便携版文件夹里的 `shellrs`。
 
 ## 外部 CLI
 
