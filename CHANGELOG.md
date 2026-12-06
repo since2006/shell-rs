@@ -4,6 +4,20 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.23-beta.1]
+
+### Added
+
+- Hosts have an “Encoding” setting under “Advanced”: UTF-8 (the default), GBK, Big5, Shift_JIS or EUC-JP. On older servers and devices whose system isn’t in UTF-8, text in the terminal no longer comes out garbled, and what you type reaches them correctly. SSH, Telnet and serial hosts all have it. ([#117](https://github.com/since2006/shell-rs/issues/117))
+
+### Improved
+
+- The new and edit host dialogs are a little wider, with the username beside the password or credential.
+
+### Fixed
+
+- An SFTP folder holding an item whose name isn’t UTF-8 (such as a Chinese name an old bastion host gave in GBK) couldn’t be opened at all. The other items now list as usual, and those items show too, but for now they can only be seen. ([#117](https://github.com/since2006/shell-rs/issues/117))
+
 ## [0.1.22]
 
 ### Added
