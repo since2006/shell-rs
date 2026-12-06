@@ -49,6 +49,9 @@ use crate::shared::{
 /// the window's height.
 const DIALOG_TOP: f32 = 0.05;
 const DIALOG_MAX_HEIGHT: f32 = 0.9;
+/// The dialog's width in rems: a little wider than a dialog's usual, for the
+/// user name and its password or credential side by side.
+const DIALOG_WIDTH: f32 = 34.;
 
 /// Why an edit keeps the host an SSH host: the other protocols' segments
 /// are disabled and say so.
@@ -2062,31 +2065,32 @@ impl HostForm {
         Some(id)
     }
 
-    /// The fields of a host that logs in on its own: its user, and its
-    /// password when it has one.
+    /// The fields of a host that logs in on its own: its user, and beside it
+    /// its password when it has one; without, the user takes the row.
     fn own_fields(&self, form: Form, auth: AuthKind, cx: &App) -> Form {
+        let password = auth == AuthKind::Password;
         form.child(
             Field::new()
                 .label(t!("host.dialog.user"))
-                .col_span(4)
+                .col_span(if password { 2 } else { 4 })
                 .child(Input::new(&self.user).id("host-user").small()),
         )
-        .when(auth == AuthKind::Password, |form| {
+        .when(password, |form| {
             form.child(
                 Field::new()
                     .label(t!("host.dialog.password"))
-                    .col_span(4)
+                    .col_span(2)
                     .child(self.fields.read(cx).password_input("host-password")),
             )
         })
     }
 
     /// The user to log in as with the credential, the credential's unless
-    /// another is typed.
+    /// another is typed; the credential is beside it.
     fn credential_user_field(&self) -> Field {
         Field::new()
             .label(t!("host.dialog.user"))
-            .col_span(4)
+            .col_span(2)
             .child(
                 Input::new(&self.credential_user)
                     .id("host-credential-user")
@@ -3146,7 +3150,7 @@ impl HostForm {
             Some(auth) => self.own_fields(form, auth, cx),
             None => form
                 .child(self.credential_user_field())
-                .child(self.credential_field(cx)),
+                .child(self.credential_field(cx).col_span(2)),
         }
     }
 }
@@ -3322,7 +3326,9 @@ pub fn open_host_dialog(
                 // Taller than most with a route's details open: it starts
                 // near the top and its body scrolls rather than run off the
                 // window. Dialog geometry is an API boundary that takes
-                // `Pixels`.
+                // `Pixels`; the width follows the interface zoom through the
+                // rem.
+                .w(rems(DIALOG_WIDTH).to_pixels(window.rem_size()))
                 .margin_top(window.viewport_size().height * DIALOG_TOP)
                 .max_h(window.viewport_size().height * DIALOG_MAX_HEIGHT)
                 // Closed by its buttons or Escape, not by a click beside it.
@@ -3390,6 +3396,7 @@ pub fn open_temporary_connection_dialog(
         move |dialog, window, cx| {
             dialog
                 .title(t!("host.dialog.title_temporary"))
+                .w(rems(DIALOG_WIDTH).to_pixels(window.rem_size()))
                 .margin_top(window.viewport_size().height * DIALOG_TOP)
                 .max_h(window.viewport_size().height * DIALOG_MAX_HEIGHT)
                 .overlay_closable(false)

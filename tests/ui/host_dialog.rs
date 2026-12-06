@@ -45,6 +45,44 @@ async fn a_host_without_a_password_says_what_it_tries_and_is_saved_as_such(
     });
 }
 
+/// The user name sits beside the password or the credential, and takes
+/// the row alone when there is neither.
+#[gpui_kit::test]
+async fn the_user_sits_beside_the_password_or_the_credential(cx: &mut TestAppContext) {
+    let (handle, _) = open_workspace_with_store(cx, HostStore::empty());
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    let beside = |window: &mut gpui_kit::Window, left: &'static str, right: &'static str| {
+        let (left, right) = (window.find(left).bounds(), window.find(right).bounds());
+        assert_eq!(left.origin.y, right.origin.y, "same row");
+        assert!(
+            left.origin.x + left.size.width <= right.origin.x,
+            "left of it"
+        );
+        left.size.width
+    };
+    let mut half = gpui_kit::px(0.);
+    in_frame(cx, handle, |window, cx| {
+        half = beside(window, "host-user", "host-password");
+        window.within("host-auth-source").click(1usize, cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        beside(window, "host-credential-user", "host-credential");
+        window.within("host-auth-source").click(2usize, cx);
+    });
+    in_frame(cx, handle, |window, _| {
+        let user = window.find("host-user").bounds();
+        assert!(user.size.width > half * 1.8, "{user:?} against {half:?}");
+        // As wide as the address and its port together.
+        let address = window.find("host-address").bounds();
+        let port = window.find("host-port").bounds();
+        assert_eq!(user.origin.x, address.origin.x);
+        assert_eq!(
+            user.origin.x + user.size.width,
+            port.origin.x + port.size.width
+        );
+    });
+}
+
 /// A store with three hosts to jump through or to, in this order:
 /// 阿里云99, 禅道 and 内网库.
 fn store_with_jump_hosts() -> (HostStore, [HostId; 3]) {
@@ -754,15 +792,24 @@ async fn new_host_dialog_validates_then_inserts(cx: &mut TestAppContext) {
         assert!(window.find("commit").visible());
         assert!(window.try_find("form-error").is_none());
 
-        // The address and its port share a row; the name above them and the
-        // user name below each take the row's whole width.
-        let [name, host, port, user] = ["host-name", "host-address", "host-port", "host-user"]
-            .map(|id| window.find(id).bounds());
+        // The address and its port share a row, and so do the user name and
+        // its password below them; the name above takes the row's whole
+        // width.
+        let [name, host, port, user, password] = [
+            "host-name",
+            "host-address",
+            "host-port",
+            "host-user",
+            "host-password",
+        ]
+        .map(|id| window.find(id).bounds());
         assert_eq!(host.top(), port.top());
         assert!(host.right() < port.left() && host.size.width > port.size.width);
         assert!(name.bottom() < host.top() && user.top() > host.bottom());
         assert_eq!((name.left(), name.right()), (host.left(), port.right()));
-        assert_eq!((user.left(), user.right()), (name.left(), name.right()));
+        assert_eq!(user.top(), password.top());
+        assert_eq!((user.left(), password.right()), (name.left(), name.right()));
+        assert!(user.right() < password.left());
 
         // An empty form is rejected and the dialog stays open. The commit
         // action is dispatched deferred, so the error shows after effects run.
