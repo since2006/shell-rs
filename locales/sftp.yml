@@ -420,9 +420,9 @@ sftp.client.no_link_target:
   en: Couldn’t read the link target
   ja: リンク先を読み込めませんでした
 sftp.client.ambiguous_name:
-  zh-CN: 远端名称包含无法可靠表示的字符，已停止操作
-  en: A remote name has characters that can’t be shown reliably, so the operation stopped
-  ja: リモートの名前に正しく表せない文字が含まれているため、操作を中止しました
+  zh-CN: 远端名称不是 UTF-8 编码，ShellRS 无法可靠地操作它
+  en: A remote name isn’t UTF-8, so ShellRS can’t work with it reliably
+  ja: リモートの名前が UTF-8 ではないため、ShellRS では確実に操作できません
 
 sftp.sync.delete_failed:
   zh-CN: 无法删除：%{error}

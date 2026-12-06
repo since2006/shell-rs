@@ -561,10 +561,11 @@ impl TableDelegate for FileListing {
         // this row's own style, so the row covers it with the table's own
         // (opaque) background, under the cells.
         // A hidden file, when shown, is lighter than the rest, every column
-        // of it.
+        // of it; so is one whose name cannot be read, which can only be
+        // seen.
         let row = div()
             .id(ElementId::Name(format!("file:{name}").into()))
-            .when(entry.is_hidden(), |row| {
+            .when(entry.is_hidden() || entry.is_unreadable(), |row| {
                 row.text_color(cx.theme().muted_foreground)
             })
             .child(div().absolute().inset_0().bg(cx.theme().tokens.table))

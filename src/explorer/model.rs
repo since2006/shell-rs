@@ -167,6 +167,13 @@ impl FileEntry {
         !self.is_parent() && self.name.starts_with('.')
     }
 
+    /// A name that was not UTF-8 (a server's GBK one, issue #117), listed
+    /// with U+FFFD where its bytes were: it can be seen, and nothing else,
+    /// since its path would name some other item, or none.
+    pub fn is_unreadable(&self) -> bool {
+        self.name.contains(char::REPLACEMENT_CHARACTER)
+    }
+
     /// The type shown in the 类型 column: the kind, or the extension for files.
     pub fn type_label(&self) -> String {
         if self.is_parent() {

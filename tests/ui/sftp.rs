@@ -414,6 +414,77 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
     });
 }
 
+/// Issue #117: a name the server lists that is not UTF-8 shows, U+FFFD
+/// where its bytes were, and is only to be seen: opening it says so and
+/// stays put, and a command on it sends the server nothing.
+#[gpui_kit::test]
+async fn sftp_a_name_that_is_not_utf_8_is_listed_to_be_seen(cx: &mut TestAppContext) {
+    use shellrs::app::{ExplorerAction, ExplorerCommand};
+    let provider = Arc::new(FakeSftpProvider::default());
+    let (handle, _workspace) = open_workspace_with_sftp(cx, provider.clone());
+    open_test_explorer(cx, handle).await;
+    let explorer_action = |command| {
+        Box::new(ExplorerAction::new(ExplorerId(SFTP_TAB), command)) as Box<dyn gpui_kit::Action>
+    };
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.dispatch_action(
+            explorer_action(ExplorerCommand::Navigate {
+                remote: true,
+                path: "/gbk".into(),
+            }),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window
+            .within(("remote-pane", SFTP_TAB))
+            .try_find("file:readme.txt")
+            .is_some()
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let remote = window.within(("remote-pane", SFTP_TAB));
+        for name in [GBK_FOLDER, GBK_FILE] {
+            let row = ElementId::Name(format!("file:{name}").into());
+            assert!(remote.try_find(row).is_some(), "{name}");
+        }
+        assert_eq!(remote.find("pane-status").label(), Some("3 个项目"));
+    })
+    .unwrap();
+
+    // Opening the folder says why not, and the list stays where it is.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window
+            .within(("remote-pane", SFTP_TAB))
+            .click(ElementId::Name(format!("name:{GBK_FOLDER}").into()), cx);
+        window.dispatch_action(explorer_action(ExplorerCommand::Open { remote: true }), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.notifications(cx).len(), 1);
+        assert_eq!(window.find("remote-path").value(), Some("/gbk"));
+    })
+    .unwrap();
+    // Deleting the file, asked and confirmed, fails without a request.
+    press_on_row(cx, handle, "remote-pane", GBK_FILE, "f8");
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("ok", cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.notifications(cx).len() == 2
+    })
+    .await;
+    assert!(provider.operations.lock().unwrap().is_empty());
+}
+
 /// 显示隐藏文件 is a switch for each side on its own, saved like the size
 /// format and off at first: a side's toolbar button and the key turn it on
 /// and off, its icon and tooltip follow, and a hidden file leaves the

@@ -166,15 +166,19 @@ impl SftpClient {
         )?)
     }
     /// A directory for the browser: canonical path, owners, and what each
-    /// link points to (resolved concurrently, one `stat` per link).
+    /// link points to (resolved concurrently, one `stat` per link). A name
+    /// that is not UTF-8 is listed as it decodes, with U+FFFD in it, to be
+    /// seen: every path made from it is refused (issue #117, an old
+    /// bastion host's GBK names). Everything else that reads a directory
+    /// stops on one instead, as it would act on what it finds.
     pub async fn list(&self, path: &RemotePath) -> Result<DirectoryListing> {
         let path = self.canonicalize(path).await?;
-        let entries = self.read_dir(&path).await?;
+        let entries = self.read_entries(&path, true).await?;
         let entries = futures::stream::iter(entries)
             .map(|entry| {
                 let path = &path;
                 async move {
-                    if entry.metadata().kind() != EntryKind::Symlink {
+                    if entry.metadata().kind() != EntryKind::Symlink || is_lossy(entry.name()) {
                         return Ok(entry);
                     }
                     let target = self
@@ -197,23 +201,14 @@ impl SftpClient {
             .collect::<Result<Vec<_>>>()?;
         Ok(DirectoryListing::new(path.as_str(), entries))
     }
-}
-impl RemoteFs for SftpClient {
-    async fn metadata(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
-        match self.raw.lstat(path.as_str()).await {
-            Ok(attrs) => Ok(Some(metadata(&attrs.attrs))),
-            Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
-            Err(error) => Err(error.into()),
-        }
-    }
-    async fn stat(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
-        match self.raw.stat(path.as_str()).await {
-            Ok(attrs) => Ok(Some(metadata(&attrs.attrs))),
-            Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
-            Err(error) => Err(error.into()),
-        }
-    }
-    async fn read_dir(&self, path: &RemotePath) -> Result<Vec<DirectoryEntry>> {
+    /// The entries of a directory, as [`RemoteFs::read_dir`] has them; with
+    /// `keep_lossy`, one whose name is not UTF-8 is kept, U+FFFD in it,
+    /// rather than stopping the whole.
+    async fn read_entries(
+        &self,
+        path: &RemotePath,
+        keep_lossy: bool,
+    ) -> Result<Vec<DirectoryEntry>> {
         let handle = self.raw.opendir(path.as_str()).await?.handle;
         let result: Result<Vec<DirectoryEntry>> = async {
             let mut entries = Vec::new();
@@ -224,8 +219,17 @@ impl RemoteFs for SftpClient {
                             if matches!(entry.filename.as_str(), "." | "..") {
                                 continue;
                             }
-                            checked_text(&entry.filename)?;
-                            path.join(&entry.filename)?;
+                            if keep_lossy && is_lossy(&entry.filename) {
+                                // Only to be seen; still a name of one item.
+                                if entry.filename.contains(['/', '\0']) {
+                                    bail!(SftpError::FileNameInvalid {
+                                        name: entry.filename
+                                    });
+                                }
+                            } else {
+                                checked_text(&entry.filename)?;
+                                path.join(&entry.filename)?;
+                            }
                             let (owner, group) = parse_longname(&entry.longname)
                                 .map(|(owner, group)| (Some(owner), Some(group)))
                                 .unwrap_or_else(|| {
@@ -251,6 +255,25 @@ impl RemoteFs for SftpClient {
         let entries = result?;
         closed?;
         Ok(entries)
+    }
+}
+impl RemoteFs for SftpClient {
+    async fn metadata(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
+        match self.raw.lstat(path.as_str()).await {
+            Ok(attrs) => Ok(Some(metadata(&attrs.attrs))),
+            Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+    async fn stat(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
+        match self.raw.stat(path.as_str()).await {
+            Ok(attrs) => Ok(Some(metadata(&attrs.attrs))),
+            Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+    async fn read_dir(&self, path: &RemotePath) -> Result<Vec<DirectoryEntry>> {
+        self.read_entries(path, false).await
     }
     async fn open(&self, path: &RemotePath, create: bool) -> Result<String> {
         let flags = if create {
@@ -522,10 +545,16 @@ pub(crate) fn parse_longname(line: &str) -> Option<(String, String)> {
 // russh-sftp v3 decodes wire strings lossily. Refuse ambiguous names before
 // they can become a path for navigation or mutation.
 fn checked_text(value: &str) -> Result<String> {
-    if value.contains('\u{fffd}') {
+    if is_lossy(value) {
         bail!(SftpError::AmbiguousName);
     }
     Ok(value.to_string())
+}
+
+/// Whether `value` came from bytes that were not UTF-8: russh-sftp put
+/// U+FFFD where they were, and what they were is gone.
+fn is_lossy(value: &str) -> bool {
+    value.contains(char::REPLACEMENT_CHARACTER)
 }
 
 #[cfg(test)]
@@ -576,5 +605,126 @@ mod network_error_tests {
         let gone = anyhow::Error::new(TerminalNotConnected).context("无法读取目录");
         assert!(is_network_error(&gone));
         assert!(!is_network_error(&anyhow::anyhow!("服务器没有开启 SFTP")));
+    }
+}
+
+/// Issue #117: an old bastion host lists names in GBK, which russh-sftp
+/// can only turn into U+FFFD.
+#[cfg(test)]
+mod lossy_name_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
+
+    /// 中文.txt in GBK.
+    const GBK_NAME: &[u8] = b"\xd6\xd0\xce\xc4.txt";
+
+    fn put(packet: &mut Vec<u8>, bytes: &[u8]) {
+        packet.extend((bytes.len() as u32).to_be_bytes());
+        packet.extend(bytes);
+    }
+
+    fn status(id: &[u8], code: u32) -> Vec<u8> {
+        let mut reply = vec![101];
+        reply.extend(id);
+        reply.extend(code.to_be_bytes());
+        put(&mut reply, b"");
+        put(&mut reply, b"");
+        reply
+    }
+
+    /// Just what reading `/srv` asks, its entries named `names` as they
+    /// are, each a file.
+    async fn serve(mut stream: DuplexStream, names: Vec<&'static [u8]>) {
+        let mut listed = false;
+        loop {
+            let mut length = [0; 4];
+            if stream.read_exact(&mut length).await.is_err() {
+                return;
+            }
+            let mut packet = vec![0; u32::from_be_bytes(length) as usize];
+            stream.read_exact(&mut packet).await.unwrap();
+            let id = &packet[1..5];
+            let reply = match packet[0] {
+                // INIT: version 3.
+                1 => [&[2][..], &3u32.to_be_bytes()].concat(),
+                // REALPATH: /srv.
+                16 => {
+                    let mut reply = vec![104];
+                    reply.extend(id);
+                    reply.extend(1u32.to_be_bytes());
+                    put(&mut reply, b"/srv");
+                    put(&mut reply, b"/srv");
+                    reply.extend(0u32.to_be_bytes());
+                    reply
+                }
+                // OPENDIR: a handle.
+                11 => {
+                    let mut reply = vec![102];
+                    reply.extend(id);
+                    put(&mut reply, b"h");
+                    reply
+                }
+                // READDIR: the names, then the end.
+                12 if !std::mem::replace(&mut listed, true) => {
+                    let mut reply = vec![104];
+                    reply.extend(id);
+                    reply.extend((names.len() as u32).to_be_bytes());
+                    for name in &names {
+                        put(&mut reply, name);
+                        put(&mut reply, b"");
+                        // Permissions only: a file, rw-r--r--.
+                        reply.extend(4u32.to_be_bytes());
+                        reply.extend(0o100_644u32.to_be_bytes());
+                    }
+                    reply
+                }
+                12 => status(id, 1),
+                // CLOSE.
+                4 => status(id, 0),
+                _ => status(id, 8),
+            };
+            stream
+                .write_all(&(reply.len() as u32).to_be_bytes())
+                .await
+                .unwrap();
+            stream.write_all(&reply).await.unwrap();
+        }
+    }
+
+    async fn client(names: Vec<&'static [u8]>) -> SftpClient {
+        let (ours, theirs) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(serve(theirs, names));
+        SftpClient::initialize(ours, None, "test".into())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn browsing_lists_a_name_that_is_not_utf_8_to_be_seen() {
+        let client = client(vec![b"readme.txt", GBK_NAME]).await;
+        let srv = RemotePath::new("/srv").unwrap();
+        let listing = client.list(&srv).await.unwrap();
+        let names: Vec<&str> = listing.entries().iter().map(|e| e.name()).collect();
+        assert_eq!(names.len(), 2);
+        assert_eq!(names[0], "readme.txt");
+        assert!(names[1].contains(char::REPLACEMENT_CHARACTER), "{names:?}");
+        assert!(names[1].ends_with(".txt"), "{names:?}");
+        // Nothing can be asked of it.
+        let refused = srv.join(names[1]).unwrap_err();
+        assert_eq!(
+            refused.downcast_ref::<SftpError>(),
+            Some(&SftpError::AmbiguousName)
+        );
+    }
+
+    #[tokio::test]
+    async fn what_acts_on_a_directory_stops_on_a_name_that_is_not_utf_8() {
+        let client = client(vec![b"readme.txt", GBK_NAME]).await;
+        let srv = RemotePath::new("/srv").unwrap();
+        let refused = client.read_dir(&srv).await.unwrap_err();
+        assert_eq!(
+            refused.downcast_ref::<SftpError>(),
+            Some(&SftpError::AmbiguousName)
+        );
     }
 }

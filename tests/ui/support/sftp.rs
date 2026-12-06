@@ -161,6 +161,7 @@ impl SftpTransport for FakeSftpTransport {
                         "/denied" => Err("权限不足".into()),
                         "/empty" => Ok(DirectoryListing::new("/empty", vec![])),
                         "/dotfiles" => Ok(dotfiles_listing()),
+                        "/gbk" => Ok(gbk_listing()),
                         // The files put there, as `with_files` gave them.
                         "/pictures" => Ok(files_listing(&self.files, "/pictures")),
                         // A tree to search: the files put under it, and the
@@ -563,6 +564,33 @@ fn dotfiles_listing() -> DirectoryListing {
             ),
             DirectoryEntry::new(
                 "notes.txt",
+                FileMetadata::new(EntryKind::File, 20, Some(200), Some(0o644)),
+            ),
+        ],
+    )
+}
+
+/// A folder and a file named in GBK (issue #117), as the engine lists
+/// them: U+FFFD where the bytes were.
+pub const GBK_FOLDER: &str = "\u{fffd}\u{fffd}";
+pub const GBK_FILE: &str = "\u{fffd}\u{fffd}.txt";
+
+/// An old bastion host's folder: two names that are not UTF-8 beside one
+/// that is.
+fn gbk_listing() -> DirectoryListing {
+    DirectoryListing::new(
+        "/gbk",
+        vec![
+            DirectoryEntry::new(
+                GBK_FOLDER,
+                FileMetadata::new(EntryKind::Directory, 0, None, Some(0o755)),
+            ),
+            DirectoryEntry::new(
+                GBK_FILE,
+                FileMetadata::new(EntryKind::File, 10, Some(100), Some(0o644)),
+            ),
+            DirectoryEntry::new(
+                "readme.txt",
                 FileMetadata::new(EntryKind::File, 20, Some(200), Some(0o644)),
             ),
         ],

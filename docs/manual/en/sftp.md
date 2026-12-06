@@ -72,6 +72,7 @@ Works like WinSCP’s synchronized browsing: while it’s on, when one side chan
 - Right-clicking an unselected name cell selects it first; right-clicking empty space clears the selection and opens the empty-space menu.
   - The menu on file names: Edit (for files; images, SVG and Markdown also have Preview, and images other than SVG have only Preview), Edit in external editor (when an external editor is set), Open with default app (see “Opening files in other apps” below), Upload… / Download…, Copy path (the full paths of the selected items, one per line), Delete, Rename…, Properties…. Double-clicking a folder goes into it, so the menu has no “Open”.
   - The empty-space menu: Go to (Parent folder / Root folder / Home folder / Back / Forward), Refresh, Show hidden files (checked means this side shows them), Find files… (remote), Add path to bookmarks, New.
+- Items whose names on the server aren’t UTF-8 (such as Chinese names an old system gave in GBK) are still listed: characters that can’t be read show as �, in lighter text. For now they can only be seen, not opened, transferred, renamed or deleted: double-clicking one says why, and the commands in the context menu are unavailable. A folder holding such names opens as usual, but downloading or deleting the whole folder stops at them.
 
 ## Shortcuts
 

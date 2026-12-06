@@ -1023,6 +1023,13 @@ impl ExplorerPanel {
                 let Some(entry) = pane.read(cx).cursor_entry(cx) else {
                     return;
                 };
+                if entry.is_unreadable() {
+                    window.push_notification(
+                        Notification::warning(t!("explorer.unreadable_name")),
+                        cx,
+                    );
+                    return;
+                }
                 if entry.is_dir() {
                     let path = if entry.is_parent() {
                         pane.read(cx).parent_path()

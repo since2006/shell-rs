@@ -935,8 +935,14 @@ impl FilePane {
     }
     /// What the menus show, read when a menu opens.
     pub(super) fn menu_state(&self, cx: &App) -> PaneMenuState {
-        let targets = self.selected_names(cx);
-        let entries = self.selected_entries(cx);
+        let mut targets = self.selected_names(cx);
+        let mut entries = self.selected_entries(cx);
+        // An item whose name cannot be read is only to be seen: nothing in
+        // the menu acts on a selection with one.
+        if entries.iter().any(FileEntry::is_unreadable) {
+            targets.clear();
+            entries.clear();
+        }
         PaneMenuState {
             remote: self.is_remote(),
             explorer: self.explorer,

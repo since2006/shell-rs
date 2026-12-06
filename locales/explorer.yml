@@ -249,6 +249,10 @@ explorer.command.paste:
   zh-CN: 粘贴
   en: Paste
   ja: 貼り付け
+explorer.unreadable_name:
+  zh-CN: 这一项的名称不是 UTF-8 编码，暂时只能查看，不能打开或操作
+  en: This item’s name isn’t UTF-8. For now it can only be seen, not opened or changed
+  ja: この項目の名前は UTF-8 ではないため、今は表示のみで、開いたり操作したりできません
 explorer.paste.no_files:
   zh-CN: 剪贴板里没有文件，先在文件管理器里复制要上传的文件或文件夹
   en: The clipboard has no files. Copy the files or folders to upload in your file manager first
