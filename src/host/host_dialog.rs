@@ -32,12 +32,12 @@ use crate::secrets::SecretRef;
 
 use super::secret_fields::SecretFields;
 use super::{
-    AuthKind, Backspace, COMMON_BAUD_RATES, Credential, CredentialId, CredentialKind, DEFAULT_USER,
-    DataBits, ErrorMessage as _, FlowControl, GroupId, Host, HostDraft, HostDraftError, HostId,
-    HostLogin, HostLoginExt, HostStore, KindLabel as _, LoginRule, Parity, Protocol, ProtocolKind,
-    ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT, SendDelay, SerialLine,
-    SerialSettings, StopBits, TELNET_PORT, TelnetSettings, TotpLogin, TotpSettings,
-    credential_summary, group_options,
+    AuthKind, Backspace, COMMON_BAUD_RATES, Charset, Credential, CredentialId, CredentialKind,
+    DEFAULT_USER, DataBits, ErrorMessage as _, FlowControl, GroupId, Host, HostDraft,
+    HostDraftError, HostId, HostLogin, HostLoginExt, HostStore, KindLabel as _, LoginRule, Parity,
+    Protocol, ProtocolKind, ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT,
+    SendDelay, SerialLine, SerialSettings, StopBits, TELNET_PORT, TelnetSettings, TotpLogin,
+    TotpSettings, credential_summary, group_options,
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
@@ -358,6 +358,9 @@ pub struct HostForm {
     /// What the Backspace key sends in the host's terminal (issue #102),
     /// in [`Backspace::ALL`]'s order.
     backspace: Entity<SelectState<Vec<SharedString>>>,
+    /// 编码格式: what the host's terminal reads and types in, in
+    /// [`Charset::ALL`]'s order.
+    charset: Entity<SelectState<Vec<SharedString>>>,
     /// 行延迟 and 字符延迟 in milliseconds, empty for none.
     line_delay: Entity<InputState>,
     character_delay: Entity<InputState>,
@@ -802,6 +805,18 @@ impl HostForm {
                 cx,
             )
         });
+        let charset = cx.new(|cx| {
+            let ix = Charset::ALL
+                .iter()
+                .position(|each| *each == draft.charset)
+                .unwrap_or(0);
+            SelectState::new(
+                Charset::ALL.iter().map(|each| each.label()).collect(),
+                Some(IndexPath::new(ix)),
+                window,
+                cx,
+            )
+        });
         let delay_input = |ms: u32, window: &mut Window, cx: &mut Context<Self>| {
             cx.new(|cx| {
                 InputState::new(window, cx)
@@ -934,6 +949,7 @@ impl HostForm {
                 || draft.legacy_algorithms
                 || !draft.login_rules.is_empty()
                 || draft.backspace != Backspace::Delete
+                || draft.charset != Charset::Utf8
                 || !draft.send_delay.is_none()
                 || draft.shell_only,
             totp: draft.totp.is_some(),
@@ -946,6 +962,7 @@ impl HostForm {
             login_rules,
             next_rule_row,
             backspace,
+            charset,
             line_delay,
             character_delay,
             device,
@@ -1617,6 +1634,7 @@ impl HostForm {
             let draft = match self.serial_draft(self.selected_group(cx), cx) {
                 Ok(draft) => draft
                     .with_backspace(self.committed_backspace(cx))
+                    .with_charset(self.committed_charset(cx))
                     .with_send_delay(send_delay),
                 Err(error) => {
                     window.push_notification(form_error_notification(error), cx);
@@ -1697,6 +1715,7 @@ impl HostForm {
             .with_legacy_algorithms(self.committed_legacy_algorithms())
             .with_shell_only(self.committed_shell_only())
             .with_backspace(self.committed_backspace(cx))
+            .with_charset(self.committed_charset(cx))
             .with_send_delay(send_delay);
 
         let editing = self.editing;
@@ -1756,6 +1775,7 @@ impl HostForm {
             .with_notes(notes)
             .with_login_rules(rules)
             .with_backspace(self.committed_backspace(cx))
+            .with_charset(self.committed_charset(cx))
             .with_send_delay(send_delay);
         let password_change = self
             .telnet_password_typed()
@@ -1795,6 +1815,18 @@ impl HostForm {
             .read(cx)
             .selected_index(cx)
             .and_then(|ix| Backspace::ALL.get(ix.row).copied())
+            .unwrap_or_default()
+    }
+
+    /// 编码格式: a 临时连接 has no 高级设置, so UTF-8.
+    fn committed_charset(&self, cx: &App) -> Charset {
+        if self.temporary {
+            return Charset::Utf8;
+        }
+        self.charset
+            .read(cx)
+            .selected_index(cx)
+            .and_then(|ix| Charset::ALL.get(ix.row).copied())
             .unwrap_or_default()
     }
 
@@ -2819,7 +2851,8 @@ impl HostForm {
     /// What 「高级设置」 unfolds: for an SSH host, 启用动态验证码 and, once
     /// on, the secret and the question it answers, what the terminal types
     /// once logged in, and 允许旧算法; for a Telnet host, its login rules;
-    /// and for every host, what Backspace sends and how pasting waits.
+    /// and for every host, what Backspace sends, the terminal's encoding and
+    /// how pasting waits.
     fn advanced_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let body = v_flex()
             .id("host-advanced-box")
@@ -2861,14 +2894,23 @@ impl HostForm {
             )
     }
 
-    /// 「退格键发送」: DEL, or Ctrl+H for the devices that want it.
+    /// 「退格键发送」: DEL, or Ctrl+H for the devices that want it; beside
+    /// it 「编码格式」, for the servers that are not in UTF-8.
     fn backspace_field(&self) -> impl IntoElement {
-        Form::new().columns(2).child(
-            Field::new()
-                .label(t!("host.dialog.backspace"))
-                .child(Select::new(&self.backspace).id("host-backspace").small())
-                .description(t!("host.dialog.backspace_note")),
-        )
+        Form::new()
+            .columns(2)
+            .child(
+                Field::new()
+                    .label(t!("host.dialog.backspace"))
+                    .child(Select::new(&self.backspace).id("host-backspace").small())
+                    .description(t!("host.dialog.backspace_note")),
+            )
+            .child(
+                Field::new()
+                    .label(t!("host.dialog.charset"))
+                    .child(Select::new(&self.charset).id("host-charset").small())
+                    .description(t!("host.dialog.charset_note")),
+            )
     }
 
     /// A Telnet host's 登录后执行的命令: its label with 添加 at the right,

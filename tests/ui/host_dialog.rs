@@ -1412,12 +1412,23 @@ async fn advanced_settings_are_the_protocol_s(cx: &mut TestAppContext) {
         });
         in_frame(cx, handle, |window, _| {
             assert!(window.try_find("host-advanced").is_some(), "{protocol}");
-            // DEL to begin with.
+            // DEL and UTF-8 to begin with, side by side.
             assert_eq!(
                 window.find("host-backspace").value(),
                 Some("DEL（默认）"),
                 "{protocol}"
             );
+            assert_eq!(
+                window.find("host-charset").value(),
+                Some("UTF-8（默认）"),
+                "{protocol}"
+            );
+            let (backspace, charset) = (
+                window.find("host-backspace").bounds(),
+                window.find("host-charset").bounds(),
+            );
+            assert_eq!(backspace.origin.y, charset.origin.y, "{protocol}");
+            assert!(backspace.origin.x < charset.origin.x, "{protocol}");
             assert_eq!(window.try_find("host-totp").is_some(), codes, "{protocol}");
             assert_eq!(
                 window.try_find("host-login-commands").is_some(),
@@ -1562,6 +1573,56 @@ async fn a_telnet_host_s_login_rules_wait_send_and_keep_a_password_in_the_keycha
     assert_eq!(host.backspace, Backspace::Delete);
     cx.run_until_parked();
     assert!(secrets.get(&secret).unwrap().is_none());
+}
+
+/// 编码格式 (issue #117): chosen under 高级设置, kept with the host, and
+/// shown again, unfolded, when it is edited.
+#[gpui_kit::test]
+async fn a_host_s_charset_is_chosen_under_advanced_and_kept(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.click("host-address", cx);
+        window.input("10.0.0.5", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("host-charset").click("input", cx)
+    });
+    for key in ["down", "enter"] {
+        in_frame(cx, handle, |window, cx| window.press(key, cx));
+    }
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-charset").value(), Some("GBK（简体中文）"));
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    assert_eq!(host.charset, shellrs::host::Charset::Gbk);
+
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", host.id.0), cx);
+        window.dispatch_action(Box::new(EditHost(host.id)), cx)
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-charset").value(), Some("GBK（简体中文）"));
+        window.within("host-charset").click("input", cx);
+    });
+    for key in ["up", "enter"] {
+        in_frame(cx, handle, |window, cx| window.press(key, cx));
+    }
+    in_frame(cx, handle, |window, cx| window.click("commit", cx));
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    assert_eq!(host.charset, shellrs::host::Charset::Utf8);
 }
 
 #[gpui_kit::test]

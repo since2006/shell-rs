@@ -10,7 +10,7 @@ use gpui_kit::SharedString;
 use crate::i18n::t;
 
 use super::{
-    Change, Credential, CredentialDraftError, CredentialKind, Failure, FlowControl,
+    Change, Charset, Credential, CredentialDraftError, CredentialKind, Failure, FlowControl,
     ForwardDraftError, ForwardKind, ForwardRule, HostDraftError, KeyFileError, OpenError, Parity,
     PastedKeyError, ProtocolKind, SecretError, SnippetDraftError, secrets::SecretRef,
 };
@@ -56,6 +56,19 @@ impl KindLabel for Parity {
             Parity::None => t!("host.parity.none"),
             Parity::Odd => t!("host.parity.odd"),
             Parity::Even => t!("host.parity.even"),
+        }
+    }
+}
+
+/// 编码格式's choices: the encoding, and whose writing it is.
+impl KindLabel for Charset {
+    fn label(&self) -> SharedString {
+        match self {
+            Charset::Utf8 => t!("host.charset.utf8"),
+            Charset::Gbk => t!("host.charset.gbk"),
+            Charset::Big5 => t!("host.charset.big5"),
+            Charset::ShiftJis => t!("host.charset.shift_jis"),
+            Charset::EucJp => t!("host.charset.euc_jp"),
         }
     }
 }

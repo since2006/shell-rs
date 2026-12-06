@@ -40,6 +40,10 @@ impl TerminalTransportFactory for TypingOnLogin {
     fn login_commands(&self) -> &[String] {
         &self.lines
     }
+
+    fn charset(&self) -> crate::host::Charset {
+        self.factory.charset()
+    }
 }
 
 /// The lines one connection has still to type, and when the next is due.

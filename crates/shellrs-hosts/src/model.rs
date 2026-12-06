@@ -405,6 +405,8 @@ pub struct Host {
     pub login_rules: Vec<LoginRule>,
     /// What the Backspace key sends in its terminal.
     pub backspace: Backspace,
+    /// 编码格式: what its terminal reads and types in.
+    pub charset: Charset,
     /// How its terminal spreads out text sent in one go.
     pub send_delay: SendDelay,
     /// 网络设备 / 受限 Shell: an SSH host's terminal opens its shell and
@@ -469,6 +471,7 @@ impl Host {
             legacy_algorithms: draft.legacy_algorithms,
             login_rules: draft.login_rules,
             backspace: draft.backspace,
+            charset: draft.charset,
             send_delay: draft.send_delay,
             shell_only: draft.shell_only,
             sort_order: 0,
@@ -561,6 +564,7 @@ impl Host {
             legacy_algorithms: self.legacy_algorithms,
             login_rules: self.login_rules.clone(),
             backspace: self.backspace,
+            charset: self.charset,
             send_delay: self.send_delay,
             shell_only: self.shell_only,
         }
@@ -670,6 +674,47 @@ impl Backspace {
             Self::Delete => 0x7f,
             Self::ControlH => 0x08,
         }
+    }
+}
+
+/// 编码格式: the character encoding a host's terminal reads and types in,
+/// as Xshell and SecureCRT have one per session. UTF-8, the default, for
+/// nearly every server; the others for older systems and devices set up
+/// in a national one (a Chinese one in GBK, issue #117).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Charset {
+    #[default]
+    Utf8,
+    Gbk,
+    Big5,
+    ShiftJis,
+    EucJp,
+}
+
+impl Charset {
+    pub const ALL: [Charset; 5] = [
+        Charset::Utf8,
+        Charset::Gbk,
+        Charset::Big5,
+        Charset::ShiftJis,
+        Charset::EucJp,
+    ];
+
+    /// How the database and sync spell it: the encoding's WHATWG label.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Utf8 => "utf-8",
+            Self::Gbk => "gbk",
+            Self::Big5 => "big5",
+            Self::ShiftJis => "shift_jis",
+            Self::EucJp => "euc-jp",
+        }
+    }
+
+    pub fn from_stored(text: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|charset| charset.as_str() == text)
     }
 }
 
@@ -786,6 +831,8 @@ pub struct HostDraft {
     pub login_rules: Vec<LoginRule>,
     /// See [`Host::backspace`].
     pub backspace: Backspace,
+    /// See [`Host::charset`].
+    pub charset: Charset,
     /// See [`Host::send_delay`].
     pub send_delay: SendDelay,
     /// See [`Host::shell_only`].
@@ -817,6 +864,7 @@ impl HostDraft {
             legacy_algorithms: false,
             login_rules: Vec::new(),
             backspace: Backspace::Delete,
+            charset: Charset::Utf8,
             send_delay: SendDelay::default(),
             shell_only: false,
         }
@@ -895,6 +943,11 @@ impl HostDraft {
 
     pub fn with_backspace(mut self, backspace: Backspace) -> Self {
         self.backspace = backspace;
+        self
+    }
+
+    pub fn with_charset(mut self, charset: Charset) -> Self {
+        self.charset = charset;
         self
     }
 
@@ -1016,6 +1069,7 @@ impl HostDraft {
         Ok(Self::serial(name, self.address, settings, self.group)
             .with_notes(notes)
             .with_backspace(self.backspace)
+            .with_charset(self.charset)
             .with_send_delay(self.send_delay.clamped()))
     }
 }

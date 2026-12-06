@@ -161,6 +161,10 @@ pub struct HostData {
     /// a copy an older version wrote has none, which reads as `None`, and
     /// an older version keeps it as it is.
     pub history_file: Option<String>,
+    /// 编码格式: what the host's terminal reads and types in. It came
+    /// after ShellRS 0.1.22: a copy an older version wrote has none, which
+    /// reads as UTF-8, and an older version keeps it as it is.
+    pub charset: Charset,
 }
 
 /// A history file 历史命令 may be told to read: `~/` and a path in the
@@ -202,6 +206,19 @@ pub enum Backspace {
     #[default]
     Delete,
     ControlH,
+}
+
+/// The character encoding a host's terminal reads and types in, by its
+/// WHATWG label. A later version may know more of them: one this version
+/// does not know reads as UTF-8, so the host is still used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Charset {
+    #[default]
+    Utf8,
+    Gbk,
+    Big5,
+    ShiftJis,
+    EucJp,
 }
 
 /// The id of the record holding what the rule `rule` of the host `host`
@@ -377,6 +394,13 @@ spelled!(Auth { Password = "password", NoPassword = "no-password", Credential = 
 spelled!(ProxyKind { Http = "http", Socks5 = "socks5" });
 spelled!(ForwardKind { Local = "local", Remote = "remote", Dynamic = "dynamic" });
 spelled!(Backspace { Delete = "delete", ControlH = "control-h" });
+spelled!(Charset {
+    Utf8 = "utf-8",
+    Gbk = "gbk",
+    Big5 = "big5",
+    ShiftJis = "shift_jis",
+    EucJp = "euc-jp",
+});
 spelled!(AiProtocol {
     Anthropic = "anthropic",
     OpenAi = "openai",
@@ -603,6 +627,11 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
             None,
         )?
         .filter(|_| protocol == Protocol::Ssh);
+    let charset = r.later(
+        |r| Ok(Charset::parse(&r.string("charset")?).unwrap_or_default()),
+        "charset",
+        Charset::Utf8,
+    )?;
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -659,6 +688,7 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         line_delay_ms,
         character_delay_ms,
         history_file,
+        charset,
     })
 }
 
@@ -771,6 +801,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "line_delay_ms",
             "character_delay_ms",
             "history_file",
+            "charset",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -901,6 +932,7 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             out.push(("line_delay_ms", json!(host.line_delay_ms)));
             out.push(("character_delay_ms", json!(host.character_delay_ms)));
             out.push(("history_file", json!(host.history_file)));
+            out.push(("charset", json!(host.charset.as_str())));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -1123,6 +1155,7 @@ pub(crate) mod tests {
             line_delay_ms: 0,
             character_delay_ms: 0,
             history_file: None,
+            charset: Charset::Utf8,
         }
     }
 
@@ -1354,6 +1387,7 @@ pub(crate) mod tests {
         host.login_commands = "cd /srv".into();
         host.legacy_algorithms = true;
         host.shell_only = true;
+        host.charset = Charset::Gbk;
         let provider = AiProviderData {
             name: "DeepSeek".into(),
             protocol: AiProtocol::OpenAi,
@@ -1436,7 +1470,7 @@ pub(crate) mod tests {
                 "route": "direct", "notes": "", "totp": null, "login_commands": "",
                 "legacy_algorithms": false, "login_rules": [], "backspace": "delete",
                 "shell_only": false, "line_delay_ms": 0, "character_delay_ms": 0,
-                "history_file": null
+                "history_file": null, "charset": "utf-8"
             })
         );
     }
@@ -1891,6 +1925,43 @@ pub(crate) mod tests {
         ] {
             let mut fields = written.clone();
             fields.insert("history_file".into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_host_reads_and_types_in_its_charset() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        for charset in [
+            Charset::Gbk,
+            Charset::Big5,
+            Charset::ShiftJis,
+            Charset::EucJp,
+        ] {
+            let host = HostData {
+                charset,
+                ..enabling_switch()
+            };
+            let written = write_into(&RecordData::Host(host.clone()), None);
+            assert_eq!(written["charset"], json!(charset.as_str()));
+            assert_eq!(parse(&key, &written), Ok(RecordData::Host(host)));
+        }
+        let gbk = HostData {
+            charset: Charset::Gbk,
+            ..ssh_host("web")
+        };
+        let written = write_into(&RecordData::Host(gbk), None);
+        // An older copy has none, and a later version's encoding this one
+        // does not know is no reason to leave the host out: UTF-8.
+        let mut old = written.clone();
+        old.remove("charset");
+        assert_eq!(parse(&key, &old), Ok(RecordData::Host(ssh_host("web"))));
+        let mut later = written.clone();
+        later.insert("charset".into(), json!("euc-kr"));
+        assert_eq!(parse(&key, &later), Ok(RecordData::Host(ssh_host("web"))));
+        for wrong in [json!(null), json!(936)] {
+            let mut fields = written.clone();
+            fields.insert("charset".into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{wrong}");
         }
     }

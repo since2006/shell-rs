@@ -27,6 +27,7 @@ use crate::connection::{ConnectionPrompt, ConnectionPromptReply, Latency};
 use crate::host::HostOs;
 use crate::i18n::t;
 
+use super::charset::OutputDecoder;
 use super::directory::ReportedDirectory;
 use super::highlight::{
     HighlightColor, KeywordHit, LineWatcher, SharedHighlights, TerminalHighlights,
@@ -1044,6 +1045,8 @@ struct TerminalRuntime {
 struct Launch {
     transport: Box<dyn super::TerminalTransport>,
     login: LoginTyping,
+    /// What the terminal reads and types in: `None` for UTF-8.
+    encoding: Option<&'static encoding_rs::Encoding>,
     /// Drawn in the new emulator before anything the transport sends,
     /// and before it is first shown.
     replay: Option<Vec<u8>>,
@@ -1054,6 +1057,7 @@ impl Launch {
         Self {
             transport: factory.create(),
             login: LoginTyping::new(factory.login_commands()),
+            encoding: super::charset::encoding_of(factory.charset()),
             replay: None,
         }
     }
@@ -1068,6 +1072,7 @@ impl Launch {
         Self {
             transport,
             login: LoginTyping::default(),
+            encoding: None,
             replay: None,
         }
     }
@@ -1119,8 +1124,15 @@ impl TerminalRuntime {
         let Launch {
             transport,
             login,
+            encoding,
             replay,
         } = launch;
+        // Everything typed goes on `commands`: in another encoding than
+        // UTF-8, it is encoded on its way to the transport.
+        let command_receiver = match encoding {
+            Some(encoding) => super::charset::encoding_commands(command_receiver, encoding),
+            None => command_receiver,
+        };
         let mut parser = Parser {
             term: term.clone(),
             processor: Processor::new(),
@@ -1134,6 +1146,7 @@ impl TerminalRuntime {
             zmodem: Zmodem::default(),
             transferring: transferring.clone(),
             login,
+            decoder: encoding.map(OutputDecoder::new),
         };
         // Here, not on the parser thread: no frame shows the new emulator
         // empty.
@@ -1609,6 +1622,9 @@ struct Parser {
     transferring: Arc<AtomicBool>,
     /// What the connection types once logged in, as the output allows.
     login: LoginTyping,
+    /// The output's encoding, when not UTF-8: the emulator and everything
+    /// beside it read it decoded.
+    decoder: Option<OutputDecoder>,
 }
 
 impl Parser {
@@ -1656,6 +1672,8 @@ impl Parser {
     /// Output for the emulator, and for what reads it beside: 关键字高亮,
     /// the programs' notifications and folders, an `exec --terminal` run.
     fn output(&mut self, bytes: &[u8]) {
+        let decoded = self.decoder.as_mut().map(|decoder| decoder.decode(bytes));
+        let bytes = decoded.as_deref().unwrap_or(bytes);
         self.watcher.sync(current(&self.highlights));
         let recording = lock_recording(&self.recording).clone();
         // The lines are only read under the lock; the rules match them
@@ -2780,6 +2798,20 @@ mod tests {
         mpsc::Receiver<TerminalTransportCommand>,
         mpsc::Receiver<TerminalUiEvent>,
     ) {
+        piped_with(lines, None)
+    }
+
+    /// [`piped`], typing `lines` once logged in, the terminal in
+    /// `encoding` (`None` for UTF-8).
+    fn piped_with(
+        lines: &[String],
+        encoding: Option<&'static encoding_rs::Encoding>,
+    ) -> (
+        TerminalRuntime,
+        mpsc::Sender<TerminalTransportEvent>,
+        mpsc::Receiver<TerminalTransportCommand>,
+        mpsc::Receiver<TerminalUiEvent>,
+    ) {
         let (events, events_in) = mpsc::channel();
         let (commands_out, commands) = mpsc::channel();
         let (ui_events, ui) = mpsc::channel();
@@ -2792,6 +2824,7 @@ mod tests {
                     commands: commands_out,
                 }),
                 login: LoginTyping::new(lines),
+                encoding,
                 replay: None,
             },
             ui_events,
@@ -2861,6 +2894,37 @@ mod tests {
             }
         }
         None
+    }
+
+    /// 编码格式 (issue #117): a host in GBK shows its Chinese, and what is
+    /// typed, the login commands with it, goes to it in GBK.
+    #[test]
+    fn a_terminal_in_gbk_reads_and_types_gbk() {
+        let lines = ["cd 目录".to_string()];
+        let (runtime, events, commands, _ui) = piped_with(&lines, Some(encoding_rs::GBK));
+        // 欢迎 and 中文, the second split between two reads.
+        events
+            .send(TerminalTransportEvent::Output(
+                b"\xbb\xb6\xd3\xad\r\n\xd6\xd0\xce".to_vec(),
+            ))
+            .unwrap();
+        events
+            .send(TerminalTransportEvent::Output(b"\xc4 $ ".to_vec()))
+            .unwrap();
+        assert!(
+            eventually(|| screen_text(&runtime).starts_with("欢迎\n中文 $")),
+            "{}",
+            screen_text(&runtime)
+        );
+        assert_eq!(
+            next_write(&commands).as_deref(),
+            Some(b"cd \xc4\xbf\xc2\xbc\r".as_slice())
+        );
+        runtime.write("ls 中文\r".as_bytes().to_vec());
+        assert_eq!(
+            next_write(&commands).as_deref(),
+            Some(b"ls \xd6\xd0\xce\xc4\r".as_slice())
+        );
     }
 
     #[test]

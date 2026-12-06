@@ -64,10 +64,10 @@ pub use vault::{
 };
 pub use wire::{
     AI_CONTEXT_WINDOW, AiProtocol, AiProviderData, Auth, Backspace, BookmarkData, Capabilities,
-    CredentialData, CredentialKind, Endpoint, ForwardData, ForwardKind, GroupData, HostData,
-    LoginRuleData, Protocol, ProxyData, ProxyKind, RecordData, Route, SnippetCategoryData,
-    SnippetData, SnippetScope, TelnetData, TotpData, bookmark_id, is_history_file, is_rule_id,
-    login_rule_secret_id, login_rule_secret_owner,
+    Charset, CredentialData, CredentialKind, Endpoint, ForwardData, ForwardKind, GroupData,
+    HostData, LoginRuleData, Protocol, ProxyData, ProxyKind, RecordData, Route,
+    SnippetCategoryData, SnippetData, SnippetScope, TelnetData, TotpData, bookmark_id,
+    is_history_file, is_rule_id, login_rule_secret_id, login_rule_secret_owner,
 };
 
 /// The snapshot format this version writes and reads.

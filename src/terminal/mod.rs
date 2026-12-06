@@ -3,6 +3,7 @@
 mod background;
 mod box_drawing;
 mod broadcast;
+mod charset;
 mod directory;
 mod directory_setup;
 mod engine;
@@ -35,6 +36,7 @@ mod zmodem;
 
 pub use background::{BackgroundImage, TerminalBackground};
 pub(crate) use broadcast::BroadcastSelection;
+pub use charset::in_charset;
 pub use directory::ReportedDirectory;
 pub use directory_setup::{
     FollowCheck, FollowSetup, check_command as directory_check_command,

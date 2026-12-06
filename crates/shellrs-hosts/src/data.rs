@@ -2639,7 +2639,7 @@ mod tests {
         TotpSettings,
     };
     use super::*;
-    use crate::{Backspace, LoginRule, RuleSend, SendDelay, TelnetRule};
+    use crate::{Backspace, Charset, LoginRule, RuleSend, SendDelay, TelnetRule};
 
     fn draft(name: &str, group: Option<GroupId>) -> HostDraft {
         HostDraft::new(name, "10.0.0.1", 22, "root", AuthKind::Password, group)
@@ -4613,6 +4613,19 @@ mod tests {
             .unwrap();
         assert_eq!(serial.login_rules, []);
         assert_eq!(serial.backspace, Backspace::ControlH);
+    }
+
+    #[test]
+    fn every_host_keeps_its_charset() {
+        for host in [
+            draft("web", None),
+            HostDraft::telnet("switch", "10.0.0.5", 23, None),
+            HostDraft::serial("console", "/dev/ttyUSB0", SerialSettings::default(), None),
+        ] {
+            assert_eq!(host.clone().validated().unwrap().charset, Charset::Utf8);
+            let gbk = host.with_charset(Charset::Gbk).validated().unwrap();
+            assert_eq!(gbk.charset, Charset::Gbk);
+        }
     }
 
     #[test]

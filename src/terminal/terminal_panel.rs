@@ -24,7 +24,7 @@ use crate::shared::{ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, clos
 use super::{
     HostTerminalTransports, RemoteTerminalId, ReportedDirectory, TerminalEvent, TerminalLifecycle,
     TerminalMenuItems, TerminalNotice, TerminalStatus, TerminalView, ZmodemDirection, ZmodemReply,
-    typing_on_login,
+    in_charset, typing_on_login,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,7 +177,10 @@ impl TerminalPanel {
             let mut terminal = TerminalView::new(
                 ("terminal", id.0),
                 move |_| t!("terminal.remote.label", host = name),
-                typing_on_login(transports.factory_for(&connection, &remembered), typed),
+                in_charset(
+                    typing_on_login(transports.factory_for(&connection, &remembered), typed),
+                    host.charset,
+                ),
                 window,
                 cx,
             );
@@ -373,10 +376,13 @@ impl TerminalPanel {
     /// logged in again too. What the terminal showed stays above the new
     /// connection's output (issue #162).
     pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let factory = typing_on_login(
-            self.transports
-                .factory_for(&self.connection, &self.remembered),
-            self.host.login_lines(),
+        let factory = in_charset(
+            typing_on_login(
+                self.transports
+                    .factory_for(&self.connection, &self.remembered),
+                self.host.login_lines(),
+            ),
+            self.host.charset,
         );
         self.terminal.update(cx, |terminal, cx| {
             terminal.reconnect_with_factory(factory, cx)

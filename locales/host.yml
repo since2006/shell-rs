@@ -96,6 +96,27 @@ host.flow.none:
   en: None
   ja: なし
 
+host.charset.utf8:
+  zh-CN: UTF-8（默认）
+  en: UTF-8 (default)
+  ja: UTF-8（既定）
+host.charset.gbk:
+  zh-CN: GBK（简体中文）
+  en: GBK (Simplified Chinese)
+  ja: GBK（簡体字中国語）
+host.charset.big5:
+  zh-CN: Big5（繁体中文）
+  en: Big5 (Traditional Chinese)
+  ja: Big5（繁体字中国語）
+host.charset.shift_jis:
+  zh-CN: Shift_JIS（日文）
+  en: Shift_JIS (Japanese)
+  ja: Shift_JIS（日本語）
+host.charset.euc_jp:
+  zh-CN: EUC-JP（日文）
+  en: EUC-JP (Japanese)
+  ja: EUC-JP（日本語）
+
 host.credential_kind.password:
   zh-CN: 密码
   en: Password
@@ -503,6 +524,14 @@ host.dialog.backspace_note:
   zh-CN: 按退格键删不了字时（如有些交换机），改成 Ctrl+H。
   en: If Backspace doesn’t delete, as on some switches, choose Ctrl+H.
   ja: Backspace キーで文字を消せない場合（一部のスイッチなど）は Ctrl+H にしてください。
+host.dialog.charset:
+  zh-CN: 编码格式
+  en: Encoding
+  ja: 文字コード
+host.dialog.charset_note:
+  zh-CN: 服务器上的文字显示成乱码时，改成服务器用的编码。
+  en: If text from the server comes out garbled, choose the encoding the server uses.
+  ja: サーバーの文字が化ける場合は、サーバーで使われている文字コードを選んでください。
 host.dialog.backspace_delete:
   zh-CN: DEL（默认）
   en: DEL (default)

@@ -14,6 +14,9 @@ pub enum FakeBehavior {
     ReportsLatency(Latency),
     /// Prints this after its prompt line, as a program would.
     Prints(&'static str),
+    /// The same, bytes that need not be UTF-8: a server in another
+    /// encoding.
+    PrintsBytes(&'static [u8]),
     /// A local shell in this folder, as this computer tells.
     InFolder(&'static str),
     /// Answers what `exec --terminal` types the way a shell whose program
@@ -133,6 +136,21 @@ impl FakeTerminalFactory {
         }
     }
 
+    pub fn printing_bytes(bytes: &'static [u8]) -> Self {
+        Self {
+            behavior: FakeBehavior::PrintsBytes(bytes),
+            ..Self::default()
+        }
+    }
+
+    /// Everything written to the transport, as it went.
+    pub fn written_bytes(&self) -> Vec<u8> {
+        self.writes
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .concat()
+    }
+
     pub fn reports_latency(latency: Latency) -> Self {
         Self {
             behavior: FakeBehavior::ReportsLatency(latency),
@@ -221,6 +239,9 @@ impl TerminalTransport for FakeTerminalTransport {
         ))?;
         if let FakeBehavior::Prints(text) = self.behavior {
             events.send_blocking(TerminalTransportEvent::Output(text.as_bytes().to_vec()))?;
+        }
+        if let FakeBehavior::PrintsBytes(bytes) = self.behavior {
+            events.send_blocking(TerminalTransportEvent::Output(bytes.to_vec()))?;
         }
         if matches!(self.behavior, FakeBehavior::ExitFirst) && self.run == 1 {
             events.send_blocking(TerminalTransportEvent::Exited {

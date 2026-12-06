@@ -38,7 +38,7 @@ Each open tab keeps the host as it was when the tab opened: editing the host (it
 
 ## Advanced
 
-Last in the dialog is “Advanced”, folded away; editing a host that uses anything in it opens it unfolded. An SSH host’s has one-time codes, commands after login, old algorithms, network device / restricted shell, what Backspace sends and send delays; a Telnet host’s has commands after login (as rules, see “Telnet hosts” below), what Backspace sends and send delays; a serial host’s has only what Backspace sends and send delays. “Fill in one-time codes” is for servers that ask for a 6-digit code from an authenticator app (TOTP, such as Google Authenticator or a bastion host’s MFA):
+Last in the dialog is “Advanced”, folded away; editing a host that uses anything in it opens it unfolded. An SSH host’s has one-time codes, commands after login, old algorithms, network device / restricted shell, what Backspace sends, the encoding and send delays; a Telnet host’s has commands after login (as rules, see “Telnet hosts” below), what Backspace sends, the encoding and send delays; a serial host’s has only what Backspace sends, the encoding and send delays. “Fill in one-time codes” is for servers that ask for a 6-digit code from an authenticator app (TOTP, such as Google Authenticator or a bastion host’s MFA):
 
 - **OTP secret**: the Base32 secret the authenticator app has (spaces, dashes and letter case don’t matter). It’s kept only in the system keychain, and syncs.
 - **Prompt to match**: what the server says when it asks for the code, such as `Please enter the mobile app OTP verification code`. A keyboard-interactive question that contains it, ignoring case, gets the current 6-digit code, and so does a lone question under instructions that contain it. Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令.
@@ -60,6 +60,10 @@ Terminals, SFTP, port forwarding, the external CLI and “Test connection” the
 ### Backspace key
 
 “Backspace sends” is what pressing Backspace sends the host: DEL (the default, as most terminals do) or Ctrl+H. On some switches (such as an H3C reached with old algorithms) Backspace doesn’t delete; choose Ctrl+H for them. With Ctrl+H, Ctrl+Backspace sends DEL, as in xterm. It applies to the host’s terminals, and SSH, Telnet and serial hosts all have it; it syncs with the host (serial hosts don’t sync), and the external CLI can’t set it, leaving it as it is when it changes a host.
+
+### Encoding
+
+“Encoding”, to the right of “Backspace sends”, is the encoding of the text in the host’s terminal: UTF-8 (the default, which nearly every server uses), GBK (Simplified Chinese), Big5 (Traditional Chinese), Shift_JIS or EUC-JP (Japanese). If text from an old system or device comes out garbled, or what you type doesn’t come through, choose the encoding the server uses; a character the chosen encoding doesn’t have (such as an emoji) is sent as `?`. SSH, Telnet and serial hosts all have it; it syncs with the host (serial hosts don’t sync), and the external CLI can’t set it, leaving it as it is when it changes a host.
 
 ### Send delays
 

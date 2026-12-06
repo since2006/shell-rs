@@ -260,6 +260,12 @@ pub trait TerminalTransportFactory: Send + Sync + 'static {
     fn login_commands(&self) -> &[String] {
         &[]
     }
+
+    /// What the terminal reads and types in (see [`super::in_charset`]);
+    /// UTF-8 for most.
+    fn charset(&self) -> crate::host::Charset {
+        crate::host::Charset::Utf8
+    }
 }
 
 /// Creates a fresh remote factory from the latest saved login of a host.

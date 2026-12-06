@@ -34,11 +34,11 @@ use crate::private_key::{read_small, write_key_file};
 use crate::secrets::{SecretRef, SecretStore};
 use crate::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
-    Credential, CredentialDraft, CredentialId, CredentialKind, ForwardDraft, ForwardEndpoint,
-    ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host, HostDraft, HostGroup, HostId,
-    LoginRule, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route,
-    SendDelay, Snippet, SnippetCategory, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft,
-    SnippetId, SnippetScope, TelnetSettings, TotpSettings,
+    Charset, Credential, CredentialDraft, CredentialId, CredentialKind, ForwardDraft,
+    ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host, HostDraft,
+    HostGroup, HostId, LoginRule, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings,
+    PublicId, Route, SendDelay, Snippet, SnippetCategory, SnippetCategoryDraft, SnippetCategoryId,
+    SnippetDraft, SnippetId, SnippetScope, TelnetSettings, TotpSettings,
 };
 
 /// What one round of sync takes from the store, on the UI thread.
@@ -516,6 +516,13 @@ impl HostData {
                         .as_ref()
                         .filter(|_| host.is_ssh())
                         .map(ToString::to_string),
+                    charset: match host.charset {
+                        Charset::Utf8 => sync::Charset::Utf8,
+                        Charset::Gbk => sync::Charset::Gbk,
+                        Charset::Big5 => sync::Charset::Big5,
+                        Charset::ShiftJis => sync::Charset::ShiftJis,
+                        Charset::EucJp => sync::Charset::EucJp,
+                    },
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1255,6 +1262,13 @@ impl HostData {
                     sync::Backspace::ControlH => Backspace::ControlH,
                 };
                 draft.send_delay = SendDelay::new(data.line_delay_ms, data.character_delay_ms);
+                draft.charset = match data.charset {
+                    sync::Charset::Utf8 => Charset::Utf8,
+                    sync::Charset::Gbk => Charset::Gbk,
+                    sync::Charset::Big5 => Charset::Big5,
+                    sync::Charset::ShiftJis => Charset::ShiftJis,
+                    sync::Charset::EucJp => Charset::EucJp,
+                };
                 let mut fresh = Host::new(host_id, draft);
                 fresh.user_from_credential = follows;
                 fresh.public_id = PublicId::from_stored(id.to_owned());
@@ -2278,7 +2292,8 @@ mod tests {
             HostDraft::telnet("switch", "10.0.0.5", 23, None)
                 .with_login_rules(vec![enable.clone(), password.clone()])
                 .with_backspace(Backspace::ControlH)
-                .with_send_delay(SendDelay::new(200, 10)),
+                .with_send_delay(SendDelay::new(200, 10))
+                .with_charset(Charset::Gbk),
         );
         let secret = a
             .store
@@ -2294,6 +2309,7 @@ mod tests {
         assert_eq!(synced.login_rules, [enable.clone(), password.clone()]);
         assert_eq!(synced.backspace, Backspace::ControlH);
         assert_eq!(synced.send_delay, SendDelay::new(200, 10));
+        assert_eq!(synced.charset, Charset::Gbk);
         // The same host and rule, so the same entry.
         assert_eq!(synced.login_rule_secret(&password.id), secret);
         let id = synced.id;
@@ -2316,7 +2332,8 @@ mod tests {
             .draft()
             .with_login_rules(vec![enable.clone()])
             .with_backspace(Backspace::Delete)
-            .with_send_delay(SendDelay::default());
+            .with_send_delay(SendDelay::default())
+            .with_charset(Charset::ShiftJis);
         b.store.update(id, dropped);
         run_secret_jobs(&mut b.store);
         b.sync(&vault, &keys);
@@ -2325,6 +2342,7 @@ mod tests {
         assert_eq!(host.login_rules, [enable]);
         assert_eq!(host.backspace, Backspace::Delete);
         assert_eq!(host.send_delay, SendDelay::default());
+        assert_eq!(host.charset, Charset::ShiftJis);
         assert!(a.secrets.get(&secret).unwrap().is_none());
         assert!(b.secrets.get(&secret).unwrap().is_none());
         assert_eq!(b.held(), a.held());
@@ -2568,6 +2586,7 @@ mod tests {
                 line_delay_ms: 0,
                 character_delay_ms: 0,
                 history_file: None,
+                charset: sync::Charset::Utf8,
             }),
         };
         let export = store.sync_export();

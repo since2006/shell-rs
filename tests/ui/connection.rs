@@ -1405,6 +1405,57 @@ async fn backspace_sends_what_the_host_says(cx: &mut TestAppContext) {
     .await;
 }
 
+/// A host in GBK (编码格式, issue #117) shows its Chinese as Chinese, and
+/// what is pasted goes to it in GBK.
+#[gpui_kit::test]
+async fn a_terminal_reads_and_types_in_the_host_s_charset(cx: &mut TestAppContext) {
+    // 中文 in GBK.
+    let factory = Arc::new(FakeTerminalFactory::printing_bytes(b"\xd6\xd0\xce\xc4"));
+    let mut store = HostStore::empty();
+    let host = store.insert_unnotified(
+        HostDraft::new("old", "10.0.0.5", 22, "admin", AuthKind::Password, None)
+            .with_charset(shellrs::host::Charset::Gbk),
+    );
+    let (handle, workspace) = open_workspace_with_remote_factory(cx, store, factory.clone());
+    let terminal = RemoteTerminalId(1);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window
+            .within("host-tree")
+            .double_click(("host-row", host.0), cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        let screen = workspace
+            .read(cx)
+            .remote_terminal(terminal)
+            .unwrap()
+            .read(cx)
+            .terminal()
+            .read(cx)
+            .screen_text(cx);
+        remote_lifecycle(&workspace, terminal, cx) == TerminalLifecycle::Running
+            && screen.contains("中文")
+    })
+    .await;
+    let keys = shellrs::app::Shortcut::find("terminal-paste")
+        .unwrap()
+        .default_keys();
+    cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("ls 文件".into())));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(("terminal", terminal.0), cx);
+        window.press(keys, cx);
+    })
+    .unwrap();
+    // 文件 in GBK.
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_bytes() == b"ls \xce\xc4\xbc\xfe"
+    })
+    .await;
+}
+
 /// A host whose device drops what comes too fast (行延迟) has its terminal
 /// send a paste and the compose pane's lines one at a time, each after the
 /// wait; a key typed meanwhile stops the rest.
