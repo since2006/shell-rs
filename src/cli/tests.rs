@@ -645,6 +645,14 @@ fn the_socket_belongs_to_one_app_at_a_time_and_goes_with_it() {
 }
 
 #[test]
+fn open_requires_one_host_and_accepts_json_output() {
+    assert!(Cli::try_parse_from(["shellrs", "open"]).is_err());
+    assert!(Cli::try_parse_from(["shellrs", "open", "a", "b"]).is_err());
+    let cli = Cli::try_parse_from(["shellrs", "open", "host-id", "--json"]).unwrap();
+    assert!(matches!(cli.command, Command::Open { id, json: true } if id == "host-id"));
+}
+
+#[test]
 fn exec_takes_its_command_as_one_argument_or_from_stdin() {
     let parse = |args: &[&str]| Cli::try_parse_from(args).map(|cli| cli.command);
     assert!(matches!(

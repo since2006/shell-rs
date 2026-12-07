@@ -1500,9 +1500,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<RemoteTerminalId> {
-        if self.store.read(cx).host(host_id).is_none() {
-            return None;
-        }
+        self.store.read(cx).host(host_id)?;
         let terminal_id = RemoteTerminalId(self.next_remote_terminal_id);
         self.next_remote_terminal_id += 1;
         let (panel, subscription) = new_terminal_panel(
