@@ -45,6 +45,8 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 `list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。`inspect_asset` 接受一个明确的 IP，检查项可选 `identity`（机器名和登录用户）或 `disk`（磁盘用量）。每次检查使用独立连接，先核对目标 Linux 机器报告的 IP，再返回检查结果。查不到、匹配多台、提示符无法识别或 IP 不符时结束检查。当前支持英文、简体中文经典菜单，以及目标 Linux 机器上的 POSIX shell。后台只读打开主机数据库。
 
+启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由正在运行的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
+
 ## 执行命令
 
 - `exec` 每次临时建立连接，执行完即断开。远程命令没有标准输入，退出码就是远程命令的退出码；被信号终止时是 128 加信号编号。

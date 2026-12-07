@@ -20,13 +20,28 @@ pub struct Inspection {
     pub check: Check,
 }
 
-pub enum Call {
+pub enum BastionTask {
     List,
     Inspect(Inspection),
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewHost {
+    pub name: String,
+    pub ip: IpAddr,
+    pub user: String,
+    pub port: Option<std::num::NonZeroU16>,
+}
+
+pub enum Call {
+    Bastion(BastionTask),
+    Create(NewHost),
+}
+
 #[derive(Default)]
 pub struct Server {
+    allow_create: bool,
     initialized: bool,
     ready: bool,
 }
@@ -36,6 +51,12 @@ fn error(id: &Value, code: i32, message: &str) -> Value {
 }
 
 impl Server {
+    pub fn new(allow_create: bool) -> Self {
+        Self {
+            allow_create,
+            ..Self::default()
+        }
+    }
     pub fn handle(
         &mut self,
         line: &[u8],
@@ -73,12 +94,21 @@ impl Server {
                        "serverInfo":{"name":"shellrs-mcp","version":env!("CARGO_PKG_VERSION")}})
             }
             _ if !self.ready => return Some(error(id, -32600, "Initialize the client first")),
-            "tools/list" => json!({"tools":[
+            "tools/list" => {
+                let mut tools = vec![
+                    json!(
                 {"name":"list_assets","description":"List authorized assets on this bastion. IDs are local to their page. Returns complete=false when the menu does not report pagination.",
-                 "inputSchema":{"type":"object","properties":{},"additionalProperties":false}},
-                {"name":"inspect_asset","description":"Check the identity or disk usage of one Linux asset by its exact IP through the configured bastion.",
-                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"check":{"enum":["identity","disk"],"type":"string"}},"required":["ip","check"],"additionalProperties":false}}
-            ]}),
+                 "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
+                    json!({"name":"inspect_asset","description":"Check the identity or disk usage of one Linux asset by its exact IP through the configured bastion.",
+                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"check":{"enum":["identity","disk"],"type":"string"}},"required":["ip","check"],"additionalProperties":false}}),
+                ];
+                if self.allow_create {
+                    tools.push(json!({"name":"create_host","description":"Save a new SSH host using the running desktop app. No passwords or credentials are accepted.",
+                        "inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1},"ip":{"type":"string"},"user":{"type":"string","minLength":1},"port":{"type":"integer","minimum":1,"maximum":65535}},"required":["name","ip","user"],"additionalProperties":false}}));
+                }
+                json!({"tools":tools})
+            }
+
             "tools/call" => {
                 let call = match params["name"].as_str() {
                     Some("list_assets")
@@ -87,16 +117,32 @@ impl Server {
                                 .as_object()
                                 .is_some_and(|o| o.is_empty()) =>
                     {
-                        Call::List
+                        Call::Bastion(BastionTask::List)
                     }
                     Some("inspect_asset") => {
                         match serde_json::from_value(params["arguments"].clone()) {
-                            Ok(args) => Call::Inspect(args),
+                            Ok(args) => Call::Bastion(BastionTask::Inspect(args)),
                             Err(_) => {
                                 return Some(error(
                                     id,
                                     -32602,
                                     "Expected an IP address and an identity or disk check",
+                                ));
+                            }
+                        }
+                    }
+                    Some("create_host") if self.allow_create => {
+                        match serde_json::from_value::<NewHost>(params["arguments"].clone()) {
+                            Ok(host)
+                                if !host.name.trim().is_empty() && !host.user.trim().is_empty() =>
+                            {
+                                Call::Create(host)
+                            }
+                            _ => {
+                                return Some(error(
+                                    id,
+                                    -32602,
+                                    "Expected a name, IP, user and optional port",
                                 ));
                             }
                         }

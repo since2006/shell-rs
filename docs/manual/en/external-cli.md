@@ -45,6 +45,8 @@ Build the MCP server with `cargo build --locked --bin shellrs-mcp`. Set your MCP
 
 `list_assets` reads numbered addresses from the classic text menu. When the server supplies recognized page information it follows subsequent pages. Check `complete` before treating the result as a full inventory. `inspect_asset` takes an exact IP and either `identity` or `disk`. It opens an independent connection, checks the addresses the selected Linux machine reports, then returns its host/user or filesystem usage. A missing match, ambiguous selection, unexpected prompt or IP mismatch ends the inspection. These tools support English and Simplified Chinese classic menus and a POSIX shell on a Linux asset. The saved-host database is opened read-only.
 
+Add `--allow-host-create` to the MCP server arguments to expose `create_host`. It accepts a name, IP address, SSH user and optional port, and asks the running desktop app to save a direct SSH profile. Authentication details can then be configured in ShellRS. Asset inspections remain independent of the desktop app.
+
 ## Running commands
 
 - `exec` opens a new connection each time and disconnects when it’s done. The remote command gets no stdin, and the exit code is the remote command’s; if a signal killed it, the exit code is 128 plus the signal number.

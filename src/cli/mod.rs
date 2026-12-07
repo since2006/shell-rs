@@ -29,7 +29,7 @@ use clap::{Parser, Subcommand};
 use crate::i18n::t;
 
 pub use backend::SshCliBackend;
-pub use client::{Console, FAILURE_EXIT, PARTIAL_EXIT, activate_running_app};
+pub use client::{Console, FAILURE_EXIT, PARTIAL_EXIT, activate_running_app, run as run_request};
 pub use install::{
     AgentKind, BinaryStatus, IntegrationPaths, SKILL, SkillStatus, UserPath, binary_status,
     install_binary, install_skill, remove_binary, remove_skill, skill_status,

@@ -52,13 +52,14 @@ fn requires_handshake_and_checks_arguments_before_login() {
 #[test]
 fn passes_a_typed_target_and_preserves_tool_failures() {
     let mut server = Server {
+        allow_create: false,
         initialized: true,
         ready: true,
     };
     let raw = br#"{"jsonrpc":"2.0","id":"abc","method":"tools/call","params":{"name":"inspect_asset","arguments":{"ip":"192.0.2.1","check":"disk"}}}"#;
     let value = server
         .handle(raw, |call| {
-            let Call::Inspect(request) = call else {
+            let Call::Bastion(BastionTask::Inspect(request)) = call else {
                 panic!("wrong tool")
             };
             assert!(matches!(request.check, Check::Disk));
@@ -68,4 +69,43 @@ fn passes_a_typed_target_and_preserves_tool_failures() {
         .unwrap();
     assert_eq!(value["id"], "abc");
     assert_eq!(value["result"]["isError"], true);
+}
+
+#[test]
+fn creating_a_host_requires_opt_in_and_never_accepts_passwords() {
+    let mut server = Server {
+        ready: true,
+        initialized: true,
+        ..Server::default()
+    };
+    let args = json!({"name":"demo","ip":"192.0.2.5","user":"ops"});
+    assert_eq!(
+        request(
+            &mut server,
+            "tools/call",
+            json!({"name":"create_host","arguments":args})
+        )["error"]["code"],
+        -32602
+    );
+    server.allow_create = true;
+    let mut with_secret = args.clone();
+    with_secret["password"] = json!("placeholder");
+    assert_eq!(
+        request(
+            &mut server,
+            "tools/call",
+            json!({"name":"create_host","arguments":with_secret})
+        )["error"]["code"],
+        -32602
+    );
+    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_host","arguments":args}});
+    let result = server
+        .handle(msg.to_string().as_bytes(), |call| {
+            let Call::Create(host) = call else {
+                panic!("wrong tool")
+            };
+            Ok(json!({"name":host.name}))
+        })
+        .unwrap();
+    assert_eq!(result["result"]["isError"], false);
 }

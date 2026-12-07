@@ -12,11 +12,11 @@ use tokio::time::timeout;
 
 use super::{
     menu,
-    rpc::{Call, Check},
+    rpc::{BastionTask, Check},
 };
 
 /// Each call opens its own PTY, so concurrent clients cannot change each other's target.
-pub async fn inspect(bastion: &str, call: Call) -> Result<Value> {
+pub async fn inspect(bastion: &str, call: BastionTask) -> Result<Value> {
     let settings: AppSettings = serde_json::from_slice(&std::fs::read(app::settings_path()?)?)?;
     ensure!(
         settings.external_cli.enabled,
@@ -64,7 +64,7 @@ pub async fn inspect(bastion: &str, call: Call) -> Result<Value> {
         .await?;
         read_until(&mut channel, menu::menu).await?;
         match call {
-            Call::List => {
+            BastionTask::List => {
                 send(&channel, "p").await?;
                 let mut pages = Vec::new();
                 let mut previous = None;
@@ -89,7 +89,7 @@ pub async fn inspect(bastion: &str, call: Call) -> Result<Value> {
                     }
                 }
             }
-            Call::Inspect(request) => {
+            BastionTask::Inspect(request) => {
                 send(&channel, &request.ip.to_string()).await?;
                 let page = read_until(&mut channel, |s| menu::menu(s) || menu::shell(s)).await?;
                 if menu::menu(&page) {
