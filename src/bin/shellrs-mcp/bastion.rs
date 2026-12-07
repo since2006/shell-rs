@@ -145,6 +145,7 @@ async fn read_until(
                 );
                 bytes.extend_from_slice(&data);
                 let screen = menu::plain(&bytes);
+                ensure!(!menu::denied(&screen), "Bastion denied access");
                 ensure!(
                     !menu::challenge(&screen),
                     "Interactive authentication is required in ShellRS"

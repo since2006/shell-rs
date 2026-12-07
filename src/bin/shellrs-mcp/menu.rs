@@ -34,6 +34,20 @@ pub fn challenge(text: &str) -> bool {
     .any(|suffix| last.ends_with(suffix))
 }
 
+/// Only use explicit denial messages. An empty search result says nothing about
+/// why the account cannot see an asset.
+pub fn denied(text: &str) -> bool {
+    text.lines().rev().take(3).any(|line| {
+        matches!(
+            line.trim()
+                .trim_end_matches(['.', '。'])
+                .to_lowercase()
+                .as_str(),
+            "permission denied" | "access denied" | "无权限访问该资产" | "没有权限访问该资产"
+        )
+    })
+}
+
 pub fn shell(text: &str) -> bool {
     let last = text.lines().last().unwrap_or("").trim_end();
     last.ends_with('$') || last.ends_with('#')
@@ -163,6 +177,17 @@ mod tests {
         assert_eq!(progress("1-20 / Connectable 38 / Total 43"), Some((20, 38)));
         assert_eq!(progress("no page status"), None);
     }
+    #[test]
+    fn empty_inventory_is_distinct_from_explicit_denial() {
+        let empty = "没有资产\n[Host]> ";
+        assert!(rows(empty).unwrap().is_empty());
+        assert!(!denied(empty));
+        assert!(denied("Access denied.\r\nOpt> "));
+        assert!(!denied(
+            "ID  Name  Address  Comment\n1  demo  192.0.2.1  access denied\nHost>"
+        ));
+    }
+
     #[test]
     fn refuses_unknown_table_and_incomplete_reply() {
         assert!(rows("banner 192.0.2.1\nOpt>").is_err());

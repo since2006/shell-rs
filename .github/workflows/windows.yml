@@ -24,6 +24,7 @@ on:
       - "src/app/computer.rs"
       - "crates/shellrs-hosts/Cargo.toml"
       - "crates/shellrs-hosts/src/private_key.rs"
+      - "crates/shellrs-hosts/src/database.rs"
       - "src/app/window_hiding.rs"
       - "src/app/tray.rs"
       - "src/app/tray/**"
