@@ -42,6 +42,43 @@ fn host_id(workspace: &Entity<Workspace>, id: u64, cx: &mut TestAppContext) -> S
     })
 }
 
+#[gpui_kit::test]
+fn opening_a_saved_host_twice_returns_distinct_existing_tabs(cx: &mut TestAppContext) {
+    let (window, workspace) = open_workspace(cx);
+    let host = host_id(&workspace, WEB_01, cx);
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let result = apply(
+            cx,
+            window,
+            &workspace,
+            CliChange::OpenTerminal { host: host.clone() },
+        );
+        let Ok(Reply::TerminalOpened { host: opened, tab }) = result else {
+            panic!("missing tab")
+        };
+        assert_eq!(opened, host);
+        assert!(cx.update(|cx| {
+            workspace
+                .read(cx)
+                .remote_terminal(shellrs::terminal::RemoteTerminalId(tab))
+                .is_some()
+        }));
+        ids.push(tab);
+    }
+    assert_ne!(ids[0], ids[1]);
+    let error = apply(
+        cx,
+        window,
+        &workspace,
+        CliChange::OpenTerminal {
+            host: "missing".into(),
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error.code, ErrorCode::HostNotFound);
+}
+
 fn store(workspace: &Entity<Workspace>, cx: &mut TestAppContext) -> Entity<HostStore> {
     cx.update(|cx| workspace.read(cx).store().clone())
 }

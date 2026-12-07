@@ -24,6 +24,7 @@ sidebar:
 命令（`shellrs --help` 查看完整说明）：
 
 ```sh
+shellrs open <ID> [--json]                    # 打开新的终端标签页；登录提示在 ShellRS 中处理
 shellrs hosts list [-q <关键词>] [--json]      # 列出主机；输出不是终端时自动用 JSON
 shellrs hosts show <ID> [--json]               # 一台主机的全部配置
 shellrs exec <ID> "<命令>"                     # 或 --stdin 从标准输入读命令
@@ -37,6 +38,12 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ```
 
 - `<ID>` 是 16 位的主机 ID，即 `shellrs hosts list` 的 `id`，也就是主机右键「复制 ID」复制的内容。列表里还有标签开着的临时连接和外部连接（`"temporary": true`），见「临时连接」和「从堡垒机打开（外部连接）」。
+
+## 后台通过 JumpServer 巡检
+
+运行 `cargo build --locked --bin shellrs-mcp` 编译服务。在 MCP 客户端中，将启动命令设为这个程序的绝对路径，参数设为 `["--bastion", "<已保存的堡垒机主机 ID>"]`。服务使用标准输入输出，读取桌面端的同一份 ShellRS 配置。在 ShellRS 中启用外部 CLI 后，可以关闭桌面端。若设置了应用密码，后台服务遵守锁定时的 CLI 访问设置。SSH 核心可使用已保存的密码、密钥和已配置的动态口令；主机密钥未经信任、发生变化或需要人工认证时，请求会结束。
+
+`list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。`inspect_asset` 接受一个明确的 IP，检查项可选 `identity`（机器名和登录用户）或 `disk`（磁盘用量）。每次检查使用独立连接，先核对目标 Linux 机器报告的 IP，再返回检查结果。查不到、匹配多台、提示符无法识别或 IP 不符时结束检查。当前支持英文、简体中文经典菜单，以及目标 Linux 机器上的 POSIX shell。后台只读打开主机数据库。
 
 ## 执行命令
 

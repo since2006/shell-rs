@@ -101,6 +101,8 @@ jobs:
       # the test programs: the local terminals below start on it too.
       - run: ./scripts/windows-conpty.ps1 target/debug/deps
         shell: pwsh
+      - run: "cargo test --locked --bin shellrs-mcp"
+      - run: "cargo test --locked --test ui opening_a_saved_host_twice"
       - run: "cargo test --locked --lib ssh::"
       - run: "cargo test --locked -p shellrs-ssh -- --skip sftp::"
       - run: "cargo test --locked --test ui connection::"

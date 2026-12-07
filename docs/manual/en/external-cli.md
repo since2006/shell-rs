@@ -24,6 +24,7 @@ In Settings → External CLI:
 Commands (`shellrs --help` has the full details):
 
 ```sh
+shellrs open <ID> [--json]                    # open a new terminal tab; complete any login prompts in ShellRS
 shellrs hosts list [-q <keyword>] [--json]     # list hosts; JSON when the output isn't a terminal
 shellrs hosts show <ID> [--json]               # one host's full settings
 shellrs exec <ID> "<command>"                  # or --stdin to read the command from stdin
@@ -37,6 +38,12 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ```
 
 - `<ID>` is the 16-character host ID: the `id` in `shellrs hosts list`, which is also what “Copy ID” on a host’s context menu copies. The list also includes quick connections and external connections whose tabs are open (`"temporary": true`); see “Quick connect” and “Opening from a bastion host (external connections)”.
+
+## Headless JumpServer inspections
+
+Build the MCP server with `cargo build --locked --bin shellrs-mcp`. Set your MCP client's command to the absolute path of that executable and its arguments to `["--bastion", "<saved SSH host ID>"]`. It communicates over standard input and output and reads the same ShellRS profile as the desktop app. Enable the external CLI in ShellRS. The UI may then be closed. If an application password is configured, the setting for CLI access while locked applies. A saved password, key or configured time-based code can be used by the SSH core. An unknown or changed host key or a challenge requiring a person ends the request.
+
+`list_assets` reads numbered addresses from the classic text menu. When the server supplies recognized page information it follows subsequent pages. Check `complete` before treating the result as a full inventory. `inspect_asset` takes an exact IP and either `identity` or `disk`. It opens an independent connection, checks the addresses the selected Linux machine reports, then returns its host/user or filesystem usage. A missing match, ambiguous selection, unexpected prompt or IP mismatch ends the inspection. These tools support English and Simplified Chinese classic menus and a POSIX shell on a Linux asset. The saved-host database is opened read-only.
 
 ## Running commands
 

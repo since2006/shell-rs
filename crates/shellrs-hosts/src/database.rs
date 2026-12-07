@@ -1090,6 +1090,29 @@ impl HostDatabase {
         Self::prepare(Connection::open(path)?)
     }
 
+    /// Hold one read-only snapshot for a background client. Migrations and
+    /// repairs belong to the desktop process that owns writes.
+    pub fn open_read_only(path: &Path) -> Result<Self, OpenError> {
+        let connection =
+            Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        connection.execute_batch("BEGIN")?;
+        let version =
+            connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(OpenError::Newer {
+                version,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        if version < SCHEMA_VERSION {
+            return Err(OpenError::TooOld {
+                version,
+                supported: SCHEMA_VERSION,
+            });
+        }
+        Ok(Self { connection })
+    }
+
     /// An anonymous database that lives only as long as this value.
     #[cfg(any(test, feature = "testing"))]
     pub fn in_memory() -> Result<Self, OpenError> {

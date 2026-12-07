@@ -24,6 +24,7 @@ sidebar:
 コマンド（詳しくは `shellrs --help` を参照してください）：
 
 ```sh
+shellrs open <ID> [--json]                    # 新しいターミナルタブを開く。認証は ShellRS で行う
 shellrs hosts list [-q <キーワード>] [--json]  # ホストを一覧表示。出力がターミナルでなければ自動で JSON
 shellrs hosts show <ID> [--json]               # 1 台のホストのすべての設定
 shellrs exec <ID> "<コマンド>"                 # または --stdin で標準入力からコマンドを読む
@@ -37,6 +38,12 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ```
 
 - `<ID>` は 16 文字のホスト ID で、`shellrs hosts list` の `id`、つまりホストの右クリックメニューの「ID をコピー」でコピーされる値です。一覧には、タブが開いているクイック接続と外部接続（`"temporary": true`）も含まれます。「クイック接続」と「踏み台サーバーから開く（外部接続）」を参照してください。
+
+## JumpServer のバックグラウンド検査
+
+`cargo build --locked --bin shellrs-mcp` でビルドし、MCP クライアントに実行ファイルの絶対パスと引数 `["--bastion", "<保存した SSH ホストの ID>"]` を設定します。外部 CLI を有効にするとデスクトップを閉じても標準入出力で接続できます。アプリをロックしたときの CLI 設定も適用されます。
+
+`list_assets` は英語または簡体字中国語のクラシックメニューの資産を読み取り、認識できるページ情報があれば次のページも取得します。結果の網羅性は `complete` で確認できます。`inspect_asset` は指定 IP を Linux 側で照合し、`identity`（ホスト名とユーザー名）または `disk`（ディスク使用量）を取得します。追加認証、不明なメニュー、複数の一致、IP の不一致があれば検査を終了します。ホストのデータベースは読み取り専用です。
 
 ## コマンドの実行
 

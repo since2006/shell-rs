@@ -1492,16 +1492,16 @@ impl Workspace {
         self.open_remote_terminal(host_id, Some(copy), group, window, cx);
     }
 
-    fn open_remote_terminal(
+    pub(super) fn open_remote_terminal(
         &mut self,
         host_id: HostId,
         copy: Option<TerminalCopy>,
         in_group: Option<NodeId>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<RemoteTerminalId> {
         if self.store.read(cx).host(host_id).is_none() {
-            return;
+            return None;
         }
         let terminal_id = RemoteTerminalId(self.next_remote_terminal_id);
         self.next_remote_terminal_id += 1;
@@ -1566,6 +1566,7 @@ impl Workspace {
                 }
             }
         });
+        Some(terminal_id)
     }
 
     fn on_open_explorer(

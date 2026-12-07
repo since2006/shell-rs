@@ -1,0 +1,116 @@
+#[cfg(test)]
+mod tests;
+
+use std::net::IpAddr;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    Identity,
+    Disk,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inspection {
+    pub ip: IpAddr,
+    pub check: Check,
+}
+
+pub enum Call {
+    List,
+    Inspect(Inspection),
+}
+
+#[derive(Default)]
+pub struct Server {
+    initialized: bool,
+    ready: bool,
+}
+
+fn error(id: &Value, code: i32, message: &str) -> Value {
+    json!({"jsonrpc":"2.0", "id":id, "error":{"code":code,"message":message}})
+}
+
+impl Server {
+    pub fn handle(
+        &mut self,
+        line: &[u8],
+        run: impl FnOnce(Call) -> anyhow::Result<Value>,
+    ) -> Option<Value> {
+        let Ok(msg) = serde_json::from_slice::<Value>(line) else {
+            return Some(error(&Value::Null, -32700, "Invalid JSON"));
+        };
+        let id = &msg["id"];
+        let Some(method) = msg["method"].as_str().filter(|_| msg["jsonrpc"] == "2.0") else {
+            return Some(error(&Value::Null, -32600, "Invalid request"));
+        };
+        if msg.get("id").is_none() {
+            if method == "notifications/initialized" && self.initialized {
+                self.ready = true;
+            }
+            return None;
+        }
+        if !id.is_string() && !id.is_i64() && !id.is_u64() {
+            return Some(error(&Value::Null, -32600, "Invalid request ID"));
+        }
+        let params = &msg["params"];
+        let result = match method {
+            "ping" => json!({}),
+            "initialize" if !self.initialized => {
+                let Some(version) = params["protocolVersion"].as_str() else {
+                    return Some(error(id, -32602, "Missing protocolVersion"));
+                };
+                let version = match version {
+                    "2024-11-05" | "2025-03-26" | "2025-06-18" | "2025-11-25" => version,
+                    _ => "2025-11-25",
+                };
+                self.initialized = true;
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},
+                       "serverInfo":{"name":"shellrs-mcp","version":env!("CARGO_PKG_VERSION")}})
+            }
+            _ if !self.ready => return Some(error(id, -32600, "Initialize the client first")),
+            "tools/list" => json!({"tools":[
+                {"name":"list_assets","description":"List authorized assets on this bastion. IDs are local to their page. Returns complete=false when the menu does not report pagination.",
+                 "inputSchema":{"type":"object","properties":{},"additionalProperties":false}},
+                {"name":"inspect_asset","description":"Check the identity or disk usage of one Linux asset by its exact IP through the configured bastion.",
+                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"check":{"enum":["identity","disk"],"type":"string"}},"required":["ip","check"],"additionalProperties":false}}
+            ]}),
+            "tools/call" => {
+                let call = match params["name"].as_str() {
+                    Some("list_assets")
+                        if params.get("arguments").is_none()
+                            || params["arguments"]
+                                .as_object()
+                                .is_some_and(|o| o.is_empty()) =>
+                    {
+                        Call::List
+                    }
+                    Some("inspect_asset") => {
+                        match serde_json::from_value(params["arguments"].clone()) {
+                            Ok(args) => Call::Inspect(args),
+                            Err(_) => {
+                                return Some(error(
+                                    id,
+                                    -32602,
+                                    "Expected an IP address and an identity or disk check",
+                                ));
+                            }
+                        }
+                    }
+                    _ => return Some(error(id, -32602, "Unknown tool or invalid arguments")),
+                };
+                let (failed, text) = match run(call) {
+                    Ok(value) => (false, value.to_string()),
+                    Err(err) => (true, err.to_string()),
+                };
+                json!({"content":[{"type":"text","text":text}],"isError":failed})
+            }
+            _ => return Some(error(id, -32601, "Unknown method")),
+        };
+        Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
+    }
+}

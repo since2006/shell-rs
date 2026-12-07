@@ -236,6 +236,11 @@ impl AppLock {
     }
 }
 
+/// A headless process has no unlocked window. Apply the persisted gate.
+pub fn headless_lock_enabled() -> anyhow::Result<bool> {
+    storage::load(&KeychainLockStore).map(|value| value.is_some())
+}
+
 /// CLI and shell use the same gate; tests without an installed gate are unlocked.
 pub fn is_locked(cx: &App) -> bool {
     AppLock::global(cx).is_some_and(|lock| lock.read(cx).is_locked())

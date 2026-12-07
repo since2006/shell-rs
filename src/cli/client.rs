@@ -264,6 +264,14 @@ where
                             progress.show(console.stderr, &progress_line(counters));
                         }
                     }
+                    Reply::TerminalOpened { host, tab } => {
+                        if console.json {
+                            print_json(&serde_json::json!({ "host": host, "tab": tab }), console)?;
+                        } else {
+                            writeln!(console.stdout, "{}", t!("cli.open.done", tab = tab))?;
+                        }
+                        return Ok(0);
+                    }
                     Reply::Hosts { hosts } => {
                         print_hosts(&hosts, console)?;
                         return Ok(0);

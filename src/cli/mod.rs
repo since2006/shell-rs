@@ -120,6 +120,15 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Open a fresh terminal tab for a saved host in the running app.
+    /// Returns once the tab is open. Login prompts appear in ShellRS.
+    Open {
+        /// Host ID, from `shellrs hosts list`.
+        id: String,
+        /// Print the opened tab as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Show, create, change or delete saved hosts.
     Hosts {
         #[command(subcommand)]
@@ -345,6 +354,10 @@ pub fn main(args: Vec<OsString>) -> i32 {
 /// cannot be sent.
 fn request(command: Command, console: &mut Console) -> Result<Request, i32> {
     Ok(match command {
+        Command::Open { id, json } => {
+            console.json |= json;
+            Request::OpenTerminal { host: id }
+        }
         Command::Exec {
             id,
             command,
