@@ -1092,24 +1092,16 @@ impl HostDatabase {
 
     /// Hold one read-only snapshot for a background client. Migrations and
     /// repairs belong to the desktop process that owns writes.
-    pub fn open_read_only(path: &Path) -> Result<Self, OpenError> {
+    pub fn open_read_only(path: &Path) -> anyhow::Result<Self> {
         let connection =
             Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         connection.execute_batch("BEGIN")?;
         let version =
             connection.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
-        if version > SCHEMA_VERSION {
-            return Err(OpenError::Newer {
-                version,
-                supported: SCHEMA_VERSION,
-            });
-        }
-        if version < SCHEMA_VERSION {
-            return Err(OpenError::TooOld {
-                version,
-                supported: SCHEMA_VERSION,
-            });
-        }
+        anyhow::ensure!(
+            version == SCHEMA_VERSION,
+            "Read-only access requires a matching ShellRS profile (expected schema {SCHEMA_VERSION}, found {version})"
+        );
         Ok(Self { connection })
     }
 
@@ -2835,6 +2827,32 @@ fn models_json(provider: &AiProvider) -> String {
 mod tests {
     use super::*;
     use crate::SnippetCategoryDraft;
+
+    #[test]
+    fn read_only_open_neither_creates_nor_migrates_a_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosts.db");
+        assert!(HostDatabase::open_read_only(&path).is_err());
+        assert!(!path.exists());
+        drop(HostDatabase::open(&path).unwrap());
+        let read = HostDatabase::open_read_only(&path).unwrap();
+        assert!(read.load().is_ok());
+        assert!(
+            read.connection
+                .execute_batch("CREATE TABLE unexpected (id INTEGER)")
+                .is_err()
+        );
+        drop(read);
+        let db = Connection::open(&path).unwrap();
+        db.pragma_update(None, "user_version", SCHEMA_VERSION - 1)
+            .unwrap();
+        assert!(HostDatabase::open_read_only(&path).is_err());
+        assert_eq!(
+            db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+                .unwrap(),
+            SCHEMA_VERSION - 1
+        );
+    }
 
     fn group(id: u64, name: &str, parent: Option<u64>) -> HostGroup {
         HostGroup::new(GroupId(id), GroupDraft::new(name, parent.map(GroupId)))
