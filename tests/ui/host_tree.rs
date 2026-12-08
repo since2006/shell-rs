@@ -1186,3 +1186,210 @@ fn show_in_host_list_unfolds_the_groups_above_the_host(cx: &mut TestAppContext) 
         assert!(tree.try_find(("host-row", DEV_BOX)).is_none(), "folded");
     });
 }
+
+/// Which of the seed's hosts are selected, in the order of the tree.
+fn selected_hosts(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> Vec<u64> {
+    in_frame(cx, handle, |window, _| {
+        [WEB_01, WEB_02, DB_01, STAGING_API, DEV_BOX]
+            .into_iter()
+            .filter(|id| {
+                window
+                    .try_find(("host-row", *id))
+                    .is_some_and(|row| row.selected() == Some(true))
+            })
+            .collect()
+    })
+}
+
+fn click_row(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Root>,
+    row: (&'static str, u64),
+    button: MouseButton,
+    modifiers: gpui_kit::Modifiers,
+) {
+    in_frame(cx, handle, |window, cx| {
+        let position = window.find(row).bounds().center();
+        button_click_at(window, position, button, modifiers, cx);
+    });
+}
+
+/// ⌘ / Ctrl and Shift clicks select several hosts (issue #201), never a
+/// group, which they do not fold either; a plain click goes back to one.
+#[gpui_kit::test]
+fn modified_clicks_select_several_hosts(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    in_frame(cx, handle, |_, _| {});
+    let (plain, shift, toggle) = (
+        gpui_kit::Modifiers::default(),
+        gpui_kit::Modifiers::shift(),
+        cx.update(|cx| gpui_kit::Modifiers::secondary_key(cx)),
+    );
+    let host = |id| ("host-row", id);
+    let left = MouseButton::Left;
+
+    click_row(cx, handle, host(WEB_01), left, plain);
+    click_row(cx, handle, host(DB_01), left, toggle);
+    assert_eq!(selected_hosts(cx, handle), [WEB_01, DB_01]);
+    click_row(cx, handle, host(DB_01), left, toggle);
+    assert_eq!(selected_hosts(cx, handle), [WEB_01]);
+
+    // Over the group in between, which neither joins nor folds.
+    click_row(cx, handle, host(WEB_02), left, plain);
+    click_row(cx, handle, host(STAGING_API), left, shift);
+    let range = selected_hosts(cx, handle);
+    assert!(range.contains(&WEB_02) && range.contains(&STAGING_API));
+    for modifiers in [toggle, shift] {
+        click_row(cx, handle, ("group-row", PRODUCTION), left, modifiers);
+        in_frame(cx, handle, |window, _| {
+            let group = window.find(("group-row", PRODUCTION));
+            assert_eq!(group.expanded(), Some(true));
+            assert_eq!(group.selected(), Some(false));
+        });
+    }
+
+    // Hosts folded away are let go.
+    click_row(cx, handle, host(WEB_01), left, plain);
+    click_row(cx, handle, host(WEB_02), left, toggle);
+    click_row(cx, handle, ("group-row", PRODUCTION), left, plain);
+    assert!(selected_hosts(cx, handle).is_empty());
+    click_row(cx, handle, ("group-row", PRODUCTION), left, plain);
+    assert!(selected_hosts(cx, handle).is_empty());
+
+    // A right click on one of them keeps them, on another host lets go.
+    click_row(cx, handle, host(WEB_01), left, plain);
+    click_row(cx, handle, host(WEB_02), left, toggle);
+    click_row(cx, handle, host(WEB_01), MouseButton::Right, plain);
+    assert_eq!(selected_hosts(cx, handle), [WEB_01, WEB_02]);
+    in_frame(cx, handle, |window, cx| window.press("escape", cx));
+    click_row(cx, handle, host(DB_01), MouseButton::Right, plain);
+    assert_eq!(selected_hosts(cx, handle), [DB_01]);
+    in_frame(cx, handle, |window, cx| window.press("escape", cx));
+
+    // Enter connects to all of them.
+    click_row(cx, handle, host(WEB_02), left, plain);
+    click_row(cx, handle, host(DB_01), left, toggle);
+    in_frame(cx, handle, |window, cx| window.press("enter", cx));
+    cx.update(|cx| {
+        let workspace = workspace.read(cx);
+        assert_eq!(workspace.terminal_count(HostId(WEB_02), cx), 1);
+        assert_eq!(workspace.terminal_count(HostId(DB_01), cx), 1);
+        assert_eq!(workspace.terminal_count(HostId(DEV_BOX), cx), 0);
+    });
+}
+
+#[gpui_kit::test]
+fn several_hosts_copy_one_a_line(cx: &mut TestAppContext) {
+    use shellrs::app::{CopyHostAddresses, CopyHostIds};
+
+    let (handle, workspace) = open_workspace(cx);
+    let hosts = vec![HostId(WEB_01), HostId(DB_01)];
+    let (addresses, ids) = cx.update(|cx| {
+        let store = workspace.read(cx).store().read(cx);
+        let [web, db] = [WEB_01, DB_01].map(|id| store.host(HostId(id)).unwrap());
+        (
+            format!("{}\n{}", web.address, db.address),
+            format!("{}\n{}", web.public_id, db.public_id),
+        )
+    });
+    let copied = |cx: &mut TestAppContext, action: Box<dyn gpui_kit::Action>| {
+        in_frame(cx, handle, |window, cx| window.dispatch_action(action, cx));
+        cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text()))
+    };
+    assert_eq!(
+        copied(cx, Box::new(CopyHostAddresses(hosts.clone()))),
+        Some(addresses)
+    );
+    assert_eq!(copied(cx, Box::new(CopyHostIds(hosts))), Some(ids));
+}
+
+#[gpui_kit::test]
+async fn deleting_several_hosts_asks_once_and_leaves_their_tabs(cx: &mut TestAppContext) {
+    use shellrs::app::DeleteHosts;
+
+    let (handle, workspace) = open_workspace(cx);
+    let left = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let store = workspace.read(cx).store().read(cx);
+            store
+                .hosts()
+                .iter()
+                .map(|host| host.id.0)
+                .collect::<Vec<_>>()
+        })
+    };
+    let before = left(cx);
+    let delete = || Box::new(DeleteHosts(vec![HostId(WEB_01), HostId(DB_01)]));
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(delete(), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("ok").label(), Some("删除"));
+        window.click("cancel", cx)
+    });
+    assert_eq!(left(cx), before);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.try_find("ok").is_none()
+    })
+    .await;
+
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(delete(), cx)
+    });
+    in_frame(cx, handle, |window, cx| window.click("ok", cx));
+    let after = left(cx);
+    assert_eq!(after.len(), before.len() - 2);
+    assert!(!after.contains(&WEB_01) && !after.contains(&DB_01));
+    cx.update(|cx| {
+        assert!(
+            workspace
+                .read(cx)
+                .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+                .is_some(),
+            "its tab stays"
+        )
+    });
+}
+
+/// A stray click does not open a tab for each of many hosts.
+#[gpui_kit::test]
+fn connecting_to_more_than_ten_hosts_asks_first(cx: &mut TestAppContext) {
+    use shellrs::app::ConnectHosts;
+
+    let mut store = HostStore::empty();
+    let hosts: Vec<HostId> = (1..=11)
+        .map(|n| {
+            store.insert_unnotified(HostDraft::new(
+                format!("node-{n}"),
+                format!("10.0.0.{n}"),
+                22,
+                "ops",
+                AuthKind::NoPassword,
+                None,
+            ))
+        })
+        .collect();
+    let (handle, workspace) = open_workspace_with_store(cx, store);
+    let open = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            hosts
+                .iter()
+                .map(|host| workspace.read(cx).terminal_count(*host, cx))
+                .sum::<usize>()
+        })
+    };
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(ConnectHosts(hosts[..10].to_vec())), cx)
+    });
+    assert_eq!(open(cx), 10);
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(ConnectHosts(hosts.clone())), cx)
+    });
+    assert_eq!(open(cx), 10, "asks first");
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("ok").label(), Some("连接"));
+        window.click("ok", cx)
+    });
+    assert_eq!(open(cx), 21);
+}

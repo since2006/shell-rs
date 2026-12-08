@@ -398,6 +398,16 @@ id_actions! {
     /// name the machine by.
     CopyHostId(HostId);
 
+    /// Open a terminal connection for each of several hosts; many are
+    /// asked about first.
+    ConnectHosts(Vec<HostId>);
+    /// Copy several hosts' addresses to the clipboard, one a line.
+    CopyHostAddresses(Vec<HostId>);
+    /// Copy several hosts' public ids to the clipboard, one a line.
+    CopyHostIds(Vec<HostId>);
+    /// Ask once, then delete several hosts.
+    DeleteHosts(Vec<HostId>);
+
     /// Open a terminal connection for every host in this group's subtree.
     ConnectGroup(GroupId);
     /// Open the new-host dialog with this group pre-selected.

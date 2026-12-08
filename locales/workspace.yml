@@ -225,6 +225,18 @@ workspace.copied_id:
   zh-CN: 已复制 ID %{id}
   en: Copied ID %{id}
   ja: ID %{id} をコピーしました
+workspace.copied_addresses.one:
+  en: Copied %{count} address
+workspace.copied_addresses.other:
+  zh-CN: 已复制 %{count} 个地址
+  en: Copied %{count} addresses
+  ja: "%{count} 個のアドレスをコピーしました"
+workspace.copied_ids.one:
+  en: Copied %{count} ID
+workspace.copied_ids.other:
+  zh-CN: 已复制 %{count} 个 ID
+  en: Copied %{count} IDs
+  ja: "%{count} 個の ID をコピーしました"
 # 录制当前终端: where the recording was saved, or why there is none.
 workspace.recording.saved:
   zh-CN: 录制已保存到 %{path}

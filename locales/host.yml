@@ -724,6 +724,29 @@ host.trust.trust:
   en: Trust and continue
   ja: 信頼して続行
 
+# Several hosts selected in the tree.
+host.delete_hosts.title.one:
+  en: Delete %{count} host?
+host.delete_hosts.title.other:
+  zh-CN: 删除 %{count} 台主机？
+  en: Delete %{count} hosts?
+  ja: "%{count} 台のホストを削除しますか？"
+host.delete_hosts.jump_users.one:
+  en: "%{count} other host jumps through these hosts and will need another jump host to connect."
+host.delete_hosts.jump_users.other:
+  zh-CN: 另有 %{count} 台主机经由这些主机跳转，删除后要重新选择跳板主机才能连接。
+  en: "%{count} other hosts jump through these hosts and will need another jump host to connect."
+  ja: ほかに %{count} 台のホストがこれらのホストを踏み台にしています。削除すると、踏み台ホストを選び直すまでそれらのホストに接続できません。
+host.connect_hosts.title.one:
+  en: Connect to %{count} host?
+host.connect_hosts.title.other:
+  zh-CN: 连接 %{count} 台主机？
+  en: Connect to %{count} hosts?
+  ja: "%{count} 台のホストに接続しますか？"
+host.connect_hosts.note:
+  zh-CN: 每台主机打开一个终端标签。
+  en: Each host opens in its own terminal tab.
+  ja: ホストごとにターミナルタブを 1 つ開きます。
 host.delete.forwards.one:
   en: "%{count} port forward through this host will also be deleted."
 host.delete.forwards.other:
@@ -849,6 +872,27 @@ host.menu.copy_id:
   zh-CN: 复制 ID
   en: Copy ID
   ja: ID をコピー
+# The menu of several hosts selected in the tree.
+host.menu.connect_hosts.one:
+  en: Connect to %{count} host
+host.menu.connect_hosts.other:
+  zh-CN: 连接 %{count} 台主机
+  en: Connect to %{count} hosts
+  ja: "%{count} 台のホストに接続"
+host.menu.copy_addresses:
+  zh-CN: 复制地址
+  en: Copy addresses
+  ja: アドレスをコピー
+host.menu.copy_ids:
+  zh-CN: 复制 ID
+  en: Copy IDs
+  ja: ID をコピー
+host.menu.delete_hosts.one:
+  en: Delete %{count} host
+host.menu.delete_hosts.other:
+  zh-CN: 删除 %{count} 台主机
+  en: Delete %{count} hosts
+  ja: "%{count} 台のホストを削除"
 host.menu.new_host:
   zh-CN: 新建主机…
   en: New host…

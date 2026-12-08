@@ -27,6 +27,7 @@ mod promotions;
 mod quitting;
 mod recent_hosts;
 mod recording;
+mod several_hosts;
 mod sidebar;
 mod sidebar_widths;
 mod snippets;
