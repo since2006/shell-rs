@@ -45,6 +45,8 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 `list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。`inspect_asset` 接受一个明确的 IP，检查项可选 `identity`（机器名和登录用户）或 `disk`（磁盘用量）。每次检查使用独立连接，先核对目标 Linux 机器报告的 IP，再返回检查结果。查不到、匹配多台、提示符无法识别或 IP 不符时结束检查。当前支持英文、简体中文经典菜单，以及目标 Linux 机器上的 POSIX shell。后台只读打开主机数据库。
 
+`k8s_nodes` 在核对目标 IP 后运行固定的只读命令 `kubectl get nodes --request-timeout=10s`，使用目标机器当前的 Kubernetes 上下文，并遵守 MCP 命令规则。
+
 启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由已启用外部 CLI 的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
 
 在「设置 → MCP」编辑命令白名单和黑名单，然后点击「保存规则」。每行一个区分大小写的模式，`*` 匹配任意多个字符，`?` 匹配单个字符。规则匹配整个工具名或内置命令。黑名单优先；例如 `df*` 阻止磁盘巡检，`create_host` 阻止创建主机。白名单非空时须允许工具名或全部相关命令。身份巡检使用 `hostname -I`、`hostname` 和 `id -un`；磁盘巡检使用 `hostname -I` 和 `df -Pk`。

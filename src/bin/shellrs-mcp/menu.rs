@@ -11,6 +11,11 @@ static COLS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\s*[|│]\s*|\s{
 pub fn plain(bytes: &[u8]) -> String {
     CSI.replace_all(&String::from_utf8_lossy(bytes), "")
         .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
+pub fn asset_page_ready(text: &str) -> bool {
+    menu(text) && rows(text).is_ok()
 }
 
 pub fn menu(text: &str) -> bool {
@@ -60,8 +65,12 @@ pub struct Asset {
 }
 
 fn cells(line: &str) -> Vec<&str> {
-    COLS.split(line.trim().trim_matches(['|', '│']).trim())
-        .collect()
+    let line = line.trim().trim_matches(['|', '│']).trim();
+    if line.contains(['|', '│']) {
+        line.split(['|', '│']).map(str::trim).collect()
+    } else {
+        COLS.split(line).collect()
+    }
 }
 
 pub fn rows(text: &str) -> Result<Vec<Asset>> {
@@ -161,6 +170,22 @@ mod tests {
         });
         assert!(select(&duplicate, "192.0.2.1".parse().unwrap()).is_err());
     }
+    #[test]
+    fn chinese_asset_list_is_not_ready_at_the_echoed_home_prompt() {
+        let redraw = "Opt> p\r\nOpt> ";
+        assert!(menu(redraw));
+        assert!(!asset_page_ready(redraw));
+        let table = format!(
+            "{redraw}\r\n ID | 名称         | 地址         | 平台\r\n----+------------+-------------+-----\r\n 3  | 192.0.2.100 | 192.0.2.100 | linux-new\r\n页码: 1, 每页行数: 42, 总页数: 1, 总数量: 1\r\n搜索：\r\n[Host]> "
+        );
+        assert!(asset_page_ready(&table));
+        assert_eq!(progress(&table), Some((1, 1)));
+        assert_eq!(
+            select(&rows(&table).unwrap(), "192.0.2.100".parse().unwrap()).unwrap(),
+            3
+        );
+    }
+
     #[test]
     fn recognizes_classic_prompts_and_pagination() {
         assert!(menu("Asset> "));

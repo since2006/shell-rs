@@ -53,49 +53,43 @@ pub async fn inspect(bastion: &str, call: BastionTask) -> Result<Value> {
         )
         .await?;
         read_until(&mut channel, menu::menu).await?;
-        match call {
-            BastionTask::List => {
-                send(&channel, "p").await?;
-                let mut pages = Vec::new();
-                let mut previous = None;
-                loop {
-                    let page = read_until(&mut channel, menu::menu).await?;
-                    let rows = menu::rows(&page)?;
-                    let position = menu::progress(&page);
-                    if let (Some((old, total)), Some((new, now))) = (previous, position) {
-                        ensure!(
-                            new > old && total == now,
-                            "Asset list changed while paging; retry"
-                        );
-                    }
-                    pages.push(rows);
-                    match position {
-                        Some((current, total)) if current < total => {
-                            ensure!(pages.len() < 100, "Asset inventory exceeded 100 pages");
-                            previous = position;
-                            send(&channel, "n").await?;
-                        }
-                        _ => return Ok(json!({"pages": pages, "complete":position.is_some()})),
-                    }
-                }
+        // The menu can redraw Opt> while echoing "p". Wait for the asset list
+        // prompt, not another copy of the home prompt, before parsing a page.
+        send(&channel, "p").await?;
+        let mut pages = Vec::new();
+        let mut previous = None;
+        let complete = loop {
+            let page = read_until(&mut channel, menu::asset_page_ready).await?;
+            let rows = menu::rows(&page)?;
+            let position = menu::progress(&page);
+            if let (Some((old, total)), Some((new, now))) = (previous, position) {
+                ensure!(
+                    new > old && total == now,
+                    "Asset list changed while paging; retry"
+                );
             }
-            BastionTask::Inspect(request) => {
-                send(&channel, &request.ip.to_string()).await?;
-                let page = read_until(&mut channel, |s| menu::menu(s) || menu::shell(s)).await?;
-                if menu::menu(&page) {
-                    let id = menu::select(&menu::rows(&page)?, request.ip)?;
-                    ensure!(
-                        menu::progress(&page).is_some_and(|(p, total)| p == total),
-                        "Cannot confirm that all matches are visible; no selection made"
-                    );
-                    send(&channel, &id.to_string()).await?;
-                    let selected =
-                        read_until(&mut channel, |s| menu::menu(s) || menu::shell(s)).await?;
-                    ensure!(
-                        !menu::menu(&selected),
-                        "Bastion did not open the selected asset"
-                    );
+            pages.push(rows);
+            match position {
+                Some((current, total)) if current < total => {
+                    ensure!(pages.len() < 100, "Asset inventory exceeded 100 pages");
+                    previous = position;
+                    send(&channel, "n").await?;
                 }
+                _ => break position.is_some(),
+            }
+        };
+        match call {
+            BastionTask::List => Ok(json!({"pages":pages, "complete":complete})),
+            BastionTask::Inspect(request) => {
+                ensure!(
+                    complete,
+                    "Cannot confirm all pages of the authorized inventory"
+                );
+                let assets = pages.into_iter().flatten().collect::<Vec<_>>();
+                menu::select(&assets, request.ip)?;
+                // IDs are page-local. Submit only the exact, verified address.
+                send(&channel, &request.ip.to_string()).await?;
+                read_until(&mut channel, menu::shell).await?;
                 let addresses = query(&mut channel, VERIFY_ADDRESS).await?;
                 ensure!(
                     addresses
@@ -128,7 +122,14 @@ async fn read_until(
 ) -> Result<String> {
     let mut bytes = Vec::new();
     loop {
-        match channel.wait().await {
+        let message = timeout(Duration::from_secs(15), channel.wait()).await
+            .map_err(|_| {
+                let screen = menu::plain(&bytes);
+                let lines = screen.lines().count();
+                let table_lines = screen.lines().filter(|l| l.contains(['|', '│'])).count();
+                anyhow::anyhow!("No further terminal output before a recognized response (lines: {lines}, table lines: {table_lines}, at menu: {})", menu::menu(&screen))
+            })?;
+        match message {
             Some(ChannelMsg::Data { data }) | Some(ChannelMsg::ExtendedData { data, .. }) => {
                 ensure!(
                     bytes.len() + data.len() <= 128 * 1024,

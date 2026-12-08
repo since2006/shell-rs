@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 pub enum Check {
     Identity,
     Disk,
+    K8sNodes,
 }
 
 #[derive(Deserialize)]
@@ -26,6 +27,7 @@ impl Check {
         match self {
             Self::Identity => &[VERIFY_ADDRESS, "hostname", "id -un"],
             Self::Disk => &[VERIFY_ADDRESS, "df -Pk"],
+            Self::K8sNodes => &[VERIFY_ADDRESS, "kubectl get nodes --request-timeout=10s"],
         }
     }
 }
@@ -109,8 +111,8 @@ impl Server {
                     json!(
                 {"name":"list_assets","description":"List authorized assets on this bastion. IDs are local to their page. Returns complete=false when the menu does not report pagination.",
                  "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
-                    json!({"name":"inspect_asset","description":"Check the identity or disk usage of one Linux asset by its exact IP through the configured bastion.",
-                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"check":{"enum":["identity","disk"],"type":"string"}},"required":["ip","check"],"additionalProperties":false}}),
+                    json!({"name":"inspect_asset","description":"Check identity, disk usage, or Kubernetes node status on one Linux asset by its exact IP through the configured bastion.",
+                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"check":{"enum":["identity","disk","k8s_nodes"],"type":"string"}},"required":["ip","check"],"additionalProperties":false}}),
                 ];
                 if self.allow_create {
                     tools.push(json!({"name":"create_host","description":"Save a new SSH host using the running desktop app. No passwords or credentials are accepted.",
@@ -136,7 +138,7 @@ impl Server {
                                 return Some(error(
                                     id,
                                     -32602,
-                                    "Expected an IP address and an identity or disk check",
+                                    "Expected an IP address and one of: identity, disk, k8s_nodes",
                                 ));
                             }
                         }
