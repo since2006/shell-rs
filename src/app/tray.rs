@@ -7,7 +7,7 @@ mod windows;
 use std::time::Duration;
 
 use gpui_kit::component::{WindowExt as _, notification::Notification};
-use gpui_kit::{App, Global, Subscription, Task, Window};
+use gpui_kit::{App, Entity, Global, Subscription, Task, Window};
 use raw_window_handle::RawWindowHandle;
 
 use crate::i18n::t;
@@ -15,6 +15,8 @@ use crate::i18n::t;
 use windows::{NativeTray, TrayEvent};
 
 struct Tray {
+    settings: Entity<crate::settings::SettingsStore>,
+    remember: bool,
     ask: bool,
     prompting: bool,
     choice: Option<(bool, &'static str)>,
@@ -28,7 +30,11 @@ impl Global for Tray {}
 
 /// Install the production main window's tray service, including while the
 /// application is locked. The saved setting decides whether it has an icon.
-pub fn listen_for_tray(window: &Window, cx: &mut App) {
+pub fn listen_for_tray(
+    window: &Window,
+    settings: Entity<crate::settings::SettingsStore>,
+    cx: &mut App,
+) {
     let handle = window.window_handle();
     let events = cx.spawn(async move |cx| {
         loop {
@@ -61,6 +67,8 @@ pub fn listen_for_tray(window: &Window, cx: &mut App) {
         async {}
     });
     cx.set_global(Tray {
+        settings,
+        remember: false,
         choice: None,
         ask: false,
         prompting: false,
@@ -128,7 +136,9 @@ pub(super) fn hide_on_close(window: &mut Window, cx: &mut App) -> bool {
     }
     if tray.ask {
         if !tray.prompting {
-            cx.global_mut::<Tray>().prompting = true;
+            let tray = cx.global_mut::<Tray>();
+            tray.prompting = true;
+            tray.remember = false;
             ask_when_closing(window, cx);
         }
         return true;
@@ -140,14 +150,24 @@ pub(super) fn hide_on_close(window: &mut Window, cx: &mut App) -> bool {
 fn ask_when_closing(window: &mut Window, cx: &mut App) {
     use gpui_kit::component::{
         button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
         dialog::DialogFooter,
     };
     use gpui_kit::{ParentElement as _, Styled as _, div};
-    window.open_dialog(cx, |dialog, _, _| {
+    window.open_dialog(cx, |dialog, _, cx| {
         dialog
             .title(t!("settings.mcp.close_title"))
             .overlay_closable(false)
             .child(div().text_sm().child(t!("settings.mcp.close_message")))
+            .child(
+                Checkbox::new("mcp-close-remember")
+                    .label(t!("settings.mcp.close_remember"))
+                    .checked(cx.global::<Tray>().remember)
+                    .on_change(|value, window, cx| {
+                        cx.global_mut::<Tray>().remember = *value;
+                        window.refresh();
+                    }),
+            )
             .footer(
                 DialogFooter::new()
                     .child(
@@ -164,7 +184,9 @@ fn ask_when_closing(window: &mut Window, cx: &mut App) {
                             .on_click(|_, window, cx| {
                                 cx.global_mut::<Tray>().prompting = false;
                                 window.close_dialog(cx);
-                                cx.dispatch_action(&super::Quit);
+                                remember_choice(false, window, cx);
+                                // Dispatching an action here relies on focus in a dialog that just closed.
+                                super::quit::quit(cx);
                             }),
                     )
                     .child(
@@ -174,7 +196,9 @@ fn ask_when_closing(window: &mut Window, cx: &mut App) {
                             .on_click(|_, window, cx| {
                                 cx.global_mut::<Tray>().prompting = false;
                                 window.close_dialog(cx);
-                                hide_now(window, cx);
+                                if hide_now(window, cx) {
+                                    remember_choice(true, window, cx);
+                                }
                             }),
                     ),
             )
@@ -182,7 +206,25 @@ fn ask_when_closing(window: &mut Window, cx: &mut App) {
     });
 }
 
-fn hide_now(window: &mut Window, cx: &mut App) {
+fn remember_choice(to_tray: bool, window: &mut Window, cx: &mut App) {
+    let tray = cx.global::<Tray>();
+    if !tray.remember {
+        return;
+    }
+    let store = tray.settings.clone();
+    store.update(cx, |store, cx| {
+        store.update(
+            |s| {
+                s.window.close_to_tray = to_tray;
+                s.window.ask_on_mcp_close = false;
+            },
+            cx,
+        )
+    });
+    sync(to_tray, false, window, cx);
+}
+
+fn hide_now(window: &mut Window, cx: &mut App) -> bool {
     let tray = cx.global::<Tray>();
     let result = match &tray.icon {
         Some(icon) => icon.hide(),
@@ -192,7 +234,9 @@ fn hide_now(window: &mut Window, cx: &mut App) {
     };
     if let Err(error) = result {
         report(window.window_handle(), &error.to_string(), cx);
+        return false;
     }
+    true
 }
 
 /// A hidden HWND must be shown before GPUI can activate it. Keep its
@@ -221,4 +265,73 @@ fn report(handle: gpui_kit::AnyWindowHandle, error: &str, cx: &mut App) {
             window.push_notification(Notification::error(message), cx);
         });
     });
+}
+
+#[cfg(test)]
+mod close_prompt_tests {
+    use super::*;
+    use gpui_kit::component::Root;
+    use gpui_kit::test::{TestAppContextExt, TestWindowExt};
+    use gpui_kit::{AppContext as _, Context, IntoElement, Render, TestAppContext, div, px, size};
+    use std::{cell::Cell, rc::Rc};
+
+    struct Content;
+    impl Render for Content {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui_kit::test]
+    fn cancel_forgets_the_tick_and_exit_calls_the_guard(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let store = cx.update(|cx| cx.new(|_| crate::settings::SettingsStore::in_memory()));
+        let guard_calls = Rc::new(Cell::new(0));
+        let handle = cx.open_window(size(px(720.), px(480.)), |window, cx| {
+            listen_for_tray(window, store.clone(), cx);
+            let calls = guard_calls.clone();
+            crate::app::set_quit_guard(
+                window.window_handle(),
+                move |_, _| {
+                    calls.set(calls.get() + 1);
+                    true
+                },
+                cx,
+            );
+            Root::new(cx.new(|_| Content), window, cx)
+        });
+        let frame = |cx: &mut TestAppContext, body: fn(&mut Window, &mut App)| {
+            cx.update_window(handle.into(), |_, window, cx| {
+                window.render_frame(cx);
+                body(window, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        };
+        let prompt = |window: &mut Window, cx: &mut App| {
+            let tray = cx.global_mut::<Tray>();
+            tray.choice = Some((true, crate::i18n::locale()));
+            tray.ask = true;
+            assert!(hide_on_close(window, cx));
+        };
+        frame(cx, prompt);
+        frame(cx, |w, cx| w.click("mcp-close-remember", cx));
+        frame(cx, |w, cx| w.click("mcp-close-cancel", cx));
+        assert_eq!(guard_calls.get(), 0);
+        assert!(cx.update(|cx| store.read(cx).settings().window.ask_on_mcp_close));
+        frame(cx, prompt);
+        frame(cx, |w, cx| {
+            assert_eq!(w.find("mcp-close-remember").checked(), Some(false));
+            w.click("mcp-close-quit", cx);
+        });
+        assert_eq!(guard_calls.get(), 1);
+        assert!(cx.update(|cx| store.read(cx).settings().window.ask_on_mcp_close));
+        frame(cx, prompt);
+        frame(cx, |w, cx| w.click("mcp-close-remember", cx));
+        frame(cx, |w, cx| w.click("mcp-close-quit", cx));
+        assert_eq!(guard_calls.get(), 2);
+        let window = cx.update(|cx| store.read(cx).settings().window);
+        assert!(!window.ask_on_mcp_close);
+        assert!(!window.close_to_tray);
+    }
 }

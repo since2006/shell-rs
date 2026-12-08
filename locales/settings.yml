@@ -152,6 +152,10 @@ settings.mcp.close_message:
   zh-CN: "转入托盘可保留当前连接。退出桌面端后，后台 MCP 仍可巡检，创建主机需要重新打开桌面端。"
   en: "Keep current connections by minimizing to the tray. After quitting, MCP inspections remain available. Creating hosts requires reopening the app."
   ja: "トレイに最小化すると接続を保持できます。終了後も MCP の点検は可能ですが、ホスト作成にはアプリの再起動が必要です。"
+settings.mcp.close_remember:
+  zh-CN: "不再询问，记住这次选择"
+  en: "Remember this choice and don’t ask again"
+  ja: "この選択を記憶し、次回から確認しない"
 settings.mcp.close_hide:
   zh-CN: "最小化到托盘"
   en: "Minimize to tray"
