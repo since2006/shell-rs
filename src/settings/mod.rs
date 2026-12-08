@@ -8,6 +8,7 @@ mod compact;
 mod external_editor_editor;
 mod highlight_rules;
 mod local_shell_editor;
+mod mcp_page;
 mod model;
 mod settings_panel;
 mod shortcuts_editor;

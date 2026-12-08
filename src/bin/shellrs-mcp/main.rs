@@ -38,14 +38,27 @@ fn main() -> anyhow::Result<()> {
         }
         anyhow::ensure!(size <= 65_536, "MCP request exceeds 64 KiB");
         if let Some(reply) = server.handle(&line, |call| {
-            check_access(
-                &shellrs::app::settings_path()?,
-                shellrs::app_lock::headless_lock_enabled,
-            )?;
-            match call {
+            use shellrs::mcp_access::{Attempt, authorize, history_path};
+            let (tool, target, commands): (_, _, &[&str]) = match &call {
+                rpc::Call::Bastion(rpc::BastionTask::List) => ("list_assets", String::new(), &[]),
+                rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) => ("inspect_asset", r.ip.to_string(), r.check.commands()),
+                rpc::Call::Create(host) => ("create_host", host.ip.to_string(), &[]),
+            };
+            let path = shellrs::app::settings_path()?;
+            let attempt = Attempt::start(&history_path(), &args.bastion, &target, tool, commands)?;
+            let access = check_access(&path, shellrs::app_lock::headless_lock_enabled)
+                .and_then(|s| authorize(&s, tool, commands));
+            if let Err(error) = access {
+                attempt.finish("blocked")?;
+                return Err(error);
+            }
+            let result = match call {
                 rpc::Call::Bastion(task) => runtime.block_on(bastion::inspect(&args.bastion, task)),
                 rpc::Call::Create(host) => create_host(host),
-            }
+            };
+            attempt.finish(if result.is_ok() { "success" } else { "failed" })
+                .map_err(|e| anyhow::anyhow!("Operation finished (success: {}), but its history could not be updated: {e}",result.is_ok()))?;
+            result
         }) {
             serde_json::to_writer(&mut output, &reply)?;
             writeln!(output)?;
@@ -58,7 +71,7 @@ fn main() -> anyhow::Result<()> {
 fn check_access(
     path: &std::path::Path,
     lock_enabled: impl FnOnce() -> anyhow::Result<bool>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<shellrs::settings::AppSettings> {
     use shellrs::settings::AppSettings;
     let settings: AppSettings = match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)?,
@@ -73,7 +86,7 @@ fn check_access(
         !lock_enabled()? || settings.app_lock_allow_cli,
         "The ShellRS application lock restricts external access"
     );
-    Ok(())
+    Ok(settings)
 }
 
 fn create_host(host: rpc::NewHost) -> anyhow::Result<serde_json::Value> {

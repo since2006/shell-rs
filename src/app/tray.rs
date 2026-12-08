@@ -15,6 +15,8 @@ use crate::i18n::t;
 use windows::{NativeTray, TrayEvent};
 
 struct Tray {
+    ask: bool,
+    prompting: bool,
     choice: Option<(bool, &'static str)>,
     icon: Option<NativeTray>,
     error: Option<String>,
@@ -60,6 +62,8 @@ pub fn listen_for_tray(window: &Window, cx: &mut App) {
     });
     cx.set_global(Tray {
         choice: None,
+        ask: false,
+        prompting: false,
         icon: None,
         error: None,
         _events: events,
@@ -69,12 +73,15 @@ pub fn listen_for_tray(window: &Window, cx: &mut App) {
 
 /// Apply a change immediately, including the language of the native menu.
 /// Without the production service this is deliberately a no-op.
-pub(crate) fn sync(enabled: bool, window: &mut Window, cx: &mut App) {
+pub(crate) fn sync(always_hide: bool, ask: bool, window: &mut Window, cx: &mut App) {
+    let enabled = always_hide || ask;
     let choice = (enabled, crate::i18n::locale());
     let Some(tray) = cx.try_global::<Tray>() else {
         return;
     };
-    if tray.choice == Some(choice) {
+    let same = tray.choice == Some(choice);
+    cx.global_mut::<Tray>().ask = ask && !always_hide;
+    if same {
         return;
     }
     let tray = cx.global_mut::<Tray>();
@@ -119,6 +126,64 @@ pub(super) fn hide_on_close(window: &mut Window, cx: &mut App) -> bool {
     if !tray.choice.is_some_and(|(enabled, _)| enabled) {
         return false;
     }
+    if tray.ask {
+        if !tray.prompting {
+            cx.global_mut::<Tray>().prompting = true;
+            ask_when_closing(window, cx);
+        }
+        return true;
+    }
+    hide_now(window, cx);
+    true
+}
+
+fn ask_when_closing(window: &mut Window, cx: &mut App) {
+    use gpui_kit::component::{
+        button::{Button, ButtonVariants as _},
+        dialog::DialogFooter,
+    };
+    use gpui_kit::{ParentElement as _, Styled as _, div};
+    window.open_dialog(cx, |dialog, _, _| {
+        dialog
+            .title(t!("settings.mcp.close_title"))
+            .overlay_closable(false)
+            .child(div().text_sm().child(t!("settings.mcp.close_message")))
+            .footer(
+                DialogFooter::new()
+                    .child(
+                        Button::new("mcp-close-cancel")
+                            .label(t!("common.cancel"))
+                            .on_click(|_, window, cx| {
+                                cx.global_mut::<Tray>().prompting = false;
+                                window.close_dialog(cx);
+                            }),
+                    )
+                    .child(
+                        Button::new("mcp-close-quit")
+                            .label(t!("app.tray.quit"))
+                            .on_click(|_, window, cx| {
+                                cx.global_mut::<Tray>().prompting = false;
+                                window.close_dialog(cx);
+                                cx.dispatch_action(&super::Quit);
+                            }),
+                    )
+                    .child(
+                        Button::new("mcp-close-hide")
+                            .primary()
+                            .label(t!("settings.mcp.close_hide"))
+                            .on_click(|_, window, cx| {
+                                cx.global_mut::<Tray>().prompting = false;
+                                window.close_dialog(cx);
+                                hide_now(window, cx);
+                            }),
+                    ),
+            )
+            .on_close(|_, _, cx| cx.global_mut::<Tray>().prompting = false)
+    });
+}
+
+fn hide_now(window: &mut Window, cx: &mut App) {
+    let tray = cx.global::<Tray>();
     let result = match &tray.icon {
         Some(icon) => icon.hide(),
         None => Err(std::io::Error::other(
@@ -128,7 +193,6 @@ pub(super) fn hide_on_close(window: &mut Window, cx: &mut App) -> bool {
     if let Err(error) = result {
         report(window.window_handle(), &error.to_string(), cx);
     }
-    true
 }
 
 /// A hidden HWND must be shown before GPUI can activate it. Keep its

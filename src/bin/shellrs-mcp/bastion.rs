@@ -12,7 +12,7 @@ use tokio::time::timeout;
 
 use super::{
     menu,
-    rpc::{BastionTask, Check},
+    rpc::{BastionTask, VERIFY_ADDRESS},
 };
 
 /// Each call opens its own PTY, so concurrent clients cannot change each other's target.
@@ -96,7 +96,7 @@ pub async fn inspect(bastion: &str, call: BastionTask) -> Result<Value> {
                         "Bastion did not open the selected asset"
                     );
                 }
-                let addresses = query(&mut channel, "hostname -I").await?;
+                let addresses = query(&mut channel, VERIFY_ADDRESS).await?;
                 ensure!(
                     addresses
                         .split_whitespace()
@@ -104,10 +104,11 @@ pub async fn inspect(bastion: &str, call: BastionTask) -> Result<Value> {
                         .any(|ip| ip == request.ip),
                     "Selected machine did not report the requested IP; check skipped"
                 );
-                let output = match request.check {
-                    Check::Identity => query(&mut channel, "hostname && id -un").await?,
-                    Check::Disk => query(&mut channel, "df -Pk").await?,
-                };
+                let mut parts = Vec::new();
+                for command in &request.check.commands()[1..] {
+                    parts.push(query(&mut channel, command).await?);
+                }
+                let output = parts.join("\n");
                 Ok(json!({"ip":request.ip,"output":output}))
             }
         }

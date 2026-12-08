@@ -61,6 +61,9 @@ pub struct AppSettings {
     pub external_cli: ExternalCliSettings,
     /// Allow MCP tool calls. Older profiles start with access disabled.
     pub mcp_enabled: bool,
+    /// One case-sensitive command or tool glob per line.
+    pub mcp_allowlist: String,
+    pub mcp_denylist: String,
     /// 同步.
     pub sync: SyncSettings,
     pub update: UpdateSettings,
@@ -399,6 +402,8 @@ pub struct WindowSettings {
     /// Windows only: hide the window in the notification area instead of
     /// quitting when its close button is clicked. Off until enabled.
     pub close_to_tray: bool,
+    /// Ask on Windows when MCP is enabled and the user has not chosen to always hide.
+    pub ask_on_mcp_close: bool,
     /// 退出前确认: ask before quitting while any tab is open (issue #152).
     /// Unsaved files are asked about either way.
     pub confirm_quit: bool,
@@ -410,6 +415,7 @@ impl Default for WindowSettings {
             remember_size: true,
             remember_position: true,
             close_to_tray: false,
+            ask_on_mcp_close: true,
             confirm_quit: true,
         }
     }

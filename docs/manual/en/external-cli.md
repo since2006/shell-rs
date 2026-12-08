@@ -47,6 +47,10 @@ Build the MCP server with `cargo build --locked --bin shellrs-mcp`. Set your MCP
 
 Add `--allow-host-create` to the MCP server arguments to expose `create_host`. It accepts a name, IP address, SSH user and optional port, and requires the running desktop app with the external CLI enabled to save a direct SSH profile. Authentication details can then be configured in ShellRS. Asset inspections remain independent of the desktop app.
 
+Under Settings → MCP, save one case-sensitive allow or deny pattern per line. `*` matches any sequence and `?` one character. Deny rules take precedence. A nonempty allowlist must match the tool or every built-in command in its plan. For example, denying `df*` blocks disk inspections. Search local call history by command, tool, target address or bastion ID. History contains planned commands and outcomes, and excludes credentials and terminal output. The MCP server does not provide FTP or SFTP transfers.
+
+On Windows, closing the main window with MCP enabled offers to minimize to the tray. Change this under Settings → Application → Window. Always minimizing to the tray takes precedence.
+
 ## Running commands
 
 - `exec` opens a new connection each time and disconnects when it’s done. The remote command gets no stdin, and the exit code is the remote command’s; if a signal killed it, the exit code is 128 plus the signal number.

@@ -85,6 +85,7 @@ pub struct SettingsPanel {
     local_shell: Entity<LocalShellEditor>,
     /// SFTP › 打开文件's field.
     external_editor: Entity<ExternalEditorEditor>,
+    mcp: Entity<super::mcp_page::McpPage>,
     /// The monospace families to choose the terminal font from; empty until
     /// the scan in the background comes back.
     font_families: &'static [SharedString],
@@ -112,6 +113,7 @@ impl SettingsPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mcp = cx.new(|cx| super::mcp_page::McpPage::new(store.clone(), window, cx));
         let highlight_rules = cx.new(|cx| HighlightRulesEditor::new(store.clone(), window, cx));
         let background_images = cx.new(|cx| BackgroundImagesEditor::new(store.clone(), window, cx));
         let shortcuts = cx.new(|cx| ShortcutsEditor::new(store.clone(), window, cx));
@@ -144,6 +146,7 @@ impl SettingsPanel {
             .map(|lock| cx.observe(&lock, |_, _, cx| cx.notify()));
         Self {
             _lock_subscription: lock_subscription,
+            mcp,
             store,
             hosts,
             integration,
@@ -1056,17 +1059,29 @@ fn application_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
             .description(t!("settings.window.confirm_quit_description")),
         ]);
     let window_group = if cfg!(windows) {
-        window_group.item(
-            SettingItem::new(
-                t!("settings.window.close_to_tray"),
-                switch(
-                    |window| window.close_to_tray,
-                    |window, on| window.close_to_tray = on,
-                    false,
-                ),
+        window_group
+            .item(
+                SettingItem::new(
+                    t!("settings.window.close_to_tray"),
+                    switch(
+                        |window| window.close_to_tray,
+                        |window, on| window.close_to_tray = on,
+                        false,
+                    ),
+                )
+                .description(t!("settings.window.close_to_tray_description")),
             )
-            .description(t!("settings.window.close_to_tray_description")),
-        )
+            .item(
+                SettingItem::new(
+                    t!("settings.mcp.ask_close"),
+                    switch(
+                        |window| window.ask_on_mcp_close,
+                        |window, on| window.ask_on_mcp_close = on,
+                        true,
+                    ),
+                )
+                .description(t!("settings.mcp.ask_close_help")),
+            )
     } else {
         window_group
     };
@@ -1225,6 +1240,7 @@ fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
 
 fn mcp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     let (reader, writer) = (panel.store.clone(), panel.store.clone());
+    let page = panel.mcp.clone();
     vec![
         SettingGroup::new()
             .title(t!("settings.mcp.local"))
@@ -1242,6 +1258,10 @@ fn mcp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
                 .default_value(false),
             )
             .description(t!("settings.mcp.enabled_description"))]),
+        SettingGroup::new()
+            .title(t!("settings.mcp.rules"))
+            .description(t!("settings.mcp.rules_help"))
+            .items([SettingItem::render(move |_, _, _| page.clone())]),
     ]
 }
 

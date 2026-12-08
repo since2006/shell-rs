@@ -103,6 +103,7 @@ jobs:
       - run: ./scripts/windows-conpty.ps1 target/debug/deps
         shell: pwsh
       - run: "cargo test --locked --bin shellrs-mcp"
+      - run: "cargo test --locked --lib mcp_access::"
       - run: "cargo test --locked --test ui opening_a_saved_host_twice"
       - run: "cargo test --locked --test ui mcp_settings_switch_controls_access_independently"
       - run: "cargo test --locked --lib ssh::"

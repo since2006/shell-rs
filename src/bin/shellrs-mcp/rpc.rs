@@ -20,6 +20,16 @@ pub struct Inspection {
     pub check: Check,
 }
 
+pub const VERIFY_ADDRESS: &str = "hostname -I";
+impl Check {
+    pub fn commands(self) -> &'static [&'static str] {
+        match self {
+            Self::Identity => &[VERIFY_ADDRESS, "hostname", "id -un"],
+            Self::Disk => &[VERIFY_ADDRESS, "df -Pk"],
+        }
+    }
+}
+
 pub enum BastionTask {
     List,
     Inspect(Inspection),
