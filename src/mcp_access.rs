@@ -1,31 +1,8 @@
 //! Access rules and the local history shared by the MCP process and Settings.
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, ensure};
-use regex::Regex;
+use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, params};
-
-use crate::settings::AppSettings;
-
-pub(crate) fn matches(pattern: &str, value: &str) -> Result<bool> {
-    let pattern = regex::escape(pattern)
-        .replace(r"\*", ".*")
-        .replace(r"\?", ".");
-    Ok(Regex::new(&format!(r"\A{pattern}\z"))?.is_match(value))
-}
-
-fn patterns(text: &str) -> impl Iterator<Item = &str> {
-    text.lines().map(str::trim).filter(|s| !s.is_empty())
-}
-
-pub fn check_denied(settings: &AppSettings, actions: &[&str]) -> Result<()> {
-    for deny in patterns(&settings.mcp_denylist) {
-        for action in actions {
-            ensure!(!matches(deny, action)?, "MCP denylist blocked {action}");
-        }
-    }
-    Ok(())
-}
 
 pub fn history_path() -> PathBuf {
     crate::app::data_dir().join("mcp-history.sqlite3")
@@ -135,16 +112,6 @@ pub fn search(path: &Path, term: &str, before: Option<i64>) -> Result<Vec<Histor
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn deny_checks_the_actual_command() {
-        let settings = AppSettings {
-            mcp_denylist: "rm*".into(),
-            ..Default::default()
-        };
-        assert!(check_denied(&settings, &["rm example"]).is_err());
-        assert!(check_denied(&settings, &["hostname"]).is_ok());
-    }
 
     #[test]
     fn command_history_records_nonzero_exit_and_bounded_unicode_output() {

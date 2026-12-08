@@ -14,6 +14,7 @@ pub struct Inspection {
     #[serde(default)]
     pub request_approval: bool,
     pub suggested_regex: Option<String>,
+    pub wait_for_decision: Option<bool>,
 }
 
 pub const VERIFY_ADDRESS: &str = "hostname -I";
@@ -35,6 +36,7 @@ pub struct NewHost {
 pub enum Call {
     Bastion(BastionTask),
     Create(NewHost),
+    Await(i64),
 }
 
 #[derive(Default)]
@@ -97,9 +99,10 @@ impl Server {
                     json!(
                 {"name":"list_assets","description":"List authorized assets on this bastion. IDs are local to their page. Returns complete=false when the menu does not report pagination.",
                  "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
-                    json!({"name":"inspect_asset","description":"Run a locally approved literal command on an exact IP. To request a lasting local rule, send request_approval=true and suggested_regex. Anchor the full command; use fixed words and optionally one named argument such as gateway-[a-z0-9-]+. Submitting never executes the command.",
-                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"command":{"type":"string","minLength":1,"maxLength":512},"request_approval":{"type":"boolean","default":false},"suggested_regex":{"type":"string","maxLength":1024}},"required":["ip","command"],"additionalProperties":false}}),
+                    json!({"name":"inspect_asset","description":"Run a locally approved literal command on an exact IP. To request a lasting local rule, send request_approval=true and suggested_regex. The call returns after the local decision. Set wait_for_decision=false for an immediate request ID and use await_approval to resume. Propose a meaningful family (workload prefix and bounded display limits), fixing the operation and namespace. Approval never executes the command.",
+                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"command":{"type":"string","minLength":1,"maxLength":512},"request_approval":{"type":"boolean","default":false},"suggested_regex":{"type":"string","maxLength":1024},"wait_for_decision":{"type":"boolean","default":true}},"required":["ip","command"],"additionalProperties":false}}),
                 ];
+                tools.push(json!({"name":"await_approval","description":"Wait for the local decision on a request from this bastion. After rejection stop; after approval retry the original command.","inputSchema":{"type":"object","properties":{"request_id":{"type":"integer","minimum":1}},"required":["request_id"],"additionalProperties":false}}));
                 if self.allow_create {
                     tools.push(json!({"name":"create_host","description":"Save a new SSH host using the running desktop app. No passwords or credentials are accepted.",
                         "inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1},"ip":{"type":"string"},"user":{"type":"string","minLength":1},"port":{"type":"integer","minimum":1,"maximum":65535}},"required":["name","ip","user"],"additionalProperties":false}}));
@@ -116,6 +119,18 @@ impl Server {
                                 .is_some_and(|o| o.is_empty()) =>
                     {
                         Call::Bastion(BastionTask::List)
+                    }
+                    Some("await_approval") => {
+                        let a = &params["arguments"];
+                        match a["request_id"]
+                            .as_i64()
+                            .filter(|id| *id > 0 && a.as_object().is_some_and(|obj| obj.len() == 1))
+                        {
+                            Some(id) => Call::Await(id),
+                            None => {
+                                return Some(error(id, -32602, "Expected a positive request_id"));
+                            }
+                        }
                     }
                     Some("inspect_asset") => {
                         match serde_json::from_value::<Inspection>(params["arguments"].clone()).ok()

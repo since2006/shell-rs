@@ -32,7 +32,7 @@ fn requires_handshake_and_checks_arguments_before_login() {
             .is_none()
     );
     let tools = request(&mut server, "tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 3);
     assert_eq!(
         tools["result"]["tools"][1]["inputSchema"]["required"],
         json!(["ip", "command"])

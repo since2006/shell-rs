@@ -1,9 +1,10 @@
+mod approval_wait;
 mod bastion;
 mod command;
 mod menu;
 mod rpc;
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead};
 
 use clap::Parser;
 
@@ -28,7 +29,7 @@ fn main() -> anyhow::Result<()> {
         .build()?;
     let mut server = rpc::Server::new(args.allow_host_create);
     let mut input = io::stdin().lock();
-    let mut output = io::stdout().lock();
+    let watcher = approval_wait::start(shellrs::mcp_access::history_path(), args.bastion.clone());
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -38,10 +39,28 @@ fn main() -> anyhow::Result<()> {
             break;
         }
         anyhow::ensure!(size <= 65_536, "MCP request exceeds 64 KiB");
+        let frame = serde_json::from_slice::<serde_json::Value>(&line).unwrap_or_default();
+        if frame["jsonrpc"] == "2.0"
+            && frame["method"] == "notifications/cancelled"
+            && frame.get("id").is_none()
+        {
+            watcher.send(approval_wait::Event::Cancel(
+                frame["params"]["requestId"].clone(),
+            ))?;
+            continue;
+        }
+        let mut wait = None;
         if let Some(reply) = server.handle(&line, |call| {
-            use shellrs::mcp_access::{Attempt, check_denied, history_path};
+            use shellrs::mcp_access::{Attempt, history_path};
             use shellrs::mcp_approvals;
+            if let rpc::Call::Await(id)=&call{
+                check_access(&shellrs::app::settings_path()?,shellrs::app_lock::headless_lock_enabled)?;
+                mcp_approvals::Policy::proposal_state(&history_path(),&args.bastion,*id)?;
+                wait=Some(*id);
+                return Ok(serde_json::Value::Null);
+            }
             let (tool,target,command) = match &call {
+                rpc::Call::Await(_)=>unreachable!(),
                 rpc::Call::Bastion(rpc::BastionTask::List) => ("list_assets",String::new(),None),
                 rpc::Call::Create(host) => ("create_host",host.ip.to_string(),None),
                 rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) => ("inspect_asset",r.ip.to_string(),Some(r.command.text())),
@@ -51,10 +70,8 @@ fn main() -> anyhow::Result<()> {
             let commands: Vec<_> = command.into_iter().collect();
             let attempt = Attempt::start(&history, &args.bastion, &target, tool, &commands)?;
             let access = check_access(&path, shellrs::app_lock::headless_lock_enabled).and_then(|s| {
-                check_denied(&s, &[tool])?;
                 let mut policy=mcp_approvals::Policy::open(&history,&s.mcp_allowlist)?;
                 if let rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) = &call {
-                    check_denied(&s,&[r.command.text(),rpc::VERIFY_ADDRESS])?;
                     if r.request_approval {
                         let pattern=r.suggested_regex.as_deref().ok_or_else(||anyhow::anyhow!("Approval requests require suggested_regex"))?;
                         return policy.submit(&args.bastion,&target,r.command.text(),pattern).map(Some);
@@ -68,6 +85,7 @@ fn main() -> anyhow::Result<()> {
             });
             if let Ok(Some(id)) = access {
                 attempt.finish("requested")?;
+                if matches!(&call,rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) if r.wait_for_decision!=Some(false)){wait=Some(id);}
                 return Ok(serde_json::json!({"request_id":id,"executed":false,"message":"Submitted for local review. Retry the exact command after approval."}));
             }
             if let Err(error) = access {
@@ -75,6 +93,7 @@ fn main() -> anyhow::Result<()> {
                 return Err(error);
             }
             let result = match call {
+                rpc::Call::Await(_)=>unreachable!(),
                 rpc::Call::Bastion(task) => runtime.block_on(bastion::inspect(&args.bastion, task)),
                 rpc::Call::Create(host) => create_host(host),
             };
@@ -90,9 +109,10 @@ fn main() -> anyhow::Result<()> {
             })?;
             result
         }) {
-            serde_json::to_writer(&mut output, &reply)?;
-            writeln!(output)?;
-            output.flush()?;
+            if let Some(proposal)=wait {
+                let token=&frame["params"]["_meta"]["progressToken"];
+                watcher.send(approval_wait::Event::Start(approval_wait::Wait{rpc_id:reply["id"].clone(),proposal,progress_token:(token.is_number() || token.is_string()).then(||token.clone())}))?;
+            }else{approval_wait::write(&reply)?;}
         }
     }
     Ok(())

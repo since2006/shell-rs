@@ -85,21 +85,13 @@ settings.mcp.exit_code:
   en: "Exit code"
   ja: "終了コード"
 settings.mcp.rules_help:
-  zh-CN: "精确规则填写完整命令；正则用 ^ 和 $ 包住命令，可在一个带固定名称前缀的参数中使用字符组，例如 gateway-[a-z0-9-]+。任一规则命中即可执行，黑名单优先。"
-  en: "Enter a complete command or an anchored regex with one variable in a named argument, such as gateway-[a-z0-9-]+. Any matching rule grants access. Denials take precedence."
-  ja: "完全なコマンド、または gateway-[a-z0-9-]+ のように名前付き引数を 1 つ可変とする正規表現を入力します。一致する許可ルールがあれば実行できます。拒否が優先されます。"
+  zh-CN: "精确规则填写完整命令；正则用 ^ 和 $ 包住命令，可在一个带固定名称前缀的参数中使用字符组，例如 gateway-[a-z0-9-]+。任一规则命中即可执行。"
+  en: "Enter a complete command or an anchored regex with one variable in a named argument, such as gateway-[a-z0-9-]+. Any matching rule grants access."
+  ja: "完全なコマンド、または gateway-[a-z0-9-]+ のように名前付き引数を 1 つ可変とする正規表現を入力します。一致する許可ルールがあれば実行できます。"
 settings.mcp.allowlist:
   zh-CN: "命令白名单"
   en: "Command allowlist"
   ja: "コマンド許可リスト"
-settings.mcp.denylist:
-  zh-CN: "命令黑名单"
-  en: "Command denylist"
-  ja: "コマンド拒否リスト"
-settings.mcp.save_rules:
-  zh-CN: "保存黑名单"
-  en: "Save denylist"
-  ja: "拒否リストを保存"
 settings.mcp.open_history:
   zh-CN: 查看调用历史
   en: View call history
@@ -1386,21 +1378,6 @@ settings.assistant.delete_all_description:
   en: Conversations are kept on this computer only and don’t sync.
   ja: 会話はこのコンピューターにだけ保存され、同期されません。
 
-settings.mcp.requests:
-  zh-CN: "待批准请求"
-  en: "Pending requests"
-  ja: "承認待ちリクエスト"
-
-settings.mcp.review:
-  zh-CN: "查询待批请求"
-  en: "Load pending requests"
-  ja: "承認待ちを取得"
-
-settings.mcp.no_requests:
-  zh-CN: "没有匹配的待批请求"
-  en: "No matching pending requests"
-  ja: "該当するリクエストはありません"
-
 settings.mcp.reject:
   zh-CN: "拒绝"
   en: "Reject"
@@ -1435,3 +1412,18 @@ settings.mcp.similar:
   zh-CN: "批准类似命令"
   en: "Approve matching commands"
   ja: "一致するコマンドを許可"
+
+settings.mcp.scope:
+  zh-CN: "目标主机 %{ip} · 堡垒机 %{bastion}"
+  en: "Host %{ip} · Bastion %{bastion}"
+  ja: "対象 %{ip} · 踏み台 %{bastion}"
+
+settings.mcp.back_command:
+  zh-CN: "返回具体命令"
+  en: "Back to command"
+  ja: "コマンドに戻る"
+
+settings.mcp.confirm_pattern:
+  zh-CN: "确认批准此正则"
+  en: "Approve this pattern"
+  ja: "この正規表現を許可"

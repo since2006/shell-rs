@@ -63,7 +63,6 @@ pub struct AppSettings {
     pub mcp_enabled: bool,
     /// One case-sensitive command or tool glob per line.
     pub mcp_allowlist: String,
-    pub mcp_denylist: String,
     /// 同步.
     pub sync: SyncSettings,
     pub update: UpdateSettings,

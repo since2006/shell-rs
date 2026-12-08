@@ -6,6 +6,7 @@ use std::path::Path;
 
 pub struct Policy(Connection);
 
+#[derive(Debug, PartialEq, Eq)]
 pub struct Request {
     pub id: i64,
     pub bastion: String,
@@ -55,6 +56,11 @@ fn scoped_regex(text: &str) -> Result<Regex> {
     let mut varies = false;
     for (i, word) in body.split(' ').enumerate() {
         ensure!(!word.is_empty(), "Empty argument in pattern");
+        if body.starts_with("kubectl logs ")
+            && matches!(word, "--tail=[1-9][0-9]?" | "--limit-bytes=[1-9][0-9]{0,2}")
+        {
+            continue;
+        }
         let mut fixed = String::new();
         let mut chars = word.chars().peekable();
         while let Some(c) = chars.next() {
@@ -109,6 +115,35 @@ fn normalize_rule(s: &str) -> Result<String> {
         canonical(s)
     }
 }
+/// Generalize display limits only within a bounded range on a log read.
+fn review_pattern(command: &str, pattern: &str) -> String {
+    if !command.starts_with("kubectl logs ") {
+        return pattern.to_owned();
+    }
+    let Some(body) = pattern.strip_prefix('^').and_then(|s| s.strip_suffix('$')) else {
+        return pattern.to_owned();
+    };
+    let words = body
+        .split(' ')
+        .map(|word| {
+            for (prefix, max, replacement) in [
+                ("--tail=", 99, "--tail=[1-9][0-9]?"),
+                ("--limit-bytes=", 999, "--limit-bytes=[1-9][0-9]{0,2}"),
+            ] {
+                if let Some(n) = word.strip_prefix(prefix)
+                    && n.bytes().all(|b| b.is_ascii_digit())
+                    && !n.starts_with('0')
+                    && n.parse::<u16>().is_ok_and(|n| n > 0 && n <= max)
+                {
+                    return replacement;
+                }
+            }
+            word
+        })
+        .collect::<Vec<_>>();
+    format!("^{}$", words.join(" "))
+}
+
 impl Policy {
     pub fn open(path: &Path, legacy: &str) -> Result<Self> {
         let mut db = Connection::open(path)?;
@@ -205,17 +240,34 @@ impl Policy {
         Ok(id)
     }
     pub fn pending(&self) -> Result<Vec<Request>> {
-        let mut q=self.0.prepare("SELECT id,bastion,target,command,suggested FROM mcp_proposals WHERE state='pending' ORDER BY id LIMIT 100")?;
+        Self::pending_rows(&self.0)
+    }
+    pub fn read_pending(path: &Path) -> Result<Vec<Request>> {
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Self::pending_rows(&db)
+    }
+    fn pending_rows(db: &Connection) -> Result<Vec<Request>> {
+        let mut q=db.prepare("SELECT id,bastion,target,command,suggested FROM mcp_proposals WHERE state='pending' ORDER BY id DESC LIMIT 100")?;
         Ok(q.query_map([], |r| {
+            let command: String = r.get(3)?;
+            let suggested = review_pattern(&command, &r.get::<_, String>(4)?);
             Ok(Request {
                 id: r.get(0)?,
                 bastion: r.get(1)?,
                 target: r.get(2)?,
-                command: r.get(3)?,
-                suggested: r.get(4)?,
+                command,
+                suggested,
             })
         })?
         .collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn proposal_state(path: &Path, bastion: &str, id: i64) -> Result<String> {
+        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Ok(db.query_row(
+            "SELECT state FROM mcp_proposals WHERE id=?1 AND bastion=?2",
+            params![id, bastion],
+            |r| r.get(0),
+        )?)
     }
     pub fn decide(&mut self, id: i64, choice: Decision) -> Result<()> {
         let tx = self
@@ -225,6 +277,7 @@ impl Policy {
             let (b,t,c,s):(String,String,String,String)=tx.query_row("SELECT bastion,target,command,suggested FROM mcp_proposals WHERE id=?1 AND state='pending'",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
             let value = match choice {
                 Decision::Similar => {
+                    let s = review_pattern(&c, &s);
                     ensure!(scoped_regex(&s)?.is_match(&c), "Pattern mismatch");
                     s
                 }
@@ -239,10 +292,10 @@ impl Policy {
             tx.execute(
                 "UPDATE mcp_proposals SET state=?1 WHERE id=?2 AND state='pending'",
                 params![
-                    if matches!(choice, Decision::Reject) {
-                        "rejected"
-                    } else {
-                        "granted"
+                    match choice {
+                        Decision::Reject => "rejected",
+                        Decision::Exact => "approved_exact",
+                        Decision::Similar => "approved_similar",
                     },
                     id
                 ]
@@ -279,7 +332,7 @@ mod tests {
         assert!(!other.allows("b", "else", cmd).unwrap());
         assert!(
             !other
-                .allows("b", "ip", "kubectl logs -n game gateway-def --tail=2")
+                .allows("b", "ip", "kubectl logs -n game gateway-def --tail=100")
                 .unwrap()
         );
         let rule = p.rules().unwrap()[0].id;
