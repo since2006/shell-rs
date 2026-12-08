@@ -5,7 +5,7 @@ use crate::{
 };
 use gpui_kit::component::{
     Disableable as _, Sizable as _,
-    button::{Button, ButtonVariants as _},
+    button::Button,
     h_flex,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     v_flex,

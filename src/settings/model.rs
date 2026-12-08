@@ -793,6 +793,10 @@ impl Choice for ClickAction {
 }
 
 impl AppSettings {
+    pub fn ask_on_mcp_window_close(&self) -> bool {
+        self.mcp_enabled && self.window.ask_on_mcp_close && !self.window.close_to_tray
+    }
+
     /// The global CLI switch always applies, including behind the password gate.
     pub fn is_external_cli_allowed(&self, locked: bool) -> bool {
         self.external_cli.enabled && (!locked || self.app_lock_allow_cli)
@@ -1441,6 +1445,19 @@ mod tests {
             serde_json::from_str(r#"{"window":{"close_to_tray":true}}"#).unwrap();
         assert!(settings.window.close_to_tray);
         assert!(settings.window.remember_size && settings.window.remember_position);
+    }
+
+    #[test]
+    fn mcp_close_question_respects_existing_tray_preferences() {
+        let mut settings: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.ask_on_mcp_window_close());
+        settings.mcp_enabled = true;
+        assert!(settings.ask_on_mcp_window_close());
+        settings.window.close_to_tray = true;
+        assert!(!settings.ask_on_mcp_window_close());
+        settings.window.close_to_tray = false;
+        settings.window.ask_on_mcp_close = false;
+        assert!(!settings.ask_on_mcp_window_close());
     }
 
     #[test]

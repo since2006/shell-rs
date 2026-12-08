@@ -80,7 +80,7 @@ pub(crate) fn sync(always_hide: bool, ask: bool, window: &mut Window, cx: &mut A
         return;
     };
     let same = tray.choice == Some(choice);
-    cx.global_mut::<Tray>().ask = ask && !always_hide;
+    cx.global_mut::<Tray>().ask = ask;
     if same {
         return;
     }

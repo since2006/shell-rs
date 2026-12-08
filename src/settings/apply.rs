@@ -90,7 +90,7 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     #[cfg(windows)]
     crate::app::sync_window_tray(
         settings.window.close_to_tray,
-        settings.mcp_enabled && settings.window.ask_on_mcp_close,
+        settings.ask_on_mcp_window_close(),
         window,
         cx,
     );
