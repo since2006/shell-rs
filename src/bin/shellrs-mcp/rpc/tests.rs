@@ -60,13 +60,13 @@ fn passes_a_typed_target_and_preserves_tool_failures() {
         initialized: true,
         ready: true,
     };
-    let raw = br#"{"jsonrpc":"2.0","id":"abc","method":"tools/call","params":{"name":"inspect_asset","arguments":{"ip":"192.0.2.1","check":"disk"}}}"#;
+    let raw = br#"{"jsonrpc":"2.0","id":"abc","method":"tools/call","params":{"name":"inspect_asset","arguments":{"ip":"192.0.2.1","command":"df -h"}}}"#;
     let value = server
         .handle(raw, |call| {
             let Call::Bastion(BastionTask::Inspect(request)) = call else {
                 panic!("wrong tool")
             };
-            assert!(matches!(request.action, Action::Legacy(Check::Disk)));
+            assert_eq!(request.command.text(), "df -h");
             assert_eq!(request.ip.to_string(), "192.0.2.1");
             anyhow::bail!("asset not visible")
         })

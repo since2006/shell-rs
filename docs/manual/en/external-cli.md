@@ -43,15 +43,15 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 Build the MCP server with `cargo build --locked --bin shellrs-mcp`. Set your MCP client's command to the absolute path of that executable and its arguments to `["--bastion", "<saved SSH host ID>"]`. It communicates over standard input and output and reads the same ShellRS profile as the desktop app. Turn on “Allow MCP tool calls” under Settings → MCP. Access defaults to off. Turning it off blocks the next tool call from every client. The desktop app can be closed after enabling access. If an application password is configured, the setting for CLI access while locked applies. A saved password, key or configured time-based code can be used by the SSH core. An unknown or changed host key or a challenge requiring a person ends the request.
 
-`list_assets` reads numbered addresses from the classic text menu. When the server supplies recognized page information it follows subsequent pages. Check `complete` before treating the result as a full inventory. `inspect_asset` — Supply the exact target IP and one read-only command. The server selects the unique authorized asset and verifies its IP after login before executing the command.
+`list_assets` reads numbered addresses from the classic text menu. When the server supplies recognized page information it follows subsequent pages. Check `complete` before treating the result as a full inventory. `inspect_asset` — Supply a target IP and an approved command. The server selects the unique authorized asset and verifies its IP after login before executing the command.
 
 `{"ip":"192.0.2.100","command":"kubectl get nodes"}`
 
-`hostname [-I]`, `whoami`, `id [-un]`, `uptime`, `df [-h|-Pk]`, `kubectl get nodes|namespaces [NAME]`, `kubectl get pods|services|deployments [NAME] [-n NAMESPACE]`.
+`{"ip":"192.0.2.100","command":"kubectl logs -n game gateway-abc --tail=1","request_approval":true,"suggested_regex":"^kubectl logs -n game gateway-[a-z0-9-]+ --tail=1$"}`
 
 Add `--allow-host-create` to the MCP server arguments to expose `create_host`. It accepts a name, IP address, SSH user and optional port, and requires the running desktop app with the external CLI enabled to save a direct SSH profile. Authentication details can then be configured in ShellRS. Asset inspections remain independent of the desktop app.
 
-Under Settings → MCP, save one case-sensitive allow or deny pattern per line. `*` matches any sequence and `?` one character. Deny rules take precedence. A nonempty allowlist must match the tool or every built-in command in its plan. For example, denying `df*` blocks disk inspections. Search local call history by command, tool, target address or bastion ID. Local history stores the command, status, exit code and first 4096 characters of output. The MCP server does not provide FTP or SFTP transfers.
+In Settings → MCP, add a rule with +, then edit, save or delete individual entries. Manual rules apply to all targets. Each proposal shows a concrete command and a suggested regex. Either approval creates a lasting rule for the displayed bastion and target. Denials take precedence. Regexes match the whole command and may vary one named argument using a character class such as `[a-z0-9-]+`. Old exact entries migrate once; review old wildcard entries again. Call history stores the exit code and up to 4096 characters of output.
 
 On Windows, closing the main window with MCP enabled offers to minimize to the tray. Change this under Settings → Application → Window. Always minimizing to the tray takes precedence.
 

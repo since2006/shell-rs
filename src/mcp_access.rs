@@ -7,7 +7,7 @@ use rusqlite::{Connection, OpenFlags, params};
 
 use crate::settings::AppSettings;
 
-fn matches(pattern: &str, value: &str) -> Result<bool> {
+pub(crate) fn matches(pattern: &str, value: &str) -> Result<bool> {
     let pattern = regex::escape(pattern)
         .replace(r"\*", ".*")
         .replace(r"\?", ".");
@@ -23,31 +23,6 @@ pub fn check_denied(settings: &AppSettings, actions: &[&str]) -> Result<()> {
         for action in actions {
             ensure!(!matches(deny, action)?, "MCP denylist blocked {action}");
         }
-    }
-    Ok(())
-}
-
-pub fn authorize(settings: &AppSettings, tool: &str, commands: &[&str]) -> Result<()> {
-    check_denied(settings, &[tool])?;
-    check_denied(settings, commands)?;
-    let allow: Vec<_> = patterns(&settings.mcp_allowlist).collect();
-    if allow.is_empty() {
-        return Ok(());
-    }
-    let allowed = |action: &str| -> Result<bool> {
-        for pattern in &allow {
-            if matches(pattern, action)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    };
-    if allowed(tool)? {
-        return Ok(());
-    }
-    ensure!(!commands.is_empty(), "MCP allowlist does not permit {tool}");
-    for cmd in commands {
-        ensure!(allowed(cmd)?, "MCP allowlist does not permit {cmd}");
     }
     Ok(())
 }
@@ -162,18 +137,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn deny_overrides_tool_allow_and_every_command_needs_permission() {
-        let mut settings = AppSettings {
-            mcp_allowlist: "inspect_*".into(),
-            mcp_denylist: "rm*\na.b".into(),
+    fn deny_checks_the_actual_command() {
+        let settings = AppSettings {
+            mcp_denylist: "rm*".into(),
             ..Default::default()
         };
-        assert!(authorize(&settings, "inspect_asset", &["hostname", "rm -f x"]).is_err());
-        assert!(authorize(&settings, "inspect_asset", &["axb"]).is_ok());
-        assert!(authorize(&settings, "create_host", &[]).is_err());
-        settings.mcp_allowlist = "hostname*\nid -?n".into();
-        assert!(authorize(&settings, "inspect_asset", &["hostname -I", "id -un"]).is_ok());
-        assert!(authorize(&settings, "inspect_asset", &["hostname -I", "df -Pk"]).is_err());
+        assert!(check_denied(&settings, &["rm example"]).is_err());
+        assert!(check_denied(&settings, &["hostname"]).is_ok());
     }
 
     #[test]

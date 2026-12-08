@@ -43,15 +43,15 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 运行 `cargo build --locked --bin shellrs-mcp` 编译服务。在 MCP 客户端中，将启动命令设为这个程序的绝对路径，参数设为 `["--bastion", "<已保存的堡垒机主机 ID>"]`。服务使用标准输入输出，读取桌面端的同一份 ShellRS 配置。在「设置 → MCP」打开「允许 MCP 工具调用」后，可以关闭桌面端。MCP 默认关闭。关闭后，所有客户端的下一次工具调用都会被拒绝。若设置了应用密码，后台服务遵守锁定时的 CLI 访问设置。SSH 核心可使用已保存的密码、密钥和已配置的动态口令；主机密钥未经信任、发生变化或需要人工认证时，请求会结束。
 
-`list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。 `inspect_asset` — 传入目标 IP 和一条只读命令。MCP 在授权资产中精确选机，登录后核对目标 IP，再执行命令。
+`list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。 `inspect_asset` — 传入目标 IP 和一条获准的命令。MCP 在授权资产中精确选机，登录后核对目标 IP，再执行命令。
 
 `{"ip":"192.0.2.100","command":"kubectl get nodes"}`
 
-`hostname [-I]`, `whoami`, `id [-un]`, `uptime`, `df [-h|-Pk]`, `kubectl get nodes|namespaces [NAME]`, `kubectl get pods|services|deployments [NAME] [-n NAMESPACE]`.
+`{"ip":"192.0.2.100","command":"kubectl logs -n game gateway-abc --tail=1","request_approval":true,"suggested_regex":"^kubectl logs -n game gateway-[a-z0-9-]+ --tail=1$"}`
 
 启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由已启用外部 CLI 的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
 
-在「设置 → MCP」编辑命令白名单和黑名单，然后点击「保存规则」。每行一个区分大小写的模式，`*` 匹配任意多个字符，`?` 匹配单个字符。规则匹配整个工具名或内置命令。黑名单优先；例如 `df*` 阻止磁盘巡检，`create_host` 阻止创建主机。白名单非空时须允许工具名或全部相关命令。身份巡检使用 `hostname -I`、`hostname` 和 `id -un`；磁盘巡检使用 `hostname -I` 和 `df -Pk`。
+「设置 → MCP」中用 ＋ 新建规则，每一条可单独编辑、保存和删除。手工添加的规则适用于全部目标。AI 提交申请时同时提供完整命令和建议正则；在待批列表中选择「批准此命令」或「批准类似命令」，规则便长期绑定该堡垒机和目标 IP，直到删除。默认拒绝，黑名单优先。正则完整匹配命令，可在一个带固定名称前缀的参数里使用 `[a-z0-9-]+` 等字符组。旧白名单中的精确条目迁移一次，通配条目需重新审核。
 
 在同一页点击「查询」查看本版本开始记录的工具调用。可按工具、计划执行的命令、IP 或堡垒机 ID 搜索，点击「更早的记录」翻页。本机历史记录保存命令、状态、退出码和前 4096 个字符的输出。当前 MCP 未提供 FTP 或 SFTP 目录查询、上传和下载。
 

@@ -2,9 +2,10 @@ use super::SettingsStore;
 use crate::{
     i18n::t,
     mcp_access::{HistoryRow, PAGE_SIZE, history_path, search},
+    mcp_approvals::{Decision, Policy, Request, Rule},
 };
 use gpui_kit::component::{
-    Disableable as _, Sizable as _,
+    ActiveTheme as _, Disableable as _, Sizable as _,
     button::Button,
     h_flex,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
@@ -12,38 +13,49 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
+pub(super) struct HistoryNavigation;
+impl EventEmitter<HistoryNavigation> for McpPage {}
+
+struct RuleEditor {
+    id: Option<i64>,
+    scope: String,
+    input: Entity<InputState>,
+}
+
 pub(super) struct McpPage {
+    pub(super) history_open: bool,
     store: Entity<SettingsStore>,
-    allow: Entity<TextareaState>,
+    allow: Vec<RuleEditor>,
     deny: Entity<TextareaState>,
     filter: Entity<InputState>,
+    loaded: bool,
+    requests: Vec<Request>,
+    approval_note: Option<String>,
     query: String,
     rows: Vec<HistoryRow>,
     more: bool,
     message: Option<SharedString>,
     loading: Option<Task<()>>,
-    _changes: [Subscription; 2],
+    _deny_changes: Subscription,
 }
 
 impl McpPage {
     pub fn new(store: Entity<SettingsStore>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.read(cx).settings();
-        let allow = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(2, 6)
-                .default_value(settings.mcp_allowlist)
-        });
         let deny = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 6)
                 .default_value(settings.mcp_denylist)
         });
         let filter = cx.new(|cx| InputState::new(window, cx));
-        let changes = [&allow, &deny]
-            .map(|input| cx.subscribe(input, |_, _, _: &InputEvent, cx| cx.notify()));
+        let deny_changes = cx.subscribe(&deny, |_, _, _: &InputEvent, cx| cx.notify());
         Self {
+            history_open: false,
+            loaded: false,
+            requests: Vec::new(),
+            approval_note: None,
             store,
-            allow,
+            allow: Vec::new(),
             deny,
             filter,
             query: String::new(),
@@ -51,23 +63,142 @@ impl McpPage {
             more: false,
             message: None,
             loading: None,
-            _changes: changes,
+            _deny_changes: deny_changes,
         }
     }
 
-    fn save(&self, cx: &mut Context<Self>) {
-        let allow = self.allow.read(cx).value().to_string();
-        let deny = self.deny.read(cx).value().to_string();
-        self.store.update(cx, |store, cx| {
-            store.update(
-                |s| {
-                    s.mcp_allowlist = allow;
-                    s.mcp_denylist = deny;
+    fn policy(&self, cx: &App) -> anyhow::Result<Policy> {
+        Policy::open(
+            &history_path(),
+            &self.store.read(cx).settings().mcp_allowlist,
+        )
+    }
+
+    fn editor(rule: Option<Rule>, window: &mut Window, cx: &mut Context<Self>) -> RuleEditor {
+        let (id, scope, text) = match rule {
+            Some(r) => (
+                Some(r.id),
+                if r.target.is_empty() {
+                    t!("settings.mcp.all_targets").to_string()
+                } else {
+                    format!("{}   {}", r.bastion, r.target)
                 },
-                cx,
-            )
-        });
+                r.expression,
+            ),
+            None => (
+                None,
+                t!("settings.mcp.all_targets").to_string(),
+                String::new(),
+            ),
+        };
+        RuleEditor {
+            id,
+            scope,
+            input: cx.new(|cx| InputState::new(window, cx).default_value(text)),
+        }
+    }
+
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let result = (|| -> anyhow::Result<()> {
+            let p = self.policy(cx)?;
+            let rules = p.rules()?;
+            self.allow
+                .retain(|e| e.id.is_none() || rules.iter().any(|r| Some(r.id) == e.id));
+            for r in rules {
+                if !self.allow.iter().any(|e| e.id == Some(r.id)) {
+                    self.allow.push(Self::editor(Some(r), window, cx));
+                }
+            }
+            self.requests = p.pending()?;
+            Ok(())
+        })();
+        self.loaded = true;
+        self.approval_note = result.err().map(|e| e.to_string());
         cx.notify();
+    }
+
+    fn save_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        let row = &self.allow[index];
+        match self
+            .policy(cx)
+            .and_then(|p| p.save(row.id, row.input.read(cx).value().as_ref()))
+        {
+            Ok(id) => {
+                self.allow[index].id = Some(id);
+                self.approval_note = Some(t!("settings.mcp.saved").to_string());
+            }
+            Err(e) => self.approval_note = Some(e.to_string()),
+        }
+        cx.notify();
+    }
+    fn remove_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        let result = self.allow[index]
+            .id
+            .map(|id| self.policy(cx)?.remove(id))
+            .transpose();
+        match result {
+            Ok(_) => {
+                self.allow.remove(index);
+                self.approval_note = None;
+            }
+            Err(e) => self.approval_note = Some(e.to_string()),
+        }
+        cx.notify();
+    }
+
+    fn decide(&mut self, id: i64, choice: Decision, window: &mut Window, cx: &mut Context<Self>) {
+        match self.policy(cx).and_then(|mut p| p.decide(id, choice)) {
+            Ok(()) => self.refresh(window, cx),
+            Err(e) => {
+                self.approval_note = Some(e.to_string());
+                cx.notify();
+            }
+        }
+    }
+    fn approvals(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        v_flex()
+            .gap_2()
+            .child(
+                h_flex().gap_2().child(t!("settings.mcp.requests")).child(
+                    Button::new("approval-refresh")
+                        .small()
+                        .outline()
+                        .label(t!("settings.mcp.review"))
+                        .on_click(cx.listener(|this, _, w, cx| this.refresh(w, cx))),
+                ),
+            )
+            .children(
+                self.requests
+                    .is_empty()
+                    .then(|| t!("settings.mcp.no_requests")),
+            )
+            .children(self.requests.iter().map(|r| {
+                let id = r.id;
+                v_flex()
+                    .gap_1()
+                    .child(format!("#{}   {}   {}", id, r.bastion, r.target))
+                    .child(r.command.clone())
+                    .child(r.suggested.clone())
+                    .child(
+                        h_flex().gap_2().children(
+                            [
+                                ("exact", t!("settings.mcp.exact"), Decision::Exact),
+                                ("similar", t!("settings.mcp.similar"), Decision::Similar),
+                                ("reject", t!("settings.mcp.reject"), Decision::Reject),
+                            ]
+                            .into_iter()
+                            .map(|(key, label, choice)| {
+                                Button::new((key, id as usize))
+                                    .outline()
+                                    .small()
+                                    .label(label)
+                                    .on_click(cx.listener(move |this, _, w, cx| {
+                                        this.decide(id, choice, w, cx)
+                                    }))
+                            }),
+                        ),
+                    )
+            }))
     }
 
     fn load(&mut self, older: bool, cx: &mut Context<Self>) {
@@ -104,28 +235,107 @@ impl McpPage {
 }
 
 impl Render for McpPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let s = self.store.read(cx).settings();
-        let changed = self.allow.read(cx).value().as_ref() != s.mcp_allowlist.as_str()
-            || self.deny.read(cx).value().as_ref() != s.mcp_denylist.as_str();
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.loaded {
+            self.refresh(window, cx);
+        }
+        let changed = self.deny.read(cx).value().as_ref()
+            != self.store.read(cx).settings().mcp_denylist.as_str();
+        if !self.history_open {
+            return v_flex()
+                .w_full()
+                .gap_2()
+                .child(t!("settings.mcp.allowlist"))
+                .children(self.approval_note.clone())
+                .children(self.allow.iter().enumerate().map(|(i, row)| {
+                    v_flex().gap_1().child(row.scope.clone()).child(
+                        h_flex()
+                            .gap_2()
+                            .child(Input::new(&row.input).id(("mcp-rule", i)).flex_1())
+                            .child(
+                                Button::new(("save-rule", i))
+                                    .small()
+                                    .outline()
+                                    .label(t!("settings.mcp.save_one"))
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| this.save_row(i, cx)),
+                                    ),
+                            )
+                            .child(
+                                Button::new(("remove-rule", i))
+                                    .small()
+                                    .outline()
+                                    .label(t!("settings.mcp.remove"))
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| this.remove_row(i, cx)),
+                                    ),
+                            ),
+                    )
+                }))
+                .child(
+                    h_flex().child(
+                        Button::new("mcp-add-rule")
+                            .small()
+                            .outline()
+                            .label("+")
+                            .tooltip(t!("settings.mcp.add"))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.allow.push(Self::editor(None, w, cx));
+                                cx.notify();
+                            })),
+                    ),
+                )
+                .child(t!("settings.mcp.denylist"))
+                .child(Textarea::new(&self.deny).text_sm())
+                .child(
+                    h_flex().child(
+                        Button::new("mcp-save-rules")
+                            .outline()
+                            .small()
+                            .disabled(!changed)
+                            .label(t!("settings.mcp.save_rules"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let deny = this.deny.read(cx).value().to_string();
+                                this.store
+                                    .update(cx, |st, cx| st.update(|s| s.mcp_denylist = deny, cx));
+                                cx.notify();
+                            })),
+                    ),
+                )
+                .child(self.approvals(cx))
+                .child(
+                    h_flex().child(
+                        Button::new("mcp-open-history")
+                            .outline()
+                            .small()
+                            .label(t!("settings.mcp.open_history"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.history_open = true;
+                                this.load(false, cx);
+                                cx.emit(HistoryNavigation);
+                            })),
+                    ),
+                );
+        }
         let mut view = v_flex()
             .w_full()
             .gap_2()
-            .child(t!("settings.mcp.allowlist"))
-            .child(Textarea::new(&self.allow).text_sm())
-            .child(t!("settings.mcp.denylist"))
-            .child(Textarea::new(&self.deny).text_sm())
             .child(
-                h_flex().child(
-                    Button::new("mcp-save-rules")
-                        .outline()
-                        .small()
-                        .disabled(!changed)
-                        .label(t!("settings.mcp.save_rules"))
-                        .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
-                ),
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("mcp-history-back")
+                            .outline()
+                            .small()
+                            .label(t!("settings.mcp.back"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.history_open = false;
+                                cx.emit(HistoryNavigation);
+                                cx.notify();
+                            })),
+                    )
+                    .child(t!("settings.mcp.history")),
             )
-            .child(t!("settings.mcp.history"))
             .child(
                 h_flex()
                     .w_full()
@@ -149,16 +359,22 @@ impl Render for McpPage {
             view = view.child(message.clone());
         }
         for r in &self.rows {
-            let status = match r.status.as_str() {
-                "success" => t!("settings.mcp.success"),
-                "failed" => t!("settings.mcp.failed"),
-                "blocked" => t!("settings.mcp.blocked"),
-                _ => t!("settings.mcp.started"),
+            let (status, color) = match r.status.as_str() {
+                "success" => (t!("settings.mcp.success"), cx.theme().success),
+                "failed" => (t!("settings.mcp.failed"), cx.theme().danger),
+                "blocked" => (t!("settings.mcp.blocked"), rgb(0xd97706).into()),
+                "requested" => (t!("settings.mcp.requested"), cx.theme().muted_foreground),
+                _ => (t!("settings.mcp.started"), cx.theme().muted_foreground),
             };
             view = view.child(
                 v_flex()
                     .gap_1()
-                    .child(format!("{}   {}   {}", r.time, r.tool, status))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(format!("{}   {}", r.time, r.tool))
+                            .child(div().text_color(color).child(status)),
+                    )
                     .child(format!("{}   {}   {}", r.bastion, r.target, r.commands))
                     .children(
                         r.exit_code

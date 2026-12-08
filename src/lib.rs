@@ -25,6 +25,7 @@ pub mod host;
 pub mod i18n;
 pub mod kubernetes;
 pub mod mcp_access;
+pub mod mcp_approvals;
 pub mod monitor;
 pub mod netstat;
 pub mod processes;

@@ -12,7 +12,7 @@ use tokio::time::timeout;
 
 use super::{
     menu,
-    rpc::{Action, BastionTask, VERIFY_ADDRESS},
+    rpc::{BastionTask, VERIFY_ADDRESS},
 };
 
 /// Each call opens its own PTY, so concurrent clients cannot change each other's target.
@@ -99,22 +99,8 @@ pub async fn inspect(bastion: &str, call: BastionTask) -> Result<Value> {
                         .any(|ip| ip == request.ip),
                     "Selected machine did not report the requested IP; check skipped"
                 );
-                match request.action {
-                    Action::Command(cmd) => {
-                        let command = cmd.executable()?;
-                        let (output,status) = query(&mut channel, command).await?;
-                        Ok(json!({"ip":request.ip,"command":command,"exit_code":status,"output":output}))
-                    }
-                    Action::Legacy(check) => {
-                        let mut parts = Vec::new();
-                        for command in &check.commands()[1..] {
-                            let (body,status) = query(&mut channel, command).await?;
-                            ensure!(status == 0, "Remote check exited with status {status}");
-                            parts.push(body);
-                        }
-                        Ok(json!({"ip":request.ip,"output":parts.join("\n")}))
-                    }
-                }
+                let (output,status) = query(&mut channel, &request.command.quoted()).await?;
+                Ok(json!({"ip":request.ip,"command":request.command.text(),"exit_code":status,"output":output}))
             }
         }
     })
@@ -165,7 +151,7 @@ async fn read_until(
     }
 }
 
-/// The caller supplies a validated read-only command. Markers are absent from the typed command
+/// The caller supplies the internal address probe or individually quoted, approved arguments. Markers are absent from the typed command
 /// so neither an echoed line nor a menu repeating it can be mistaken for the reply.
 async fn query(channel: &mut Channel<client::Msg>, command: &str) -> Result<(String, i32)> {
     let tag = uuid::Uuid::new_v4().simple().to_string();

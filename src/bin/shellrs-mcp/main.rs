@@ -1,6 +1,6 @@
 mod bastion;
+mod command;
 mod menu;
-mod read_only;
 mod rpc;
 
 use std::io::{self, BufRead, Write};
@@ -39,35 +39,37 @@ fn main() -> anyhow::Result<()> {
         }
         anyhow::ensure!(size <= 65_536, "MCP request exceeds 64 KiB");
         if let Some(reply) = server.handle(&line, |call| {
-            use shellrs::mcp_access::{Attempt, authorize, check_denied, history_path};
-            let mut query = None;
-            let (tool, target, commands): (_, _, Vec<&str>) = match &call {
-                rpc::Call::Bastion(rpc::BastionTask::List) => {
-                    ("list_assets", String::new(), vec![])
-                }
-                rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) => {
-                    let commands = match &r.action {
-                        rpc::Action::Command(cmd) => {
-                            query = Some(cmd);
-                            vec![cmd.audit_text()]
-                        }
-                        rpc::Action::Legacy(check) => check.commands().to_vec(),
-                    };
-                    ("inspect_asset", r.ip.to_string(), commands)
-                }
-                rpc::Call::Create(host) => ("create_host", host.ip.to_string(), vec![]),
+            use shellrs::mcp_access::{Attempt, check_denied, history_path};
+            use shellrs::mcp_approvals;
+            let (tool,target,command) = match &call {
+                rpc::Call::Bastion(rpc::BastionTask::List) => ("list_assets",String::new(),None),
+                rpc::Call::Create(host) => ("create_host",host.ip.to_string(),None),
+                rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) => ("inspect_asset",r.ip.to_string(),Some(r.command.text())),
             };
             let path = shellrs::app::settings_path()?;
-            let attempt = Attempt::start(&history_path(), &args.bastion, &target, tool, &commands)?;
-            let access =
-                check_access(&path, shellrs::app_lock::headless_lock_enabled).and_then(|s| {
-                    authorize(&s, tool, &commands)?;
-                    if let Some(cmd) = query {
-                        cmd.executable()?;
-                        check_denied(&s, &[rpc::VERIFY_ADDRESS])?;
+            let history = history_path();
+            let commands: Vec<_> = command.into_iter().collect();
+            let attempt = Attempt::start(&history, &args.bastion, &target, tool, &commands)?;
+            let access = check_access(&path, shellrs::app_lock::headless_lock_enabled).and_then(|s| {
+                check_denied(&s, &[tool])?;
+                let mut policy=mcp_approvals::Policy::open(&history,&s.mcp_allowlist)?;
+                if let rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) = &call {
+                    check_denied(&s,&[r.command.text(),rpc::VERIFY_ADDRESS])?;
+                    if r.request_approval {
+                        let pattern=r.suggested_regex.as_deref().ok_or_else(||anyhow::anyhow!("Approval requests require suggested_regex"))?;
+                        return policy.submit(&args.bastion,&target,r.command.text(),pattern).map(Some);
                     }
-                    Ok(())
-                });
+                    anyhow::ensure!(policy.allows(&args.bastion,&target,r.command.text())?,
+                        "No matching rule. Send request_approval=true with a concrete command and suggested_regex for desktop review.");
+                } else {
+                    anyhow::ensure!(policy.allows(&args.bastion,&target,tool)?,"No local rule for {tool}");
+                }
+                Ok(None)
+            });
+            if let Ok(Some(id)) = access {
+                attempt.finish("requested")?;
+                return Ok(serde_json::json!({"request_id":id,"executed":false,"message":"Submitted for local review. Retry the exact command after approval."}));
+            }
             if let Err(error) = access {
                 attempt.finish("blocked")?;
                 return Err(error);

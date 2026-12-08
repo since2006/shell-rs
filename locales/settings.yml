@@ -72,14 +72,22 @@ settings.mcp.rules:
   zh-CN: "命令规则与调用历史"
   en: "Command rules and history"
   ja: "コマンドのルールと呼び出し履歴"
+settings.mcp.add:
+  zh-CN: 添加命令
+  en: Add command
+  ja: コマンドを追加
+settings.mcp.remove:
+  zh-CN: 移除
+  en: Remove
+  ja: 削除
 settings.mcp.exit_code:
   zh-CN: "退出码"
   en: "Exit code"
   ja: "終了コード"
 settings.mcp.rules_help:
-  zh-CN: "每行一条规则，区分大小写。* 匹配任意长度，? 匹配单个字符。黑名单优先。白名单留空允许所有内置操作；填写后须匹配工具名或该操作的每条命令。"
-  en: "Enter one case-sensitive pattern per line. * matches any sequence and ? one character. Deny rules win. An empty allowlist permits all built-in operations. Otherwise allow the tool name or each of its commands."
-  ja: "1 行に 1 件、大文字と小文字を区別します。* は任意の文字列、? は 1 文字に一致します。拒否が優先されます。許可リストが空の場合はすべての組み込み操作を許可します。それ以外はツール名またはすべてのコマンドの許可が必要です。"
+  zh-CN: "精确规则填写完整命令；正则用 ^ 和 $ 包住命令，可在一个带固定名称前缀的参数中使用字符组，例如 gateway-[a-z0-9-]+。任一规则命中即可执行，黑名单优先。"
+  en: "Enter a complete command or an anchored regex with one variable in a named argument, such as gateway-[a-z0-9-]+. Any matching rule grants access. Denials take precedence."
+  ja: "完全なコマンド、または gateway-[a-z0-9-]+ のように名前付き引数を 1 つ可変とする正規表現を入力します。一致する許可ルールがあれば実行できます。拒否が優先されます。"
 settings.mcp.allowlist:
   zh-CN: "命令白名单"
   en: "Command allowlist"
@@ -89,9 +97,17 @@ settings.mcp.denylist:
   en: "Command denylist"
   ja: "コマンド拒否リスト"
 settings.mcp.save_rules:
-  zh-CN: "保存规则"
-  en: "Save rules"
-  ja: "ルールを保存"
+  zh-CN: "保存黑名单"
+  en: "Save denylist"
+  ja: "拒否リストを保存"
+settings.mcp.open_history:
+  zh-CN: 查看调用历史
+  en: View call history
+  ja: 呼び出し履歴を表示
+settings.mcp.back:
+  zh-CN: 返回 MCP 设置
+  en: Back to MCP settings
+  ja: MCP 設定に戻る
 settings.mcp.history:
   zh-CN: "调用历史（按命令、工具、目标地址或堡垒机 ID 查询）"
   en: "History (search by command, tool, target address or bastion ID)"
@@ -1369,3 +1385,53 @@ settings.assistant.delete_all_description:
   zh-CN: 对话只存在这台电脑上，不同步。
   en: Conversations are kept on this computer only and don’t sync.
   ja: 会話はこのコンピューターにだけ保存され、同期されません。
+
+settings.mcp.requests:
+  zh-CN: "待批准请求"
+  en: "Pending requests"
+  ja: "承認待ちリクエスト"
+
+settings.mcp.review:
+  zh-CN: "查询待批请求"
+  en: "Load pending requests"
+  ja: "承認待ちを取得"
+
+settings.mcp.no_requests:
+  zh-CN: "没有匹配的待批请求"
+  en: "No matching pending requests"
+  ja: "該当するリクエストはありません"
+
+settings.mcp.reject:
+  zh-CN: "拒绝"
+  en: "Reject"
+  ja: "拒否"
+
+settings.mcp.requested:
+  zh-CN: "已提交审批"
+  en: "Submitted for approval"
+  ja: "承認申請済み"
+
+settings.mcp.all_targets:
+  zh-CN: "全部目标"
+  en: "All targets"
+  ja: "すべての対象"
+
+settings.mcp.saved:
+  zh-CN: "已保存"
+  en: "Saved"
+  ja: "保存済み"
+
+settings.mcp.save_one:
+  zh-CN: "保存"
+  en: "Save"
+  ja: "保存"
+
+settings.mcp.exact:
+  zh-CN: "批准此命令"
+  en: "Approve exact command"
+  ja: "このコマンドを許可"
+
+settings.mcp.similar:
+  zh-CN: "批准类似命令"
+  en: "Approve matching commands"
+  ja: "一致するコマンドを許可"

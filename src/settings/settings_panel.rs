@@ -98,7 +98,7 @@ pub struct SettingsPanel {
     restarts: u64,
     focus_handle: FocusHandle,
     tab_group: Option<WeakEntity<TabGroup>>,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 10],
     _font_scan: Task<()>,
     _lock_subscription: Option<Subscription>,
 }
@@ -120,6 +120,9 @@ impl SettingsPanel {
         let local_shell = cx.new(|cx| LocalShellEditor::new(store.clone(), window, cx));
         let external_editor = cx.new(|cx| ExternalEditorEditor::new(store.clone(), window, cx));
         let subscriptions = [
+            cx.subscribe(&mcp, |_, _, _: &super::mcp_page::HistoryNavigation, cx| {
+                cx.notify()
+            }),
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.observe(&hosts, |_, _, cx| cx.notify()),
             cx.observe(&background_images, |_, _, cx| cx.notify()),
@@ -257,6 +260,18 @@ impl Panel for SettingsPanel {
 
 impl Render for SettingsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.mcp.read(cx).history_open {
+            return div()
+                .id("mcp-history-page")
+                .size_full()
+                .overflow_y_scroll()
+                .p_4()
+                .bg(cx.theme().background)
+                .text_color(cx.theme().foreground)
+                .track_focus(&self.focus_handle)
+                .child(self.mcp.clone())
+                .into_any_element();
+        }
         div()
             .id("settings")
             .test_support()
@@ -286,6 +301,7 @@ impl Render for SettingsPanel {
                         .map(|(ix, category)| category.page(ix, self, cx)),
                 ),
             )
+            .into_any_element()
     }
 }
 
