@@ -377,13 +377,14 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-2", cx)
     });
+    scroll_to_file_list(cx, handle);
     in_frame(cx, handle, |window, _| {
-        // 传输 first, then 打开文件 and 文件侧栏, then 文件列表 with the
-        // pane order and the icons.
+        // 传输 first, then 本地目录, 打开文件 and 文件侧栏, then 文件列表
+        // with the pane order and the icons.
         let icon_style = dropdown_value(
             window
                 .within("settings")
-                .within("group-3")
+                .within("group-4")
                 .within("item-1")
                 .find("btn")
                 .label(),
@@ -3121,6 +3122,25 @@ async fn find_files_results_open_their_menu_on_a_right_click(cx: &mut TestAppCon
     .unwrap();
 }
 
+/// Scroll 设置 › SFTP down to 文件列表, its last group, below the window's
+/// fold.
+fn scroll_to_file_list(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
+    in_frame(cx, handle, |window, cx| {
+        let position = window.find("local-folder").bounds().center();
+        window.dispatch_event(
+            gpui_kit::ScrollEvent {
+                position,
+                delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-600.))),
+                modifiers: gpui_kit::Modifiers::default(),
+                touch_phase: gpui_kit::TouchPhase::Moved,
+                source: gpui_kit::ScrollSource::Pointer,
+            }
+            .to_platform_input(),
+            cx,
+        );
+    });
+}
+
 /// 设置 › SFTP › 左右分栏顺序 (issue #61): local on the left by default; the
 /// other choice swaps the panes of an open tab at once, each keeping the
 /// width the divider gave it.
@@ -3176,11 +3196,12 @@ async fn sftp_panes_swap_sides_when_remote_left_is_chosen(cx: &mut TestAppContex
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-2", cx)
     });
+    scroll_to_file_list(cx, handle);
     in_frame(cx, handle, |window, _| {
         let pane_layout = dropdown_value(
             window
                 .within("settings")
-                .within("group-3")
+                .within("group-4")
                 .within("item-0")
                 .find("btn")
                 .label(),

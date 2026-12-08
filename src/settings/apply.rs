@@ -2,7 +2,7 @@ use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 
 use crate::explorer::{
-    ExternalEditor, FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles,
+    ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, SftpPaneLayout, ShowHiddenFiles,
 };
 use crate::host::ShowHostDetails;
 use crate::i18n::UiLocale;
@@ -154,6 +154,11 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     // Read when a file list's menu opens and when the command runs.
     if cx.try_global::<ExternalEditor>() != Some(&settings.external_editor) {
         cx.set_global(settings.external_editor.clone());
+    }
+
+    // Read when an SFTP tab opens and when it asks where to download to.
+    if cx.try_global::<LocalFolders>() != Some(&settings.local_folders) {
+        cx.set_global(settings.local_folders.clone());
     }
 
     // The host tree observes it and lays its rows out again.

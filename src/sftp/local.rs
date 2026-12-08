@@ -61,6 +61,8 @@ pub trait LocalDirectoryProvider: Send + Sync + 'static {
     /// The folder at `path`, or the one a Windows shortcut there points to.
     /// A shortcut in it is listed as a link, with where it points.
     fn list(&self, path: &Path) -> Result<DirectoryListing>;
+    /// Whether a folder is at `path`, without listing it.
+    fn is_dir(&self, path: &Path) -> bool;
     /// Well-known folders for the 目录列表 select, home first, then the
     /// drives on Windows. Read again with each listing, on the same
     /// background executor, so a drive plugged in since shows up.
@@ -170,6 +172,9 @@ impl LocalDirectoryProvider for SystemLocalDirectoryProvider {
         .filter_map(|(place, path)| Some((place, path?)))
         .chain(drives())
         .collect()
+    }
+    fn is_dir(&self, path: &Path) -> bool {
+        path.is_dir()
     }
     fn list(&self, path: &Path) -> Result<DirectoryListing> {
         // A Windows shortcut to a folder leads into the folder, as in

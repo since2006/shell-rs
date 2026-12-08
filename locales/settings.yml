@@ -475,6 +475,34 @@ settings.sftp.parallel_keywords:
   zh-CN: 同时,并发,并行,上传,下载,队列,速度
   en: concurrent,parallel,simultaneous,upload,download,queue,speed
   ja: 同時,並行,並列,アップロード,ダウンロード,キュー,速度
+settings.sftp.local_folder:
+  zh-CN: 本地目录
+  en: Local folder
+  ja: ローカルフォルダー
+settings.local_folder.title:
+  zh-CN: 默认打开目录
+  en: Default folder
+  ja: 既定で開くフォルダー
+settings.local_folder.description:
+  zh-CN: 新开的 SFTP 标签，本地一侧从这个目录开始。留空或目录打不开时从主目录开始。
+  en: Where the local side of a new SFTP tab opens. It opens in your home folder if this is empty or the folder can’t be opened.
+  ja: 新しい SFTP タブのローカル側で最初に開くフォルダーです。空欄のとき、またはフォルダーを開けないときは、ホームフォルダーを開きます。
+settings.local_folder.placeholder:
+  zh-CN: 主目录
+  en: Home folder
+  ja: ホームフォルダー
+settings.local_folder.browse:
+  zh-CN: 选择目录…
+  en: Choose folder…
+  ja: フォルダーを選択…
+settings.local_folder.browse_prompt:
+  zh-CN: 选择默认打开目录
+  en: Choose the default folder
+  ja: 既定で開くフォルダーを選択
+settings.local_folder.keywords:
+  zh-CN: 本地,本机,目录,文件夹,默认目录,起始目录,初始目录,主目录
+  en: local,this computer,folder,directory,default folder,initial folder,start folder,home
+  ja: ローカル,このコンピューター,フォルダー,ディレクトリ,既定のフォルダー,初期フォルダー,ホーム
 settings.sftp.open_files:
   zh-CN: 打开文件
   en: Opening files

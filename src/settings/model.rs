@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::{ShortcutOverrides, ToolKind};
 use crate::explorer::{
-    ExternalEditor, FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles,
+    ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, SftpPaneLayout, ShowHiddenFiles,
 };
 use crate::i18n::t;
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
@@ -80,6 +80,9 @@ pub struct AppSettings {
     pub file_sidebar: FileSidebarSettings,
     /// SFTP → 打开文件 → 外部编辑器.
     pub external_editor: ExternalEditor,
+    /// SFTP → 本地目录, and the folder last chosen for a download, which
+    /// the download question keeps.
+    pub local_folders: LocalFolders,
     /// 终端 → 通知.
     pub notifications: NotificationSettings,
     /// 关键字高亮.
@@ -822,6 +825,7 @@ impl AppSettings {
             .map(|shell| shell.trim().to_string())
             .filter(|shell| !shell.is_empty());
         self.external_editor = self.external_editor.normalized();
+        self.local_folders = self.local_folders.normalized();
         self
     }
 }

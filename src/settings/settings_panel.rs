@@ -41,6 +41,7 @@ use crate::update::{Phase, Tone, UpdateSnapshot, UpdateStep, Updater, build_info
 use super::background_images::{BackgroundImagesEditor, background_group};
 use super::external_editor_editor::{ExternalEditorEditor, external_editor_field};
 use super::highlight_rules::HighlightRulesEditor;
+use super::local_folder_editor::{LocalFolderEditor, local_folder_field};
 use super::local_shell_editor::{LocalShellEditor, local_shell_field};
 use super::shortcuts_editor::{ShortcutsEditor, shortcut_groups};
 use super::sidebar_tools::sidebar_tools_group;
@@ -85,6 +86,8 @@ pub struct SettingsPanel {
     local_shell: Entity<LocalShellEditor>,
     /// SFTP › 打开文件's field.
     external_editor: Entity<ExternalEditorEditor>,
+    /// SFTP › 本地目录's field.
+    local_folder: Entity<LocalFolderEditor>,
     /// The monospace families to choose the terminal font from; empty until
     /// the scan in the background comes back.
     font_families: &'static [SharedString],
@@ -97,7 +100,7 @@ pub struct SettingsPanel {
     restarts: u64,
     focus_handle: FocusHandle,
     tab_group: Option<WeakEntity<TabGroup>>,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 10],
     _font_scan: Task<()>,
     _lock_subscription: Option<Subscription>,
 }
@@ -117,6 +120,7 @@ impl SettingsPanel {
         let shortcuts = cx.new(|cx| ShortcutsEditor::new(store.clone(), window, cx));
         let local_shell = cx.new(|cx| LocalShellEditor::new(store.clone(), window, cx));
         let external_editor = cx.new(|cx| ExternalEditorEditor::new(store.clone(), window, cx));
+        let local_folder = cx.new(|cx| LocalFolderEditor::new(store.clone(), window, cx));
         let subscriptions = [
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.observe(&hosts, |_, _, cx| cx.notify()),
@@ -124,6 +128,7 @@ impl SettingsPanel {
             cx.observe(&shortcuts, |_, _, cx| cx.notify()),
             cx.observe(&local_shell, |_, _, cx| cx.notify()),
             cx.observe(&external_editor, |_, _, cx| cx.notify()),
+            cx.observe(&local_folder, |_, _, cx| cx.notify()),
             cx.observe(&integration, |_, _, cx| cx.notify()),
             cx.observe(&updater, |_, _, cx| cx.notify()),
             cx.observe(&sync, |_, _, cx| cx.notify()),
@@ -154,6 +159,7 @@ impl SettingsPanel {
             shortcuts,
             local_shell,
             external_editor,
+            local_folder,
             font_families: &[],
             shown_category: Rc::default(),
             restarts: 0,
@@ -740,13 +746,19 @@ const FILE_ICON_PREVIEW: &[(&str, FileIconKind)] = &[
     ("backup.tar.gz", FileIconKind::File),
 ];
 
-/// SFTP: how many files move at once, the program files open with, the
-/// right sidebar's 文件, and the file lists' icons and how they look.
+/// SFTP: how many files move at once, where the local side opens, the
+/// program files open with, the right sidebar's 文件, and the file lists'
+/// icons and how they look.
 fn sftp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     let (follow_reader, follow_writer) = (panel.store.clone(), panel.store.clone());
     let (editor, reset, editor_store) = (
         panel.external_editor.clone(),
         panel.external_editor.clone(),
+        panel.store.clone(),
+    );
+    let (folder, folder_reset, folder_store) = (
+        panel.local_folder.clone(),
+        panel.local_folder.clone(),
         panel.store.clone(),
     );
     vec![
@@ -758,7 +770,32 @@ fn sftp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
             )
             .description(t!("settings.sftp.parallel_description"))
             .keywords(keywords(t!("settings.sftp.parallel_keywords")))]),
-        // The row stacks, so a path with its arguments has the page's width.
+        // The row stacks, so a long path has the page's width.
+        SettingGroup::new()
+            .title(t!("settings.sftp.local_folder"))
+            .items([SettingItem::new(
+                t!("settings.local_folder.title"),
+                SettingField::render(move |options, _, cx| {
+                    local_folder_field(&folder, options, cx)
+                })
+                .on_reset(
+                    move |cx| {
+                        folder_store
+                            .read(cx)
+                            .settings()
+                            .local_folders
+                            .start
+                            .is_some()
+                    },
+                    move |window, cx| {
+                        folder_reset.update(cx, |editor, cx| editor.choose(None, window, cx));
+                    },
+                ),
+            )
+            .description(t!("settings.local_folder.description"))
+            .layout(Axis::Vertical)
+            .keywords(keywords(t!("settings.local_folder.keywords")))]),
+        // As above, for a path with its arguments.
         SettingGroup::new()
             .title(t!("settings.sftp.open_files"))
             .items([SettingItem::new(

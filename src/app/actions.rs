@@ -998,6 +998,11 @@ pub enum ExplorerCommand {
         paths: Vec<String>,
         target: String,
     },
+    /// The user chose another folder for a download than the one offered:
+    /// the next downloads start from it.
+    RememberDownloadFolder {
+        path: String,
+    },
     /// Put a confirmed upload or download on the transfer queue.
     Enqueue(crate::explorer::TransferJob),
     /// Ask to delete the pane's selection.

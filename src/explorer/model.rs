@@ -353,6 +353,39 @@ impl ExternalEditor {
     }
 }
 
+/// This computer's folders SFTP starts from. A global, set
+/// from the settings like `FileIconStyle`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocalFolders {
+    /// 默认打开目录 (SFTP › 本地目录), as typed: where the local side of a
+    /// new tab opens. `None` is home.
+    pub start: Option<String>,
+    /// The folder last chosen in the download question, which the next one
+    /// starts from (see `ExplorerPanel::download_target`). `None` until the
+    /// user chooses one.
+    pub download: Option<String>,
+}
+
+impl Global for LocalFolders {}
+
+impl LocalFolders {
+    pub fn current(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+
+    /// Blanks around the typed one dropped, and nothing for nothing.
+    pub fn normalized(self) -> Self {
+        Self {
+            start: self
+                .start
+                .map(|folder| folder.trim().to_string())
+                .filter(|folder| !folder.is_empty()),
+            download: self.download.filter(|folder| !folder.is_empty()),
+        }
+    }
+}
+
 /// 显示隐藏文件: whether the lists show dot files, for each side on its own
 /// (dot files on the server are often wanted, the local home's seldom). A
 /// side's choice holds for every SFTP tab, kept in the settings and set from

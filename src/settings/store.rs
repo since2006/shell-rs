@@ -221,6 +221,8 @@ mod tests {
             settings.language = InterfaceLanguage::English;
             settings.terminal_interaction.cursor_style = crate::terminal::TerminalCursorStyle::Beam;
             settings.terminal_interaction.cursor_blinking = false;
+            settings.local_folders.start = Some("~/work".into());
+            settings.local_folders.download = Some("/picked".into());
             settings
                 .sidebar_tools
                 .set(crate::app::ToolKind::Kubernetes, true);
@@ -232,6 +234,9 @@ mod tests {
         assert_eq!(reloaded.settings().appearance, Appearance::Dark);
         assert_eq!(reloaded.settings().app_lock_idle_minutes, 15);
         assert!(reloaded.settings().app_lock_allow_cli);
+        let folders = reloaded.settings().local_folders;
+        assert_eq!(folders.start.as_deref(), Some("~/work"));
+        assert_eq!(folders.download.as_deref(), Some("/picked"));
         assert!(reloaded.settings().window.close_to_tray);
         assert_eq!(reloaded.settings().language, InterfaceLanguage::English);
         assert_eq!(

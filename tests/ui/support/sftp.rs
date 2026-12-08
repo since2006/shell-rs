@@ -396,6 +396,9 @@ impl LocalDirectoryProvider for FakeLocalDirectory {
             "/local/tester/Downloads".into()
         }
     }
+    fn is_dir(&self, path: &std::path::Path) -> bool {
+        !self.missing.lock().unwrap().contains(path)
+    }
     fn list(&self, path: &std::path::Path) -> anyhow::Result<DirectoryListing> {
         self.listed.lock().unwrap().push(path.to_path_buf());
         if self.missing.lock().unwrap().contains(path) {

@@ -24,6 +24,7 @@ mod host_dialog;
 mod host_import;
 mod host_tree;
 mod kubernetes;
+mod local_folders;
 mod monitor;
 mod netstat;
 mod open_with;

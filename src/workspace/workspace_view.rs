@@ -2103,6 +2103,15 @@ impl Workspace {
                 TransferDirection::Upload => Counter::Upload,
                 TransferDirection::Download => Counter::Download,
             }),
+            // Saved like any setting, for every tab and the next launch.
+            ExplorerCommand::RememberDownloadFolder { path } => {
+                self.settings.update(cx, |settings, cx| {
+                    settings.update(
+                        |settings| settings.local_folders.download = Some(path.clone()),
+                        cx,
+                    )
+                })
+            }
             // The sidebar's 文件 has no 查找文件 to count.
             ExplorerCommand::FindFiles
                 if panel.read(cx).connection_state() == ConnectionState::Connected

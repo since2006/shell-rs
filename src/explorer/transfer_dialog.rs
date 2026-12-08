@@ -1,10 +1,13 @@
-use super::{ExplorerId, ExplorerPanel, FileIcon, FileIconKind, TransferJob};
+use super::{ExplorerId, ExplorerPanel, FileIcon, FileIconKind, LocalFolders, TransferJob};
 use crate::app::ExplorerDispatch as _;
 use crate::{
     app::{ExplorerAction, ExplorerCommand},
     host::ConnectionState,
     i18n::{t, tn},
-    sftp::{TransferAnswer, TransferChoice, TransferDirection, TransferQuestionKind},
+    sftp::{
+        SharedLocalDirectoryProvider, TransferAnswer, TransferChoice, TransferDirection,
+        TransferQuestionKind,
+    },
     shared::commit_footer,
 };
 use gpui_kit::component::{
@@ -51,7 +54,7 @@ impl ExplorerPanel {
         self.open_transfer(TransferDirection::Upload, sources, target, job, window, cx);
     }
     /// 下载: confirm the remote items and choose the local directory, which
-    /// starts as the local pane's.
+    /// starts as `target`.
     pub(super) fn open_download(
         &mut self,
         paths: Vec<String>,
@@ -90,15 +93,25 @@ impl ExplorerPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let target = cx.new(|cx| InputState::new(window, cx).default_value(&target));
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(&target));
         let form = cx.new(|_| TransferForm {
             direction,
             queued: self.is_transferring(),
             sources,
-            target,
+            target: input,
+            offered: Some(target.clone()),
             endpoint: self.endpoint().into(),
             error: None,
         });
+        if direction == TransferDirection::Download {
+            let local = self.local().read(cx).path();
+            if target != local && LocalFolders::current(cx).download.as_ref() == Some(&target) {
+                let provider = self.local_provider.clone();
+                form.update(cx, |form, cx| {
+                    form.give_up_missing(target, local, provider, window, cx)
+                });
+            }
+        }
         let (title, confirm_id, confirm_label) = match direction {
             TransferDirection::Upload => (
                 t!("explorer.transfer.upload_title"),
@@ -141,6 +154,16 @@ impl ExplorerPanel {
                                 cx.notify();
                             });
                             return false;
+                        }
+                        if direction == TransferDirection::Download
+                            && form.read(cx).offered.as_ref() != Some(&target)
+                        {
+                            let path = target.clone();
+                            sender.send(
+                                ExplorerCommand::RememberDownloadFolder { path },
+                                window,
+                                cx,
+                            );
                         }
                         sender.send(ExplorerCommand::Enqueue(job(target)), window, cx);
                         true
@@ -479,10 +502,41 @@ struct TransferForm {
     queued: bool,
     sources: TransferSources,
     target: Entity<InputState>,
+    /// The directory the question offered. Any other one is the user's
+    /// choice, and so is one picked with 浏览…, after which this is `None`.
+    offered: Option<String>,
     endpoint: String,
     error: Option<String>,
 }
 impl TransferForm {
+    /// The folder chosen last time may be gone, or on a drive that is
+    /// unplugged: offer `otherwise` then, unless the user is faster. Looked
+    /// at in the background, since a network drive that went away can take
+    /// long to say so.
+    fn give_up_missing(
+        &mut self,
+        remembered: String,
+        otherwise: String,
+        provider: SharedLocalDirectoryProvider,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = PathBuf::from(&remembered);
+        let found = cx.background_spawn(async move { provider.is_dir(&path) });
+        cx.spawn_in(window, async move |this, cx| {
+            if found.await {
+                return;
+            }
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.offered.is_some() && this.target.read(cx).value() == remembered {
+                    this.offered = Some(otherwise.clone());
+                    this.target
+                        .update(cx, |input, cx| input.set_value(otherwise, window, cx));
+                }
+            });
+        })
+        .detach();
+    }
     /// Pick the local directory a download goes to.
     fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let choice = cx.prompt_for_paths(PathPromptOptions {
@@ -499,6 +553,7 @@ impl TransferForm {
                     this.target.update(cx, |input, cx| {
                         input.set_value(path.to_string_lossy().into_owned(), window, cx)
                     });
+                    this.offered = None;
                     this.error = None;
                     cx.notify();
                 });
