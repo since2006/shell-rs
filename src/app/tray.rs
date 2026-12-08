@@ -184,7 +184,7 @@ fn ask_when_closing(window: &mut Window, cx: &mut App) {
                             .on_click(|_, window, cx| {
                                 cx.global_mut::<Tray>().prompting = false;
                                 window.close_dialog(cx);
-                                remember_choice(false, window, cx);
+                                remember_choice(false, cx);
                                 // Dispatching an action here relies on focus in a dialog that just closed.
                                 super::quit::quit(cx);
                             }),
@@ -197,7 +197,7 @@ fn ask_when_closing(window: &mut Window, cx: &mut App) {
                                 cx.global_mut::<Tray>().prompting = false;
                                 window.close_dialog(cx);
                                 if hide_now(window, cx) {
-                                    remember_choice(true, window, cx);
+                                    remember_choice(true, cx);
                                 }
                             }),
                     ),
@@ -206,7 +206,7 @@ fn ask_when_closing(window: &mut Window, cx: &mut App) {
     });
 }
 
-fn remember_choice(to_tray: bool, window: &mut Window, cx: &mut App) {
+fn remember_choice(to_tray: bool, cx: &mut App) {
     let tray = cx.global::<Tray>();
     if !tray.remember {
         return;
@@ -221,7 +221,11 @@ fn remember_choice(to_tray: bool, window: &mut Window, cx: &mut App) {
             cx,
         )
     });
-    sync(to_tray, false, window, cx);
+    // A locked startup may not have a workspace observing settings yet.
+    // Its existing tray icon can immediately handle the next close.
+    if to_tray {
+        cx.global_mut::<Tray>().ask = false;
+    }
 }
 
 fn hide_now(window: &mut Window, cx: &mut App) -> bool {
@@ -271,7 +275,7 @@ fn report(handle: gpui_kit::AnyWindowHandle, error: &str, cx: &mut App) {
 mod close_prompt_tests {
     use super::*;
     use gpui_kit::component::Root;
-    use gpui_kit::test::{TestAppContextExt, TestWindowExt};
+    use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext as _, Context, IntoElement, Render, TestAppContext, div, px, size};
     use std::{cell::Cell, rc::Rc};
 
