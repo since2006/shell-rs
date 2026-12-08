@@ -681,6 +681,34 @@ settings.window.confirm_quit_description:
   zh-CN: 有打开的标签时，退出前先确认。没保存的文件总会询问。
   en: Ask before quitting while any tab is open. Unsaved files are always asked about.
   ja: 開いているタブがあるときは、終了する前に確認します。保存していないファイルがあるときは常に確認します。
+settings.network.title:
+  zh-CN: 网络
+  en: Network
+  ja: ネットワーク
+settings.network.proxy:
+  zh-CN: 代理
+  en: Proxy
+  ja: プロキシ
+settings.network.proxy_description:
+  zh-CN: 用于检查更新、云同步、AI 助手等 ShellRS 自己的网络请求，不影响主机连接。
+  en: For ShellRS’s own requests, such as update checks, sync and the AI assistant. Connections to hosts aren’t affected.
+  ja: アップデートの確認、クラウド同期、AI アシスタントなど、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
+settings.network.proxy.system:
+  zh-CN: 跟随系统
+  en: System
+  ja: システムに合わせる
+settings.network.proxy.off:
+  zh-CN: 不使用代理
+  en: No proxy
+  ja: プロキシを使用しない
+settings.network.proxy.manual:
+  zh-CN: 手动设置
+  en: Manual
+  ja: 手動設定
+settings.network.edit:
+  zh-CN: 编辑…
+  en: Edit…
+  ja: 編集…
 settings.window.close_to_tray:
   zh-CN: 关闭窗口时最小化到托盘
   en: Minimize to tray on close

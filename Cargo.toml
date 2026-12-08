@@ -137,9 +137,10 @@ shellrs-assistant = { path = "crates/shellrs-assistant" }
 trash = "5"
 # Online update: the signed manifest, its versions and the downloads. The
 # default features keep rustls with the OS trust store and the system proxy
-# (a GUI app started from Finder or the Start menu has no HTTPS_PROXY).
+# (a GUI app started from Finder or the Start menu has no HTTPS_PROXY);
+# `socks` is for 应用 › 网络's SOCKS5 proxies.
 minisign-verify = "0.2"
-reqwest = { version = "0.13", features = ["blocking"] }
+reqwest = { version = "0.13", features = ["blocking", "socks"] }
 semver = { version = "1", features = ["serde"] }
 # 匿名使用统计: the system's name and version for Aptabase, as its own Tauri
 # plugin reads them.

@@ -12,6 +12,7 @@ use crate::explorer::{
     ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, SftpPaneLayout, ShowHiddenFiles,
 };
 use crate::i18n::t;
+use crate::network::{NetworkSettings, ProxyMode};
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
 use crate::terminal::{
     ClickAction, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, HighlightRule,
@@ -89,6 +90,8 @@ pub struct AppSettings {
     pub terminal_highlight: TerminalHighlightSettings,
     /// 应用 → 窗口.
     pub window: WindowSettings,
+    /// 应用 → 网络.
+    pub network: NetworkSettings,
     /// 应用 → 应用锁: zero disables locking after inactivity.
     pub app_lock_idle_minutes: u32,
     /// Keep the external CLI available behind the password gate, if enabled.
@@ -885,6 +888,26 @@ pub trait Choice: Copy + PartialEq + 'static {
     }
 }
 
+impl Choice for ProxyMode {
+    const ALL: &'static [Self] = &[Self::System, Self::Off, Self::Manual];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Off => "off",
+            Self::Manual => "manual",
+        }
+    }
+
+    fn label(self) -> SharedString {
+        match self {
+            Self::System => t!("settings.network.proxy.system"),
+            Self::Off => t!("settings.network.proxy.off"),
+            Self::Manual => t!("settings.network.proxy.manual"),
+        }
+    }
+}
+
 /// 界面语言, for ShellRS's text and gpui-kit's own. It changes the window
 /// at once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1077,6 +1100,7 @@ mod tests {
         check::<TerminalCursorStyle>();
         check::<FileIconStyle>();
         check::<SftpPaneLayout>();
+        check::<ProxyMode>();
         assert_eq!(Appearance::from_key("sepia"), None);
     }
 

@@ -46,6 +46,8 @@ pub use clock::{Stamp, Version};
 pub use env::{Env, FixedEnv, SystemEnv};
 pub use error::{CertificateProblem, StoreError, SyncError, Warning};
 pub use id::{DeviceId, Kind, RecordKey};
+/// What [`WebDavStore::with_client`] and [`S3Store::with_client`] take.
+pub use reqwest::blocking::ClientBuilder;
 pub use round::{
     Change, JoinMode, LocalRecord, LocalSnapshot, Pulled, Pushed, RemoteDevice, RoundOptions,
     RoundReport, Unchanged, pull, push,

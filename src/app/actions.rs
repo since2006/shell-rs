@@ -21,6 +21,7 @@ use crate::{
     },
     kubernetes::KubernetesCommand,
     monitor::MonitorDetail,
+    network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
     settings::{AssistantApproval, AssistantRunIn},
@@ -151,6 +152,8 @@ gpui_kit::actions!(
         /// Read the GPUs and NPUs of the SSH terminal's host again, and go
         /// on reading them after a failure stopped it.
         RefreshGpu,
+        /// 应用 › 网络: open 代理服务器.
+        EditProxyServer,
         /// AI 助手: open 新建模型服务.
         NewAiProvider,
         /// AI 助手: open 设置 › AI 助手, where it is set up and turned on.
@@ -356,6 +359,9 @@ id_actions! {
     SetDefaultAiModel(AiModelChoice);
     /// Use a model in the conversation in front.
     UseAiModel(AiModelChoice);
+    /// 应用 › 网络 › 代理; 手动设置 asks for the server first when there is
+    /// none.
+    SetProxyMode(ProxyMode);
     /// 批准方式 in the settings; asks first before full access.
     SetAssistantApproval(AssistantApproval);
     /// 批准方式 of the conversation in front; asks first before full access.

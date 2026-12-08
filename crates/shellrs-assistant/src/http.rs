@@ -85,7 +85,13 @@ const READ_TIMEOUT: Duration = Duration::from_secs(120);
 impl ReqwestTransport {
     /// With the app's `User-Agent`, which this crate never builds.
     pub fn new(user_agent: &str) -> Result<Self, String> {
-        reqwest::Client::builder()
+        Self::with_client(user_agent, reqwest::Client::builder())
+    }
+
+    /// The same with requests going out as `client` says: an app's own
+    /// proxy.
+    pub fn with_client(user_agent: &str, client: reqwest::ClientBuilder) -> Result<Self, String> {
+        client
             .user_agent(user_agent)
             .connect_timeout(CONNECT_TIMEOUT)
             .read_timeout(READ_TIMEOUT)

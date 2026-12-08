@@ -29,7 +29,7 @@ pub mod verify;
 
 pub use build_info::Channel;
 pub use error::UpdateError;
-pub use feed::{HttpFeed, UpdateFeed};
+pub use feed::{HttpFeed, UpdateFeed, check_proxy};
 pub use install::{InstallKind, Installer, Launch, Relaunch, Staged, Unsupported};
 pub use manifest::{Manifest, Offer, Release};
 pub use status::{RestartImpact, Tone, UpdateBadge, UpdateStep, restart_note};

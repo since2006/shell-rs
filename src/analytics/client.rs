@@ -16,6 +16,7 @@ use super::model::{
     Counter, Delivery, Pace, Reporter, Signal, Snapshot, State, SystemProps, body, endpoint,
 };
 use super::system::SystemInfo;
+use crate::network::AppProxy;
 use crate::update::{Channel, build_info};
 
 /// Lets a development build report, to its debug view, to try it out.
@@ -35,20 +36,18 @@ pub struct HttpTransport {
     /// How long connecting may take, and the whole request.
     connect_timeout: Duration,
     timeout: Duration,
-    /// Whether to go through the system's proxy, as the update check does.
-    /// Only the loopback tests turn it off: a developer's proxy would
-    /// capture 127.0.0.1.
-    system_proxy: bool,
+    /// 应用 › 网络 › 代理, as the update check has it.
+    proxy: AppProxy,
 }
 
 impl HttpTransport {
-    pub fn new(endpoint: impl Into<String>, app_key: impl Into<String>) -> Self {
+    pub fn new(endpoint: impl Into<String>, app_key: impl Into<String>, proxy: AppProxy) -> Self {
         Self {
             endpoint: endpoint.into(),
             app_key: app_key.into(),
             connect_timeout: Duration::from_secs(5),
             timeout: Duration::from_secs(15),
-            system_proxy: true,
+            proxy,
         }
     }
 }
@@ -60,12 +59,12 @@ impl Transport for HttpTransport {
         let builder = Client::builder()
             .connect_timeout(self.connect_timeout)
             .timeout(self.timeout);
-        let builder = if self.system_proxy {
-            builder
-        } else {
-            builder.no_proxy()
-        };
-        let Ok(client) = builder.build() else {
+        let Some(client) = self
+            .proxy
+            .blocking(builder)
+            .ok()
+            .and_then(|builder| builder.build().ok())
+        else {
             return Delivery::Retry;
         };
         let response = client
@@ -109,14 +108,14 @@ impl AnalyticsServices {
     /// Production's, or `None` for a build that does not report: only
     /// release builds do, and a development build with
     /// `SHELLRS_ANALYTICS_DEBUG` set.
-    pub fn system() -> Option<Self> {
+    pub fn system(proxy: AppProxy) -> Option<Self> {
         let is_debug = Channel::of_this_build().is_none();
         if is_debug && std::env::var_os(DEBUG_ENV).is_none() {
             return None;
         }
         let endpoint = endpoint(APP_KEY)?;
         Some(Self {
-            transport: Arc::new(HttpTransport::new(endpoint, APP_KEY)),
+            transport: Arc::new(HttpTransport::new(endpoint, APP_KEY, proxy)),
             state_path: crate::app::analytics_path(),
             is_debug,
             detect: SystemInfo::detect,
@@ -281,7 +280,7 @@ mod tests {
                 app_key: "A-US-1".into(),
                 connect_timeout: Duration::from_millis(500),
                 timeout: Duration::from_millis(500),
-                system_proxy: false,
+                proxy: AppProxy::off(),
             }
         }
 

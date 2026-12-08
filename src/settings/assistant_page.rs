@@ -184,7 +184,7 @@ fn default_model_item(
 /// The button of a dropdown whose menu is our own (models grouped by service,
 /// a choice confirmed first), drawn like `SettingField::dropdown`'s: the
 /// caret, the menu opening to the left, and 「标题: 值」 for its name.
-fn dropdown_button(
+pub(super) fn dropdown_button(
     id: &'static str,
     title: SharedString,
     value: SharedString,

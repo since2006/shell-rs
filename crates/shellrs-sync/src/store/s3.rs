@@ -27,7 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use hmac::{Hmac, KeyInit as _, Mac as _};
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
-use reqwest::blocking::{Client, Response};
+use reqwest::blocking::{Client, ClientBuilder, Response};
 use reqwest::header::{CONTENT_LENGTH, DATE, ETAG, HeaderMap};
 use reqwest::{Method, StatusCode, Url};
 use sha2::{Digest as _, Sha256};
@@ -105,6 +105,24 @@ impl S3Store {
         secret_key: &str,
         user_agent: &str,
     ) -> Result<Self, StoreError> {
+        Self::with_client(
+            location,
+            access_key,
+            secret_key,
+            user_agent,
+            Client::builder(),
+        )
+    }
+
+    /// The same with requests going out as `client` says: an app's own
+    /// proxy.
+    pub fn with_client(
+        location: &S3Location,
+        access_key: &str,
+        secret_key: &str,
+        user_agent: &str,
+        client: ClientBuilder,
+    ) -> Result<Self, StoreError> {
         let endpoint = Url::parse(location.endpoint.trim())
             .map_err(|error| StoreError::Io(format!("not an address: {error}")))?;
         if !matches!(endpoint.scheme(), "http" | "https") || endpoint.host_str().is_none() {
@@ -127,7 +145,7 @@ impl S3Store {
         } else {
             format!("{prefix}/")
         };
-        let client = Client::builder()
+        let client = client
             .timeout(TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
             .user_agent(user_agent)

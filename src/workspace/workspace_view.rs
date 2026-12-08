@@ -222,6 +222,8 @@ pub struct Workspace {
     /// 同步. Without services in UI tests, so it never reaches a folder
     /// unless a test hands it a store.
     pub(super) sync: Entity<SyncService>,
+    /// 应用 › 网络. Without a keychain and a network in UI tests.
+    pub(super) network: super::network::NetworkServices,
     /// 匿名使用统计. Production only, like the CLI server: UI tests hand in
     /// one that only records.
     pub(super) analytics: Option<super::analytics::Reporting>,
@@ -358,20 +360,24 @@ impl Workspace {
         this.compose.update(cx, |pane, _| {
             pane.keep_history(crate::app::compose_history_path())
         });
+        let network =
+            super::network::NetworkServices::system(this.settings.read(cx).settings().network);
+        let proxy = network.proxy.clone();
+        this.set_network_services(network);
         let bundle = cx.app_path().ok();
         this.updater.update(cx, |updater, cx| {
-            updater.set_services(UpdateServices::system(bundle), cx);
+            updater.set_services(UpdateServices::system(bundle, proxy.clone()), cx);
             updater.start(cx);
         });
         this.sync.update(cx, |sync, cx| {
-            sync.set_services(crate::sync::system_services(), cx)
+            sync.set_services(crate::sync::system_services(proxy.clone()), cx)
         });
-        this.set_promotion_services(PromotionServices::system(), cx);
+        this.set_promotion_services(PromotionServices::system(proxy.clone()), cx);
         this.set_assistant_services(
-            crate::assistant::AssistantServices::system(&crate::app::data_dir()),
+            crate::assistant::AssistantServices::system(&crate::app::data_dir(), proxy.clone()),
             cx,
         );
-        if let Some(services) = AnalyticsServices::system() {
+        if let Some(services) = AnalyticsServices::system(proxy) {
             let enabled = this.settings.read(cx).settings().analytics.enabled;
             this.set_analytics(Analytics::start(services, enabled), window, cx);
             this.report_started(cx);
@@ -445,6 +451,8 @@ impl Workspace {
             updater.set_channel(update_settings.channel, cx);
             updater
         });
+        let network =
+            super::network::NetworkServices::offline(settings.read(cx).settings().network);
         let sync_location = settings.read(cx).settings().sync.location.clone();
         let sync = cx.new(|cx| {
             let mut sync = SyncService::new(store.clone(), cx);
@@ -551,6 +559,7 @@ impl Workspace {
                     this.store.read(cx).forget_kept_outputs();
                 }
                 this.sync_cli_server(cx);
+                this.sync_network(cx);
                 this.sync_updater(cx);
                 this.follow_sync_settings(cx);
                 this.sync_analytics(window, cx);
@@ -788,6 +797,7 @@ impl Workspace {
             promotions,
             sync,
             analytics: None,
+            network,
             local_terminal_provider,
             host_terminals,
             sftp_provider,
@@ -3444,6 +3454,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_delete_group))
             .on_action(cx.listener(Self::on_connect_host))
             .on_action(cx.listener(Self::on_duplicate_terminal))
+            .on_action(cx.listener(Self::on_set_proxy_mode))
+            .on_action(cx.listener(Self::on_edit_proxy_server))
             .on_action(cx.listener(Self::on_connect_group))
             .on_action(cx.listener(Self::on_connect_hosts))
             .on_action(cx.listener(Self::on_copy_host_addresses))

@@ -21,6 +21,7 @@ mod front;
 mod imports;
 mod legacy;
 mod links;
+mod network;
 mod notices;
 mod projects;
 mod promotions;
@@ -45,6 +46,7 @@ mod workspace_view;
 mod zmodem;
 
 pub use links::open_link_once_open;
+pub use network::NetworkServices;
 pub use tool_sidebar::ToolTerminal;
 pub use window_state::{WindowState, keep_window_place};
 pub use workspace_view::{Workspace, notify_once_open, window_options};

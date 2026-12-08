@@ -25,6 +25,7 @@ use super::install::{Installer, Launch, Relaunch, Staged, Unsupported, system_in
 use super::manifest::{Offer, Release};
 use super::verify::{Opened, TrustedKeys, open_envelope, verify_file};
 use crate::i18n::t;
+use crate::network::AppProxy;
 
 /// The first look, a while after start so it does not compete with the
 /// window coming up.
@@ -59,10 +60,10 @@ pub struct UpdateServices {
 
 impl UpdateServices {
     /// `bundle` is `cx.app_path()`, which on macOS is the app bundle.
-    pub fn system(bundle: Option<PathBuf>) -> Self {
+    pub fn system(bundle: Option<PathBuf>, proxy: AppProxy) -> Self {
         let folder = crate::app::updates_dir();
         Self {
-            feed: Arc::new(HttpFeed::system()),
+            feed: Arc::new(HttpFeed::system(proxy)),
             installer: system_installer(bundle),
             keys: TrustedKeys::builtin(),
             release_build: Channel::of_this_build().is_some(),

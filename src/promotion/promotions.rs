@@ -20,6 +20,7 @@ use super::model::{Document, image_format, parse};
 use super::source::{Answer, HttpSource, PromotionSource};
 use super::{PROMOTIONS_URL, URL_ENV};
 use crate::app::CatalogIcon;
+use crate::network::AppProxy;
 
 /// The largest document believed to be one.
 const DOCUMENT_LIMIT: u64 = 64 * 1024;
@@ -46,13 +47,13 @@ impl PromotionServices {
     /// choice). A debug build reads what `SHELLRS_PROMOTIONS_URL` names
     /// instead when it is set (the site's `npm run dev`, or a preview); a
     /// release build cannot be pointed elsewhere.
-    pub fn system() -> Option<Self> {
+    pub fn system(proxy: AppProxy) -> Option<Self> {
         let address = cfg!(debug_assertions)
             .then(|| std::env::var(URL_ENV).ok())
             .flatten()
             .unwrap_or_else(|| PROMOTIONS_URL.to_string());
         Some(Self {
-            source: Arc::new(HttpSource),
+            source: Arc::new(HttpSource(proxy)),
             document: Url::parse(&address).ok()?,
         })
     }

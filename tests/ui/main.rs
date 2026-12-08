@@ -28,6 +28,7 @@ mod kubernetes;
 mod local_folders;
 mod monitor;
 mod netstat;
+mod network;
 mod open_with;
 mod processes;
 mod projects;

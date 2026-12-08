@@ -44,6 +44,7 @@ ShellRS（crate 与二进制都叫 `shellrs`）是 Xshell / WinSCP 式的 SSH �
 - **在线升级**：后台检查并下载，校验完才在标题栏亮按钮；对话框只有「查看更新内容」（打开官网更新日志）和「重启并安装」；不点也在退出时装好。检查只发 User-Agent。
 - **撰写窗格**：中间区底部一个（Xshell 式），发给在前的终端（本地远程都算，同右侧栏），Enter 发送、Shift+Enter 换行；快捷键和终端右键菜单开关，开没开记在设置里。
 - **命令广播**：标签图标前出现复选框，勾满两个自动排成分屏，撰写窗格改为发给全部（广播时它就是命令栏）；命令原样发出、不先清行；同步按键默认关。
+- **应用代理**（issue #204，用户定的）：「设置 › 应用 › 网络 › 代理」，跟随系统（默认）/ 不使用代理 / 手动设置（HTTP、SOCKS5，可带用户名密码），管 ShellRS 自己的全部 HTTP 请求（更新、WebDAV 和 S3 同步、AI 助手、统计、开始页推荐），不管主机连接，不同步。都经 `network/` 的 `AppProxy` 建客户端，新加的 HTTP 请求也要走它；「跟随系统」就是 reqwest 默认的（PAC、要认证的代理、Linux 桌面的设置跟随不了，macOS 的「忽略这些主机」不读）。手动时本机和局域网地址直连（`is_local`，不查 DNS），SOCKS5 用 `socks5h` 由代理解析；没有服务器时选「手动设置」先弹对话框，保存才切换。密码在钥匙串单独的账户 `app-proxy`，用到才读、读一次；「测试」经代理读更新清单并验签名。第一版不做 PAC 和自定义直连名单；手机端没有。
 - **便携版**：Windows 一个 zip、Linux 每个架构一个 tar.gz（issue #195，用户定的：给运行不了 AppImage 的麒麟、统信等，`ShellRS` 文件夹里是 `shellrs` 和空的 `data`），既是首次下载也是升级包；程序旁有 `data` 才算便携版。密码仍进系统钥匙串（凭据管理器 / Secret Service）、和安装版（AppImage）共用（用户定的）。
 - **软件渲染**：CPU 渲染时终端少画几帧、光标不闪、关动画。
 - **匿名使用统计**（Aptabase）：默认开、可关；只发版本、系统、设置快照和功能次数，不发内容和任何标识。不用定时器（用户明确不要），只有发布构建发。
@@ -110,7 +111,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - `connection.rs`：测试连接（问答类型在核心，这里按原来的名字重新导出）。`ssh/`：重新导出核心，加上应用自己的：错误和问答的文案（`describe.rs`）、远程终端传输、测试连接的实现。`telnet/`、`serial/`：各自的终端传输。
 - `terminal/`：本地 PTY、驱动 `alacritty_terminal` 的引擎、`TerminalView`、关键字高亮、目录报告、ZMODEM、`exec --terminal`、录制。
 - `sftp/`：重新导出核心的传输引擎（批次、并行、断点续传、重连），加上本机侧（目录、废纸篓）、引擎事件的文案和接到 SSH 的胶水。`explorer/`：SFTP 标签和右侧栏「文件」的界面、查找文件、预览。`editor/`：编辑器标签。
-- `forward/`：端口转发的运行和界面。`credential/`：凭据界面。`project/`：「项目」的树和对话框（模型在主机核心，打开、保存和恢复终端在 `workspace/projects.rs`）。
+- `network/`：ShellRS 自己的网络请求走的代理（「应用 › 网络」）。`forward/`：端口转发的运行和界面。`credential/`：凭据界面。`project/`：「项目」的树和对话框（模型在主机核心，打开、保存和恢复终端在 `workspace/projects.rs`）。
 - `monitor/`、`gpu/`、`netstat/`、`processes/`、`services/`、`docker/`、`kubernetes/`、`tmux/`、`history/`、`snippets/`：右侧栏工具，各自是「命令 + 纯解析模型 + 面板」。
 - `secrets/`：系统钥匙串（`KeychainSecretStore`），接口和其余实现在主机核心。`settings/`：设置与设置页（「云同步」页在 `sync_page.rs`）。`cli/`：外部 CLI。`update/`：在线升级。`promotion/`：开始页底部的官网推荐。`analytics/`：匿名统计。
 - `sync/`：重新导出主机核心的同步，加上应用自己的：`SyncService`（什么时候同步，以及创建、加入、改密码、移除设备、关闭这些任务）、对话框和错误的文案（`describe.rs`）；一轮怎么走在核心的 `sync/round.rs`，导出、应用记录在核心的 `data/sync.rs`，处理器在 `workspace/sync.rs`。
@@ -126,7 +127,7 @@ Cargo workspace，`cargo` 命令默认覆盖除手机端外的五个包：
 - **登录快照在 UI 线程解析**：工作线程拿到的是查好凭据和跳板的 `HostLogin`，不读 store。
 - **对外只给 `PublicId`**，不给内部 id。
 - **改表**：升 `SCHEMA_VERSION`、加一步迁移和「旧库升级后与新库比对」的测试；表都是 `STRICT`；库只往前升，迁移前先备份。推到 main 的迁移步骤就当已发布、不再改（开发版的库已经跑过它），没发版也一样，再加列另起一步。
-- **发布后不能改的标识**：更新清单地址和平台 key、开始页推荐的清单地址和字段名、统计计数的键和安装类型、凭据的 `keychain_id`、同步密钥和同步位置登录密钥（WebDAV 密码、S3 Secret Key）的钥匙串账户 `sync:keyring`、`sync:login`、`Shortcut` 的 `id`、`ToolKind::key`（含 `assistant`）、主题 key、界面语言的设置值（`system` / `zh-CN` / `en` / `ja`）、AI 助手模型服务的钥匙串账户 `ai_key:`、Telnet 登录规则密码的钥匙串账户 `login_rule:`、主机「退格键发送」存的值（`delete` / `control-h`）、主机「编码格式」存的值（`utf-8` / `gbk` / `big5` / `shift_jis` / `euc-jp`）、批准方式和执行方式的设置值（`ask` / `approve_for_me` / `full_access`、`background` / `terminal`）、模型服务的接口类型（`anthropic`、`openai`、`openai_responses`）、`panel_name()`、目录跟随的标记文本、导出 SSH 配置里分组注释的写法（`# ShellRS group:`）；同步的一切（`crates/shellrs-sync/FORMAT.md`：远程目录和文件名、`SRSY` 信封、`vault.json` 字段、记录的 kind 和字段名、配置码的 `shellrs-sync:` 前缀和 `SRSC` 信封及其载荷的字段名）。
+- **发布后不能改的标识**：更新清单地址和平台 key、开始页推荐的清单地址和字段名、统计计数的键和安装类型、凭据的 `keychain_id`、同步密钥和同步位置登录密钥（WebDAV 密码、S3 Secret Key）的钥匙串账户 `sync:keyring`、`sync:login`、`Shortcut` 的 `id`、`ToolKind::key`（含 `assistant`）、主题 key、界面语言的设置值（`system` / `zh-CN` / `en` / `ja`）、AI 助手模型服务的钥匙串账户 `ai_key:`、应用代理密码的钥匙串账户 `app-proxy`、Telnet 登录规则密码的钥匙串账户 `login_rule:`、主机「退格键发送」存的值（`delete` / `control-h`）、主机「编码格式」存的值（`utf-8` / `gbk` / `big5` / `shift_jis` / `euc-jp`）、批准方式和执行方式的设置值（`ask` / `approve_for_me` / `full_access`、`background` / `terminal`）、模型服务的接口类型（`anthropic`、`openai`、`openai_responses`）、`panel_name()`、目录跟随的标记文本、导出 SSH 配置里分组注释的写法（`# ShellRS group:`）；同步的一切（`crates/shellrs-sync/FORMAT.md`：远程目录和文件名、`SRSY` 信封、`vault.json` 字段、记录的 kind 和字段名、配置码的 `shellrs-sync:` 前缀和 `SRSC` 信封及其载荷的字段名）。
 - **一个数据目录只跑一个 ShellRS**：启动时先连外部 CLI 的套接字，连得上就交给已在运行的那个。CLI 协议只加变体，不升版本。
 
 ### 多语言

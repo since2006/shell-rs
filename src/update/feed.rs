@@ -17,7 +17,9 @@ use reqwest::header::{CONTENT_RANGE, RANGE};
 use super::build_info::{self, Channel};
 use super::error::UpdateError;
 use super::platform;
+use super::verify::{TrustedKeys, open_envelope};
 use crate::i18n::t;
+use crate::network::AppProxy;
 
 /// Where manifests and packages come from.
 pub trait UpdateFeed: Send + Sync {
@@ -55,27 +57,29 @@ pub struct HttpFeed {
     /// How long a connection may stay silent, while connecting, waiting for
     /// an answer or in the middle of a download.
     patience: Duration,
-    /// Whether to go through the system's proxy. Only the loopback tests turn
-    /// it off: a developer's proxy would capture 127.0.0.1.
-    system_proxy: bool,
+    /// 应用 › 网络 › 代理.
+    proxy: AppProxy,
 }
 
 impl HttpFeed {
     /// The feed release builds use. A debug build can be pointed at a local
     /// server with `SHELLRS_UPDATE_URL`; a release build cannot, so nothing
     /// in the environment decides where ShellRS updates itself from.
-    pub fn system() -> Self {
+    pub fn system(proxy: AppProxy) -> Self {
         let override_url = cfg!(debug_assertions)
             .then(|| std::env::var("SHELLRS_UPDATE_URL").ok())
             .flatten();
-        Self::new(override_url.unwrap_or_else(|| build_info::MANIFEST_URL.to_string()))
+        Self::new(
+            override_url.unwrap_or_else(|| build_info::MANIFEST_URL.to_string()),
+            proxy,
+        )
     }
 
-    pub fn new(manifest_url: String) -> Self {
+    pub fn new(manifest_url: String, proxy: AppProxy) -> Self {
         Self {
             manifest_url,
             patience: Duration::from_secs(30),
-            system_proxy: true,
+            proxy,
         }
     }
 
@@ -89,12 +93,9 @@ impl HttpFeed {
             // Per read, in the blocking client: a download that stops
             // moving fails after this long, a slow one keeps going.
             .timeout(self.patience);
-        let builder = if self.system_proxy {
-            builder
-        } else {
-            builder.no_proxy()
-        };
-        builder
+        self.proxy
+            .blocking(builder)
+            .map_err(UpdateError::Network)?
             .build()
             .map_err(|error| UpdateError::Network(describe(&error)))
     }
@@ -166,6 +167,18 @@ impl HttpFeed {
         }
         Ok(())
     }
+}
+
+/// Whether `proxy` leads out: read the update manifest through it, the one
+/// request that needs no account, and check its signature, which a sign-in
+/// page answering in its place does not have. Blocks.
+pub fn check_proxy(proxy: AppProxy) -> Result<(), UpdateError> {
+    let feed = HttpFeed {
+        patience: Duration::from_secs(15),
+        ..HttpFeed::system(proxy)
+    };
+    let manifest = feed.fetch(Channel::Stable)?;
+    open_envelope(&manifest, Channel::Stable, &TrustedKeys::builtin()).map(|_| ())
 }
 
 impl UpdateFeed for HttpFeed {
@@ -348,7 +361,7 @@ pub(crate) mod tests {
             HttpFeed {
                 manifest_url: self.url("/{channel}.json"),
                 patience: Duration::from_millis(500),
-                system_proxy: false,
+                proxy: AppProxy::off(),
             }
         }
     }

@@ -1063,7 +1063,8 @@ fn sync_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     super::sync_page::sync_groups(&panel.sync, cx)
 }
 
-/// 应用 → 窗口: what the next launch restores of the main window.
+/// 应用: 窗口, what the next launch restores of the main window; 应用锁;
+/// and 网络.
 fn application_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     let store = &panel.store;
     let switch =
@@ -1126,7 +1127,11 @@ fn application_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
     } else {
         window_group
     };
-    vec![window_group, app_lock_group(&panel.store, cx)]
+    vec![
+        window_group,
+        app_lock_group(&panel.store, cx),
+        super::network_page::network_group(&panel.store, cx),
+    ]
 }
 
 /// 侧栏宽度: the widths the sidebars were dragged to, kept for the next
