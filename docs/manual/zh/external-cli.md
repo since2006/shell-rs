@@ -43,15 +43,17 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 运行 `cargo build --locked --bin shellrs-mcp` 编译服务。在 MCP 客户端中，将启动命令设为这个程序的绝对路径，参数设为 `["--bastion", "<已保存的堡垒机主机 ID>"]`。服务使用标准输入输出，读取桌面端的同一份 ShellRS 配置。在「设置 → MCP」打开「允许 MCP 工具调用」后，可以关闭桌面端。MCP 默认关闭。关闭后，所有客户端的下一次工具调用都会被拒绝。若设置了应用密码，后台服务遵守锁定时的 CLI 访问设置。SSH 核心可使用已保存的密码、密钥和已配置的动态口令；主机密钥未经信任、发生变化或需要人工认证时，请求会结束。
 
-`list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。`inspect_asset` 接受一个明确的 IP，检查项可选 `identity`（机器名和登录用户）或 `disk`（磁盘用量）。每次检查使用独立连接，先核对目标 Linux 机器报告的 IP，再返回检查结果。查不到、匹配多台、提示符无法识别或 IP 不符时结束检查。当前支持英文、简体中文经典菜单，以及目标 Linux 机器上的 POSIX shell。后台只读打开主机数据库。
+`list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。 `inspect_asset` — 传入目标 IP 和一条只读命令。MCP 在授权资产中精确选机，登录后核对目标 IP，再执行命令。
 
-`k8s_nodes` 在核对目标 IP 后运行固定的只读命令 `kubectl get nodes --request-timeout=10s`，使用目标机器当前的 Kubernetes 上下文，并遵守 MCP 命令规则。
+`{"ip":"192.0.2.100","command":"kubectl get nodes"}`
+
+`hostname [-I]`, `whoami`, `id [-un]`, `uptime`, `df [-h|-Pk]`, `kubectl get nodes|namespaces [NAME]`, `kubectl get pods|services|deployments [NAME] [-n NAMESPACE]`.
 
 启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由已启用外部 CLI 的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
 
 在「设置 → MCP」编辑命令白名单和黑名单，然后点击「保存规则」。每行一个区分大小写的模式，`*` 匹配任意多个字符，`?` 匹配单个字符。规则匹配整个工具名或内置命令。黑名单优先；例如 `df*` 阻止磁盘巡检，`create_host` 阻止创建主机。白名单非空时须允许工具名或全部相关命令。身份巡检使用 `hostname -I`、`hostname` 和 `id -un`；磁盘巡检使用 `hostname -I` 和 `df -Pk`。
 
-在同一页点击「查询」查看本版本开始记录的工具调用。可按工具、计划执行的命令、IP 或堡垒机 ID 搜索，点击「更早的记录」翻页。记录保存于本机，不包含密码或终端输出。当前 MCP 未提供 FTP 或 SFTP 目录查询、上传和下载。
+在同一页点击「查询」查看本版本开始记录的工具调用。可按工具、计划执行的命令、IP 或堡垒机 ID 搜索，点击「更早的记录」翻页。本机历史记录保存命令、状态、退出码和前 4096 个字符的输出。当前 MCP 未提供 FTP 或 SFTP 目录查询、上传和下载。
 
 Windows 默认在启用 MCP 后关闭主窗口时询问是否转入托盘。可在「设置 → 应用 → 窗口」调整。若已选择始终关闭到托盘，该选择优先。
 

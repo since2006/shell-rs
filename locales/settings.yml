@@ -72,6 +72,10 @@ settings.mcp.rules:
   zh-CN: "命令规则与调用历史"
   en: "Command rules and history"
   ja: "コマンドのルールと呼び出し履歴"
+settings.mcp.exit_code:
+  zh-CN: "退出码"
+  en: "Exit code"
+  ja: "終了コード"
 settings.mcp.rules_help:
   zh-CN: "每行一条规则，区分大小写。* 匹配任意长度，? 匹配单个字符。黑名单优先。白名单留空允许所有内置操作；填写后须匹配工具名或该操作的每条命令。"
   en: "Enter one case-sensitive pattern per line. * matches any sequence and ? one character. Deny rules win. An empty allowlist permits all built-in operations. Otherwise allow the tool name or each of its commands."

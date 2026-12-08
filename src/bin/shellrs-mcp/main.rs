@@ -1,5 +1,6 @@
 mod bastion;
 mod menu;
+mod read_only;
 mod rpc;
 
 use std::io::{self, BufRead, Write};
@@ -38,16 +39,35 @@ fn main() -> anyhow::Result<()> {
         }
         anyhow::ensure!(size <= 65_536, "MCP request exceeds 64 KiB");
         if let Some(reply) = server.handle(&line, |call| {
-            use shellrs::mcp_access::{Attempt, authorize, history_path};
-            let (tool, target, commands): (_, _, &[&str]) = match &call {
-                rpc::Call::Bastion(rpc::BastionTask::List) => ("list_assets", String::new(), &[]),
-                rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) => ("inspect_asset", r.ip.to_string(), r.check.commands()),
-                rpc::Call::Create(host) => ("create_host", host.ip.to_string(), &[]),
+            use shellrs::mcp_access::{Attempt, authorize, check_denied, history_path};
+            let mut query = None;
+            let (tool, target, commands): (_, _, Vec<&str>) = match &call {
+                rpc::Call::Bastion(rpc::BastionTask::List) => {
+                    ("list_assets", String::new(), vec![])
+                }
+                rpc::Call::Bastion(rpc::BastionTask::Inspect(r)) => {
+                    let commands = match &r.action {
+                        rpc::Action::Command(cmd) => {
+                            query = Some(cmd);
+                            vec![cmd.audit_text()]
+                        }
+                        rpc::Action::Legacy(check) => check.commands().to_vec(),
+                    };
+                    ("inspect_asset", r.ip.to_string(), commands)
+                }
+                rpc::Call::Create(host) => ("create_host", host.ip.to_string(), vec![]),
             };
             let path = shellrs::app::settings_path()?;
-            let attempt = Attempt::start(&history_path(), &args.bastion, &target, tool, commands)?;
-            let access = check_access(&path, shellrs::app_lock::headless_lock_enabled)
-                .and_then(|s| authorize(&s, tool, commands));
+            let attempt = Attempt::start(&history_path(), &args.bastion, &target, tool, &commands)?;
+            let access =
+                check_access(&path, shellrs::app_lock::headless_lock_enabled).and_then(|s| {
+                    authorize(&s, tool, &commands)?;
+                    if let Some(cmd) = query {
+                        cmd.executable()?;
+                        check_denied(&s, &[rpc::VERIFY_ADDRESS])?;
+                    }
+                    Ok(())
+                });
             if let Err(error) = access {
                 attempt.finish("blocked")?;
                 return Err(error);
@@ -56,8 +76,16 @@ fn main() -> anyhow::Result<()> {
                 rpc::Call::Bastion(task) => runtime.block_on(bastion::inspect(&args.bastion, task)),
                 rpc::Call::Create(host) => create_host(host),
             };
-            attempt.finish(if result.is_ok() { "success" } else { "failed" })
-                .map_err(|e| anyhow::anyhow!("Operation finished (success: {}), but its history could not be updated: {e}",result.is_ok()))?;
+            let saved = match &result {
+                Ok(v) => match (v["exit_code"].as_i64(), v["output"].as_str()) {
+                    (Some(code), Some(output)) => attempt.finish_command(code, output),
+                    _ => attempt.finish("success"),
+                },
+                Err(_) => attempt.finish("failed"),
+            };
+            saved.map_err(|e| {
+                anyhow::anyhow!("Operation finished, but its history could not be updated: {e}")
+            })?;
             result
         }) {
             serde_json::to_writer(&mut output, &reply)?;

@@ -160,6 +160,11 @@ impl Render for McpPage {
                     .gap_1()
                     .child(format!("{}   {}   {}", r.time, r.tool, status))
                     .child(format!("{}   {}   {}", r.bastion, r.target, r.commands))
+                    .children(
+                        r.exit_code
+                            .map(|code| format!("{} {code}", t!("settings.mcp.exit_code"))),
+                    )
+                    .children(r.output.clone())
                     .text_sm(),
             );
         }

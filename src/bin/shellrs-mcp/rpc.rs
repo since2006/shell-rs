@@ -16,9 +16,34 @@ pub enum Check {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct InspectionArgs {
+    ip: IpAddr,
+    command: Option<String>,
+    check: Option<Check>,
+}
+
 pub struct Inspection {
     pub ip: IpAddr,
-    pub check: Check,
+    pub action: Action,
+}
+
+pub enum Action {
+    Command(super::read_only::Command),
+    Legacy(Check),
+}
+
+impl InspectionArgs {
+    fn into_inspection(self) -> Option<Inspection> {
+        let action = match (self.command, self.check) {
+            (Some(text), None) => Action::Command(super::read_only::Command::parse(&text)),
+            (None, Some(check)) => Action::Legacy(check),
+            _ => return None,
+        };
+        Some(Inspection {
+            ip: self.ip,
+            action,
+        })
+    }
 }
 
 pub const VERIFY_ADDRESS: &str = "hostname -I";
@@ -111,8 +136,8 @@ impl Server {
                     json!(
                 {"name":"list_assets","description":"List authorized assets on this bastion. IDs are local to their page. Returns complete=false when the menu does not report pagination.",
                  "inputSchema":{"type":"object","properties":{},"additionalProperties":false}}),
-                    json!({"name":"inspect_asset","description":"Check identity, disk usage, or Kubernetes node status on one Linux asset by its exact IP through the configured bastion.",
-                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"check":{"enum":["identity","disk","k8s_nodes"],"type":"string"}},"required":["ip","check"],"additionalProperties":false}}),
+                    json!({"name":"inspect_asset","description":"Run one read-only query on an exact IP through the bastion: hostname, whoami, uptime, id, df, or kubectl get nodes/namespaces/pods/services/deployments. No shell scripts.",
+                 "inputSchema":{"type":"object","properties":{"ip":{"type":"string"},"command":{"type":"string","minLength":1,"maxLength":512}},"required":["ip","command"],"additionalProperties":false}}),
                 ];
                 if self.allow_create {
                     tools.push(json!({"name":"create_host","description":"Save a new SSH host using the running desktop app. No passwords or credentials are accepted.",
@@ -132,13 +157,16 @@ impl Server {
                         Call::Bastion(BastionTask::List)
                     }
                     Some("inspect_asset") => {
-                        match serde_json::from_value(params["arguments"].clone()) {
-                            Ok(args) => Call::Bastion(BastionTask::Inspect(args)),
-                            Err(_) => {
+                        match serde_json::from_value::<InspectionArgs>(params["arguments"].clone())
+                            .ok()
+                            .and_then(InspectionArgs::into_inspection)
+                        {
+                            Some(args) => Call::Bastion(BastionTask::Inspect(args)),
+                            None => {
                                 return Some(error(
                                     id,
                                     -32602,
-                                    "Expected an IP address and one of: identity, disk, k8s_nodes",
+                                    "Expected an IP address and one command string",
                                 ));
                             }
                         }
@@ -162,7 +190,12 @@ impl Server {
                     _ => return Some(error(id, -32602, "Unknown tool or invalid arguments")),
                 };
                 let (failed, text) = match run(call) {
-                    Ok(value) => (false, value.to_string()),
+                    Ok(value) => (
+                        value["exit_code"]
+                            .as_i64()
+                            .is_some_and(|status| status != 0),
+                        value.to_string(),
+                    ),
                     Err(err) => (true, err.to_string()),
                 };
                 json!({"content":[{"type":"text","text":text}],"isError":failed})

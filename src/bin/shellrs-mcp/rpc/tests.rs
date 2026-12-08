@@ -33,6 +33,10 @@ fn requires_handshake_and_checks_arguments_before_login() {
     );
     let tools = request(&mut server, "tools/list", json!({}));
     assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        tools["result"]["tools"][1]["inputSchema"]["required"],
+        json!(["ip", "command"])
+    );
     for args in [
         json!({"ip":"192.0.2.1; echo test","check":"disk"}),
         json!({"ip":"192.0.2.1","check":"something_else"}),
@@ -62,7 +66,7 @@ fn passes_a_typed_target_and_preserves_tool_failures() {
             let Call::Bastion(BastionTask::Inspect(request)) = call else {
                 panic!("wrong tool")
             };
-            assert!(matches!(request.check, Check::Disk));
+            assert!(matches!(request.action, Action::Legacy(Check::Disk)));
             assert_eq!(request.ip.to_string(), "192.0.2.1");
             anyhow::bail!("asset not visible")
         })
