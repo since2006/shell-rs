@@ -41,11 +41,11 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 ## 后台通过 JumpServer 巡检
 
-运行 `cargo build --locked --bin shellrs-mcp` 编译服务。在 MCP 客户端中，将启动命令设为这个程序的绝对路径，参数设为 `["--bastion", "<已保存的堡垒机主机 ID>"]`。服务使用标准输入输出，读取桌面端的同一份 ShellRS 配置。在 ShellRS 中启用外部 CLI 后，可以关闭桌面端。若设置了应用密码，后台服务遵守锁定时的 CLI 访问设置。SSH 核心可使用已保存的密码、密钥和已配置的动态口令；主机密钥未经信任、发生变化或需要人工认证时，请求会结束。
+运行 `cargo build --locked --bin shellrs-mcp` 编译服务。在 MCP 客户端中，将启动命令设为这个程序的绝对路径，参数设为 `["--bastion", "<已保存的堡垒机主机 ID>"]`。服务使用标准输入输出，读取桌面端的同一份 ShellRS 配置。在「设置 → MCP」打开「允许 MCP 工具调用」后，可以关闭桌面端。MCP 默认关闭。关闭后，所有客户端的下一次工具调用都会被拒绝。若设置了应用密码，后台服务遵守锁定时的 CLI 访问设置。SSH 核心可使用已保存的密码、密钥和已配置的动态口令；主机密钥未经信任、发生变化或需要人工认证时，请求会结束。
 
 `list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。`inspect_asset` 接受一个明确的 IP，检查项可选 `identity`（机器名和登录用户）或 `disk`（磁盘用量）。每次检查使用独立连接，先核对目标 Linux 机器报告的 IP，再返回检查结果。查不到、匹配多台、提示符无法识别或 IP 不符时结束检查。当前支持英文、简体中文经典菜单，以及目标 Linux 机器上的 POSIX shell。后台只读打开主机数据库。
 
-启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由正在运行的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
+启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由已启用外部 CLI 的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
 
 ## 执行命令
 

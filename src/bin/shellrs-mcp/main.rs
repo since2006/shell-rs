@@ -37,15 +37,42 @@ fn main() -> anyhow::Result<()> {
             break;
         }
         anyhow::ensure!(size <= 65_536, "MCP request exceeds 64 KiB");
-        if let Some(reply) = server.handle(&line, |call| match call {
-            rpc::Call::Bastion(task) => runtime.block_on(bastion::inspect(&args.bastion, task)),
-            rpc::Call::Create(host) => create_host(host),
+        if let Some(reply) = server.handle(&line, |call| {
+            check_access(
+                &shellrs::app::settings_path()?,
+                shellrs::app_lock::headless_lock_enabled,
+            )?;
+            match call {
+                rpc::Call::Bastion(task) => runtime.block_on(bastion::inspect(&args.bastion, task)),
+                rpc::Call::Create(host) => create_host(host),
+            }
         }) {
             serde_json::to_writer(&mut output, &reply)?;
             writeln!(output)?;
             output.flush()?;
         }
     }
+    Ok(())
+}
+
+fn check_access(
+    path: &std::path::Path,
+    lock_enabled: impl FnOnce() -> anyhow::Result<bool>,
+) -> anyhow::Result<()> {
+    use shellrs::settings::AppSettings;
+    let settings: AppSettings = match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)?,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => AppSettings::default(),
+        Err(err) => return Err(err.into()),
+    };
+    anyhow::ensure!(
+        settings.mcp_enabled,
+        "Enable MCP tool calls in ShellRS Settings > MCP"
+    );
+    anyhow::ensure!(
+        !lock_enabled()? || settings.app_lock_allow_cli,
+        "The ShellRS application lock restricts external access"
+    );
     Ok(())
 }
 
@@ -77,4 +104,28 @@ fn create_host(host: rpc::NewHost) -> anyhow::Result<serde_json::Value> {
     Ok(
         serde_json::json!({"id":saved["id"],"name":saved["name"],"host":saved["host"],"port":saved["port"]}),
     )
+}
+
+#[cfg(test)]
+mod access_tests {
+    use super::check_access;
+    use std::fs;
+
+    #[test]
+    fn mcp_permission_is_read_for_each_operation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        assert!(check_access(&path, || panic!("disabled")).is_err());
+        fs::write(&path, r#"{"external_cli":{"enabled":true}}"#).unwrap();
+        assert!(check_access(&path, || panic!("legacy CLI setting")).is_err());
+        fs::write(&path, r#"{"mcp_enabled":true}"#).unwrap();
+        assert!(check_access(&path, || Ok(false)).is_ok());
+        assert!(check_access(&path, || Ok(true)).is_err());
+        fs::write(&path, r#"{"mcp_enabled":true,"app_lock_allow_cli":true}"#).unwrap();
+        assert!(check_access(&path, || Ok(true)).is_ok());
+        fs::write(&path, r#"{"mcp_enabled":false}"#).unwrap();
+        assert!(check_access(&path, || panic!("disabled again")).is_err());
+        fs::write(&path, "{").unwrap();
+        assert!(check_access(&path, || panic!("invalid settings")).is_err());
+    }
 }

@@ -300,7 +300,7 @@ struct Category {
 type CategoryGroups = fn(&SettingsPanel, &App) -> Vec<SettingGroup>;
 
 /// The categories, in the order the left column lists them.
-const CATEGORIES: [Category; 10] = [
+const CATEGORIES: [Category; 11] = [
     Category {
         title: "settings.category.appearance",
         icon: CatalogIcon::Palette,
@@ -350,6 +350,11 @@ const CATEGORIES: [Category; 10] = [
         title: "settings.category.about",
         icon: CatalogIcon::Info,
         groups: about_groups,
+    },
+    Category {
+        title: "settings.category.mcp",
+        icon: CatalogIcon::Plug,
+        groups: mcp_groups,
     },
 ];
 
@@ -1216,6 +1221,28 @@ fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
         );
     }
     SettingGroup::new().title(t!("app_lock.title")).items(items)
+}
+
+fn mcp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
+    let (reader, writer) = (panel.store.clone(), panel.store.clone());
+    vec![
+        SettingGroup::new()
+            .title(t!("settings.mcp.local"))
+            .description(t!("settings.mcp.transport"))
+            .items([SettingItem::new(
+                t!("settings.mcp.enabled"),
+                SettingField::switch(
+                    move |cx| reader.read(cx).settings().mcp_enabled,
+                    move |enabled, cx| {
+                        writer.update(cx, |store, cx| {
+                            store.update(|settings| settings.mcp_enabled = enabled, cx)
+                        });
+                    },
+                )
+                .default_value(false),
+            )
+            .description(t!("settings.mcp.enabled_description"))]),
+    ]
 }
 
 /// 外部 CLI: whether the `shellrs` command may use the saved hosts, the

@@ -64,6 +64,26 @@ settings.category.shortcuts:
   zh-CN: 键盘快捷键
   en: Keyboard shortcuts
   ja: キーボードショートカット
+settings.category.mcp:
+  zh-CN: MCP
+  en: MCP
+  ja: MCP
+settings.mcp.local:
+  zh-CN: 本地接入（stdio）
+  en: Local connection (stdio)
+  ja: ローカル接続（stdio）
+settings.mcp.transport:
+  zh-CN: 客户端使用 shellrs-mcp 启动服务。启动参数为 --bastion 和堡垒机的主机 ID。
+  en: Configure the client to start shellrs-mcp with --bastion followed by the saved bastion host ID.
+  ja: クライアントの起動コマンドを shellrs-mcp に設定し、引数に --bastion と保存済みの踏み台ホストの ID を指定します。
+settings.mcp.enabled:
+  zh-CN: 允许 MCP 工具调用
+  en: Allow MCP tool calls
+  ja: MCP ツールの呼び出しを許可
+settings.mcp.enabled_description:
+  zh-CN: 允许客户端列出资产并执行巡检。关闭后，已连接的客户端也无法发起新的操作。
+  en: Let clients list assets and run inspections. Turning this off also blocks new operations from connected clients.
+  ja: クライアントに資産の一覧取得と点検を許可します。オフにすると、接続済みのクライアントからの新しい操作も停止します。
 settings.category.external_cli:
   zh-CN: 外部 CLI
   en: External CLI

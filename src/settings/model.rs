@@ -59,6 +59,8 @@ pub struct AppSettings {
     /// 终端 → 本地终端.
     pub local_terminal: LocalTerminalSettings,
     pub external_cli: ExternalCliSettings,
+    /// Allow MCP tool calls. Older profiles start with access disabled.
+    pub mcp_enabled: bool,
     /// 同步.
     pub sync: SyncSettings,
     pub update: UpdateSettings,

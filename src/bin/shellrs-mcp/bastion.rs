@@ -3,7 +3,7 @@ use std::{net::IpAddr, sync::Arc, time::Duration};
 use anyhow::{Context as _, Result, bail, ensure};
 use russh::{Channel, ChannelMsg, client};
 use serde_json::{Value, json};
-use shellrs::{app, app_lock, secrets, settings::AppSettings};
+use shellrs::{app, secrets};
 use shellrs_hosts::{HostConnection, HostData, HostDatabase};
 use shellrs_ssh::{
     PtySize, SshConnectionConfig, SshConnector, SshPrompts, hang_up, open_shell, write_shell,
@@ -17,16 +17,6 @@ use super::{
 
 /// Each call opens its own PTY, so concurrent clients cannot change each other's target.
 pub async fn inspect(bastion: &str, call: BastionTask) -> Result<Value> {
-    let settings: AppSettings = serde_json::from_slice(&std::fs::read(app::settings_path()?)?)?;
-    ensure!(
-        settings.external_cli.enabled,
-        "Enable the external CLI in ShellRS first"
-    );
-    let protected = app_lock::headless_lock_enabled()?;
-    ensure!(
-        settings.is_external_cli_allowed(protected),
-        "The ShellRS application lock restricts external access"
-    );
     let db = HostDatabase::open_read_only(&app::database_path()?)?;
     let store = HostData::load(db)?.with_key_dir(app::keys_dir());
     let host = store
