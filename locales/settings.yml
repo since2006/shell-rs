@@ -275,6 +275,14 @@ settings.interaction.cursor_blinking:
   zh-CN: 光标闪烁
   en: Cursor blinking
   ja: カーソルの点滅
+settings.interaction.confirm_close:
+  zh-CN: 关闭标签前确认
+  en: Confirm before closing tabs
+  ja: タブを閉じる前に確認
+settings.interaction.confirm_close_description:
+  zh-CN: 关闭终端和 SFTP 标签前先确认。正在传输或有没保存的文件时总会询问。
+  en: Ask before closing terminal and SFTP tabs. Running transfers and unsaved files are always asked about.
+  ja: ターミナルと SFTP のタブを閉じる前に確認します。転送中のときや、保存していないファイルがあるときは常に確認します。
 settings.cursor_style.block:
   zh-CN: 方块
   en: Block

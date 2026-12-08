@@ -144,8 +144,8 @@ impl TerminalStatus {
     }
 }
 
-/// 终端 → 终端交互: mouse behavior and the default cursor. A
-/// global, set from the settings, because terminals do not depend on them.
+/// 终端 → 终端交互: mouse behavior, the default cursor, and whether closing
+/// a tab asks. A global, set from the settings, because terminals do not depend on them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
@@ -161,6 +161,10 @@ pub struct TerminalInteraction {
     pub cursor_style: TerminalCursorStyle,
     /// Blink by default, unless a program chooses otherwise.
     pub cursor_blinking: bool,
+    /// 关闭标签前确认 (issue #205): ask before closing a terminal or an SFTP
+    /// tab, which the workspace does. On unless turned off; a running
+    /// transfer and unsaved files are asked about either way.
+    pub confirm_close: bool,
 }
 
 impl Default for TerminalInteraction {
@@ -171,6 +175,7 @@ impl Default for TerminalInteraction {
             middle_click: ClickAction::Nothing,
             cursor_style: TerminalCursorStyle::default(),
             cursor_blinking: true,
+            confirm_close: true,
         }
     }
 }

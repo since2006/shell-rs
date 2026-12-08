@@ -414,6 +414,9 @@ id_actions! {
 
     /// Close one remote terminal connection and its tab.
     CloseTerminal(RemoteTerminalId);
+    /// Space in a remote terminal whose connection ended: close its tab,
+    /// which 关闭标签前确认 does not ask about.
+    CloseEndedTerminal(RemoteTerminalId);
     /// Reconnect one remote terminal using the host's latest settings.
     ReconnectTerminal(RemoteTerminalId);
     /// Disconnect one remote terminal, keeping its tab to reconnect from.

@@ -551,10 +551,12 @@ fn local_terminal_group(panel: &SettingsPanel) -> SettingGroup {
         ])
 }
 
-/// 终端 → 终端交互: mouse behavior and the default cursor.
+/// 终端 → 终端交互: mouse behavior, the default cursor, and whether closing
+/// a tab asks.
 fn interaction_group(store: &Entity<SettingsStore>) -> SettingGroup {
     let (reader, writer) = (store.clone(), store.clone());
     let (cursor_reader, cursor_writer) = (store.clone(), store.clone());
+    let (close_reader, close_writer) = (store.clone(), store.clone());
     SettingGroup::new()
         .title(t!("settings.interaction.title"))
         .items([
@@ -624,6 +626,28 @@ fn interaction_group(store: &Entity<SettingsStore>) -> SettingGroup {
                 )
                 .default_value(true),
             ),
+            SettingItem::new(
+                t!("settings.interaction.confirm_close"),
+                SettingField::switch(
+                    move |cx| {
+                        close_reader
+                            .read(cx)
+                            .settings()
+                            .terminal_interaction
+                            .confirm_close
+                    },
+                    move |on, cx| {
+                        close_writer.update(cx, |store, cx| {
+                            store.update(
+                                |settings| settings.terminal_interaction.confirm_close = on,
+                                cx,
+                            )
+                        });
+                    },
+                )
+                .default_value(true),
+            )
+            .description(t!("settings.interaction.confirm_close_description")),
         ])
 }
 

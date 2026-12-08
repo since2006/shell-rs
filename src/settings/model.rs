@@ -1464,6 +1464,10 @@ mod tests {
             TerminalCursorStyle::Block
         );
         assert!(settings.terminal_interaction.cursor_blinking);
+        assert!(
+            settings.terminal_interaction.confirm_close,
+            "asks unless turned off"
+        );
         let settings: AppSettings = serde_json::from_str(
             r#"{"terminal_interaction":{"cursor_style":"underline","cursor_blinking":false}}"#,
         )

@@ -126,10 +126,14 @@ pub fn init_app(cx: &mut TestAppContext) {
 }
 
 /// Settings kept in memory, in Chinese: by default the interface follows the
-/// system, and CI's is English.
+/// system, and CI's is English. 关闭标签前确认 is off, so a test closes a
+/// tab in one step; `closing.rs` turns it on.
 pub fn settings_store() -> SettingsStore {
     let mut store = SettingsStore::in_memory();
-    store.update_unnotified(|settings| settings.language = InterfaceLanguage::SimplifiedChinese);
+    store.update_unnotified(|settings| {
+        settings.language = InterfaceLanguage::SimplifiedChinese;
+        settings.terminal_interaction.confirm_close = false;
+    });
     store
 }
 

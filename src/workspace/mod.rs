@@ -7,6 +7,7 @@ mod app_lock;
 mod app_shell;
 mod assistant;
 mod cli_changes;
+mod closing;
 mod compose;
 mod compose_history;
 mod compose_pane;
