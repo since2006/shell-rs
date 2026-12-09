@@ -1,6 +1,6 @@
 use gpui_kit::component::ThemeMode;
 use gpui_kit::{SharedString, WindowAppearance};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub use crate::sync::SyncLocation;
 
@@ -322,24 +322,55 @@ impl Default for FileSidebarSettings {
 /// tool added later comes with its own default, and a key this version does
 /// not know (a newer one's tool) is kept for the version that does. A value
 /// that is not a yes or no is dropped on its own.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct SidebarTools(BTreeMap<String, bool>);
+///
+/// `order` is how the user lined the tools up by dragging them in 侧栏功能,
+/// first to last, kept only while it differs from `ToolKind::ALL`'s, so an
+/// unchanged page writes none and a file from before the feature reads the
+/// same as always.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SidebarTools {
+    tools: BTreeMap<String, bool>,
+    order: Vec<String>,
+}
+
+impl Serialize for SidebarTools {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let mut map = serializer
+            .serialize_map(Some(self.tools.len() + usize::from(!self.order.is_empty())))?;
+        for (key, shown) in &self.tools {
+            map.serialize_entry(key, shown)?;
+        }
+        if !self.order.is_empty() {
+            map.serialize_entry("order", &self.order)?;
+        }
+        map.end()
+    }
+}
 
 impl<'de> Deserialize<'de> for SidebarTools {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let values = BTreeMap::<String, serde_json::Value>::deserialize(deserializer)?;
-        Ok(Self(
-            values
-                .into_iter()
-                .filter_map(|(key, value)| Some((key, value.as_bool()?)))
-                .collect(),
-        ))
+        let mut this = Self::default();
+        for (key, value) in values {
+            if key == "order" {
+                this.order = value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|tool| tool.as_str().map(str::to_owned))
+                    .collect();
+            } else if let Some(shown) = value.as_bool() {
+                this.tools.insert(key, shown);
+            }
+        }
+        Ok(this)
     }
 }
 
 impl SidebarTools {
     pub fn shows(&self, tool: ToolKind) -> bool {
-        self.0
+        self.tools
             .get(tool.key())
             .copied()
             .unwrap_or(tool.shown_by_default())
@@ -348,24 +379,88 @@ impl SidebarTools {
     /// Offer `tool`, or not. Its default is stored as no change.
     pub fn set(&mut self, tool: ToolKind, shown: bool) {
         if shown == tool.shown_by_default() {
-            self.0.remove(tool.key());
+            self.tools.remove(tool.key());
         } else {
-            self.0.insert(tool.key().to_owned(), shown);
+            self.tools.insert(tool.key().to_owned(), shown);
         }
     }
 
-    /// Whether every tool this version knows has its default.
-    pub fn is_default(&self) -> bool {
-        ToolKind::ALL
-            .iter()
-            .all(|tool| self.shows(*tool) == tool.shown_by_default())
+    /// The tools in the order the right sidebar offers them, first to last:
+    /// the one the user dragged them into in 侧栏功能, or `ToolKind::ALL`'s
+    /// while they have not. A key the order names twice or never costs
+    /// nothing, and a tool it misses comes after the ones it names, in
+    /// `ToolKind::ALL`'s place, so one added later still shows up.
+    pub fn order(&self) -> Vec<ToolKind> {
+        let mut order = Vec::with_capacity(self.order.len());
+        for tool in self.order.iter().filter_map(|key| ToolKind::from_key(key)) {
+            if !order.contains(&tool) {
+                order.push(tool);
+            }
+        }
+        for tool in ToolKind::ALL {
+            if !order.contains(&tool) {
+                order.push(tool);
+            }
+        }
+        order
     }
 
-    /// Every tool this version knows back to its default.
+    /// Whether the user has dragged the tools out of `ToolKind::ALL`'s
+    /// order, which the tools beside a local terminal follow as well.
+    pub fn is_reordered(&self) -> bool {
+        !self.order.is_empty()
+    }
+
+    /// Move `tool` after `target` when it says so, before it otherwise, and
+    /// to the end of the row the tool is on when there is no target: where a
+    /// drag in 侧栏功能 landed. Dropping a tool on itself, or before one
+    /// the page does not offer, changes nothing.
+    pub fn move_tool(&mut self, tool: ToolKind, target: Option<(ToolKind, bool)>) {
+        let shown = self.shows(tool);
+        let mut order = self.order();
+        let Some(from) = order.iter().position(|t| *t == tool) else {
+            return;
+        };
+        order.remove(from);
+        let at = match target {
+            Some((target, _)) if target == tool => return,
+            Some((target, after)) => {
+                let Some(ix) = order.iter().position(|t| *t == target) else {
+                    return;
+                };
+                if after { ix + 1 } else { ix }
+            }
+            None => order
+                .iter()
+                .rposition(|t| self.shows(*t) == shown)
+                .map_or(order.len(), |ix| ix + 1),
+        };
+        order.insert(at, tool);
+        if order == ToolKind::ALL {
+            self.order.clear();
+        } else {
+            self.order = order
+                .into_iter()
+                .map(|tool| tool.key().to_owned())
+                .collect();
+        }
+    }
+
+    /// Whether every tool this version knows has its default, in its own
+    /// order too.
+    pub fn is_default(&self) -> bool {
+        self.order.is_empty()
+            && ToolKind::ALL
+                .iter()
+                .all(|tool| self.shows(*tool) == tool.shown_by_default())
+    }
+
+    /// Every tool this version knows back to its default, in its own order.
     pub fn reset(&mut self) {
         for tool in ToolKind::ALL {
-            self.0.remove(tool.key());
+            self.tools.remove(tool.key());
         }
+        self.order.clear();
     }
 }
 
@@ -1190,6 +1285,66 @@ mod tests {
             serde_json::json!({"k8s": true}),
             "not this version's to reset"
         );
+    }
+
+    /// 侧栏功能: dragging the icons lines them up, the sidebar and the
+    /// local terminals follow, and dragging them back to the usual order
+    /// leaves nothing behind in the file.
+    #[test]
+    fn dragging_the_sidebar_tools_lays_them_out() {
+        let mut tools = SidebarTools::default();
+        assert_eq!(tools.order(), ToolKind::ALL.to_vec());
+        assert!(!tools.is_reordered());
+
+        // 文件 first, before 命令片段.
+        tools.move_tool(ToolKind::Files, Some((ToolKind::Snippets, false)));
+        assert!(tools.is_reordered());
+        assert_eq!(tools.order()[0], ToolKind::Files);
+        assert_eq!(tools.order()[1], ToolKind::Snippets);
+
+        // The order is in the file, first to last.
+        let json = serde_json::to_value(&tools).unwrap();
+        assert_eq!(json["order"][0], "files");
+        assert_eq!(json["order"][1], "snippets");
+        assert_eq!(json["order"][2], "history");
+
+        // Back to the usual order is no change at all.
+        tools.move_tool(ToolKind::Files, Some((ToolKind::History, true)));
+        assert!(!tools.is_reordered());
+        assert!(tools.is_default());
+        assert_eq!(tools, SidebarTools::default());
+
+        // A drop on the row itself takes the tool to the end of its row.
+        let mut tools = SidebarTools::default();
+        tools.move_tool(ToolKind::Files, None);
+        assert_eq!(tools.order()[0], ToolKind::Snippets);
+        assert_eq!(tools.order()[1], ToolKind::History);
+        assert_eq!(tools.order()[2], ToolKind::Assistant);
+        assert_eq!(
+            tools.order().last(),
+            Some(&ToolKind::Files),
+            "the end of the row it is shown on"
+        );
+
+        // A key the order names twice or not at all costs nothing, one it
+        // names keeps its place, and a tool a newer version offers joins
+        // at its usual place.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"sidebar_tools":{"order":["files","files","snippets","k8s","gpu"]}}"#,
+        )
+        .unwrap();
+        let mut tools = settings.sidebar_tools;
+        assert_eq!(tools.order()[0], ToolKind::Files);
+        assert_eq!(tools.order()[1], ToolKind::Snippets);
+        assert_eq!(tools.order()[2], ToolKind::Gpu);
+        assert_eq!(
+            tools.order().last(),
+            Some(&ToolKind::Projects),
+            "in ToolKind::ALL's place"
+        );
+
+        tools.reset();
+        assert_eq!(tools, SidebarTools::default());
     }
 
     /// The sidebar beside local terminals: hidden until opened, by key in

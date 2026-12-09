@@ -44,7 +44,7 @@ use super::highlight_rules::HighlightRulesEditor;
 use super::local_folder_editor::{LocalFolderEditor, local_folder_field};
 use super::local_shell_editor::{LocalShellEditor, local_shell_field};
 use super::shortcuts_editor::{ShortcutsEditor, shortcut_groups};
-use super::sidebar_tools::sidebar_tools_group;
+use super::sidebar_tools::{DragLanding, sidebar_tools_group};
 use super::terminal_themes::{app_follows_item, terminal_theme_item};
 use super::{
     AppSettings, Choice, INTERFACE_FONT_SIZE_RANGE, NotificationSettings, SettingsStore,
@@ -78,6 +78,9 @@ pub struct SettingsPanel {
     /// The rule table of 关键字高亮, whose fields keep their state across
     /// the page's renders.
     highlight_rules: Entity<HighlightRulesEditor>,
+    /// 侧栏功能's drag: where it would land, which the page watches to
+    /// draw the slot line as the drag moves.
+    drag_landing: Entity<DragLanding>,
     /// 外观's background pictures, whose sliders keep their thumbs.
     background_images: Entity<BackgroundImagesEditor>,
     /// 键盘快捷键, which knows which shortcut is taking new keys.
@@ -100,7 +103,7 @@ pub struct SettingsPanel {
     restarts: u64,
     focus_handle: FocusHandle,
     tab_group: Option<WeakEntity<TabGroup>>,
-    _subscriptions: [Subscription; 10],
+    _subscriptions: [Subscription; 11],
     _font_scan: Task<()>,
     _lock_subscription: Option<Subscription>,
 }
@@ -121,9 +124,11 @@ impl SettingsPanel {
         let local_shell = cx.new(|cx| LocalShellEditor::new(store.clone(), window, cx));
         let external_editor = cx.new(|cx| ExternalEditorEditor::new(store.clone(), window, cx));
         let local_folder = cx.new(|cx| LocalFolderEditor::new(store.clone(), window, cx));
+        let drag_landing = cx.new(|_| DragLanding::default());
         let subscriptions = [
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.observe(&hosts, |_, _, cx| cx.notify()),
+            cx.observe(&drag_landing, |_, _, cx| cx.notify()),
             cx.observe(&background_images, |_, _, cx| cx.notify()),
             cx.observe(&shortcuts, |_, _, cx| cx.notify()),
             cx.observe(&local_shell, |_, _, cx| cx.notify()),
@@ -155,6 +160,7 @@ impl SettingsPanel {
             updater,
             sync,
             highlight_rules,
+            drag_landing,
             background_images,
             shortcuts,
             local_shell,
@@ -505,7 +511,7 @@ fn terminal_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
                 .keywords(keywords(t!("settings.terminal.preview_keywords"))),
             ]),
         interaction_group(store),
-        sidebar_tools_group(store),
+        sidebar_tools_group(&panel.drag_landing, store),
         notification_group(store),
         local_terminal_group(panel),
     ]

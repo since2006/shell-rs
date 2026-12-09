@@ -459,28 +459,36 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, cx| {
         assert_eq!(row_of(window, "gpu"), "shown");
         assert!(enabled(&window.find("sidebar-tools-reset")));
-        // A drag takes it to the other row.
-        window.drag_to("sidebar-tool-monitor", "sidebar-tools-hidden", cx);
+        // A drag takes it to the other row, before the tile it comes down
+        // on: Kubernetes is what is left hidden.
+        window.drag_to("sidebar-tool-monitor", "sidebar-tool-kubernetes", cx);
     });
     assert_eq!(
         sidebar_tools(cx, &workspace),
-        serde_json::json!({"gpu": true, "monitor": false})
+        serde_json::json!({"gpu": true, "monitor": false,
+            "order": ["snippets", "history", "files", "assistant", "tmux", "docker",
+            "monitor", "kubernetes", "services", "processes", "connections", "gpu",
+            "projects"]})
     );
     in_frame(cx, handle, |window, cx| {
         assert_eq!(row_of(window, "monitor"), "hidden");
-        // Dropped on its own row, it stays.
-        window.drag_to("sidebar-tool-gpu", "sidebar-tools-shown", cx);
+        // Back to the row it came from, again before the tile it comes down
+        // on.
+        window.drag_to("sidebar-tool-gpu", "sidebar-tool-monitor", cx);
     });
     assert_eq!(
         sidebar_tools(cx, &workspace),
-        serde_json::json!({"gpu": true, "monitor": false})
+        serde_json::json!({"monitor": false,
+            "order": ["snippets", "history", "files", "assistant", "tmux", "docker",
+            "gpu", "monitor", "kubernetes", "services", "processes", "connections",
+            "projects"]})
     );
 
     in_frame(cx, handle, |window, cx| {
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
     });
     in_frame(cx, handle, |window, _| {
-        assert!(window.find("tool-gpu").visible());
+        assert!(window.try_find("tool-gpu").is_none());
         assert!(window.try_find("tool-monitor").is_none());
     });
 
@@ -505,6 +513,89 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
         window.within("settings").click("reset", cx)
     });
     assert_eq!(sidebar_tools(cx, &workspace), serde_json::json!({}));
+}
+
+/// 设置 › 终端 › 侧栏功能: a drag onto another tool lines them up, the
+/// switch and the tools beside a local terminal follow, and 恢复默认 takes
+/// the order back as well.
+#[gpui_kit::test]
+fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    // Tall enough for the whole group.
+    cx.simulate_window_resize(handle.into(), size(px(1280.), px(1400.)));
+    let open = |cx: &mut TestAppContext| {
+        in_frame(cx, handle, |window, cx| {
+            window.dispatch_action(Box::new(OpenSettings), cx)
+        });
+        in_frame(cx, handle, |window, cx| {
+            window.within("settings").click("0-1", cx)
+        });
+        // The group's entry under 终端 in the left column, which scrolls to
+        // it: the page draws only the groups near the view.
+        in_frame(cx, handle, |window, cx| {
+            window.within("settings").click("0-1-2", cx)
+        });
+    };
+    open(cx);
+    in_frame(cx, handle, |window, cx| {
+        // 文件 onto 命令片段: a drop on its left half puts it before.
+        window.drag_to("sidebar-tool-files", "sidebar-tool-snippets", cx)
+    });
+    let order = workspace.read_with(cx, |workspace, cx| {
+        workspace
+            .settings()
+            .read(cx)
+            .settings()
+            .sidebar_tools
+            .order()
+    });
+    assert_eq!(order[0], ToolKind::Files);
+    assert_eq!(order[1], ToolKind::Snippets);
+    assert_eq!(order[2], ToolKind::History);
+
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
+    });
+    in_frame(cx, handle, |window, _| {
+        // The switch, top to bottom, follows the order.
+        assert!(
+            window.find("tool-files").bounds().top() < window.find("tool-snippets").bounds().top()
+        );
+        assert!(
+            window.find("tool-snippets").bounds().top()
+                < window.find("tool-history").bounds().top()
+        );
+    });
+
+    // A local terminal lines its three up the same way.
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(NewLocalTerminal), cx)
+    });
+    in_frame(cx, handle, |window, _| {
+        assert!(
+            window.find("tool-files").bounds().top() < window.find("tool-snippets").bounds().top()
+        );
+        assert!(
+            window.find("tool-snippets").bounds().top()
+                < window.find("tool-projects").bounds().top()
+        );
+    });
+
+    // 恢复默认 takes the order back with the showing.
+    open(cx);
+    in_frame(cx, handle, |window, cx| {
+        window.click("sidebar-tools-reset", cx)
+    });
+    assert_eq!(sidebar_tools(cx, &workspace), serde_json::json!({}));
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
+    });
+    in_frame(cx, handle, |window, _| {
+        assert!(
+            window.find("tool-snippets").bounds().top() < window.find("tool-files").bounds().top(),
+            "back to the usual order"
+        );
+    });
 }
 
 /// What the settings leave shown is what the switch offers, at once; the
