@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::support::*;
 use gpui_kit::test::ClickOptions;
 use shellrs::app::{
-    CopyTerminal, DuplicateTerminal, RecordTerminal, SelectAllTerminal, Shortcut,
+    CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, SelectAllTerminal, Shortcut,
     StopRecordingTerminal,
 };
 use shellrs::terminal::ClickAction;
@@ -337,6 +337,46 @@ async fn function_keys_reach_the_program_unless_find_or_paste_take_them(cx: &mut
     .unwrap();
     cx.run_until_parked();
     assert_eq!(factory.written_text(), sent);
+}
+
+/// A paste briefly shows how many characters went in the status bar, so a
+/// password pasted into a prompt that doesn't echo (such as sudo) has
+/// feedback. Only the count shows, never the pasted text, and it fades.
+#[gpui_kit::test]
+async fn a_paste_shows_its_character_count_briefly(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::printing("\x1b[?2004h$ "));
+    let (handle, workspace) = open_running_local_terminal(cx, factory.clone()).await;
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        local_screen(&workspace, cx).contains('$')
+    })
+    .await;
+    cx.update(|cx| {
+        cx.write_to_clipboard(ClipboardItem::new_string("secret123".into()));
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+        window.dispatch_action(Box::new(PasteTerminal), cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_text() == "\x1b[200~secret123\x1b[201~"
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        // The status bar shows only the count, never the pasted text itself.
+        assert_eq!(
+            window.find("status-paste-count").label(),
+            Some("已粘贴 9 个字符")
+        );
+    })
+    .unwrap();
+    // The count fades after a few seconds.
+    cx.wait_for(handle.into(), Duration::from_secs(6), |window, _| {
+        window.try_find("status-paste-count").is_none()
+    })
+    .await;
 }
 
 /// Files dropped on a local terminal paste their paths, as Terminal.app

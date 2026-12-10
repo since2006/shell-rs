@@ -94,6 +94,15 @@ terminal.notice.lost:
   en: "Connection lost: %{reason}"
   ja: 接続が切断されました：%{reason}
 
+# A short note after a paste, so a password pasted into a prompt that
+# doesn't echo still shows that it went in. Counted in characters.
+terminal.paste.count.one:
+  en: "Pasted %{count} character"
+terminal.paste.count.other:
+  zh-CN: 已粘贴 %{count} 个字符
+  en: "Pasted %{count} characters"
+  ja: "%{count} 文字を貼り付けました"
+
 # A command put on the input line (history, snippets)
 terminal.command.not_connected:
   zh-CN: 终端没有连接
