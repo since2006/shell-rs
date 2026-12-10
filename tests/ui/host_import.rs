@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use shellrs::analytics::{Analytics, Counter, Signal};
 use shellrs::app::{
-    ExportGroupSshConfig, ExportSshConfig, ImportKnownHosts, ImportSshConfig, ImportTabby,
+    ExportGroupSshConfig, ExportSshConfig, ImportElecterm, ImportKnownHosts, ImportSshConfig,
+    ImportTabby,
 };
 use shellrs::host::{Protocol, ProtocolKind, TelnetSettings};
 
@@ -492,6 +493,100 @@ groups:
         })
         .collect();
     assert!(counted.contains(&Counter::ImportTabby), "{counted:?}");
+}
+
+#[gpui_kit::test]
+async fn electerm_bookmarks_are_added_with_their_groups(cx: &mut TestAppContext) {
+    let home = tempfile::tempdir().unwrap();
+    let documents = home.path().join("Documents");
+    std::fs::create_dir(&documents).unwrap();
+    std::fs::write(
+        documents.join("electerm-all-data.json"),
+        r#"{
+            "bookmarks": [
+                {"id":"web","title":"web-01","host":"10.0.1.1","port":2222,"username":"deploy","type":"ssh"},
+                {"id":"switch","title":"","host":"10.0.1.2","type":"telnet"},
+                {"id":"remote","title":"remote","host":"10.0.1.3","type":"rdp"}
+            ],
+            "bookmarkGroups": [
+                {"id":"inner","title":"华东","bookmarkIds":["web"],"bookmarkGroupIds":["outer"]},
+                {"id":"outer","title":"生产","bookmarkIds":["switch"],"bookmarkGroupIds":[]}
+            ]
+        }"#,
+    )
+    .unwrap();
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    let signals = report(cx, handle, &workspace);
+    open_import(
+        cx,
+        handle,
+        &workspace,
+        &ssh_dir(&home),
+        Box::new(ImportElecterm),
+    )
+    .await;
+
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(
+            window.find(("import-group", 0usize)).value(),
+            Some("生产/华东")
+        );
+        assert_eq!(window.find(("import-group", 1usize)).value(), Some("生产"));
+        assert_eq!(
+            window.find(("import-address", 1usize)).label(),
+            Some("10.0.1.2 Telnet")
+        );
+        assert_eq!(
+            window.find("import-counts").label(),
+            Some("共 2 台 · 已选 2 台")
+        );
+    });
+    in_frame(cx, handle, |window, cx| window.click("commit", cx));
+    wait_for_dialog_to_close(cx, handle).await;
+
+    cx.update(|cx| {
+        let store = workspace.read(cx).store().read(cx);
+        let hosts: Vec<(String, ProtocolKind, String, String)> = store
+            .hosts()
+            .iter()
+            .map(|host| {
+                (
+                    host.name.to_string(),
+                    host.protocol.kind(),
+                    host.user.to_string(),
+                    host.group
+                        .map(|group| store.group_path(group))
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            hosts,
+            [
+                (
+                    "web-01".into(),
+                    ProtocolKind::Ssh,
+                    "deploy".into(),
+                    "生产 / 华东".into()
+                ),
+                (
+                    "10.0.1.2".into(),
+                    ProtocolKind::Telnet,
+                    "".into(),
+                    "生产".into()
+                ),
+            ]
+        );
+        assert_eq!(store.groups().len(), 2);
+    });
+    let counted: Vec<Counter> = signals
+        .try_iter()
+        .filter_map(|signal| match signal {
+            Signal::Count(counter) => Some(counter),
+            _ => None,
+        })
+        .collect();
+    assert!(counted.contains(&Counter::ImportElecterm), "{counted:?}");
 }
 
 /// The saved SSH hosts go into an OpenSSH config file where the save panel
