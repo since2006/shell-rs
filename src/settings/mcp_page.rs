@@ -1,3 +1,5 @@
+mod command_text;
+
 use super::SettingsStore;
 use crate::{
     i18n::t,
@@ -6,27 +8,55 @@ use crate::{
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _,
-    button::Button,
+    button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
     v_flex,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 pub(super) struct HistoryNavigation;
 impl EventEmitter<HistoryNavigation> for McpPage {}
 
+fn command_label(text: &str, cx: &App) -> Div {
+    use command_text::Part;
+    let theme = cx.theme();
+    let syntax = &theme.highlight_theme.style.syntax;
+    let highlights = command_text::parts(text)
+        .into_iter()
+        .map(|(range, part)| {
+            let (capture, fallback) = match part {
+                Part::Program => ("function", theme.primary),
+                Part::Option => ("property", theme.primary),
+                Part::Argument => ("string", theme.foreground),
+                Part::Number => ("number", theme.success),
+                Part::Pattern => ("keyword", theme.warning),
+            };
+            (
+                range,
+                syntax.style(capture).unwrap_or(HighlightStyle {
+                    color: Some(fallback),
+                    ..Default::default()
+                }),
+            )
+        })
+        .collect::<Vec<_>>();
+    div()
+        .font_family(theme.mono_font_family.clone())
+        .child(StyledText::new(text.to_owned()).with_highlights(highlights))
+}
+
 struct RuleEditor {
     id: Option<i64>,
-    scope: String,
-    sort_key: String,
     input: Entity<InputState>,
 }
 
 pub(super) struct McpPage {
     pub(super) history_open: bool,
     store: Entity<SettingsStore>,
-    allow: Vec<RuleEditor>,
+    allow: Vec<Rule>,
+    editor: Option<RuleEditor>,
     preview: Option<i64>,
     filter: Entity<InputState>,
     loaded: bool,
@@ -50,6 +80,7 @@ impl McpPage {
             approval_note: None,
             store,
             allow: Vec::new(),
+            editor: None,
             preview: None,
             filter,
             query: String::new(),
@@ -68,55 +99,36 @@ impl McpPage {
         )
     }
 
-    fn editor(rule: Option<Rule>, window: &mut Window, cx: &mut Context<Self>) -> RuleEditor {
-        let (id, scope, text) = match rule {
-            Some(r) => (
-                Some(r.id),
-                if r.target.is_empty() {
-                    t!("settings.mcp.all_targets").to_string()
-                } else {
-                    t!("settings.mcp.scope", ip = r.target, bastion = r.bastion).to_string()
-                },
-                r.expression,
-            ),
-            None => (
-                None,
-                t!("settings.mcp.all_targets").to_string(),
-                String::new(),
-            ),
-        };
-        RuleEditor {
-            id,
-            scope,
-            sort_key: text.trim_start_matches('^').to_ascii_lowercase(),
-            input: cx.new(|cx| InputState::new(window, cx).default_value(text)),
-        }
+    fn start_edit(&mut self, id: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self
+            .allow
+            .iter()
+            .find(|r| Some(r.id) == id)
+            .map(|r| r.expression.clone())
+            .unwrap_or_default();
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
+        input.update(cx, |input, cx| input.focus(window, cx));
+        self.editor = Some(RuleEditor { id, input });
+        self.approval_note = None;
+        cx.notify();
     }
 
-    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn refresh(&mut self, cx: &mut Context<Self>) {
         let result = (|| -> anyhow::Result<()> {
             let p = self.policy(cx)?;
-            let rules = p.rules()?;
-            self.allow
-                .retain(|e| e.id.is_none() || rules.iter().any(|r| Some(r.id) == e.id));
-            for r in rules {
-                if !self.allow.iter().any(|e| e.id == Some(r.id)) {
-                    self.allow.push(Self::editor(Some(r), window, cx));
-                }
-            }
-            self.sort_rows();
+            self.allow = p.rules()?;
+            self.allow.sort_by_cached_key(|r| {
+                (
+                    r.expression.trim_start_matches('^').to_ascii_lowercase(),
+                    r.id,
+                )
+            });
             self.requests = p.pending()?;
             Ok(())
         })();
         self.loaded = true;
         self.approval_note = result.err().map(|e| e.to_string());
         cx.notify();
-    }
-
-    fn sort_rows(&mut self) {
-        self.allow.sort_by(|a, b| {
-            (a.id.is_none(), &a.sort_key, a.id).cmp(&(b.id.is_none(), &b.sort_key, b.id))
-        });
     }
 
     fn watch_pending(&mut self, cx: &mut Context<Self>) {
@@ -144,48 +156,100 @@ impl McpPage {
             }
         }));
     }
-    fn save_row(&mut self, index: usize, cx: &mut Context<Self>) {
-        let row = &self.allow[index];
+    fn save_row(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = &self.editor else { return };
         match self
             .policy(cx)
-            .and_then(|p| p.save(row.id, row.input.read(cx).value().as_ref()))
+            .and_then(|p| p.save(editor.id, editor.input.read(cx).value().as_ref()))
         {
-            Ok(id) => {
-                self.allow[index].id = Some(id);
-                self.allow[index].sort_key = self.allow[index]
-                    .input
-                    .read(cx)
-                    .value()
-                    .trim()
-                    .trim_start_matches('^')
-                    .to_ascii_lowercase();
-                self.sort_rows();
-                self.approval_note = Some(t!("settings.mcp.saved").to_string());
-            }
-            Err(e) => self.approval_note = Some(e.to_string()),
-        }
-        cx.notify();
-    }
-    fn remove_row(&mut self, index: usize, cx: &mut Context<Self>) {
-        let result = self.allow[index]
-            .id
-            .map(|id| self.policy(cx)?.remove(id))
-            .transpose();
-        match result {
             Ok(_) => {
-                self.allow.remove(index);
-                self.approval_note = None;
+                self.editor = None;
+                self.refresh(cx);
             }
-            Err(e) => self.approval_note = Some(e.to_string()),
+            Err(e) => {
+                self.approval_note = Some(e.to_string());
+                cx.notify();
+            }
         }
-        cx.notify();
     }
 
-    fn decide(&mut self, id: i64, choice: Decision, window: &mut Window, cx: &mut Context<Self>) {
+    fn remove_row(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.editor.as_ref().and_then(|e| e.id)
+            && let Err(e) = self.policy(cx).and_then(|p| p.remove(id))
+        {
+            self.approval_note = Some(e.to_string());
+            cx.notify();
+            return;
+        }
+        self.editor = None;
+        self.refresh(cx);
+    }
+
+    fn rule_row(&self, rule: Option<&Rule>, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let id = rule.map(|r| r.id);
+        let mut row = div();
+        if let Some(editor) = self.editor.as_ref().filter(|e| e.id == id) {
+            let key = editor.input.entity_id();
+            row = row
+                .on_mouse_up_out(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        if this
+                            .editor
+                            .as_ref()
+                            .is_some_and(|e| e.input.entity_id() == key)
+                        {
+                            this.editor = None;
+                            this.approval_note = None;
+                            cx.notify();
+                        }
+                    }),
+                )
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            Input::new(&editor.input)
+                                .id(("mcp-rule", key.as_u64() as usize))
+                                .font_family(cx.theme().mono_font_family.clone())
+                                .flex_1(),
+                        )
+                        .child(
+                            Button::new("save-rule")
+                                .small()
+                                .outline()
+                                .label(t!("settings.mcp.save_one"))
+                                .on_click(cx.listener(|this, _, _, cx| this.save_row(cx))),
+                        )
+                        .child(
+                            Button::new("remove-rule")
+                                .small()
+                                .outline()
+                                .label(t!("settings.mcp.remove"))
+                                .on_click(cx.listener(|this, _, _, cx| this.remove_row(cx))),
+                        ),
+                );
+        } else if let Some(rule) = rule {
+            row = row.child(
+                Button::new(("view-rule", rule.id as usize))
+                    .ghost()
+                    .small()
+                    .w_full()
+                    .child(command_label(&rule.expression, cx).w_full().min_w_0())
+                    .tooltip(t!("settings.mcp.edit_one"))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.start_edit(id, window, cx)),
+                    ),
+            );
+        }
+        row
+    }
+
+    fn decide(&mut self, id: i64, choice: Decision, cx: &mut Context<Self>) {
         match self.policy(cx).and_then(|mut p| p.decide(id, choice)) {
             Ok(()) => {
                 self.preview = None;
-                self.refresh(window, cx)
+                self.refresh(cx)
             }
             Err(e) => {
                 self.approval_note = Some(e.to_string());
@@ -205,8 +269,8 @@ impl McpPage {
                         .small()
                         .outline()
                         .label(t!("settings.mcp.confirm_pattern"))
-                        .on_click(cx.listener(move |this, _, w, cx| {
-                            this.decide(id, Decision::Similar, w, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.decide(id, Decision::Similar, cx)
                         })),
                 )
                 .child(
@@ -226,9 +290,9 @@ impl McpPage {
                         .small()
                         .outline()
                         .label(t!("settings.mcp.exact"))
-                        .on_click(cx.listener(move |this, _, w, cx| {
-                            this.decide(id, Decision::Exact, w, cx)
-                        })),
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.decide(id, Decision::Exact, cx)),
+                        ),
                 )
                 .child(
                     Button::new(("preview", id as usize))
@@ -241,32 +305,18 @@ impl McpPage {
                         })),
                 );
         }
-        v_flex()
-            .gap_1()
+        h_flex()
+            .gap_2()
+            .child(command_label(value, cx).flex_1().min_w_0())
+            .child(actions)
             .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(value.clone()))
-                    .child(actions)
-                    .child(
-                        Button::new(("reject", id as usize))
-                            .small()
-                            .outline()
-                            .label(t!("settings.mcp.reject"))
-                            .on_click(cx.listener(move |this, _, w, cx| {
-                                this.decide(id, Decision::Reject, w, cx)
-                            })),
+                Button::new(("reject", id as usize))
+                    .small()
+                    .outline()
+                    .label(t!("settings.mcp.reject"))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.decide(id, Decision::Reject, cx)),
                     ),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(t!(
-                        "settings.mcp.scope",
-                        ip = r.target.clone(),
-                        bastion = r.bastion.clone()
-                    )),
             )
     }
 
@@ -304,9 +354,9 @@ impl McpPage {
 }
 
 impl Render for McpPage {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.loaded {
-            self.refresh(window, cx);
+            self.refresh(cx);
         }
         if self.watch.is_none() {
             self.watch_pending(cx);
@@ -318,39 +368,11 @@ impl Render for McpPage {
                 .child(t!("settings.mcp.allowlist"))
                 .children(self.requests.iter().map(|r| self.pending_row(r, cx)))
                 .children(self.approval_note.clone())
-                .children(self.allow.iter().enumerate().map(|(i, row)| {
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .child(Input::new(&row.input).id(("mcp-rule", i)).flex_1())
-                                .child(
-                                    Button::new(("save-rule", i))
-                                        .small()
-                                        .outline()
-                                        .label(t!("settings.mcp.save_one"))
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| this.save_row(i, cx)),
-                                        ),
-                                )
-                                .child(
-                                    Button::new(("remove-rule", i))
-                                        .small()
-                                        .outline()
-                                        .label(t!("settings.mcp.remove"))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.remove_row(i, cx)
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(row.scope.clone()),
-                        )
-                }))
+                .children(self.allow.iter().map(|r| self.rule_row(Some(r), cx)))
+                .when(
+                    self.editor.as_ref().is_some_and(|e| e.id.is_none()),
+                    |list| list.child(self.rule_row(None, cx)),
+                )
                 .child(
                     h_flex().child(
                         Button::new("mcp-add-rule")
@@ -359,8 +381,7 @@ impl Render for McpPage {
                             .label("+")
                             .tooltip(t!("settings.mcp.add"))
                             .on_click(cx.listener(|this, _, w, cx| {
-                                this.allow.push(Self::editor(None, w, cx));
-                                cx.notify();
+                                this.start_edit(None, w, cx);
                             })),
                     ),
                 )
@@ -436,7 +457,8 @@ impl Render for McpPage {
                             .child(format!("{}   {}", r.time, r.tool))
                             .child(div().text_color(color).child(status)),
                     )
-                    .child(format!("{}   {}   {}", r.bastion, r.target, r.commands))
+                    .child(format!("{}   {}", r.bastion, r.target))
+                    .children((!r.commands.is_empty()).then(|| command_label(&r.commands, cx)))
                     .children(
                         r.exit_code
                             .map(|code| format!("{} {code}", t!("settings.mcp.exit_code"))),
@@ -456,5 +478,71 @@ impl Render for McpPage {
             );
         }
         view
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{McpPage, Rule, SettingsStore};
+    use gpui_kit::{AppContext as _, TestAppContext};
+
+    #[gpui_kit::test]
+    fn switching_rules_and_adding_discards_the_previous_draft(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::component::init);
+        cx.add_empty_window().update(|window, app| {
+            let store = app.new(|_| SettingsStore::in_memory());
+            let page = app.new(|cx| McpPage::new(store, window, cx));
+            page.update(app, |page, cx| {
+                for (id, name) in [(1, "hostname"), (2, "date")] {
+                    page.allow.push(Rule {
+                        id,
+                        expression: name.into(),
+                        bastion: String::new(),
+                        target: String::new(),
+                    });
+                }
+                page.start_edit(Some(1), window, cx);
+                page.editor.as_ref().unwrap().input.update(cx, |input, cx| {
+                    input.set_value("unsaved", window, cx);
+                });
+                page.start_edit(Some(2), window, cx);
+                assert_eq!(
+                    page.editor
+                        .as_ref()
+                        .unwrap()
+                        .input
+                        .read(cx)
+                        .value()
+                        .as_ref(),
+                    "date"
+                );
+                page.start_edit(Some(1), window, cx);
+                assert_eq!(
+                    page.editor
+                        .as_ref()
+                        .unwrap()
+                        .input
+                        .read(cx)
+                        .value()
+                        .as_ref(),
+                    "hostname"
+                );
+                page.start_edit(None, window, cx);
+                page.editor.as_ref().unwrap().input.update(cx, |input, cx| {
+                    input.set_value("discard this too", window, cx);
+                });
+                page.start_edit(None, window, cx);
+                assert!(
+                    page.editor
+                        .as_ref()
+                        .unwrap()
+                        .input
+                        .read(cx)
+                        .value()
+                        .is_empty()
+                );
+                assert_eq!(page.allow.len(), 2);
+            });
+        });
     }
 }

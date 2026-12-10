@@ -10,6 +10,7 @@ mod presets;
 mod provider_dialog;
 mod run;
 mod service;
+mod transport;
 
 pub use describe::{draft_error, provider_error};
 pub use models_menu::{default_model, model_groups, model_items};

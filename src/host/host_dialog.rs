@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, IndexPath, Sizable as _, StyledExt as _,
     WindowExt as _,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     collapsible::Collapsible,
     combobox::{Combobox, ComboboxEvent, ComboboxState},
@@ -41,8 +42,8 @@ use super::{
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
-    Segment, SegmentedControl, confirm_delete, dismiss_form_error, form_error_notification,
-    parse_port,
+    Segment, SegmentedControl, confirm_danger, confirm_delete, dismiss_form_error,
+    form_error_notification, parse_port,
 };
 
 /// Where the dialog's top sits and how tall it may grow, as fractions of
@@ -3451,6 +3452,64 @@ pub fn confirm_delete_host(
         window,
         cx,
     );
+}
+
+/// Ask once before deleting several hosts selected in the tree (issue
+/// #201). As with one, their open tabs stay.
+pub fn confirm_delete_hosts(
+    count: usize,
+    dependents: Dependents,
+    on_delete: DeleteHandler,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Dependents {
+        forwards,
+        jump_users,
+    } = dependents;
+    let mut description = Vec::new();
+    if forwards > 0 {
+        description.push(tn!("host.delete_group.forwards", forwards));
+    }
+    if jump_users > 0 {
+        description.push(tn!("host.delete_hosts.jump_users", jump_users));
+    }
+    confirm_danger(
+        tn!("host.delete_hosts.title", count),
+        join_sentences(description),
+        t!("common.delete"),
+        on_delete,
+        window,
+        cx,
+    );
+}
+
+/// Ask before connecting to many hosts at once, which a stray click would
+/// open a tab each for.
+pub fn confirm_connect_hosts(
+    count: usize,
+    on_connect: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let on_connect = Rc::new(on_connect);
+    window.open_alert_dialog(cx, move |alert, _, _| {
+        let on_connect = on_connect.clone();
+        alert
+            .title(tn!("host.connect_hosts.title", count))
+            .description(t!("host.connect_hosts.note"))
+            .button_props(
+                DialogButtonProps::default()
+                    .ok_text(t!("host.menu.connect"))
+                    .ok_variant(ButtonVariant::Primary)
+                    .cancel_text(t!("common.cancel")),
+            )
+            .show_cancel(true)
+            .on_ok(move |_, window, cx| {
+                on_connect(window, cx);
+                true
+            })
+    });
 }
 
 /// What the delete dialog says goes with the host. `None` for a host

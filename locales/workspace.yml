@@ -225,6 +225,18 @@ workspace.copied_id:
   zh-CN: 已复制 ID %{id}
   en: Copied ID %{id}
   ja: ID %{id} をコピーしました
+workspace.copied_addresses.one:
+  en: Copied %{count} address
+workspace.copied_addresses.other:
+  zh-CN: 已复制 %{count} 个地址
+  en: Copied %{count} addresses
+  ja: "%{count} 個のアドレスをコピーしました"
+workspace.copied_ids.one:
+  en: Copied %{count} ID
+workspace.copied_ids.other:
+  zh-CN: 已复制 %{count} 个 ID
+  en: Copied %{count} IDs
+  ja: "%{count} 個の ID をコピーしました"
 # 录制当前终端: where the recording was saved, or why there is none.
 workspace.recording.saved:
   zh-CN: 录制已保存到 %{path}
@@ -355,6 +367,24 @@ workspace.quit:
   zh-CN: 退出
   en: Quit
   ja: 終了
+# Closing terminals and SFTP tabs with nothing unsaved (关闭标签前确认).
+# The note is there while the tab has a session to end.
+workspace.close_tab.title:
+  zh-CN: 关闭“%{name}”？
+  en: Close “%{name}”?
+  ja: 「%{name}」を閉じますか？
+workspace.close_tab.terminal_note:
+  zh-CN: 这个终端的会话会结束。
+  en: The terminal’s session will end.
+  ja: このターミナルのセッションは終了します。
+workspace.close_tab.sftp_note:
+  zh-CN: 这个标签的 SFTP 连接会断开。
+  en: The tab’s SFTP connection will close.
+  ja: このタブの SFTP 接続は切断されます。
+workspace.close_tab.tabs_note:
+  zh-CN: 这些标签里的会话会结束。
+  en: The sessions in these tabs will end.
+  ja: これらのタブのセッションは終了します。
 workspace.unsaved.close_tabs_title.one:
   en: Close 1 tab?
 workspace.unsaved.close_tabs_title.other:

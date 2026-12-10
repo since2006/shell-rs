@@ -21,6 +21,7 @@ use crate::{
     },
     kubernetes::KubernetesCommand,
     monitor::MonitorDetail,
+    network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
     settings::{AssistantApproval, AssistantRunIn},
@@ -151,6 +152,8 @@ gpui_kit::actions!(
         /// Read the GPUs and NPUs of the SSH terminal's host again, and go
         /// on reading them after a failure stopped it.
         RefreshGpu,
+        /// 应用 › 网络: open 代理服务器.
+        EditProxyServer,
         /// AI 助手: open 新建模型服务.
         NewAiProvider,
         /// AI 助手: open 设置 › AI 助手, where it is set up and turned on.
@@ -356,6 +359,9 @@ id_actions! {
     SetDefaultAiModel(AiModelChoice);
     /// Use a model in the conversation in front.
     UseAiModel(AiModelChoice);
+    /// 应用 › 网络 › 代理; 手动设置 asks for the server first when there is
+    /// none.
+    SetProxyMode(ProxyMode);
     /// 批准方式 in the settings; asks first before full access.
     SetAssistantApproval(AssistantApproval);
     /// 批准方式 of the conversation in front; asks first before full access.
@@ -398,6 +404,16 @@ id_actions! {
     /// name the machine by.
     CopyHostId(HostId);
 
+    /// Open a terminal connection for each of several hosts; many are
+    /// asked about first.
+    ConnectHosts(Vec<HostId>);
+    /// Copy several hosts' addresses to the clipboard, one a line.
+    CopyHostAddresses(Vec<HostId>);
+    /// Copy several hosts' public ids to the clipboard, one a line.
+    CopyHostIds(Vec<HostId>);
+    /// Ask once, then delete several hosts.
+    DeleteHosts(Vec<HostId>);
+
     /// Open a terminal connection for every host in this group's subtree.
     ConnectGroup(GroupId);
     /// Open the new-host dialog with this group pre-selected.
@@ -414,6 +430,9 @@ id_actions! {
 
     /// Close one remote terminal connection and its tab.
     CloseTerminal(RemoteTerminalId);
+    /// Space in a remote terminal whose connection ended: close its tab,
+    /// which 关闭标签前确认 does not ask about.
+    CloseEndedTerminal(RemoteTerminalId);
     /// Reconnect one remote terminal using the host's latest settings.
     ReconnectTerminal(RemoteTerminalId);
     /// Disconnect one remote terminal, keeping its tab to reconnect from.
@@ -997,6 +1016,11 @@ pub enum ExplorerCommand {
     DownloadPaths {
         paths: Vec<String>,
         target: String,
+    },
+    /// The user chose another folder for a download than the one offered:
+    /// the next downloads start from it.
+    RememberDownloadFolder {
+        path: String,
     },
     /// Put a confirmed upload or download on the transfer queue.
     Enqueue(crate::explorer::TransferJob),

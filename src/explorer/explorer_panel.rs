@@ -1,6 +1,7 @@
 use super::{
-    ExplorerId, ExternalEditor, FileLocation, FilePane, FilePaneEvent, LoadIntent, PaneSide,
-    QueueId, QueueState, Removal, SftpPaneLayout, TransferIndicator, TransferJob, TransferQueue,
+    ExplorerId, ExternalEditor, FileLocation, FilePane, FilePaneEvent, LoadIntent, LocalFolders,
+    PaneSide, QueueId, QueueState, Removal, SftpPaneLayout, TransferIndicator, TransferJob,
+    TransferQueue,
     file_edit::{Opening, PendingFile},
     find_window::{FIND_REQUESTS, FindWindow},
     pane_operations::PendingOperation,
@@ -176,6 +177,9 @@ pub struct ExplorerPanel {
     pub(super) leading: [bool; 2],
     /// The load a pane makes to follow the other, and where to.
     pub(super) mirroring: Option<Mirroring>,
+    /// The local pane went somewhere since the tab opened, or since a
+    /// download's folder was last chosen here: downloads go where it is.
+    local_moved: bool,
     _subscriptions: Vec<Subscription>,
     _events: Task<()>,
 }
@@ -317,8 +321,9 @@ impl ExplorerPanel {
                 for pane in [&local, &remote] {
                     pane.update(cx, |pane, cx| pane.set_sync_browsing(sync_browsing, cx));
                 }
+                let start = LocalFolders::current(cx).start;
                 local.update(cx, |pane, cx| {
-                    pane.load_local(home, LoadIntent::Reload, local_provider.clone(), window, cx)
+                    pane.load_local_start(start, local_provider.clone(), window, cx)
                 });
             }
         }
@@ -382,7 +387,12 @@ impl ExplorerPanel {
                     intent,
                     from,
                     path,
-                } => this.pane_loaded(remote, *request_id, *intent, from, path, window, cx),
+                } => {
+                    if !remote && path.is_ok() && *intent != LoadIntent::Reload {
+                        this.local_moved = true;
+                    }
+                    this.pane_loaded(remote, *request_id, *intent, from, path, window, cx)
+                }
             }
         };
         let subscriptions = vec![
@@ -459,6 +469,7 @@ impl ExplorerPanel {
             sync_browsing,
             leading: [false; 2],
             mirroring: None,
+            local_moved: false,
             queue_scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
             _events: events_task,
@@ -490,6 +501,17 @@ impl ExplorerPanel {
     }
     pub fn local(&self) -> &Entity<FilePane> {
         &self.local
+    }
+    /// Where a download is asked to go, unless dropped on a folder: the
+    /// latest the user said. That is the local pane's folder once it has
+    /// been taken somewhere, as in WinSCP; till then the folder last chosen
+    /// in the question, in any tab or before a restart; with none, the
+    /// local pane's.
+    pub(super) fn download_target(&self, cx: &App) -> String {
+        LocalFolders::current(cx)
+            .download
+            .filter(|_| !self.local_moved)
+            .unwrap_or_else(|| self.local.read(cx).path())
     }
     pub fn remote(&self) -> &Entity<FilePane> {
         &self.remote
@@ -1178,12 +1200,14 @@ impl ExplorerPanel {
                     .iter()
                     .map(|name| remote.child_path_of(name))
                     .collect();
-                let target = self.local.read(cx).path();
+                let target = self.download_target(cx);
                 self.open_download(paths, target, window, cx);
             }
             ExplorerCommand::DownloadPaths { paths, target } => {
                 self.open_download(paths.clone(), target.clone(), window, cx)
             }
+            // The workspace keeps the folder; here it outdoes the pane's.
+            ExplorerCommand::RememberDownloadFolder { .. } => self.local_moved = false,
             ExplorerCommand::Enqueue(job) => self.enqueue(job.clone(), window, cx),
             ExplorerCommand::Delete { remote } => self.confirm_delete(*remote, window, cx),
             ExplorerCommand::DeletePaths { paths } => self.delete_paths(paths.clone(), window, cx),

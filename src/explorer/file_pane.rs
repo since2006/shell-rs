@@ -911,13 +911,43 @@ impl FilePane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> u64 {
+        self.load_local_or(path, None, intent, provider, window, cx)
+    }
+    /// The first load of a tab's local side: the folder the settings name
+    /// (`~` and relative paths go from home), or home when they name none
+    /// or it cannot be read, such as one on a drive that is unplugged.
+    pub fn load_local_start(
+        &mut self,
+        start: Option<String>,
+        provider: SharedLocalDirectoryProvider,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let home = self.home.clone();
+        let (path, otherwise) = match start {
+            Some(start) => (self.expanded_path(&start), Some(home)),
+            None => (home, None),
+        };
+        self.load_local_or(path, otherwise, LoadIntent::Reload, provider, window, cx);
+    }
+    fn load_local_or(
+        &mut self,
+        path: String,
+        otherwise: Option<String>,
+        intent: LoadIntent,
+        provider: SharedLocalDirectoryProvider,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> u64 {
         let id = self.begin_load(intent, cx);
         self.load_task = Some(cx.spawn_in(window, async move |this, cx| {
             let (result, places) = cx
                 .background_spawn(async move {
-                    let result = provider
-                        .list(&PathBuf::from(path))
-                        .map_err(|e| t!("explorer.list.read_failed", error = e).to_string());
+                    let result = match (provider.list(&PathBuf::from(path)), otherwise) {
+                        (Err(_), Some(otherwise)) => provider.list(&PathBuf::from(otherwise)),
+                        (result, _) => result,
+                    }
+                    .map_err(|e| t!("explorer.list.read_failed", error = e).to_string());
                     let places = provider
                         .places()
                         .into_iter()

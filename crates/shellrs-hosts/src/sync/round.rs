@@ -11,8 +11,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use shellrs_sync::{
-    DeviceInfo, KdfParams, LocalFolderStore, Pulled, Pushed, RemoteDevice, RoundOptions,
-    S3Location, S3Store, StoreError, SyncError, SyncStore, WebDavStore,
+    ClientBuilder, DeviceInfo, KdfParams, LocalFolderStore, Pulled, Pushed, RemoteDevice,
+    RoundOptions, S3Location, S3Store, StoreError, SyncError, SyncStore, WebDavStore,
 };
 
 use super::{JobError, SyncLocation, worker};
@@ -25,6 +25,10 @@ const ATTEMPTS: usize = 3;
 pub type OpenStore = Arc<
     dyn Fn(&SyncLocation, Option<&str>) -> Result<Arc<dyn SyncStore>, StoreError> + Send + Sync,
 >;
+
+/// Makes the client the requests to a WebDAV server or a bucket go out
+/// with. It may block.
+pub type MakeClient = Arc<dyn Fn() -> Result<ClientBuilder, StoreError> + Send + Sync>;
 
 /// What sync works with. Production has the real ones
 /// ([`SyncServices::system`]); tests share one `MemoryStore` between
@@ -41,15 +45,22 @@ pub struct SyncServices {
 impl SyncServices {
     /// The real storage, asked for with `user_agent`, for `device`.
     pub fn system(user_agent: &str, device: DeviceInfo) -> Self {
+        Self::with_client(user_agent, device, Arc::new(|| Ok(ClientBuilder::new())))
+    }
+
+    /// The same with the requests to a server going out as `client` says,
+    /// asked each time the storage is opened.
+    pub fn with_client(user_agent: &str, device: DeviceInfo, client: MakeClient) -> Self {
         let user_agent = user_agent.to_owned();
         Self {
             open: Arc::new(move |location, password| match location {
                 SyncLocation::Folder { path } => Ok(Arc::new(LocalFolderStore::new(path))),
-                SyncLocation::WebDav { url, username } => Ok(Arc::new(WebDavStore::new(
+                SyncLocation::WebDav { url, username } => Ok(Arc::new(WebDavStore::with_client(
                     url,
                     username,
                     password.unwrap_or_default(),
                     &user_agent,
+                    client()?,
                 )?)),
                 SyncLocation::S3 {
                     endpoint,
@@ -66,11 +77,12 @@ impl SyncServices {
                         prefix: prefix.clone(),
                         path_style: *path_style,
                     };
-                    Ok(Arc::new(S3Store::new(
+                    Ok(Arc::new(S3Store::with_client(
                         &bucket,
                         access_key,
                         password.unwrap_or_default(),
                         &user_agent,
+                        client()?,
                     )?))
                 }
             }),

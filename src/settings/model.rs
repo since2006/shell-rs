@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 
 use crate::app::{ShortcutOverrides, ToolKind};
 use crate::explorer::{
-    ExternalEditor, FileIconStyle, FileSizeFormat, SftpPaneLayout, ShowHiddenFiles,
+    ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, SftpPaneLayout, ShowHiddenFiles,
 };
 use crate::i18n::t;
+use crate::network::{NetworkSettings, ProxyMode};
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
 use crate::terminal::{
     ClickAction, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, HighlightRule,
@@ -84,12 +85,17 @@ pub struct AppSettings {
     pub file_sidebar: FileSidebarSettings,
     /// SFTP → 打开文件 → 外部编辑器.
     pub external_editor: ExternalEditor,
+    /// SFTP → 本地目录, and the folder last chosen for a download, which
+    /// the download question keeps.
+    pub local_folders: LocalFolders,
     /// 终端 → 通知.
     pub notifications: NotificationSettings,
     /// 关键字高亮.
     pub terminal_highlight: TerminalHighlightSettings,
     /// 应用 → 窗口.
     pub window: WindowSettings,
+    /// 应用 → 网络.
+    pub network: NetworkSettings,
     /// 应用 → 应用锁: zero disables locking after inactivity.
     pub app_lock_idle_minutes: u32,
     /// Keep the external CLI available behind the password gate, if enabled.
@@ -833,6 +839,7 @@ impl AppSettings {
             .map(|shell| shell.trim().to_string())
             .filter(|shell| !shell.is_empty());
         self.external_editor = self.external_editor.normalized();
+        self.local_folders = self.local_folders.normalized();
         self
     }
 }
@@ -889,6 +896,26 @@ pub trait Choice: Copy + PartialEq + 'static {
 
     fn from_key(key: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|choice| choice.key() == key)
+    }
+}
+
+impl Choice for ProxyMode {
+    const ALL: &'static [Self] = &[Self::System, Self::Off, Self::Manual];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Off => "off",
+            Self::Manual => "manual",
+        }
+    }
+
+    fn label(self) -> SharedString {
+        match self {
+            Self::System => t!("settings.network.proxy.system"),
+            Self::Off => t!("settings.network.proxy.off"),
+            Self::Manual => t!("settings.network.proxy.manual"),
+        }
     }
 }
 
@@ -1084,6 +1111,7 @@ mod tests {
         check::<TerminalCursorStyle>();
         check::<FileIconStyle>();
         check::<SftpPaneLayout>();
+        check::<ProxyMode>();
         assert_eq!(Appearance::from_key("sepia"), None);
     }
 
@@ -1484,6 +1512,10 @@ mod tests {
             TerminalCursorStyle::Block
         );
         assert!(settings.terminal_interaction.cursor_blinking);
+        assert!(
+            settings.terminal_interaction.confirm_close,
+            "asks unless turned off"
+        );
         let settings: AppSettings = serde_json::from_str(
             r#"{"terminal_interaction":{"cursor_style":"underline","cursor_blinking":false}}"#,
         )

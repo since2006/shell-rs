@@ -24,8 +24,8 @@ use gpui_kit::*;
 
 use crate::analytics::Counter;
 use crate::app::{
-    CenterTab, CloseLocalTerminal, CloseSavedTerminal, DeleteSavedTerminal, DeleteTerminalGroup,
-    MoveTerminalNode, NewSavedTerminal, NewTerminalGroup, OpenSavedTerminal, RenameSavedTerminal,
+    CenterTab, CloseSavedTerminal, DeleteSavedTerminal, DeleteTerminalGroup, MoveTerminalNode,
+    NewSavedTerminal, NewTerminalGroup, OpenSavedTerminal, RenameSavedTerminal,
     RenameTerminalGroup, ToggleTerminalGroup,
 };
 use crate::host::{HostStore, SavedTerminal, SavedTerminalId, SavedTerminalTab};
@@ -35,6 +35,7 @@ use crate::settings::AppSettings;
 use crate::shared::confirm_delete;
 use crate::terminal::{LocalLaunch, LocalShell, LocalTerminalId, LocalTerminalPanel, SavedName};
 
+use super::closing::Ask;
 use super::workspace_view::Workspace;
 
 impl Workspace {
@@ -150,7 +151,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some(tab) = self.tab_of(action.0) {
-            self.on_close_local_terminal(&CloseLocalTerminal(tab), window, cx);
+            self.close_local_terminal(tab, Ask::Everything, window, cx);
         }
     }
 
@@ -209,8 +210,8 @@ impl Workspace {
         );
     }
 
-    /// Close the tabs of saved terminals about to be deleted, keeping
-    /// nothing of what they show.
+    /// Close the tabs of saved terminals about to be deleted, as the user
+    /// agreed to, keeping nothing of what they show.
     fn close_saved_terminals(
         &mut self,
         terminals: &[SavedTerminalId],
@@ -220,7 +221,7 @@ impl Workspace {
         for terminal in terminals {
             if let Some(tab) = self.tab_of(*terminal) {
                 self.saved_terminals.remove(&tab);
-                self.on_close_local_terminal(&CloseLocalTerminal(tab), window, cx);
+                self.close_local_terminal(tab, Ask::Losses, window, cx);
             }
         }
     }

@@ -749,6 +749,8 @@ fn terminal_cursor_settings_apply_to_open_and_restarted_terminals(cx: &mut TestA
         assert!(row.find("check").visible());
         assert_eq!(row.find("check").checked(), Some(true));
         row.click("check", cx);
+        // 关闭标签前确认, which the fixture turns off.
+        assert_eq!(group.within("item-5").find("check").checked(), Some(false));
     });
     assert_cursor(CursorShape::Block, false, cx);
     cx.update(|cx| {

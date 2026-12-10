@@ -1,0 +1,43 @@
+_version: 2
+
+# 应用 › 网络: the proxy server of ShellRS's own requests.
+network.proxy.server:
+  zh-CN: 代理服务器
+  en: Proxy server
+  ja: プロキシサーバー
+network.proxy.note:
+  zh-CN: 本机和局域网地址不经过代理。代理不需要认证时，用户名和密码留空。
+  en: This computer and local network addresses are reached directly. Leave the username and password empty if the proxy doesn’t need them.
+  ja: このコンピューターとローカルネットワークのアドレスには、プロキシを使わず直接接続します。プロキシに認証が不要な場合は、ユーザー名とパスワードを空欄にしてください。
+network.proxy.no_host:
+  zh-CN: 请填写代理地址
+  en: Enter the proxy address
+  ja: プロキシのアドレスを入力してください
+network.proxy.bad_host:
+  zh-CN: 代理地址只填主机名或 IP，不带 http:// 和端口
+  en: Enter only a hostname or IP address for the proxy, without http:// or a port
+  ja: プロキシのアドレスには、http:// やポートを付けず、ホスト名または IP アドレスだけを入力してください
+network.proxy.bad_port:
+  zh-CN: 代理端口应为 1 到 65535 的数字
+  en: The proxy port must be a number from 1 to 65535
+  ja: プロキシのポートは 1 から 65535 までの数字で入力してください
+network.proxy.password_unreadable:
+  zh-CN: 读不出代理的密码：%{error}
+  en: "Couldn’t read the proxy password: %{error}"
+  ja: プロキシのパスワードを読み取れませんでした：%{error}
+network.proxy.password_not_saved:
+  zh-CN: 代理的密码没有保存，只在退出前有效
+  en: The proxy password wasn’t saved and works only until you quit
+  ja: プロキシのパスワードを保存できませんでした。終了するまでの間だけ有効です
+network.proxy.test:
+  zh-CN: 测试
+  en: Test
+  ja: テスト
+network.proxy.testing:
+  zh-CN: 正在经代理连接 ShellRS 的更新服务器…
+  en: Connecting to the ShellRS update server through the proxy…
+  ja: プロキシ経由で ShellRS のアップデートサーバーに接続しています…
+network.proxy.test_passed:
+  zh-CN: 代理可用
+  en: The proxy works
+  ja: プロキシを使用できます

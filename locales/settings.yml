@@ -387,6 +387,14 @@ settings.interaction.cursor_blinking:
   zh-CN: 光标闪烁
   en: Cursor blinking
   ja: カーソルの点滅
+settings.interaction.confirm_close:
+  zh-CN: 关闭标签前确认
+  en: Confirm before closing tabs
+  ja: タブを閉じる前に確認
+settings.interaction.confirm_close_description:
+  zh-CN: 关闭终端和 SFTP 标签前先确认。正在传输或有没保存的文件时总会询问。
+  en: Ask before closing terminal and SFTP tabs. Running transfers and unsaved files are always asked about.
+  ja: ターミナルと SFTP のタブを閉じる前に確認します。転送中のときや、保存していないファイルがあるときは常に確認します。
 settings.cursor_style.block:
   zh-CN: 方块
   en: Block
@@ -587,6 +595,34 @@ settings.sftp.parallel_keywords:
   zh-CN: 同时,并发,并行,上传,下载,队列,速度
   en: concurrent,parallel,simultaneous,upload,download,queue,speed
   ja: 同時,並行,並列,アップロード,ダウンロード,キュー,速度
+settings.sftp.local_folder:
+  zh-CN: 本地目录
+  en: Local folder
+  ja: ローカルフォルダー
+settings.local_folder.title:
+  zh-CN: 默认打开目录
+  en: Default folder
+  ja: 既定で開くフォルダー
+settings.local_folder.description:
+  zh-CN: 新开的 SFTP 标签，本地一侧从这个目录开始。留空或目录打不开时从主目录开始。
+  en: Where the local side of a new SFTP tab opens. It opens in your home folder if this is empty or the folder can’t be opened.
+  ja: 新しい SFTP タブのローカル側で最初に開くフォルダーです。空欄のとき、またはフォルダーを開けないときは、ホームフォルダーを開きます。
+settings.local_folder.placeholder:
+  zh-CN: 主目录
+  en: Home folder
+  ja: ホームフォルダー
+settings.local_folder.browse:
+  zh-CN: 选择目录…
+  en: Choose folder…
+  ja: フォルダーを選択…
+settings.local_folder.browse_prompt:
+  zh-CN: 选择默认打开目录
+  en: Choose the default folder
+  ja: 既定で開くフォルダーを選択
+settings.local_folder.keywords:
+  zh-CN: 本地,本机,目录,文件夹,默认目录,起始目录,初始目录,主目录
+  en: local,this computer,folder,directory,default folder,initial folder,start folder,home
+  ja: ローカル,このコンピューター,フォルダー,ディレクトリ,既定のフォルダー,初期フォルダー,ホーム
 settings.sftp.open_files:
   zh-CN: 打开文件
   en: Opening files
@@ -757,6 +793,34 @@ settings.window.confirm_quit_description:
   zh-CN: 有打开的标签时，退出前先确认。没保存的文件总会询问。
   en: Ask before quitting while any tab is open. Unsaved files are always asked about.
   ja: 開いているタブがあるときは、終了する前に確認します。保存していないファイルがあるときは常に確認します。
+settings.network.title:
+  zh-CN: 网络
+  en: Network
+  ja: ネットワーク
+settings.network.proxy:
+  zh-CN: 代理
+  en: Proxy
+  ja: プロキシ
+settings.network.proxy_description:
+  zh-CN: 用于检查更新、云同步、AI 助手等 ShellRS 自己的网络请求，不影响主机连接。
+  en: For ShellRS’s own requests, such as update checks, sync and the AI assistant. Connections to hosts aren’t affected.
+  ja: アップデートの確認、クラウド同期、AI アシスタントなど、ShellRS 自身の通信に使います。ホストへの接続には影響しません。
+settings.network.proxy.system:
+  zh-CN: 跟随系统
+  en: System
+  ja: システムに合わせる
+settings.network.proxy.off:
+  zh-CN: 不使用代理
+  en: No proxy
+  ja: プロキシを使用しない
+settings.network.proxy.manual:
+  zh-CN: 手动设置
+  en: Manual
+  ja: 手動設定
+settings.network.edit:
+  zh-CN: 编辑…
+  en: Edit…
+  ja: 編集…
 settings.window.close_to_tray:
   zh-CN: 关闭窗口时最小化到托盘
   en: Minimize to tray on close
@@ -1392,16 +1456,10 @@ settings.mcp.requested:
   en: "Submitted for approval"
   ja: "承認申請済み"
 
-settings.mcp.all_targets:
-  zh-CN: "全部目标"
-  en: "All targets"
-  ja: "すべての対象"
-
-settings.mcp.saved:
-  zh-CN: "已保存"
-  en: "Saved"
-  ja: "保存済み"
-
+settings.mcp.edit_one:
+  zh-CN: 编辑
+  en: Edit
+  ja: 編集
 settings.mcp.save_one:
   zh-CN: "保存"
   en: "Save"
@@ -1416,11 +1474,6 @@ settings.mcp.similar:
   zh-CN: "批准类似命令"
   en: "Approve matching commands"
   ja: "一致するコマンドを許可"
-
-settings.mcp.scope:
-  zh-CN: "目标主机 %{ip} · 堡垒机 %{bastion}"
-  en: "Host %{ip} · Bastion %{bastion}"
-  ja: "対象 %{ip} · 踏み台 %{bastion}"
 
 settings.mcp.back_command:
   zh-CN: "返回具体命令"

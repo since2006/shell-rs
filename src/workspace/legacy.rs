@@ -16,6 +16,7 @@ use crate::i18n::t;
 use crate::terminal::RemoteTerminalId;
 
 use super::Workspace;
+use super::closing::Ask;
 
 /// The tab whose server has only old algorithms.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -135,6 +136,6 @@ impl Workspace {
         self.allow_legacy_algorithms(LegacyTab::Explorer(old), host, window, cx);
         // Opened first: a temporary host goes with its last tab.
         self.open_explorer(host, remembered, window, cx);
-        self.close_explorer(old, true, window, cx);
+        self.close_explorer(old, Ask::Losses, window, cx);
     }
 }

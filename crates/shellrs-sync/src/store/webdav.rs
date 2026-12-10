@@ -35,7 +35,7 @@ use std::time::Duration;
 
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
-use reqwest::blocking::{Client, RequestBuilder, Response};
+use reqwest::blocking::{Client, ClientBuilder, RequestBuilder, Response};
 use reqwest::header::{
     CONTENT_LENGTH, CONTENT_TYPE, DATE, ETAG, HeaderMap, IF_MATCH, IF_NONE_MATCH, LAST_MODIFIED,
 };
@@ -98,6 +98,18 @@ impl WebDavStore {
         password: &str,
         user_agent: &str,
     ) -> Result<Self, StoreError> {
+        Self::with_client(url, username, password, user_agent, Client::builder())
+    }
+
+    /// The same with requests going out as `client` says: an app's own
+    /// proxy.
+    pub fn with_client(
+        url: &str,
+        username: &str,
+        password: &str,
+        user_agent: &str,
+        client: ClientBuilder,
+    ) -> Result<Self, StoreError> {
         let mut base = Url::parse(url.trim())
             .map_err(|error| StoreError::Io(format!("not an address: {error}")))?;
         if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
@@ -109,7 +121,7 @@ impl WebDavStore {
             let path = format!("{}/", base.path());
             base.set_path(&path);
         }
-        let client = Client::builder()
+        let client = client
             .timeout(TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
             .user_agent(user_agent)

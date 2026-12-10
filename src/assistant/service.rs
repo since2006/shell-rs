@@ -7,11 +7,13 @@ use std::sync::{Arc, mpsc};
 
 use gpui_kit::*;
 use shellrs_assistant::{
-    Env, FixedEnv, ProviderConfig, ProviderError, ReqwestTransport, SharedEnv, Store, SystemEnv,
-    Transport, check_provider, list_models,
+    Env, FixedEnv, ProviderConfig, ProviderError, SharedEnv, Store, SystemEnv, Transport,
+    check_provider, list_models,
 };
 
+use super::transport::ProxiedTransport;
 use crate::i18n::t;
+use crate::network::AppProxy;
 
 /// What the assistant reaches the world with.
 #[derive(Clone)]
@@ -22,12 +24,12 @@ pub struct AssistantServices {
 }
 
 impl AssistantServices {
-    /// ShellRS's own: the model services over HTTPS with the app's
-    /// User-Agent, and the conversations in `assistant.db` beside the
+    /// ShellRS's own: the model services over HTTPS through `proxy` with
+    /// the app's User-Agent, and the conversations in `assistant.db` beside the
     /// hosts' database.
-    pub fn system(data_dir: &Path) -> Result<Self, String> {
+    pub fn system(data_dir: &Path, proxy: AppProxy) -> Result<Self, String> {
         let user_agent = format!("ShellRS/{}", env!("CARGO_PKG_VERSION"));
-        let transport = ReqwestTransport::new(&user_agent)?;
+        let transport = ProxiedTransport::new(user_agent, proxy);
         let store =
             Store::open(&data_dir.join("assistant.db")).map_err(|error| error.to_string())?;
         Ok(Self {

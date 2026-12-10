@@ -107,6 +107,14 @@ fn scoped_regex(text: &str) -> Result<Regex> {
     Ok(Regex::new(text)?)
 }
 
+fn check_proposed_command(command: &str) -> Result<()> {
+    ensure!(
+        !matches!(command, "list_assets" | "create_host"),
+        "This name configures an MCP tool. Manage tool permissions in Settings."
+    );
+    Ok(())
+}
+
 fn normalize_rule(s: &str) -> Result<String> {
     if s.starts_with('^') {
         scoped_regex(s)?;
@@ -227,6 +235,7 @@ impl Policy {
         cmd: &str,
         suggested: &str,
     ) -> Result<i64> {
+        check_proposed_command(cmd)?;
         ensure!(
             canonical(cmd)? == cmd && scoped_regex(suggested)?.is_match(cmd),
             "Suggested pattern must match the concrete command"
@@ -274,7 +283,12 @@ impl Policy {
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         if !matches!(choice, Decision::Reject) {
-            let (b,t,c,s):(String,String,String,String)=tx.query_row("SELECT bastion,target,command,suggested FROM mcp_proposals WHERE id=?1 AND state='pending'",[id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
+            let (c, s): (String, String) = tx.query_row(
+                "SELECT command,suggested FROM mcp_proposals WHERE id=?1 AND state='pending'",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            check_proposed_command(&c)?;
             let value = match choice {
                 Decision::Similar => {
                     let s = review_pattern(&c, &s);
@@ -284,8 +298,14 @@ impl Policy {
                 _ => canonical(&c)?,
             };
             tx.execute(
-                "INSERT OR IGNORE INTO mcp_rules(bastion,target,expression) VALUES (?1,?2,?3)",
-                params![b, t, value],
+                "INSERT INTO mcp_rules(bastion,target,expression) VALUES ('','',?1)
+                 ON CONFLICT(bastion,target,expression) DO NOTHING",
+                [&value],
+            )?;
+            // A fresh global grant supersedes earlier host-specific copies of this rule.
+            tx.execute(
+                "DELETE FROM mcp_rules WHERE bastion != '' AND expression=?1",
+                [&value],
             )?;
         }
         ensure!(
@@ -311,6 +331,33 @@ impl Policy {
 mod tests {
     use super::*;
     #[test]
+    fn reapproval_promotes_only_the_reviewed_rule() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history");
+        let mut p = Policy::open(&path, "").unwrap();
+        p.0.execute_batch(
+            "INSERT INTO mcp_rules(bastion,target,expression) VALUES
+            ('a','host1','hostname'),('a','host2','date')",
+        )
+        .unwrap();
+        let request = p.submit("a", "host1", "hostname", "^hostname$").unwrap();
+        p.decide(request, Decision::Reject).unwrap();
+        assert!(!p.allows("b", "host3", "hostname").unwrap());
+        for _ in 0..2 {
+            let request = p.submit("a", "host1", "hostname", "^hostname$").unwrap();
+            p.decide(request, Decision::Exact).unwrap();
+        }
+        assert_eq!(p.rules().unwrap().len(), 2);
+        assert!(p.allows("b", "host3", "hostname").unwrap());
+        assert!(!p.allows("b", "host3", "date").unwrap());
+        assert!(p.allows("a", "host2", "date").unwrap());
+        assert!(
+            p.submit("a", "host1", "list_assets", "^list_assets$")
+                .is_err()
+        );
+    }
+
+    #[test]
     fn grant_persists_across_clients_and_edits_and_removal_are_immediate() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("history");
@@ -329,7 +376,11 @@ mod tests {
                     .unwrap()
             );
         }
-        assert!(!other.allows("b", "else", cmd).unwrap());
+        assert!(
+            other
+                .allows("different-bastion", "different-host", cmd)
+                .unwrap()
+        );
         assert!(
             !other
                 .allows("b", "ip", "kubectl logs -n game gateway-def --tail=100")
@@ -346,7 +397,14 @@ mod tests {
         assert!(!other.allows("b", "ip", cmd).unwrap());
         let exact = p.submit("b", "ip", cmd, pat).unwrap();
         p.decide(exact, Decision::Exact).unwrap();
-        assert!(other.allows("b", "ip", cmd).unwrap());
+        assert!(
+            other
+                .allows("different-bastion", "different-host", cmd)
+                .unwrap()
+        );
+        let global = other.rules().unwrap();
+        assert_eq!(global.len(), 1);
+        assert!(global[0].target.is_empty() && global[0].bastion.is_empty());
         assert!(
             !other
                 .allows("b", "ip", "kubectl logs -n game gateway-def --tail=1")

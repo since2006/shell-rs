@@ -1628,8 +1628,8 @@ async fn a_reconnected_terminal_keeps_what_it_showed(cx: &mut TestAppContext) {
     );
 }
 
-/// Space closes a remote terminal whose connection ended, as its tab's ×
-/// does; while connected it is typed into the shell.
+/// Space closes a remote terminal whose connection ended, as the terminal
+/// offers; while connected it is typed into the shell.
 #[gpui_kit::test]
 async fn space_closes_an_ended_remote_terminal(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::exit_first());

@@ -21,13 +21,13 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, CollapseAllGroups, CollapseSelectedGroup, ConnectGroup, ConnectHost,
-    ConnectSelected, CopyHostAddress, CopyHostId, DeleteGroup, DeleteHost, DuplicateHost, EditHost,
-    ExpandAllGroups, ExpandSelectedGroup, ExportGroupSshConfig, ExportSshConfig,
-    HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportKnownHosts, ImportMobaXterm, ImportSecureCrt,
-    ImportSshConfig, ImportTabby, ImportXshell, MoveHostNode, NewChildGroup, NewGroup, NewHost,
-    NewHostInGroup, OpenExplorer, RenameGroup, SelectNextHostRow, SelectPreviousHostRow,
-    ToggleHostDetails,
+    CatalogIcon, CollapseAllGroups, CollapseSelectedGroup, ConnectGroup, ConnectHost, ConnectHosts,
+    ConnectSelected, CopyHostAddress, CopyHostAddresses, CopyHostId, CopyHostIds, DeleteGroup,
+    DeleteHost, DeleteHosts, DuplicateHost, EditHost, ExpandAllGroups, ExpandSelectedGroup,
+    ExportGroupSshConfig, ExportSshConfig, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportKnownHosts,
+    ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell, MoveHostNode,
+    NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer, RenameGroup, SelectNextHostRow,
+    SelectPreviousHostRow, ToggleHostDetails,
 };
 
 use crate::i18n::{UiLocale, t, tn};
@@ -35,7 +35,7 @@ use crate::shared::{HostMark, RowTooltip, RowTooltips};
 
 use super::{
     GroupId, Host, HostId, HostNode, HostOs, HostStore, NodeDrop, ProtocolKind,
-    first_matching_host, host_tree_items,
+    first_matching_host, host_tree_items, tree_selection::TreeSelection,
 };
 
 /// 显示主机详情: whether the host tree's rows show each host's address and
@@ -76,9 +76,8 @@ pub struct HostPanel {
     /// The tree's rows, depth first, as the store and the folds last made
     /// them.
     rows: Rc<Vec<TreeRow>>,
-    /// The row selected, by what it stands for, so the selection stays with
-    /// its group or host while rows come and go around it.
-    selected: Option<HostNode>,
+    /// The row selected, or several hosts.
+    selection: TreeSelection,
     /// 显示主机详情, as the settings last said.
     details: bool,
     scroll_handle: VirtualListScrollHandle,
@@ -163,7 +162,7 @@ impl HostPanel {
             expanded,
             folded_in_search: HashSet::new(),
             rows: Rc::default(),
-            selected: None,
+            selection: TreeSelection::default(),
             details: ShowHostDetails::get(cx),
             scroll_handle: VirtualListScrollHandle::new(),
             known_groups,
@@ -242,17 +241,17 @@ impl HostPanel {
         rows
     }
 
-    /// Rebuild the tree from the store. The selection stays on its node
-    /// while that still shows.
+    /// Rebuild the tree from the store. The selection stays on its nodes
+    /// while they still show.
     fn rebuild_tree(&mut self, cx: &mut Context<Self>) {
         self.rows = Rc::new(self.tree_rows(cx));
-        if self
-            .selected
-            .is_some_and(|node| self.row_index(node).is_none())
-        {
-            self.selected = None;
-        }
+        self.selection.retain(&self.nodes());
         cx.notify();
+    }
+
+    /// What the rows stand for, from the top down.
+    fn nodes(&self) -> Vec<HostNode> {
+        self.rows.iter().map(|row| row.node).collect()
     }
 
     fn row_index(&self, node: HostNode) -> Option<usize> {
@@ -267,9 +266,9 @@ impl HostPanel {
     /// just created.
     pub fn select_node(&mut self, node: HostNode, cx: &mut Context<Self>) {
         self.rebuild_tree(cx);
-        self.selected = None;
+        self.selection = TreeSelection::default();
         if let Some(ix) = self.row_index(node) {
-            self.selected = Some(node);
+            self.selection = TreeSelection::one(node);
             self.scroll_handle
                 .scroll_to_item(ix, ScrollStrategy::Center);
         }
@@ -289,10 +288,10 @@ impl HostPanel {
         let next = host_id
             .map(HostNode::Host)
             .filter(|node| self.row_index(*node).is_some());
-        if self.selected == next {
+        if self.selection.cursor() == next && !self.selection.has_several() {
             return;
         }
-        self.selected = next;
+        self.selection = next.map(TreeSelection::one).unwrap_or_default();
         if let Some(ix) = next.and_then(|node| self.row_index(node)) {
             self.scroll_handle
                 .scroll_to_item(ix, ScrollStrategy::Nearest);
@@ -346,7 +345,11 @@ impl HostPanel {
             return;
         }
         self.details = details;
-        if let Some(ix) = self.selected.and_then(|node| self.row_index(node)) {
+        if let Some(ix) = self
+            .selection
+            .cursor()
+            .and_then(|node| self.row_index(node))
+        {
             self.scroll_handle
                 .scroll_to_item(ix, ScrollStrategy::Nearest);
         }
@@ -374,12 +377,35 @@ impl HostPanel {
     }
 
     /// A press on a row selects it; on a group it also folds or unfolds it.
-    fn press_row(&mut self, node: HostNode, cx: &mut Context<Self>) {
-        self.selected = Some(node);
-        match node {
-            HostNode::Group(group) => self.toggle_group(group, cx),
-            HostNode::Host(_) => cx.notify(),
+    /// With ⌘ (Ctrl elsewhere) held it adds the host to those selected or
+    /// takes it out, with Shift it selects the hosts up to the row (issue
+    /// #201); neither folds a group.
+    ///
+    /// A plain press on one of several selected leaves that one at once,
+    /// rather than on release: a drag moves the one row it began on.
+    fn press_row(&mut self, node: HostNode, modifiers: Modifiers, cx: &mut Context<Self>) {
+        if modifiers.shift {
+            self.selection.extend(node, &self.nodes());
+        } else if modifiers.secondary(cx) {
+            self.selection.toggle(node);
+        } else {
+            self.selection = TreeSelection::one(node);
+            if let HostNode::Group(group) = node {
+                self.toggle_group(group, cx);
+            }
         }
+        cx.notify();
+    }
+
+    /// A right click brings up the menu of the row under it, or that of the
+    /// several hosts selected when it is one of them. On another row they
+    /// are let go: what stays selected is what shows as selected.
+    fn right_press_row(&mut self, node: HostNode, cx: &mut Context<Self>) {
+        self.right_clicked.set(Some(node));
+        if self.selection.has_several() && !self.selection.is_among_several(node) {
+            self.selection = TreeSelection::one(node);
+        }
+        cx.notify();
     }
 
     fn connect_first_match(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -396,7 +422,12 @@ impl HostPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.selected {
+        if self.selection.has_several() {
+            let hosts = self.selection.several_in(self.nodes().into_iter());
+            window.dispatch_action(Box::new(ConnectHosts(hosts)), cx);
+            return;
+        }
+        match self.selection.cursor() {
             Some(HostNode::Host(id)) => {
                 window.dispatch_action(Box::new(ConnectHost(id)), cx);
             }
@@ -426,14 +457,17 @@ impl HostPanel {
         let Some(last) = self.rows.len().checked_sub(1) else {
             return;
         };
-        let current = self.selected.and_then(|node| self.row_index(node));
+        let current = self
+            .selection
+            .cursor()
+            .and_then(|node| self.row_index(node));
         let next = match (current, down) {
             (Some(ix), true) if ix < last => ix + 1,
             (_, true) => 0,
             (Some(ix), false) => ix.checked_sub(1).unwrap_or(last),
             (None, false) => last,
         };
-        self.selected = Some(self.rows[next].node);
+        self.selection = TreeSelection::one(self.rows[next].node);
         self.scroll_handle
             .scroll_to_item(next, ScrollStrategy::Nearest);
         cx.notify();
@@ -461,7 +495,7 @@ impl HostPanel {
     /// is, or a host is selected.
     fn fold_selected(&mut self, expanded: bool, cx: &mut Context<Self>) {
         self.right_clicked.set(None);
-        let Some(HostNode::Group(group)) = self.selected else {
+        let Some(HostNode::Group(group)) = self.selection.cursor() else {
             return;
         };
         let shown = self
@@ -590,7 +624,7 @@ impl Render for HostPanel {
             hosts,
             group_counts,
             group_parents,
-            selected: self.selected,
+            selection: self.selection.clone(),
             can_reorder,
             right_clicked: self.right_clicked.clone(),
             drop_target: self.drop_target.clone(),
@@ -712,7 +746,15 @@ impl Render for HostPanel {
                     .context_menu({
                         let store = self.store.clone();
                         move |menu, _, cx| {
-                            build_context_menu(clicked_menu.get(), store.read(cx), menu)
+                            let clicked = clicked_menu.get();
+                            let store = store.read(cx);
+                            if clicked.is_some_and(|node| tree.selection.is_among_several(node)) {
+                                let hosts = tree
+                                    .selection
+                                    .several_in(tree.rows.iter().map(|row| row.node));
+                                return hosts_menu(menu, hosts, store);
+                            }
+                            build_context_menu(clicked, store, menu)
                         }
                     }),
             )
@@ -738,7 +780,7 @@ struct TreeSnapshot {
     hosts: HashMap<HostId, HostOf>,
     group_counts: HashMap<GroupId, usize>,
     group_parents: Rc<HashMap<GroupId, Option<GroupId>>>,
-    selected: Option<HostNode>,
+    selection: TreeSelection,
     /// Not while searching: the rows shown are not all there is.
     can_reorder: bool,
     right_clicked: Rc<Cell<Option<HostNode>>>,
@@ -939,7 +981,7 @@ fn render_row(
         hosts,
         group_counts,
         group_parents,
-        selected,
+        selection,
         can_reorder,
         right_clicked,
         drop_target,
@@ -948,8 +990,8 @@ fn render_row(
     } = tree;
     let node = row.node;
     let selected = match right_clicked.get() {
-        Some(right_clicked) => node == right_clicked,
-        None => *selected == Some(node),
+        Some(right_clicked) if !selection.is_among_several(right_clicked) => node == right_clicked,
+        _ => selection.contains(node),
     };
     let (mark, row_id, details): (AnyElement, ElementId, Vec<(ElementId, SharedString)>) =
         match node {
@@ -1010,12 +1052,14 @@ fn render_row(
         .child(row_content(mark, label.clone(), details, cx))
         .on_mouse_down(
             MouseButton::Left,
-            cx.listener(move |this, _, _, cx| this.press_row(node, cx)),
+            cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                this.press_row(node, event.modifiers, cx)
+            }),
         )
-        .on_mouse_down(MouseButton::Right, {
-            let right_clicked = right_clicked.clone();
-            move |_, _, _| right_clicked.set(Some(node))
-        })
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, _, _, cx| this.right_press_row(node, cx)),
+        )
         .when_some(node.group_id(), |item, id| {
             let count = group_counts.get(&id).copied().unwrap_or(0);
             item.suffix(move |_, cx| {
@@ -1031,7 +1075,9 @@ fn render_row(
         })
         .when_some(host_id, |item, id| {
             item.on_click(move |event: &ClickEvent, window, cx| {
-                if event.click_count() == 2 {
+                // Two quick clicks with a modifier held pick rows.
+                let modifiers = event.modifiers();
+                if event.click_count() == 2 && !modifiers.shift && !modifiers.secondary(cx) {
                     window.dispatch_action(Box::new(ConnectHost(id)), cx);
                 }
             })
@@ -1228,6 +1274,40 @@ pub fn host_menu(menu: PopupMenu, host: &Host) -> PopupMenu {
         t!("common.delete"),
         Icon::new(CatalogIcon::Trash),
         Box::new(DeleteHost(id)),
+    )
+}
+
+/// The menu of several hosts selected in the tree (issue #201). Serial
+/// hosts have no address to copy.
+fn hosts_menu(menu: PopupMenu, hosts: Vec<HostId>, store: &HostStore) -> PopupMenu {
+    let count = hosts.len();
+    let have_address = hosts
+        .iter()
+        .filter_map(|id| store.host(*id))
+        .any(|host| host.kind().has_address());
+    menu.menu_with_icon(
+        tn!("host.menu.connect_hosts", count),
+        Icon::new(CatalogIcon::Plug),
+        Box::new(ConnectHosts(hosts.clone())),
+    )
+    .separator()
+    .when(have_address, |menu| {
+        menu.menu_with_icon(
+            t!("host.menu.copy_addresses"),
+            Icon::new(CatalogIcon::ClipboardCopy),
+            Box::new(CopyHostAddresses(hosts.clone())),
+        )
+    })
+    .menu_with_icon(
+        t!("host.menu.copy_ids"),
+        Icon::new(CatalogIcon::ClipboardCopy),
+        Box::new(CopyHostIds(hosts.clone())),
+    )
+    .separator()
+    .menu_with_icon(
+        tn!("host.menu.delete_hosts", count),
+        Icon::new(CatalogIcon::Trash),
+        Box::new(DeleteHosts(hosts)),
     )
 }
 

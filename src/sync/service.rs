@@ -10,11 +10,13 @@
 
 use std::future::Future;
 use std::mem;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::*;
 use shellrs_sync::{
-    DeviceId, DeviceInfo, JoinMode, RemoteDevice, RoundOptions, SyncError, SyncState, SyncStore,
+    ClientBuilder, DeviceId, DeviceInfo, JoinMode, RemoteDevice, RoundOptions, StoreError,
+    SyncError, SyncState, SyncStore,
 };
 use zeroize::Zeroizing;
 
@@ -23,6 +25,7 @@ use super::{
     worker,
 };
 use crate::host::{HostData, HostStore};
+use crate::network::AppProxy;
 use crate::secrets::{SecretStore, SharedSecretStore};
 
 /// After an edit, how long the user may go on editing before a round runs.
@@ -33,17 +36,22 @@ const ACTIVATION_GAP: Duration = Duration::from_secs(60);
 const QUIT_WAIT: Duration = Duration::from_secs(3);
 const QUIT_POLL: Duration = Duration::from_millis(50);
 
-/// The real services: the storage asked for as this version of ShellRS,
-/// and this computer by its name.
-pub fn system_services() -> SyncServices {
+/// The real services: the storage asked for as this version of ShellRS
+/// through `proxy`, and this computer by its name.
+pub fn system_services(proxy: AppProxy) -> SyncServices {
     let version = crate::update::build_info::VERSION;
-    SyncServices::system(
+    SyncServices::with_client(
         &format!("ShellRS/{version}"),
         DeviceInfo {
             name: crate::app::computer_name().unwrap_or_else(|| "ShellRS".into()),
             platform: std::env::consts::OS.into(),
             app_version: version.into(),
         },
+        Arc::new(move || {
+            proxy
+                .blocking(ClientBuilder::new())
+                .map_err(StoreError::Unavailable)
+        }),
     )
 }
 

@@ -12,9 +12,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, CenterTab, CloseTerminal, CopyHostAddress, CopyHostId, DisconnectTerminal,
-    DuplicateTerminal, EditHost, OpenSftpFromTerminal, ReconnectTerminal, RenameTerminal,
-    RevealHost, SendBreak,
+    CatalogIcon, CenterTab, CloseEndedTerminal, CloseTerminal, CopyHostAddress, CopyHostId,
+    DisconnectTerminal, DuplicateTerminal, EditHost, OpenSftpFromTerminal, ReconnectTerminal,
+    RenameTerminal, RevealHost, SendBreak,
 };
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, RememberedSecrets};
 use crate::host::{ConnectionState, Host, HostConnection, HostId, HostOs, HostStore, ProtocolKind};
@@ -191,7 +191,7 @@ impl TerminalPanel {
                 host.address_is_ip(),
                 store.clone(),
             ));
-            terminal.set_ended_actions(ReconnectTerminal(id), CloseTerminal(id), cx);
+            terminal.set_ended_actions(ReconnectTerminal(id), CloseEndedTerminal(id), cx);
             terminal.set_backspace(host.backspace);
             terminal.set_send_delay(host.send_delay);
             terminal.take_dropped_files();

@@ -23,16 +23,17 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use super::closing::Ask;
 use super::editors::describe_files;
 use super::front::follow_focus;
 use super::legacy::LegacyTab;
 use crate::analytics::{Analytics, AnalyticsServices, Counter};
 use crate::app::ExplorerDispatch as _;
 use crate::app::{
-    CenterTab, ClearTerminal, CloseActiveTab, CloseEditor, CloseExplorer, CloseLocalTerminal,
-    CloseSettings, CloseTabs, CloseTerminal, CollapseAllGroups, ConnectGroup, ConnectHost,
-    CopyAgentSkill, CopyHostAddress, CopyHostId, CopyTerminal, DeleteGroup, DeleteHost,
-    DisconnectTerminal, DismissTerminalFind, DuplicateFrontTerminal, DuplicateHost,
+    CenterTab, ClearTerminal, CloseActiveTab, CloseEndedTerminal, CloseExplorer,
+    CloseLocalTerminal, CloseSettings, CloseTabs, CloseTerminal, CollapseAllGroups, ConnectGroup,
+    ConnectHost, CopyAgentSkill, CopyHostAddress, CopyHostId, CopyTerminal, DeleteGroup,
+    DeleteHost, DisconnectTerminal, DismissTerminalFind, DuplicateFrontTerminal, DuplicateHost,
     DuplicateTerminal, EditHost, ExpandAllGroups, ExplorerAction, ExplorerCommand,
     ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal,
     InstallAgentSkill, InstallCliCommand, MaximizeWindow, MoveHostNode, NewChildGroup, NewGroup,
@@ -221,6 +222,8 @@ pub struct Workspace {
     /// 同步. Without services in UI tests, so it never reaches a folder
     /// unless a test hands it a store.
     pub(super) sync: Entity<SyncService>,
+    /// 应用 › 网络. Without a keychain and a network in UI tests.
+    pub(super) network: super::network::NetworkServices,
     /// 匿名使用统计. Production only, like the CLI server: UI tests hand in
     /// one that only records.
     pub(super) analytics: Option<super::analytics::Reporting>,
@@ -357,20 +360,24 @@ impl Workspace {
         this.compose.update(cx, |pane, _| {
             pane.keep_history(crate::app::compose_history_path())
         });
+        let network =
+            super::network::NetworkServices::system(this.settings.read(cx).settings().network);
+        let proxy = network.proxy.clone();
+        this.set_network_services(network);
         let bundle = cx.app_path().ok();
         this.updater.update(cx, |updater, cx| {
-            updater.set_services(UpdateServices::system(bundle), cx);
+            updater.set_services(UpdateServices::system(bundle, proxy.clone()), cx);
             updater.start(cx);
         });
         this.sync.update(cx, |sync, cx| {
-            sync.set_services(crate::sync::system_services(), cx)
+            sync.set_services(crate::sync::system_services(proxy.clone()), cx)
         });
-        this.set_promotion_services(PromotionServices::system(), cx);
+        this.set_promotion_services(PromotionServices::system(proxy.clone()), cx);
         this.set_assistant_services(
-            crate::assistant::AssistantServices::system(&crate::app::data_dir()),
+            crate::assistant::AssistantServices::system(&crate::app::data_dir(), proxy.clone()),
             cx,
         );
-        if let Some(services) = AnalyticsServices::system() {
+        if let Some(services) = AnalyticsServices::system(proxy) {
             let enabled = this.settings.read(cx).settings().analytics.enabled;
             this.set_analytics(Analytics::start(services, enabled), window, cx);
             this.report_started(cx);
@@ -444,6 +451,8 @@ impl Workspace {
             updater.set_channel(update_settings.channel, cx);
             updater
         });
+        let network =
+            super::network::NetworkServices::offline(settings.read(cx).settings().network);
         let sync_location = settings.read(cx).settings().sync.location.clone();
         let sync = cx.new(|cx| {
             let mut sync = SyncService::new(store.clone(), cx);
@@ -550,6 +559,7 @@ impl Workspace {
                     this.store.read(cx).forget_kept_outputs();
                 }
                 this.sync_cli_server(cx);
+                this.sync_network(cx);
                 this.sync_updater(cx);
                 this.follow_sync_settings(cx);
                 this.sync_analytics(window, cx);
@@ -787,6 +797,7 @@ impl Workspace {
             promotions,
             sync,
             analytics: None,
+            network,
             local_terminal_provider,
             host_terminals,
             sftp_provider,
@@ -1873,7 +1884,7 @@ impl Workspace {
         .detach();
     }
 
-    fn on_close_settings(
+    pub(super) fn on_close_settings(
         &mut self,
         _: &CloseSettings,
         window: &mut Window,
@@ -1917,24 +1928,38 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_terminal(action.0, true, window, cx);
+        self.close_terminal(action.0, Ask::Everything, window, cx);
+    }
+
+    /// Space in a terminal whose connection ended, as the terminal offers:
+    /// nothing is left to end, so 关闭标签前确认 does not ask.
+    fn on_close_ended_terminal(
+        &mut self,
+        action: &CloseEndedTerminal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_terminal(action.0, Ask::Losses, window, cx);
     }
 
     /// Close a remote terminal tab, asking first while its 文件 transfers or
-    /// has files open with changes not saved yet, unless that was asked.
+    /// has files open with changes not saved yet, and otherwise for being a
+    /// terminal, as far as `ask` goes.
     pub(super) fn close_terminal(
         &mut self,
         id: RemoteTerminalId,
-        ask_about_unsaved: bool,
+        ask: Ask,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some(&sidebar) = self.file_sidebars.get(&id)
-            && self.ask_before_closing(sidebar, ask_about_unsaved, true, window, cx)
+            && self.ask_before_closing(sidebar, ask, true, window, cx)
         {
             return;
         }
-        self.remove_terminal(id, window, cx);
+        if !self.confirm_closing(CenterTab::Terminal(id), ask, window, cx) {
+            self.remove_terminal(id, window, cx);
+        }
     }
 
     fn remove_terminal(
@@ -1955,20 +1980,22 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_explorer(action.0, true, window, cx);
+        self.close_explorer(action.0, Ask::Everything, window, cx);
     }
 
-    /// Close an SFTP tab, asking first while it transfers, and while files
-    /// it opened have changes not saved yet unless that was asked already.
+    /// Close an SFTP tab, asking first while it transfers or files it opened
+    /// have changes not saved yet, and otherwise for being an SFTP tab, as
+    /// far as `ask` goes.
     pub(super) fn close_explorer(
         &mut self,
         id: ExplorerId,
-        ask_about_unsaved: bool,
+        ask: Ask,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.explorers.contains_key(&id)
-            && !self.ask_before_closing(id, ask_about_unsaved, false, window, cx)
+            && !self.ask_before_closing(id, ask, false, window, cx)
+            && !self.confirm_closing(CenterTab::Explorer(id), ask, window, cx)
         {
             self.remove_explorer(id, window, cx);
         }
@@ -1981,7 +2008,7 @@ impl Workspace {
     fn ask_before_closing(
         &mut self,
         id: ExplorerId,
-        ask_about_unsaved: bool,
+        ask: Ask,
         terminal: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1993,7 +2020,7 @@ impl Workspace {
         // Its remote files close with it: changes not saved yet would be
         // lost, so the question names them, and those a program here saved
         // that are not on the server yet.
-        let unsaved = if ask_about_unsaved {
+        let unsaved = if ask != Ask::Transfers {
             let mut names = self.unsaved_files(&self.editors_of(id, cx), cx);
             names.extend(self.unsent_copies(&[id], cx));
             names.sort();
@@ -2102,6 +2129,15 @@ impl Workspace {
                 TransferDirection::Upload => Counter::Upload,
                 TransferDirection::Download => Counter::Download,
             }),
+            // Saved like any setting, for every tab and the next launch.
+            ExplorerCommand::RememberDownloadFolder { path } => {
+                self.settings.update(cx, |settings, cx| {
+                    settings.update(
+                        |settings| settings.local_folders.download = Some(path.clone()),
+                        cx,
+                    )
+                })
+            }
             // The sidebar's 文件 has no 查找文件 to count.
             ExplorerCommand::FindFiles
                 if panel.read(cx).connection_state() == ConnectionState::Connected
@@ -2146,13 +2182,25 @@ impl Workspace {
         }
     }
 
-    pub(super) fn on_close_local_terminal(
+    fn on_close_local_terminal(
         &mut self,
         action: &CloseLocalTerminal,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(panel) = self.local_terminals.get(&action.0).cloned() {
+        self.close_local_terminal(action.0, Ask::Everything, window, cx);
+    }
+
+    pub(super) fn close_local_terminal(
+        &mut self,
+        id: LocalTerminalId,
+        ask: Ask,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.local_terminals.get(&id).cloned()
+            && !self.confirm_closing(CenterTab::LocalTerminal(id), ask, window, cx)
+        {
             self.dock_area
                 .update(cx, |area, cx| area.remove_panel(panel, window, cx));
         }
@@ -2165,26 +2213,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if let Some(tab) = self.active_tab {
-            self.close_center_tab(tab, window, cx);
-        }
-    }
-
-    /// Close one center tab through its own close path, so an explorer that
-    /// is uploading still asks first.
-    pub(super) fn close_center_tab(
-        &mut self,
-        tab: CenterTab,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match tab {
-            CenterTab::Terminal(id) => self.on_close_terminal(&CloseTerminal(id), window, cx),
-            CenterTab::Explorer(id) => self.on_close_explorer(&CloseExplorer(id), window, cx),
-            CenterTab::LocalTerminal(id) => {
-                self.on_close_local_terminal(&CloseLocalTerminal(id), window, cx)
-            }
-            CenterTab::Settings => self.on_close_settings(&CloseSettings, window, cx),
-            CenterTab::Editor(id) => self.on_close_editor(&CloseEditor(id), window, cx),
+            self.close_center_tab(tab, Ask::Everything, window, cx);
         }
     }
 
@@ -3424,7 +3453,13 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_delete_group))
             .on_action(cx.listener(Self::on_connect_host))
             .on_action(cx.listener(Self::on_duplicate_terminal))
+            .on_action(cx.listener(Self::on_set_proxy_mode))
+            .on_action(cx.listener(Self::on_edit_proxy_server))
             .on_action(cx.listener(Self::on_connect_group))
+            .on_action(cx.listener(Self::on_connect_hosts))
+            .on_action(cx.listener(Self::on_copy_host_addresses))
+            .on_action(cx.listener(Self::on_copy_host_ids))
+            .on_action(cx.listener(Self::on_delete_hosts))
             .on_action(cx.listener(Self::on_reconnect_terminal))
             .on_action(cx.listener(Self::on_disconnect_terminal))
             .on_action(cx.listener(Self::on_duplicate_front_terminal))
@@ -3438,6 +3473,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_explorer_action))
             .on_action(cx.listener(Self::on_explorer_shortcut))
             .on_action(cx.listener(Self::on_close_terminal))
+            .on_action(cx.listener(Self::on_close_ended_terminal))
             .on_action(cx.listener(Self::on_close_explorer))
             .on_action(cx.listener(Self::on_close_editor))
             .on_action(cx.listener(Self::on_editor_action))

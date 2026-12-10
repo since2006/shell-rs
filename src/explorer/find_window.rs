@@ -391,7 +391,7 @@ impl FindFiles {
         }
     }
 
-    /// 下载…: the usual question, starting from the local pane's folder.
+    /// 下载…: the usual question, starting from where downloads go.
     fn download(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         let paths: Vec<String> = self.targets(cx).iter().map(FoundFile::path).collect();
         if !paths.is_empty() {
@@ -399,7 +399,7 @@ impl FindFiles {
                 true,
                 |explorer, cx| ExplorerCommand::DownloadPaths {
                     paths,
-                    target: explorer.local().read(cx).path(),
+                    target: explorer.download_target(cx),
                 },
                 cx,
             );

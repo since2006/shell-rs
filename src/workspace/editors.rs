@@ -8,6 +8,7 @@ use gpui_kit::component::dock::{DockPlacement, panel_handle};
 use gpui_kit::*;
 
 use super::Workspace;
+use super::closing::Ask;
 use super::front::follow_focus;
 use crate::analytics::Counter;
 use crate::app::{CenterTab, CloseEditor, EditorAction, EditorCommand, EditorShortcut};
@@ -276,7 +277,8 @@ impl Workspace {
 
     /// Close several center tabs of one batch (关闭其他, 关闭全部…). Editors
     /// with changes, theirs or those of SFTP tabs and terminals' 文件 in the
-    /// batch, are asked about once for all, not one dialog each.
+    /// batch, are asked about once for all, not one dialog each; so are the
+    /// terminals and SFTP tabs themselves (关闭标签前确认).
     pub(super) fn close_center_tabs(
         &mut self,
         tabs: Vec<CenterTab>,
@@ -304,30 +306,41 @@ impl Workspace {
         let mut unsaved = self.unsaved_files(&editors, cx);
         unsaved.extend(self.unsent_copies(&explorers, cx));
         unsaved.sort();
-        if unsaved.is_empty() {
+        let confirms = tabs.iter().any(|tab| self.confirms_closing(*tab, cx));
+        // One tab asks for itself, by its name.
+        if unsaved.is_empty() && (!confirms || tabs.len() == 1) {
             for tab in tabs {
-                self.close_center_tab(tab, window, cx);
+                self.close_center_tab(tab, Ask::Everything, window, cx);
             }
             return;
         }
+        let (note, verb, ask) = if unsaved.is_empty() {
+            let ends_sessions = tabs.iter().any(|tab| self.has_session(*tab, cx));
+            (
+                ends_sessions.then(|| t!("workspace.close_tab.tabs_note")),
+                t!("common.close"),
+                Ask::Losses,
+            )
+        } else {
+            (
+                Some(t!(
+                    "workspace.unsaved.close_tabs",
+                    files = describe_files(&unsaved)
+                )),
+                t!("workspace.unsaved.discard_and_close"),
+                Ask::Transfers,
+            )
+        };
         let this = cx.weak_entity();
         confirm_danger(
             tn!("workspace.unsaved.close_tabs_title", tabs.len()),
-            Some(t!(
-                "workspace.unsaved.close_tabs",
-                files = describe_files(&unsaved)
-            )),
-            t!("workspace.unsaved.discard_and_close"),
+            note,
+            verb,
             Rc::new(move |window, cx| {
                 let tabs = tabs.clone();
                 let _ = this.update(cx, |this, cx| {
                     for tab in tabs {
-                        match tab {
-                            CenterTab::Editor(id) => this.remove_editor(id, window, cx),
-                            CenterTab::Explorer(id) => this.close_explorer(id, false, window, cx),
-                            CenterTab::Terminal(id) => this.close_terminal(id, false, window, cx),
-                            tab => this.close_center_tab(tab, window, cx),
-                        }
+                        this.close_center_tab(tab, ask, window, cx);
                     }
                 });
             }),

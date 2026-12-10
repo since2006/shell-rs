@@ -8,6 +8,7 @@ use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use url::Url;
 
+use crate::network::AppProxy;
 use crate::update::build_info::VERSION;
 use crate::update::platform::user_agent;
 
@@ -35,18 +36,22 @@ pub trait PromotionSource: Send + Sync {
 }
 
 /// The web, as the update check reaches it: only the User-Agent says
-/// anything (version, system, processor), through the system's proxy.
-pub struct HttpSource;
+/// anything (version, system, processor), through the same proxy.
+pub struct HttpSource(pub AppProxy);
 
 impl PromotionSource for HttpSource {
     fn get(&self, url: &Url, limit: u64) -> Result<Answer, FetchError> {
         let network = |error: reqwest::Error| FetchError::Network(error.to_string());
         // Per request, on the worker: the blocking client runs a runtime
         // of its own, which must not be made or dropped in an async context.
-        let client = Client::builder()
+        let builder = Client::builder()
             .user_agent(user_agent(VERSION))
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(20));
+        let client = self
+            .0
+            .blocking(builder)
+            .map_err(FetchError::Network)?
             .build()
             .map_err(network)?;
         let response = client.get(url.as_str()).send().map_err(network)?;
