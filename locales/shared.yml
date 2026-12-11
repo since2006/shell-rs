@@ -1,5 +1,9 @@
 _version: 2
 
+shared.tab_list.title:
+  zh-CN: 显示隐藏的标签页
+  en: Show hidden tabs
+  ja: 非表示のタブを表示
 shared.tab.unsaved:
   zh-CN: 未保存
   en: Unsaved changes

@@ -11,8 +11,8 @@ use super::{
 use crate::app::ExplorerDispatch as _;
 use crate::{
     app::{
-        CatalogIcon, CenterTab, CloseExplorer, CopyHostAddress, ExplorerAction, ExplorerCommand,
-        OpenSftpFromExplorer, RenameExplorer, RevealHost,
+        CatalogIcon, CenterTab, CloseExplorer, CopyHostAddress, CopyHostId, ExplorerAction,
+        ExplorerCommand, OpenSftpFromExplorer, RenameExplorer, RevealHost,
     },
     connection::{ConnectionPrompt, ConnectionPromptReply, Latency, RememberedSecrets},
     host::{
@@ -24,11 +24,12 @@ use crate::{
         SharedLocalDirectoryProvider, SharedSftpTransportProvider, TextFile, TransferDirection,
         TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
     },
-    shared::{ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items},
+    shared::{
+        ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items, tab_bar_suffix,
+    },
 };
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _,
-    button::Button,
+    ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
     dialog::DialogButtonProps,
     dock::{BasePanel, Panel, PanelEvent, TabGroup},
     menu::PopupMenu,
@@ -1392,6 +1393,7 @@ impl Panel for ExplorerPanel {
             .connection_state(state)
             .when_some(transfer, |title, badge| title.trailing(badge))
             .closable(("close-explorer", id.0), Box::new(CloseExplorer(id)))
+            .listed(CenterTab::Explorer(id), cx.entity_id())
             .context_menu(move |popup, _, cx| menu.build(popup, cx))
     }
     fn dropdown_menu(
@@ -1402,36 +1404,18 @@ impl Panel for ExplorerPanel {
     ) -> PopupMenu {
         self.tab_menu(cx).build(menu, cx)
     }
-    /// The connection's latest round trip, as on a terminal tab. Shown only
-    /// while connected, so a dropped connection leaves no stale number.
-    fn title_suffix(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<impl IntoElement> {
+    /// The list of the tabs that do not fit, then the connection's latest
+    /// round trip, as on a terminal tab. The latency shows only while
+    /// connected, so a dropped connection leaves no stale number. 打开 SFTP
+    /// and 重新连接 are in the tab's menu.
+    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let latency = self
             .latency
-            .filter(|_| self.state == ConnectionState::Connected)?;
-        Some(LatencyLabel::new(("sftp-latency", self.id.0), latency))
-    }
-    /// A terminal tab's buttons that apply here too.
-    fn toolbar_buttons(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<Vec<Button>> {
-        let id = self.id;
-        Some(vec![
-            Button::new(("open-sftp", id.0))
-                .icon(Icon::new(CatalogIcon::FolderTree))
-                .label("SFTP")
-                .tooltip(t!("explorer.tab.open_sftp_tip"))
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(OpenSftpFromExplorer(id)), cx)
-                }),
-            Button::new(("reconnect-sftp", id.0))
-                .icon(Icon::new(CatalogIcon::RefreshCw))
-                .tooltip(t!("explorer.connection.reconnect"))
-                .disabled(!self.can_reconnect())
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(
-                        Box::new(ExplorerAction::new(id, ExplorerCommand::Reconnect)),
-                        cx,
-                    )
-                }),
-        ])
+            .filter(|_| self.state == ConnectionState::Connected)
+            .map(|latency| {
+                LatencyLabel::new(("sftp-latency", self.id.0), latency).into_any_element()
+            });
+        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), latency, cx)
     }
     fn inner_padding(&self, _: &App) -> bool {
         false
@@ -1594,6 +1578,11 @@ impl TabMenu {
                     copy_host,
                     Icon::new(IconName::Copy),
                     Box::new(CopyHostAddress(host_id)),
+                )
+                .menu_with_icon(
+                    t!("explorer.tab.copy_id"),
+                    Icon::new(IconName::Copy),
+                    Box::new(CopyHostId(host_id)),
                 )
             })
             .when(self.saved, |menu| {

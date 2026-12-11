@@ -182,9 +182,7 @@ async fn an_open_serial_terminal_keeps_its_line_and_a_new_one_takes_the_new_rate
     assert_eq!(serial.lines().len(), 1, "the open line stays as it is");
 
     // Reconnecting opens the line the tab first did; a new tab, the new one.
-    in_frame(cx, handle, |window, cx| {
-        window.click(("reconnect", 1_u64), cx)
-    });
+    dispatch_from_workspace(cx, handle, ReconnectTerminal(RemoteTerminalId(1)));
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
         serial.lines().len() == 2
     })
@@ -216,8 +214,6 @@ async fn a_serial_terminal_has_no_sftp_and_only_snippets_beside_it(cx: &mut Test
     );
     connect(cx, handle, id).await;
     in_frame(cx, handle, |window, _| {
-        assert!(window.try_find(("sftp", 1_u64)).is_none());
-        assert!(window.find(("reconnect", 1_u64)).visible());
         assert_eq!(
             window.find(("terminal-tab-os", 1_u64)).label(),
             Some("串口")

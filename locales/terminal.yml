@@ -5,10 +5,6 @@ terminal.remote.label:
   zh-CN: "%{host} 的终端"
   en: "Terminal on %{host}"
   ja: "%{host} のターミナル"
-terminal.remote.sftp_tooltip:
-  zh-CN: 打开 SFTP 文件浏览
-  en: Browse files over SFTP
-  ja: SFTP でファイルを参照
 terminal.remote.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP

@@ -3,7 +3,6 @@ use std::rc::Rc;
 
 use gpui_kit::component::{
     Icon, IconName, Sizable as _, WindowExt as _,
-    button::Button,
     dock::{BasePanel, Panel, PanelEvent, TabGroup},
     menu::PopupMenu,
     notification::Notification,
@@ -19,7 +18,9 @@ use crate::app::{
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, RememberedSecrets};
 use crate::host::{ConnectionState, Host, HostConnection, HostId, HostOs, HostStore, ProtocolKind};
 use crate::i18n::t;
-use crate::shared::{ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items};
+use crate::shared::{
+    ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items, tab_bar_suffix,
+};
 
 use super::{
     HostTerminalTransports, RemoteTerminalId, ReportedDirectory, TerminalEvent, TerminalLifecycle,
@@ -518,46 +519,23 @@ impl Panel for TerminalPanel {
         ClosableTabTitle::new(("terminal-tab", id.0), mark, self.tab_title(cx))
             .connection_state(state)
             .closable(("close-terminal", id.0), Box::new(CloseTerminal(id)))
+            .listed(CenterTab::Terminal(id), cx.entity_id())
             .context_menu(move |menu, _, cx| tab_menu.build(menu, cx))
     }
 
-    /// The connection's latest round trip, beside the toolbar. Shown only
-    /// while the shell runs, so a dropped connection leaves no stale number.
+    /// The list of the tabs that do not fit, then the connection's latest
+    /// round trip. The latency shows only while the shell runs, so a
+    /// dropped connection leaves no stale number. SFTP and 重新连接 are in
+    /// the tab's menu and the terminal's, not here, where they took room.
     fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let terminal = self.terminal.read(cx);
-        if terminal.lifecycle(cx) != TerminalLifecycle::Running {
-            return None;
-        }
-        let latency = terminal.latency(cx)?;
-        Some(LatencyLabel::new(("terminal-latency", self.id.0), latency))
-    }
-
-    fn toolbar_buttons(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<Vec<Button>> {
-        let terminal_id = self.id;
-        let reconnect_dispatch = self.focus_handle(cx);
-        // SFTP is a new connection to the host as it is now: none once it
-        // is gone or no longer an SSH host.
-        let offers_sftp = self
-            .store
-            .read(cx)
-            .host(self.host_id)
-            .is_some_and(|host| host.is_ssh());
-        let sftp = offers_sftp.then(|| {
-            Button::new(("sftp", terminal_id.0))
-                .icon(Icon::new(CatalogIcon::FolderTree))
-                .label("SFTP")
-                .tooltip(t!("terminal.remote.sftp_tooltip"))
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(OpenSftpFromTerminal(terminal_id)), cx)
-                })
-        });
-        let reconnect = Button::new(("reconnect", terminal_id.0))
-            .icon(Icon::new(CatalogIcon::RefreshCw))
-            .tooltip(t!("terminal.remote.reconnect"))
-            .on_click(move |_, window, cx| {
-                reconnect_dispatch.dispatch_action(&ReconnectTerminal(terminal_id), window, cx)
+        let latency = (terminal.lifecycle(cx) == TerminalLifecycle::Running)
+            .then(|| terminal.latency(cx))
+            .flatten()
+            .map(|latency| {
+                LatencyLabel::new(("terminal-latency", self.id.0), latency).into_any_element()
             });
-        Some(sftp.into_iter().chain([reconnect]).collect())
+        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), latency, cx)
     }
 
     fn dropdown_menu(
@@ -721,6 +699,14 @@ impl TabMenu {
                     copy_host,
                     Icon::new(IconName::Copy),
                     Box::new(CopyHostAddress(host_id)),
+                )
+            })
+            // As in the terminal's own menu, after the address.
+            .when(exists, |menu| {
+                menu.menu_with_icon(
+                    t!("terminal.remote.copy_id"),
+                    Icon::new(IconName::Copy),
+                    Box::new(CopyHostId(host_id)),
                 )
             });
         menu = menu.menu_with_icon(

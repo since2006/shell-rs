@@ -26,7 +26,9 @@ use crate::sftp::{
     FileStamp, ReadFailure, SaveFailure, SharedLocalDirectoryProvider, TextFile, TextFormat,
     describe_read_failure, read_local_text, write_local_text,
 };
-use crate::shared::{ClosableTabTitle, HostMark, close_tab_items, confirm_danger, soft_tag};
+use crate::shared::{
+    ClosableTabTitle, HostMark, close_tab_items, confirm_danger, soft_tag, tab_bar_suffix,
+};
 
 /// Where an editor reads and writes its file. A remote file goes through
 /// the SFTP tab that opened it, over that tab's connection; a local one
@@ -653,7 +655,13 @@ impl Panel for EditorPanel {
         )
         .modified(self.dirty)
         .closable(("close-editor", id.0), Box::new(CloseEditor(id)))
+        .listed(CenterTab::Editor(id), panel)
         .context_menu(move |menu, _, cx| tab_menu(menu, id, group.clone(), panel, cx))
+    }
+
+    /// The list of the tabs that do not fit, when some do not.
+    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), None, cx)
     }
 
     fn dropdown_menu(

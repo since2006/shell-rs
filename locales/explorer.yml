@@ -654,10 +654,6 @@ explorer.choose_upload:
   en: Upload
   ja: アップロード
 
-explorer.tab.open_sftp_tip:
-  zh-CN: 打开 SFTP 文件浏览
-  en: Browse files over SFTP
-  ja: SFTP でファイルを参照
 explorer.tab.rename:
   zh-CN: 重命名标签…
   en: Rename tab…
@@ -674,6 +670,10 @@ explorer.tab.copy_host_name:
   zh-CN: 复制主机名
   en: Copy hostname
   ja: ホスト名をコピー
+explorer.tab.copy_id:
+  zh-CN: 复制 ID
+  en: Copy ID
+  ja: ID をコピー
 explorer.tab.reveal_host:
   zh-CN: 在主机列表中定位
   en: Show in host list

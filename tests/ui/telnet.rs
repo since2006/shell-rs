@@ -210,9 +210,7 @@ async fn an_open_telnet_terminal_keeps_its_prompts_and_a_new_one_takes_the_new_o
     cx.update(|cx| assert!(workspace.read(cx).has_connection(id, cx)));
 
     // Reconnecting logs in as the tab first did; a new tab, as now.
-    in_frame(cx, handle, |window, cx| {
-        window.click(("reconnect", 1_u64), cx)
-    });
+    dispatch_from_workspace(cx, handle, ReconnectTerminal(RemoteTerminalId(1)));
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
         telnet.logins().len() == 2
     })
@@ -248,8 +246,6 @@ async fn a_telnet_terminal_has_no_sftp_and_only_snippets_beside_it(cx: &mut Test
     );
     connect(cx, handle, id).await;
     in_frame(cx, handle, |window, _| {
-        assert!(window.try_find(("sftp", 1_u64)).is_none());
-        assert!(window.find(("reconnect", 1_u64)).visible());
         assert_eq!(
             window.find(("terminal-tab-os", 1_u64)).label(),
             Some("Telnet")

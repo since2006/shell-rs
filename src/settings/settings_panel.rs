@@ -30,7 +30,7 @@ use crate::explorer::{FileIcon, FileIconKind};
 use crate::host::HostStore;
 use crate::i18n::t;
 use crate::sftp::{DEFAULT_PARALLEL_TRANSFERS, PARALLEL_TRANSFERS_RANGE};
-use crate::shared::{ClosableTabTitle, Segment, SegmentedControl, close_tab_items};
+use crate::shared::{ClosableTabTitle, Segment, SegmentedControl, close_tab_items, tab_bar_suffix};
 use crate::sync::SyncService;
 use crate::terminal::{
     FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TerminalColors, TerminalCursorStyle, TerminalFont,
@@ -247,7 +247,13 @@ impl Panel for SettingsPanel {
             t!("settings.tab.title"),
         )
         .closable("close-settings", Box::new(CloseSettings))
+        .listed(CenterTab::Settings, panel)
         .context_menu(move |menu, _, cx| tab_menu(menu, group.clone(), panel, cx))
+    }
+
+    /// The list of the tabs that do not fit, when some do not.
+    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), None, cx)
     }
 
     fn dropdown_menu(

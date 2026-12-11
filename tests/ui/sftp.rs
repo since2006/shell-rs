@@ -18,13 +18,12 @@ async fn sftp_button_opens_explorer_and_navigates(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
 
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        // The active terminal tab's toolbar shows the SFTP button.
-        window.click(("sftp", FIRST_NEW_TERMINAL), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
+    // 打开 SFTP, from the terminal tab's menu.
+    dispatch_from_workspace(
+        cx,
+        handle,
+        OpenSftpFromTerminal(RemoteTerminalId(FIRST_NEW_TERMINAL)),
+    );
 
     cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
         window.render_frame(cx);
@@ -1343,14 +1342,53 @@ async fn the_sftp_tab_bar_shows_the_connection_latency_while_connected(cx: &mut 
     .await;
 }
 
+/// An SFTP tab's menu copies the host's ID right after its address, as a
+/// terminal tab's does.
 #[gpui_kit::test]
-async fn sftp_tab_reconnects_from_its_tab_bar_and_reports_at_the_bottom_left(
+async fn an_sftp_tabs_menu_copies_the_host_id_after_the_address(cx: &mut TestAppContext) {
+    let provider = Arc::new(FakeSftpProvider::default());
+    let (handle, workspace) = open_workspace_with_sftp(cx, provider);
+    open_test_explorer(cx, handle).await;
+    let public_id = workspace.read_with(cx, |workspace, cx| {
+        let store = workspace.store().read(cx);
+        store.host(HostId(DB_01)).unwrap().public_id.to_string()
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.right_click(("explorer-tab", SFTP_TAB), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        let mut popup = window.within("popup-menu");
+        let labels: Vec<_> = (0..)
+            .map_while(|item: usize| {
+                popup
+                    .try_find(item)
+                    .map(|item| item.label().map(str::to_owned))
+            })
+            .collect();
+        let ip = labels
+            .iter()
+            .position(|label| label.as_deref() == Some("复制 IP"))
+            .expect("the menu copies the address");
+        assert_eq!(labels[ip + 1].as_deref(), Some("复制 ID"));
+        popup.click(ip + 1, cx);
+    });
+    assert_eq!(
+        cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text())),
+        Some(public_id)
+    );
+}
+
+#[gpui_kit::test]
+async fn sftp_tab_reconnects_from_its_tab_menu_and_reports_at_the_bottom_left(
     cx: &mut TestAppContext,
 ) {
+    use shellrs::app::{ExplorerAction, ExplorerCommand, OpenSftpFromExplorer};
+
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, workspace) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
-    let reconnect = ("reconnect-sftp", SFTP_TAB);
+    // What the tab menu's 重新连接 dispatches.
+    let reconnect = || ExplorerAction::new(ExplorerId(SFTP_TAB), ExplorerCommand::Reconnect);
     let status_is = |expected: &'static str| {
         move |window: &mut gpui_kit::Window, cx: &mut App| {
             window.render_frame(cx);
@@ -1404,9 +1442,9 @@ async fn sftp_tab_reconnects_from_its_tab_bar_and_reports_at_the_bottom_left(
         // Still there to click: it answers with the offer to reconnect.
         assert!(enabled(&remote.find("refresh")));
         assert_ne!(remote.find("pane-status").label(), Some("连接已断开"));
-        window.click(reconnect, cx);
     })
     .unwrap();
+    dispatch_from_workspace(cx, handle, reconnect());
     cx.wait_for(
         handle.into(),
         Duration::from_secs(2),
@@ -1416,11 +1454,7 @@ async fn sftp_tab_reconnects_from_its_tab_bar_and_reports_at_the_bottom_left(
     assert_eq!(*provider.reconnects.lock().unwrap(), 1);
 
     // Connected, it drops the connection and makes a new one.
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(reconnect, cx);
-    })
-    .unwrap();
+    dispatch_from_workspace(cx, handle, reconnect());
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
         *provider.reconnects.lock().unwrap() == 2
     })
@@ -1433,12 +1467,7 @@ async fn sftp_tab_reconnects_from_its_tab_bar_and_reports_at_the_bottom_left(
     .await;
 
     // 打开 SFTP opens another tab of the same host.
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(("open-sftp", SFTP_TAB), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
+    dispatch_from_workspace(cx, handle, OpenSftpFromExplorer(ExplorerId(SFTP_TAB)));
     cx.update(|cx| assert_eq!(workspace.read(cx).explorers_of(HostId(DB_01), cx).len(), 2));
 }
 

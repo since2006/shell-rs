@@ -566,9 +566,7 @@ async fn an_edit_leaves_open_tabs_as_they_took_the_host(cx: &mut TestAppContext)
         );
     });
 
-    in_frame(cx, handle, |window, cx| {
-        window.click(("reconnect", 1_u64), cx)
-    });
+    dispatch_from_workspace(cx, handle, ReconnectTerminal(RemoteTerminalId(1)));
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
         factory.starts() == 2
     })

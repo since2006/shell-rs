@@ -6,7 +6,8 @@ use gpui_kit::component::{
     Placement,
     dock::{DockPlacement, InsertTarget, PanelId},
 };
-use shellrs::app::Shortcut;
+use shellrs::app::{Shortcut, ShowTab};
+use shellrs::shared::TabStrip;
 
 #[gpui_kit::test]
 fn tab_close_button_closes_the_terminal_and_disconnects(cx: &mut TestAppContext) {
@@ -449,12 +450,11 @@ fn both_tabs_of_one_host_stay_closable(cx: &mut TestAppContext) {
 
     // The terminal tab is active and focused; opening SFTP puts a second tab
     // for the same host beside it and activates that one.
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click(("sftp", FIRST_NEW_TERMINAL), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
+    dispatch_from_workspace(
+        cx,
+        handle,
+        OpenSftpFromTerminal(RemoteTerminalId(FIRST_NEW_TERMINAL)),
+    );
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -836,6 +836,99 @@ fn the_mouse_wheel_scrolls_the_tabs(cx: &mut TestAppContext) {
         after > before,
         "the tabs did not scroll: {before:?} → {after:?}"
     );
+}
+
+/// The tabs that do not fit are listed at the end of the bar, and picking
+/// one shows it (#210). While every tab fits there is no list.
+#[gpui_kit::test]
+fn the_tabs_that_do_not_fit_are_listed(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    // The bar goes by where the titles were drawn the frame before.
+    let render = |cx: &mut TestAppContext| {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.render_frame(cx);
+        })
+        .unwrap();
+    };
+    render(cx);
+    cx.update_window(handle.into(), |_, window, _| {
+        assert!(window.try_find("tab-list-button").is_none());
+    })
+    .unwrap();
+
+    for _ in 0..30 {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.dispatch_action(Box::new(ConnectHost(HostId(WEB_01))), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+    render(cx);
+    let first = RemoteTerminalId(INITIAL_WEB_TERMINAL);
+    let first_panel = cx.read(|cx| {
+        PanelId::from(
+            workspace
+                .read(cx)
+                .remote_terminal(first)
+                .unwrap()
+                .entity_id(),
+        )
+    });
+    // The last tab opened is shown, the first scrolled out of view and
+    // listed.
+    cx.read(|cx| {
+        let hidden = TabStrip::hidden(&[first_panel], cx);
+        assert_eq!(hidden.len(), 1);
+        assert_eq!(hidden[0].0, CenterTab::Terminal(first));
+        assert_eq!(hidden[0].1.as_ref(), "web-01");
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        // Among the bar's own controls.
+        let bar = window.find("center-tab-bar").bounds();
+        let button = window.find("tab-list-button").bounds();
+        assert!(button.left() > bar.left() && button.right() < bar.right());
+        // Short of the bar, so its hover leaves the bar room.
+        assert!(button.top() > bar.top() && button.bottom() < bar.bottom());
+        window.click("tab-list-button", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("popup-menu").visible());
+        window.press("escape", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // What its item dispatches.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.dispatch_action(Box::new(ShowTab(CenterTab::Terminal(first))), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    render(cx);
+    cx.update_window(handle.into(), |_, window, _| {
+        let bar = window.find("center-tab-bar").bounds();
+        let tab = window.find(("terminal-tab", INITIAL_WEB_TERMINAL)).bounds();
+        assert!(
+            tab.left() >= bar.left() && tab.right() <= bar.right(),
+            "the tab was not scrolled into view: {tab:?} in {bar:?}"
+        );
+        // Others still do not fit.
+        assert!(window.find("tab-list-button").visible());
+    })
+    .unwrap();
+    cx.read(|cx| {
+        assert_eq!(
+            workspace.read(cx).active_tab(),
+            Some(CenterTab::Terminal(first))
+        );
+        assert!(TabStrip::hidden(&[first_panel], cx).is_empty());
+    });
 }
 
 #[gpui_kit::test]

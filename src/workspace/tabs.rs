@@ -1,10 +1,11 @@
-//! Moving between the center's tabs from the keyboard: the next one, the
-//! previous one, or one by its position, within the current tab's group.
+//! Moving between the center's tabs: from the keyboard, the next one, the
+//! previous one, or one by its position, within the current tab's group;
+//! from a tab bar's list of the tabs that do not fit, any one (#210).
 
 use gpui_kit::component::dock::TabGroup;
 use gpui_kit::*;
 
-use crate::app::{NextTab, PreviousTab, SwitchToTab};
+use crate::app::{NextTab, PreviousTab, ShowTab, SwitchToTab};
 
 use super::Workspace;
 
@@ -41,6 +42,29 @@ impl Workspace {
                 action.0.checked_sub(1).filter(|ix| *ix < count)
             };
             if let Some(ix) = ix {
+                group.select_tab(ix, window, cx);
+            }
+        });
+    }
+
+    /// Show one tab, picked from its tab bar's list of the tabs that do not
+    /// fit. The group scrolls the tab into view itself when it becomes the
+    /// displayed one.
+    pub(super) fn on_show_tab(
+        &mut self,
+        action: &ShowTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((group, panel)) = self.center_tab_location(action.0, cx) else {
+            return;
+        };
+        group.update(cx, |group, cx| {
+            if let Some(ix) = group
+                .panels()
+                .iter()
+                .position(|candidate| candidate.panel_id(cx) == panel)
+            {
                 group.select_tab(ix, window, cx);
             }
         });

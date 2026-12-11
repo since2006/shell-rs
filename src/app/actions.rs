@@ -492,6 +492,9 @@ id_actions! {
     /// Show the tab at a position, from 1, in the current tab's group; 9 is
     /// the last, as in browsers.
     SwitchToTab(usize);
+    /// Show one center tab, in whichever group holds it: an item of the
+    /// list of tabs that do not fit their tab bar (#210).
+    ShowTab(CenterTab);
 
     /// Show a tool in the right sidebar, or hide the sidebar if it is
     /// already showing that tool.

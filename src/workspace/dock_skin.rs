@@ -6,10 +6,11 @@ use std::{
 
 use crate::app::{CatalogIcon, ToggleTerminalBroadcast};
 use crate::i18n::t;
+use crate::shared::TabStrip;
 use gpui_kit::base::ResizeHandleContext;
 use gpui_kit::component::dock::{
     BasePanelView, DockArea, DockAreaRenderer, DockContext, DockPlacement, DockSkin, DropIndicator,
-    NodeId, PanelState, PanelStyle, TabGroupContext, TabGroupRenderer,
+    NodeId, PanelId, PanelState, PanelStyle, TabGroupContext, TabGroupRenderer,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Selectable as _, Sizable as _,
@@ -274,6 +275,25 @@ struct WorkspaceTabBar {
     target: FocusHandle,
 }
 
+impl WorkspaceTabBar {
+    /// A center group's bar. Its tabs' controls list the ones that do not
+    /// fit (#210), so they learn first which tabs share the bar.
+    fn center_tabs(
+        &self,
+        group: &TabGroupContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let panels: Vec<PanelId> = group
+            .panels()
+            .iter()
+            .map(|panel| panel.panel_id(cx))
+            .collect();
+        TabStrip::set_group(&panels, cx);
+        self.center_skin.render_tab_bar(group, window, cx)
+    }
+}
+
 impl TabGroupRenderer for WorkspaceTabBar {
     fn frame(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         self.skin.frame(group, window, cx)
@@ -301,13 +321,12 @@ impl TabGroupRenderer for WorkspaceTabBar {
         let state = self.broadcast.get();
         if state.node != Some(group.node()) {
             return if self.center_groups.borrow().contains(&group.node()) {
-                wheel_scrolls_tabs(self.center_skin.render_tab_bar(group, window, cx))
-                    .into_any_element()
+                wheel_scrolls_tabs(self.center_tabs(group, window, cx)).into_any_element()
             } else {
                 self.skin.render_tab_bar(group, window, cx)
             };
         }
-        let tabs = self.center_skin.render_tab_bar(group, window, cx);
+        let tabs = self.center_tabs(group, window, cx);
         h_flex()
             .w_full()
             .bg(cx.theme().tokens.tab_bar)

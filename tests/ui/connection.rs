@@ -647,6 +647,25 @@ async fn the_tab_bar_shows_the_connection_latency_while_it_runs(cx: &mut TestApp
         assert!(window.try_find(latency).is_none());
     })
     .unwrap();
+
+    // Tabs that do not fit are listed by a ⌄ just before it (#210).
+    for _ in 0..30 {
+        in_frame(cx, handle, |window, cx| {
+            window.dispatch_action(Box::new(ConnectHost(id)), cx)
+        });
+    }
+    let last = ("terminal-latency", terminal + 30);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.try_find(last).is_some() && window.try_find("tab-list-button").is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, _| {
+        let list = window.find("tab-list-button").bounds();
+        let latency = window.find(last).bounds();
+        assert!(list.right() <= latency.left(), "{list:?} {latency:?}");
+        assert!((list.center().y - latency.center().y).abs() < px(1.));
+    });
 }
 
 /// The first terminal and the first host of an empty store, which a link
@@ -1834,48 +1853,6 @@ fn a_tabs_connection_state_keeps_its_mark_and_label_in_place(cx: &mut TestAppCon
     }
 }
 
-#[gpui_kit::test]
-async fn reconnect_toolbar_works_without_window_focus(cx: &mut TestAppContext) {
-    let (store, host) = one_host_store(AuthKind::Password);
-    let factory = Arc::new(FakeTerminalFactory::default());
-    let (handle, workspace) = open_workspace_with_remote_factory(cx, store, factory.clone());
-    in_frame(cx, handle, |window, cx| {
-        window
-            .within("host-tree")
-            .double_click(("host-row", host.0), cx);
-    });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
-        window.render_frame(cx);
-        workspace
-            .read(cx)
-            .remote_terminal(RemoteTerminalId(1))
-            .unwrap()
-            .read(cx)
-            .lifecycle(cx)
-            == TerminalLifecycle::Running
-    })
-    .await;
-    let starts = factory.starts();
-    in_frame(cx, handle, |window, cx| window.blur(cx));
-    in_frame(cx, handle, |window, cx| {
-        assert!(window.focused(cx).is_none());
-        window.click(("reconnect", 1u64), cx);
-    });
-    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
-        window.render_frame(cx);
-        factory.starts() > starts
-            && workspace
-                .read(cx)
-                .remote_terminal(RemoteTerminalId(1))
-                .unwrap()
-                .read(cx)
-                .lifecycle(cx)
-                == TerminalLifecycle::Running
-    })
-    .await;
-    assert_eq!(factory.starts(), starts + 1);
-}
-
 /// A workspace of the seeded hosts whose remote terminals and SFTP tabs
 /// record what they were given.
 fn open_workspace_recording(
@@ -1981,15 +1958,6 @@ async fn what_a_terminal_was_typed_goes_to_the_tabs_opened_from_it(cx: &mut Test
     dispatch(cx, Box::new(OpenFrontTerminalSftp));
     assert_eq!(sftp_logins().len(), 4);
     assert_eq!(password(&sftp_logins()[3]).as_deref(), Some("typed"));
-    // And so does the tab's SFTP button.
-    in_frame(cx, handle, |window, cx| {
-        window.click(("terminal-tab", FIRST_NEW_TERMINAL), cx)
-    });
-    in_frame(cx, handle, |window, cx| {
-        window.click(("sftp", FIRST_NEW_TERMINAL), cx)
-    });
-    assert_eq!(sftp_logins().len(), 5);
-    assert_eq!(password(&sftp_logins()[4]).as_deref(), Some("typed"));
 
     // Connecting the host anew from the list is asked.
     dispatch(cx, Box::new(ConnectHost(HostId(WEB_01))));

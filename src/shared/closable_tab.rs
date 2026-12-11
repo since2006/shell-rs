@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use gpui_kit::component::dock::PanelId;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _,
@@ -10,7 +11,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use crate::app::ToggleHostPanel;
+use super::tab_list::TabStrip;
+use crate::app::{CenterTab, ToggleHostPanel};
 use crate::host::ConnectionState;
 use crate::i18n::t;
 
@@ -42,6 +44,7 @@ pub struct ClosableTabTitle {
     menu: Option<MenuBuilder>,
     modified: bool,
     connection_state: Option<ConnectionState>,
+    listed: Option<(CenterTab, PanelId)>,
 }
 
 impl ClosableTabTitle {
@@ -61,7 +64,15 @@ impl ClosableTabTitle {
             menu: None,
             modified: false,
             connection_state: None,
+            listed: None,
         }
+    }
+
+    /// Say which center tab this title is on, and the panel that draws it,
+    /// so the tab bar can list the tab when it does not fit (`TabStrip`).
+    pub fn listed(mut self, tab: CenterTab, panel: EntityId) -> Self {
+        self.listed = Some((tab, PanelId::from(panel)));
+        self
     }
 
     /// Show a status indicator after the label (and modified dot) and before
@@ -157,8 +168,23 @@ impl RenderOnce for ClosableTabTitle {
                         }),
                 )
             });
+        let label = self.label.clone();
         div()
             .id(self.id)
+            // Where the title lands against the tab bar's viewport says
+            // whether the tab fits; the bar offers the ones that do not.
+            .when_some(self.listed, |title, (tab, panel)| {
+                title.child(
+                    canvas(
+                        move |bounds, window, cx| {
+                            TabStrip::measured(panel, tab, label, bounds, window, cx)
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            })
             // The first click selects the tab as usual.
             .on_click(|event, window, cx| {
                 if event.click_count() == 2 {

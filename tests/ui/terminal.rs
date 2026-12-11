@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use crate::support::*;
 use gpui_kit::test::ClickOptions;
 use shellrs::app::{
-    CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, SelectAllTerminal, Shortcut,
-    StopRecordingTerminal,
+    CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, RestartLocalTerminal,
+    SelectAllTerminal, Shortcut, StopRecordingTerminal,
 };
 use shellrs::terminal::ClickAction;
 
@@ -571,9 +571,8 @@ async fn local_terminals_run_the_shell_the_settings_name(cx: &mut TestAppContext
     in_frame(cx, handle, |window, cx| {
         window.click(("local-terminal-tab", 1_u64), cx)
     });
-    in_frame(cx, handle, |window, cx| {
-        window.click(("restart-local-terminal-toolbar", 1_u64), cx)
-    });
+    // 重新启动, from the tab's menu.
+    dispatch_from_workspace(cx, handle, RestartLocalTerminal(LocalTerminalId(1)));
     in_frame(cx, handle, |window, cx| {
         window.click("new-local-terminal", cx)
     });
@@ -1001,6 +1000,40 @@ async fn a_remote_terminals_menu_copies_the_host_address_and_id(cx: &mut TestApp
 
     assert_eq!(pick(cx, 1).as_deref(), Some("10.0.1.12"));
     assert_eq!(pick(cx, 2), Some(public_id));
+}
+
+/// A remote terminal tab's menu copies the host's ID right after its
+/// address, as the terminal's own menu does.
+#[gpui_kit::test]
+async fn a_remote_terminal_tabs_menu_copies_the_host_id_after_the_address(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    let public_id = workspace.read_with(cx, |workspace, cx| {
+        let store = workspace.store().read(cx);
+        store.host(HostId(WEB_01)).unwrap().public_id.to_string()
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.right_click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        let mut popup = window.within("popup-menu");
+        let labels: Vec<_> = (0..)
+            .map_while(|item: usize| {
+                popup
+                    .try_find(item)
+                    .map(|item| item.label().map(str::to_owned))
+            })
+            .collect();
+        let ip = labels
+            .iter()
+            .position(|label| label.as_deref() == Some("复制 IP"))
+            .expect("the menu copies the address");
+        assert_eq!(labels[ip + 1].as_deref(), Some("复制 ID"));
+        popup.click(ip + 1, cx);
+    });
+    assert_eq!(
+        cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text())),
+        Some(public_id)
+    );
 }
 
 #[gpui_kit::test]

@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     rc::Rc,
     sync::Arc,
@@ -76,7 +76,7 @@ use crate::sftp::{
     SftpRoute, SharedLocalDirectoryProvider, SharedSftpTransportProvider, SshSftpTransportProvider,
     SystemLocalDirectoryProvider, TransferDirection,
 };
-use crate::shared::{commit_footer, confirm_danger, open_rename_tab_dialog};
+use crate::shared::{TabStrip, commit_footer, confirm_danger, open_rename_tab_dialog};
 use crate::ssh::{
     authentication_fields, authentication_instructions, authentication_title,
     unknown_host_description,
@@ -470,6 +470,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        TabStrip::init(cx);
         let focus_handle = cx.focus_handle();
         let host_terminals = HostTerminalTransports {
             ssh: remote_terminal_provider,
@@ -1172,6 +1173,20 @@ impl Workspace {
         // Tabs reordered, moved, opened or closed: what the next launch
         // opens again.
         self.sync_saved_terminals(cx);
+        self.forget_closed_tabs(cx);
+    }
+
+    /// Drop what the tab bars measured of tabs closed since.
+    fn forget_closed_tabs(&self, cx: &App) {
+        let mut open = HashSet::new();
+        if let Some(tree) = self.dock_area.read(cx).layout(DockPlacement::Center) {
+            tree.root().walk(&mut |node| {
+                if let PaneRef::Tabs { panels, .. } = node.kind() {
+                    open.extend(panels.iter().copied());
+                }
+            });
+        }
+        TabStrip::retain(&open, cx);
     }
 
     pub(super) fn enqueue_prompt(
@@ -3578,6 +3593,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_next_tab))
             .on_action(cx.listener(Self::on_previous_tab))
             .on_action(cx.listener(Self::on_switch_to_tab))
+            .on_action(cx.listener(Self::on_show_tab))
             .on_action(cx.listener(Self::on_close_tabs))
             .on_action(cx.listener(Self::on_rename_terminal))
             .on_action(cx.listener(Self::on_rename_explorer))

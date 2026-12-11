@@ -15,7 +15,7 @@ use regex::Regex;
 
 use crate::app::{CatalogIcon, CenterTab, CloseLocalTerminal, RestartLocalTerminal};
 use crate::i18n::t;
-use crate::shared::{ClosableTabTitle, close_tab_items};
+use crate::shared::{ClosableTabTitle, close_tab_items, tab_bar_suffix};
 
 use super::{
     LocalTerminalId, SharedTerminalTransportFactory, TerminalEvent, TerminalLifecycle,
@@ -265,19 +265,14 @@ impl Panel for LocalTerminalPanel {
             ("close-local-terminal", self.id.0),
             Box::new(CloseLocalTerminal(self.id)),
         )
+        .listed(CenterTab::LocalTerminal(id), panel)
         .context_menu(move |menu, _, cx| tab_menu(menu, id, group.clone(), panel, cx))
     }
 
-    fn toolbar_buttons(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<Vec<Button>> {
-        let id = self.id;
-        Some(vec![
-            Button::new(("restart-local-terminal-toolbar", id.0))
-                .icon(Icon::new(CatalogIcon::RefreshCw))
-                .tooltip(t!("terminal.local.restart"))
-                .on_click(move |_, window, cx| {
-                    window.dispatch_action(Box::new(RestartLocalTerminal(id)), cx)
-                }),
-        ])
+    /// The list of the tabs that do not fit, when some do not. 重新启动 is
+    /// in the tab's menu, not here, where it took room.
+    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        tab_bar_suffix(cx.entity_id(), self.focus_handle(cx), None, cx)
     }
 
     fn dropdown_menu(
