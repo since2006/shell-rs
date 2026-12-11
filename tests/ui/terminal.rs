@@ -366,15 +366,12 @@ async fn a_paste_shows_its_character_count_briefly(cx: &mut TestAppContext) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         // The status bar shows only the count, never the pasted text itself.
-        assert_eq!(
-            window.find("status-paste-count").label(),
-            Some("已粘贴 9 个字符")
-        );
+        assert_eq!(window.find("status-note").label(), Some("已粘贴 9 个字符"));
     })
     .unwrap();
     // The count fades after a few seconds.
     cx.wait_for(handle.into(), Duration::from_secs(6), |window, _| {
-        window.try_find("status-paste-count").is_none()
+        window.try_find("status-note").is_none()
     })
     .await;
 }
@@ -884,12 +881,46 @@ async fn copy_on_select_puts_what_the_mouse_selects_on_the_clipboard(cx: &mut Te
             cx.read_from_clipboard().and_then(|item| item.text()),
             Some("原剪贴板".into())
         );
+        // Nothing copied, nothing told.
+        assert!(window.try_find("status-note").is_none());
         window.drag(from, to, cx);
         assert_eq!(
             cx.read_from_clipboard().and_then(|item| item.text()),
             Some("run:1$ alpha.txt 会议纪要.md".into())
         );
     });
+    // Selecting is copying, and the status bar tells so.
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("status-note").label(), Some("已复制 24 个字符"));
+    });
+}
+
+/// Copying from a terminal briefly tells in the status bar how many
+/// characters went to the clipboard, as a paste does; line breaks don't
+/// count. Selecting alone copies nothing and tells nothing.
+#[gpui_kit::test]
+async fn a_copy_shows_its_character_count_briefly(cx: &mut TestAppContext) {
+    let (handle, _, _) = terminal_printing(cx, "第 1 行\r\n", "第 1 行").await;
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(SelectAllTerminal), cx)
+    });
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-note").is_none())
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(CopyTerminal), cx)
+    });
+    assert_eq!(
+        cx.update(|cx| cx.read_from_clipboard().and_then(|item| item.text())),
+        Some("run:1$ alpha.txt 会议纪要.md\n第 1 行".into())
+    );
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("status-note").label(), Some("已复制 29 个字符"));
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(6), |window, _| {
+        window.try_find("status-note").is_none()
+    })
+    .await;
 }
 
 /// 全选 takes the scrollback too, without the blank lines below the text.

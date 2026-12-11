@@ -1001,6 +1001,10 @@ fn lock_recording(
 pub enum TerminalEvent {
     /// Emitted only by TerminalView for direct user input, never by the engine.
     Input(super::TerminalInputEvent),
+    /// The user copied the selection to the clipboard: how many characters
+    /// (see [`super::character_count`]). Emitted only by TerminalView;
+    /// what a program copies with OSC 52 doesn't count.
+    Copied(usize),
     /// The shell is there: connected, for a remote terminal, again after
     /// each reconnection.
     Started,

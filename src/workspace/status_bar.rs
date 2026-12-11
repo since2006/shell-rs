@@ -58,22 +58,48 @@ fn connection_text(state: ConnectionState, name: &str) -> SharedString {
     }
 }
 
+/// A note on the left of the status bar, after the connection: what an
+/// action just did, shown by [`super::Workspace::show_status_note`]. Kept as
+/// what happened rather than as text, so it reads in the language of the
+/// moment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusNote {
+    /// Characters pasted into a terminal: a password pasted into a prompt
+    /// that doesn't echo has no other sign that it went in (PR #214). Only
+    /// the count, never the text.
+    Pasted(usize),
+    /// Characters copied from a terminal to the clipboard.
+    Copied(usize),
+}
+
+impl StatusNote {
+    fn label(self) -> SharedString {
+        match self {
+            StatusNote::Pasted(count) => tn!("workspace.status.pasted", count),
+            StatusNote::Copied(count) => tn!("workspace.status.copied", count),
+        }
+    }
+
+    fn icon(self) -> Icon {
+        Icon::new(match self {
+            StatusNote::Pasted(_) => CatalogIcon::ClipboardPaste,
+            StatusNote::Copied(_) => CatalogIcon::ClipboardCopy,
+        })
+    }
+}
+
 /// The window's status bar: the active tab's connection and terminal facts,
-/// plus the brief note of how many characters the last paste put in. The
-/// note goes on the left, where a password pasted into a prompt that doesn't
-/// echo has some feedback without covering the terminal.
+/// and the note of what an action just did, on the left, where it doesn't
+/// cover the terminal.
 #[derive(IntoElement)]
 pub struct WorkspaceStatusBar {
     status: WorkspaceStatus,
-    paste_count: Option<usize>,
+    note: Option<StatusNote>,
 }
 
 impl WorkspaceStatusBar {
-    pub fn new(status: WorkspaceStatus, paste_count: Option<usize>) -> Self {
-        Self {
-            status,
-            paste_count,
-        }
+    pub fn new(status: WorkspaceStatus, note: Option<StatusNote>) -> Self {
+        Self { status, note }
     }
 }
 
@@ -216,22 +242,14 @@ impl RenderOnce for WorkspaceStatusBar {
             .when_some(address, |bar, address| {
                 bar.left(Separator::vertical()).left(address)
             })
-            // The count of a just-pasted password, which a prompt that
-            // doesn't echo would otherwise give no sign of. Only the count,
-            // never the pasted text.
-            .when_some(self.paste_count, |bar, count| {
-                let label = tn!("workspace.status.pasted", count);
+            .when_some(self.note, |bar, note| {
+                let label = note.label();
                 bar.left(Separator::vertical()).left(
                     div()
-                        .id("status-paste-count")
+                        .id("status-note")
                         .test_support()
                         .aria_label(label.clone())
-                        .child(
-                            h_flex()
-                                .gap_1()
-                                .child(Icon::new(CatalogIcon::ClipboardPaste).small())
-                                .child(label),
-                        ),
+                        .child(h_flex().gap_1().child(note.icon().small()).child(label)),
                 )
             })
             .map(|bar| match editor {

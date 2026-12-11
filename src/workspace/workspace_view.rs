@@ -87,8 +87,8 @@ use crate::terminal::{
     LocalTerminalId, LocalTerminalPanel, LocalTerminalPanelEvent, RemoteTerminalId, SavedName,
     SearchDirection, SharedLocalTerminalTransportProvider, SharedRemoteTerminalTransportProvider,
     SharedSerialTerminalTransportProvider, SharedTelnetTerminalTransportProvider,
-    SharedTerminalTransportFactory, TerminalCopy, TerminalInput, TerminalPanel, TerminalPanelEvent,
-    TerminalView, pasted_character_count,
+    SharedTerminalTransportFactory, TerminalCopy, TerminalInput, TerminalInputEvent, TerminalPanel,
+    TerminalPanelEvent, TerminalView, character_count,
 };
 use crate::update::{UpdateServices, Updater, UpdaterEvent};
 
@@ -99,7 +99,7 @@ use super::{
     recent_hosts::RecentHosts,
     sidebar::{Sidebar, SidebarMode},
     sidebar_widths::opening_widths,
-    status_bar::{WorkspaceStatus, WorkspaceStatusBar},
+    status_bar::{StatusNote, WorkspaceStatus, WorkspaceStatusBar},
     title_bar::render_title_bar,
     tool_sidebar::{ToolSidebar, render_tool_switch},
     tools::set_right_dock_open,
@@ -110,9 +110,9 @@ const DOCK_ID: &str = "shellrs-dock";
 const DOCK_VERSION: usize = 1;
 /// How far the zoom keys move 界面字号 a press, in pixels.
 const INTERFACE_ZOOM_STEP: f32 = 2.;
-/// How long the status bar's note of a paste's character count stays, long
-/// enough for someone pasting a password into a prompt that doesn't echo.
-const PASTE_COUNT_DURATION: Duration = Duration::from_secs(3);
+/// How long a note in the status bar stays when it only tells what just
+/// happened, such as how many characters a paste or a copy took.
+const STATUS_NOTE_DURATION: Duration = Duration::from_secs(3);
 /// Show a notification from code that runs while the window is still being
 /// built: loading what is on disk, starting the services.
 ///
@@ -279,11 +279,10 @@ pub struct Workspace {
     /// The folder the last recording went into, this run: the next one
     /// is offered there.
     pub(super) recording_folder: Option<PathBuf>,
-    /// How many characters the last paste put in, shown briefly in the
-    /// status bar so a password pasted into a prompt that doesn't echo
-    /// has some feedback.
-    paste_count: Option<usize>,
-    paste_count_task: Option<Task<()>>,
+    /// The status bar's note of what an action just did, and the timer that
+    /// takes it away: see [`Self::show_status_note`].
+    status_note: Option<StatusNote>,
+    status_note_task: Option<Task<()>>,
     pub(super) _subscriptions: Vec<Subscription>,
 }
 
@@ -395,20 +394,44 @@ impl Workspace {
         this
     }
 
-    /// Show how many characters a paste put in the status bar, for a few
-    /// seconds. A password pasted into a `sudo` prompt isn't echoed, so this
-    /// is the only sign the paste reached the terminal. Each new paste
-    /// restarts it.
-    fn show_paste_count(&mut self, count: usize, cx: &mut Context<Self>) {
-        self.paste_count = Some(count);
-        self.paste_count_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(PASTE_COUNT_DURATION).await;
-            let _ = this.update(cx, |this, cx| {
-                this.paste_count = None;
-                this.paste_count_task = None;
-                cx.notify();
-            });
-        }));
+    /// Show `note` on the left of the status bar, in place of the one there:
+    /// for `lasting`, or with `None` until the next note or
+    /// [`Self::clear_status_note`]. One note for the window, whichever tab
+    /// is in front.
+    pub(super) fn show_status_note(
+        &mut self,
+        note: StatusNote,
+        lasting: Option<Duration>,
+        cx: &mut Context<Self>,
+    ) {
+        self.status_note = Some(note);
+        self.status_note_task = lasting.map(|lasting| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(lasting).await;
+                let _ = this.update(cx, |this, cx| this.clear_status_note(cx));
+            })
+        });
+        cx.notify();
+    }
+
+    /// Take the status bar's note away, before its time if it has one.
+    pub(super) fn clear_status_note(&mut self, cx: &mut Context<Self>) {
+        self.status_note = None;
+        self.status_note_task = None;
+        cx.notify();
+    }
+
+    /// A paste into a terminal tells in the status bar how many characters
+    /// went in: a password pasted into a prompt that doesn't echo, such as
+    /// `sudo`'s, has no other sign of it (PR #214).
+    fn note_paste(&mut self, input: &TerminalInputEvent, cx: &mut Context<Self>) {
+        if let TerminalInput::Paste(text) = input.input() {
+            self.show_status_note(
+                StatusNote::Pasted(character_count(text)),
+                Some(STATUS_NOTE_DURATION),
+                cx,
+            );
+        }
     }
 
     /// Tell the CLI server what it may use: whether 启用外部 CLI is on, and
@@ -848,8 +871,8 @@ impl Workspace {
             assistant_width: false,
             ssh_dir: None,
             recording_folder: None,
-            paste_count: None,
-            paste_count_task: None,
+            status_note: None,
+            status_note_task: None,
             _subscriptions: subscriptions,
         };
         if launch_settings.sidebar_collapsed {
@@ -3068,10 +3091,11 @@ fn new_terminal_panel(
         window,
         |this, _, event: &TerminalPanelEvent, window, cx| match event {
             TerminalPanelEvent::Input(id, input) => {
-                if let TerminalInput::Paste(text) = input.input() {
-                    this.show_paste_count(pasted_character_count(text), cx);
-                }
+                this.note_paste(input, cx);
                 this.broadcast_input(CenterTab::Terminal(*id), input, cx);
+            }
+            TerminalPanelEvent::Copied(count) => {
+                this.show_status_note(StatusNote::Copied(*count), Some(STATUS_NOTE_DURATION), cx);
             }
             TerminalPanelEvent::Activated(terminal_id, _) => {
                 this.set_active_tab(Some(CenterTab::Terminal(*terminal_id)), window, cx)
@@ -3334,10 +3358,11 @@ fn new_local_terminal_panel(
         window,
         |this, panel, event: &LocalTerminalPanelEvent, window, cx| match event {
             LocalTerminalPanelEvent::Input(id, input) => {
-                if let TerminalInput::Paste(text) = input.input() {
-                    this.show_paste_count(pasted_character_count(text), cx);
-                }
+                this.note_paste(input, cx);
                 this.broadcast_input(CenterTab::LocalTerminal(*id), input, cx);
+            }
+            LocalTerminalPanelEvent::Copied(count) => {
+                this.show_status_note(StatusNote::Copied(*count), Some(STATUS_NOTE_DURATION), cx);
             }
             LocalTerminalPanelEvent::Activated(id) => {
                 this.set_active_tab(Some(CenterTab::LocalTerminal(*id)), window, cx);
@@ -3704,6 +3729,6 @@ impl Render for Workspace {
                         ))
                     }),
             )
-            .child(WorkspaceStatusBar::new(status, self.paste_count))
+            .child(WorkspaceStatusBar::new(status, self.status_note))
     }
 }

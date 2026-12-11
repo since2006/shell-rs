@@ -203,6 +203,13 @@ workspace.status.pasted.other:
   zh-CN: 已粘贴 %{count} 个字符
   en: Pasted %{count} characters
   ja: "%{count} 文字を貼り付けました"
+# For a few seconds after copying from a terminal, as after a paste.
+workspace.status.copied.one:
+  en: Copied %{count} character
+workspace.status.copied.other:
+  zh-CN: 已复制 %{count} 个字符
+  en: Copied %{count} characters
+  ja: "%{count} 文字をコピーしました"
 
 # 最近连接, the start page.
 workspace.recent.title:

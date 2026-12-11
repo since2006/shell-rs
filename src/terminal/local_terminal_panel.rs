@@ -25,6 +25,8 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LocalTerminalPanelEvent {
     Input(LocalTerminalId, super::TerminalInputEvent),
+    /// The user copied from the terminal: how many characters.
+    Copied(usize),
     Activated(LocalTerminalId),
     Closed(LocalTerminalId),
     StatusChanged(LocalTerminalId),
@@ -87,6 +89,9 @@ impl LocalTerminalPanel {
                 move |this, _, event: &TerminalEvent, cx| match event {
                     TerminalEvent::Input(input) => {
                         cx.emit(LocalTerminalPanelEvent::Input(id, input.clone()));
+                    }
+                    TerminalEvent::Copied(count) => {
+                        cx.emit(LocalTerminalPanelEvent::Copied(*count));
                     }
                     TerminalEvent::Notice(notice) => {
                         cx.emit(LocalTerminalPanelEvent::Notice(id, notice.clone()));

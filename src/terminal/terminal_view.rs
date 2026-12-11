@@ -626,8 +626,9 @@ impl TerminalView {
         self.engine.read(cx).recent_text(lines)
     }
 
-    /// Copy what is selected, and say whether anything was.
-    pub fn copy_selection(&self, cx: &mut App) -> bool {
+    /// Copy what is selected, and say whether anything was. The status bar
+    /// tells how many characters went.
+    pub fn copy_selection(&self, cx: &mut Context<Self>) -> bool {
         let Some(text) = self
             .engine
             .read(cx)
@@ -636,7 +637,9 @@ impl TerminalView {
         else {
             return false;
         };
+        let count = super::character_count(&text);
         cx.write_to_clipboard(ClipboardItem::new_string(text));
+        cx.emit(TerminalEvent::Copied(count));
         true
     }
 

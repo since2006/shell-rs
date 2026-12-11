@@ -30,6 +30,8 @@ use super::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TerminalPanelEvent {
     Input(RemoteTerminalId, super::TerminalInputEvent),
+    /// The user copied from the terminal: how many characters.
+    Copied(usize),
     Activated(RemoteTerminalId, HostId),
     Closed(RemoteTerminalId, HostId),
     StatusChanged(RemoteTerminalId, HostId),
@@ -209,6 +211,9 @@ impl TerminalPanel {
                 |this, _, event: &TerminalEvent, window, cx| match event {
                     TerminalEvent::Input(input) => {
                         cx.emit(TerminalPanelEvent::Input(this.id, input.clone()));
+                    }
+                    TerminalEvent::Copied(count) => {
+                        cx.emit(TerminalPanelEvent::Copied(*count));
                     }
                     TerminalEvent::Started => {
                         if let Some(command) = this
