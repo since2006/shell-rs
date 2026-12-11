@@ -31,3 +31,28 @@ impl TerminalInputEvent {
         self.generation
     }
 }
+
+/// How many characters a paste carries, for the note shown after it.
+/// Counted in characters rather than bytes, so a pasted password of a
+/// few Chinese characters reads as that many, and line breaks between
+/// lines aren't counted as typed characters (they press Enter).
+pub fn pasted_character_count(text: &str) -> usize {
+    text.chars()
+        .filter(|character| *character != '\n' && *character != '\r')
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pasted_character_count;
+
+    /// A paste counts in characters, not bytes, and its line breaks don't
+    /// read as characters (they press Enter).
+    #[test]
+    fn paste_count_counts_characters_without_line_breaks() {
+        assert_eq!(pasted_character_count("secret123"), 9);
+        assert_eq!(pasted_character_count("中文密码"), 4);
+        assert_eq!(pasted_character_count("a\r\nb\rc\nd"), 4);
+        assert_eq!(pasted_character_count(""), 0);
+    }
+}

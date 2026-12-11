@@ -8,14 +8,14 @@ use gpui_kit::*;
 use crate::app::CatalogIcon;
 use crate::explorer::ExplorerStatus;
 use crate::host::{ConnectionState, Host};
-use crate::i18n::t;
+use crate::i18n::{t, tn};
 use crate::settings::CompactMode;
 use crate::terminal::{TerminalLifecycle, TerminalStatus};
 
-/// The active connection/process state on the left and terminal facts on the
-/// right, ending in the size of the terminal in front, local or remote. With
-/// no terminal in front there is no size to show.
-#[derive(IntoElement)]
+/// What the active tab contributes to the status bar: the connection/process
+/// state on the left and terminal facts on the right, ending in the size of
+/// the terminal in front, local or remote. With no terminal in front there is
+/// no size to show.
 pub enum WorkspaceStatus {
     /// The remote terminal in front: its host as it took it, its own
     /// connection, and its state and size. The start page and the
@@ -58,7 +58,26 @@ fn connection_text(state: ConnectionState, name: &str) -> SharedString {
     }
 }
 
-impl RenderOnce for WorkspaceStatus {
+/// The window's status bar: the active tab's connection and terminal facts,
+/// plus the brief note of how many characters the last paste put in. The
+/// note goes on the left, where a password pasted into a prompt that doesn't
+/// echo has some feedback without covering the terminal.
+#[derive(IntoElement)]
+pub struct WorkspaceStatusBar {
+    status: WorkspaceStatus,
+    paste_count: Option<usize>,
+}
+
+impl WorkspaceStatusBar {
+    pub fn new(status: WorkspaceStatus, paste_count: Option<usize>) -> Self {
+        Self {
+            status,
+            paste_count,
+        }
+    }
+}
+
+impl RenderOnce for WorkspaceStatusBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         // Red when something is wrong: a dropped connection, or an SFTP
@@ -72,7 +91,7 @@ impl RenderOnce for WorkspaceStatus {
             Icon,
             Option<String>,
             Option<TerminalStatus>,
-        ) = match self {
+        ) = match self.status {
             WorkspaceStatus::Editor {
                 remote,
                 cursor,
@@ -196,6 +215,24 @@ impl RenderOnce for WorkspaceStatus {
             )
             .when_some(address, |bar, address| {
                 bar.left(Separator::vertical()).left(address)
+            })
+            // The count of a just-pasted password, which a prompt that
+            // doesn't echo would otherwise give no sign of. Only the count,
+            // never the pasted text.
+            .when_some(self.paste_count, |bar, count| {
+                let label = tn!("terminal.paste.count", count);
+                bar.left(Separator::vertical()).left(
+                    div()
+                        .id("status-paste-count")
+                        .test_support()
+                        .aria_label(label.clone())
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .child(Icon::new(CatalogIcon::ClipboardPaste).small())
+                                .child(label),
+                        ),
+                )
             })
             .map(|bar| match editor {
                 Some((cursor, format)) => bar
