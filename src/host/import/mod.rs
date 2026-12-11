@@ -59,7 +59,7 @@ impl ImportSource {
             ImportSource::Xshell => xshell::default_folder(&places.documents),
             ImportSource::MobaXterm => places.config.join("MobaXterm").join("MobaXterm.ini"),
             ImportSource::SecureCrt => securecrt::default_folder(&places),
-            ImportSource::Electerm => electerm::default_file(&places.documents),
+            ImportSource::Electerm => electerm::default_file(&places),
         }
     }
 
@@ -76,6 +76,8 @@ struct Places {
     /// `~/Library/Application Support`, `%APPDATA%`, `~/.config`.
     config: PathBuf,
     documents: PathBuf,
+    downloads: PathBuf,
+    desktop: PathBuf,
 }
 
 impl Places {
@@ -86,14 +88,17 @@ impl Places {
             .then(dirs::config_dir)
             .flatten()
             .unwrap_or_else(|| config_under(&home));
-        let documents = real
-            .then(dirs::document_dir)
-            .flatten()
-            .unwrap_or_else(|| home.join("Documents"));
+        let under = |system: fn() -> Option<PathBuf>, name: &str| {
+            real.then(system)
+                .flatten()
+                .unwrap_or_else(|| home.join(name))
+        };
         Self {
+            documents: under(dirs::document_dir, "Documents"),
+            downloads: under(dirs::download_dir, "Downloads"),
+            desktop: under(dirs::desktop_dir, "Desktop"),
             home,
             config,
-            documents,
         }
     }
 }
