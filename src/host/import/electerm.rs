@@ -1,7 +1,12 @@
-//! electerm 的「导出全部数据」JSON：`bookmarks` 是主机，`bookmarkGroups`
-//! 用 `bookmarkIds` 收纳主机、`bookmarkGroupIds` 套分组。只取 SSH 和
-//! Telnet 的地址、端口、用户名和分组；RDP、VNC 等其他会话不读。密码虽然
-//! 在导出文件里是明文，按其他客户端的惯例不导入，连接时再输入。
+//! electerm's export of all its data: one JSON file with the `bookmarks`,
+//! the hosts, and the `bookmarkGroups`. A group lists the ids of its
+//! bookmarks in `bookmarkIds` and of the groups inside it in
+//! `bookmarkGroupIds`, so a group's parent is the group that lists it, as
+//! electerm's own tree reads them (`bookmark-group-tree.js`). Only SSH and
+//! Telnet bookmarks are read, their address, port, username and group;
+//! RDP, VNC and the other sessions are not. The export holds passwords in
+//! cleartext, but as with the other clients they are not imported: they are
+//! entered when connecting.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -50,8 +55,9 @@ struct Group {
     title: String,
     #[serde(default, rename = "bookmarkIds")]
     bookmark_ids: Option<Vec<String>>,
+    /// The groups inside this one, not the one it is in.
     #[serde(default, rename = "bookmarkGroupIds")]
-    parent_ids: Option<Vec<String>>,
+    child_ids: Option<Vec<String>>,
 }
 
 /// The newest electerm export in `documents`, or the name electerm gives
@@ -84,23 +90,27 @@ pub fn default_file(documents: &Path) -> PathBuf {
 /// The bookmarks in `text`, in file order, or why it is no electerm export.
 pub fn parse(text: &str) -> Result<Vec<ImportCandidate>, String> {
     let export: Export = serde_json::from_str(text).map_err(|error| error.to_string())?;
-    let groups: Vec<&Group> = export.bookmark_groups.iter().collect();
-    let by_id: HashMap<&str, &Group> = groups
-        .iter()
-        .filter(|group| !group.id.is_empty())
-        .map(|group| (group.id.as_str(), *group))
-        .collect();
+    // Each group's parent: the first group, in file order, that lists it,
+    // as electerm's `findBookmarkGroupParent` finds it.
+    let mut parents: HashMap<&str, &Group> = HashMap::new();
+    for group in &export.bookmark_groups {
+        for child in group.child_ids.iter().flatten() {
+            if !child.is_empty() {
+                parents.entry(child.as_str()).or_insert(group);
+            }
+        }
+    }
     Ok(export
         .bookmarks
         .iter()
-        .filter_map(|bookmark| candidate(bookmark, &groups, &by_id))
+        .filter_map(|bookmark| candidate(bookmark, &export.bookmark_groups, &parents))
         .collect())
 }
 
 fn candidate(
     bookmark: &Bookmark,
-    groups: &[&Group],
-    by_id: &HashMap<&str, &Group>,
+    groups: &[Group],
+    parents: &HashMap<&str, &Group>,
 ) -> Option<ImportCandidate> {
     let protocol = match bookmark.kind.as_deref().unwrap_or("ssh") {
         "ssh" => ProtocolKind::Ssh,
@@ -118,7 +128,7 @@ fn candidate(
     };
     Some(ImportCandidate {
         name: bookmark.title.trim().to_string(),
-        group: group_of(&bookmark.id, groups, by_id),
+        group: group_of(&bookmark.id, groups, parents),
         protocol,
         address: address.to_string(),
         port,
@@ -133,44 +143,43 @@ fn candidate(
     })
 }
 
-/// The group path of a bookmark: its first group in file order, after the
-/// names of the groups that contain that group. A broken parent chain or a
-/// cycle stops there.
-fn group_of(bookmark_id: &str, groups: &[&Group], by_id: &HashMap<&str, &Group>) -> String {
+/// The group path of a bookmark: its first group in file order (as
+/// electerm's `findBookmarkGroupId`), after the names of the groups it is
+/// in, outermost first. Groups inside one another in a loop, which electerm
+/// breaks when it shows them, stop before the path repeats.
+fn group_of(bookmark_id: &str, groups: &[Group], parents: &HashMap<&str, &Group>) -> String {
+    if bookmark_id.is_empty() {
+        return String::new();
+    }
     let Some(group) = groups.iter().find(|group| {
         group
             .bookmark_ids
-            .as_ref()
-            .is_some_and(|ids| ids.iter().any(|id| id == bookmark_id))
+            .iter()
+            .flatten()
+            .any(|id| id == bookmark_id)
     }) else {
         return String::new();
     };
     let mut names = vec![group.title.as_str()];
-    let mut seen: HashSet<&str> = HashSet::new();
-    seen.insert(group.id.as_str());
-    let mut current = *group;
-    while let Some(parent_id) = current
-        .parent_ids
-        .as_ref()
-        .and_then(|parents| parents.first())
-        .map(String::as_str)
-    {
-        if !seen.insert(parent_id) {
+    let mut seen = HashSet::from([group.id.as_str()]);
+    let mut current = group;
+    while let Some(parent) = parents.get(current.id.as_str()) {
+        if !seen.insert(parent.id.as_str()) {
             break;
         }
-        let Some(parent) = by_id.get(parent_id) else {
-            break;
-        };
         names.push(parent.title.as_str());
         current = parent;
     }
-    group_path(&names.iter().rev().copied().collect::<Vec<_>>().join("/"))
+    names.reverse();
+    group_path(&names.join("/"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A group lists the groups inside it in `bookmarkGroupIds`: 华东 is
+    /// inside 生产 here, though it comes first in the file.
     #[test]
     fn bookmarks_come_in_file_order_with_their_groups() {
         let candidates = parse(
@@ -182,8 +191,8 @@ mod tests {
                     {"id":"empty","title":"root","host":"  ","type":"ssh"}
                 ],
                 "bookmarkGroups": [
-                    {"id":"inner","title":"华东","bookmarkIds":["web"],"bookmarkGroupIds":["outer"]},
-                    {"id":"outer","title":"生产","bookmarkIds":["switch"],"bookmarkGroupIds":[]}
+                    {"id":"inner","title":"华东","bookmarkIds":["web"],"bookmarkGroupIds":[]},
+                    {"id":"outer","title":"生产","bookmarkIds":["switch"],"bookmarkGroupIds":["inner"]}
                 ]
             }"#,
         )
@@ -212,6 +221,50 @@ mod tests {
                 ("", "生产", ProtocolKind::Telnet, "10.0.1.2", 23, "admin",),
             ]
         );
+    }
+
+    /// Three levels, each group listed by the one it is in; a bookmark in
+    /// no group has none.
+    #[test]
+    fn nested_groups_read_from_the_outermost() {
+        let candidates = parse(
+            r#"{
+                "bookmarks": [
+                    {"id":"db","title":"db-01","host":"10.0.2.1","type":"ssh"},
+                    {"id":"loose","title":"loose","host":"10.0.2.2","type":"ssh"}
+                ],
+                "bookmarkGroups": [
+                    {"id":"top","title":"生产","bookmarkIds":[],"bookmarkGroupIds":["mid"]},
+                    {"id":"mid","title":"华东","bookmarkIds":[],"bookmarkGroupIds":["leaf"]},
+                    {"id":"leaf","title":"数据库","bookmarkIds":["db"],"bookmarkGroupIds":[]}
+                ]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            candidates
+                .iter()
+                .map(|candidate| candidate.group.as_str())
+                .collect::<Vec<_>>(),
+            ["生产/华东/数据库", ""]
+        );
+    }
+
+    /// Groups inside one another in a loop give a path that stops before
+    /// it repeats, rather than never ending.
+    #[test]
+    fn a_loop_of_groups_stops_before_it_repeats() {
+        let candidates = parse(
+            r#"{
+                "bookmarks": [{"id":"web","title":"web","host":"10.0.3.1"}],
+                "bookmarkGroups": [
+                    {"id":"a","title":"A","bookmarkIds":["web"],"bookmarkGroupIds":["b"]},
+                    {"id":"b","title":"B","bookmarkIds":[],"bookmarkGroupIds":["a"]}
+                ]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(candidates[0].group, "B/A");
     }
 
     #[test]

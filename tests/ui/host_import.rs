@@ -509,8 +509,8 @@ async fn electerm_bookmarks_are_added_with_their_groups(cx: &mut TestAppContext)
                 {"id":"remote","title":"remote","host":"10.0.1.3","type":"rdp"}
             ],
             "bookmarkGroups": [
-                {"id":"inner","title":"华东","bookmarkIds":["web"],"bookmarkGroupIds":["outer"]},
-                {"id":"outer","title":"生产","bookmarkIds":["switch"],"bookmarkGroupIds":[]}
+                {"id":"outer","title":"生产","bookmarkIds":["switch"],"bookmarkGroupIds":["inner"]},
+                {"id":"inner","title":"华东","bookmarkIds":["web"],"bookmarkGroupIds":[]}
             ]
         }"#,
     )
