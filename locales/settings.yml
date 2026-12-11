@@ -301,9 +301,9 @@ settings.sidebar_tools.title:
   en: Sidebar tools
   ja: サイドバーのツール
 settings.sidebar_tools.description:
-  zh-CN: 点击图标，或把它拖到另一排，即可显示或隐藏。主机系统用不了的工具不显示，例如 Windows 主机上的系统监控；外部调用打开的连接只显示命令片段和 AI 助手；本地终端旁只有命令片段、项目和文件。
-  en: Click an icon, or drag it to the other row, to show or hide it. A tool the host’s system can’t run doesn’t appear, such as Monitor on a Windows host; an external connection shows only Snippets and the AI assistant, and local terminals have only Snippets, Projects and Files.
-  ja: アイコンをクリックするか、もう一方の欄にドラッグすると、表示・非表示を切り替えられます。ホストのシステムで使えないツール（Windows ホストの「システム監視」など）は表示されません。外部接続では「スニペット」と「AI アシスタント」だけが、ローカルターミナルの横には「スニペット」「プロジェクト」「ファイル」だけが表示されます。
+  zh-CN: 点击图标，或把它拖到另一排，即可显示或隐藏。在一排里拖动图标可调整顺序，右侧栏按这个顺序排列。主机系统用不了的工具不显示，例如 Windows 主机上的系统监控；外部调用打开的连接只显示命令片段和 AI 助手；本地终端旁只有命令片段、项目和文件。
+  en: Click an icon, or drag it to the other row, to show or hide it. Drag it within a row to reorder them; the sidebar follows that order. A tool the host’s system can’t run doesn’t appear, such as Monitor on a Windows host; an external connection shows only Snippets and the AI assistant, and local terminals have only Snippets, Projects and Files.
+  ja: アイコンをクリックするか、もう一方の欄にドラッグすると、表示・非表示を切り替えられます。欄の中でドラッグすると順序を変えられ、右サイドバーはその順序で表示します。ホストのシステムで使えないツール（Windows ホストの「システム監視」など）は表示されません。外部接続では「スニペット」と「AI アシスタント」だけが、ローカルターミナルの横には「スニペット」「プロジェクト」「ファイル」だけが表示されます。
 settings.sidebar_tools.reset:
   zh-CN: 恢复默认
   en: Restore defaults
@@ -324,6 +324,10 @@ settings.sidebar_tools.hidden_empty:
   zh-CN: 不用的工具可以拖到这里，或点一下它的图标。
   en: Drag a tool you don’t use here, or click its icon.
   ja: 使わないツールは、ここにドラッグするか、アイコンをクリックしてください。
+settings.sidebar_tools.drag:
+  zh-CN: 在一排里拖动可调整顺序，右侧栏按这个顺序显示
+  en: Drag it within a row to reorder them; the sidebar follows that order
+  ja: 欄の中でドラッグすると順序を変えられます。右サイドバーはその順序で表示します
 settings.sidebar_tools.click_to_hide:
   zh-CN: 点击或拖到「不显示」即可隐藏
   en: Click, or drag to “Not shown”, to hide it
@@ -385,9 +389,9 @@ settings.sidebar_tools.projects:
   en: Beside local terminals, groups to keep local terminals in. Those open when you quit come back in their folders next launch.
   ja: ローカルターミナルの横に表示されるグループです。ローカルターミナルをグループに分けて保存し、終了時に開いていたものは次回起動時に元のフォルダーで開き直します。
 settings.sidebar_tools.keywords:
-  zh-CN: 侧栏,右侧栏,工具,显示,隐藏,显卡,GPU,NPU,项目
-  en: sidebar,tools,show,hide,GPU,NPU,projects
-  ja: サイドバー,右サイドバー,ツール,表示,非表示,グラフィックカード,GPU,NPU,プロジェクト
+  zh-CN: 侧栏,右侧栏,工具,显示,隐藏,顺序,排序,显卡,GPU,NPU,项目
+  en: sidebar,tools,show,hide,order,reorder,GPU,NPU,projects
+  ja: サイドバー,右サイドバー,ツール,表示,非表示,順序,並べ替え,グラフィックカード,GPU,NPU,プロジェクト
 
 settings.notifications.title:
   zh-CN: 通知
