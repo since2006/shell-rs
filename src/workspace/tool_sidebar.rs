@@ -43,11 +43,11 @@ impl ToolKind {
         )
     }
 
-    /// The tools beside a local terminal before the user has dragged any of
-    /// them in 侧栏功能: the ones it shares with remote terminals where they
-    /// are there, 命令片段 first and 文件 third, so nothing moves between
-    /// the two; 项目, its own, between. A drag there lines them up as it
-    /// left them instead.
+    /// The tools beside a local terminal, in the switch's order: the ones it
+    /// shares with remote terminals where they are there by default,
+    /// 命令片段 first and 文件 third, so nothing moves between the two; 项目,
+    /// its own, between. The order dragged in 侧栏功能 is the remote
+    /// terminals' alone: this one stays.
     pub const LOCAL: [ToolKind; 3] = [ToolKind::Snippets, ToolKind::Projects, ToolKind::Files];
 
     /// Whether the tool goes with local terminals alone, none beside a

@@ -385,9 +385,10 @@ impl SidebarTools {
         }
     }
 
-    /// The tools in the order the right sidebar offers them, first to last:
-    /// the one the user dragged them into in 侧栏功能, or `ToolKind::ALL`'s
-    /// while they have not. A key the order names twice or never costs
+    /// The tools in the order the right sidebar beside a remote terminal
+    /// offers them, first to last: the one the user dragged them into in
+    /// 侧栏功能, or `ToolKind::ALL`'s while they have not. The three beside
+    /// a local terminal keep their own order. A key the order names twice or never costs
     /// nothing, and a tool it misses comes after the ones it names, in
     /// `ToolKind::ALL`'s place, so one added later still shows up.
     pub fn order(&self) -> Vec<ToolKind> {
@@ -405,15 +406,9 @@ impl SidebarTools {
         order
     }
 
-    /// Whether the user has dragged the tools out of `ToolKind::ALL`'s
-    /// order, which the tools beside a local terminal follow as well.
-    pub fn is_reordered(&self) -> bool {
-        !self.order.is_empty()
-    }
-
     /// Move `tool` after `target` when it says so, before it otherwise, and
     /// to the end of the row the tool is on when there is no target: where a
-    /// drag in 侧栏功能 landed. Dropping a tool on itself, or before one
+    /// drag in 侧栏功能 landed. Dropping a tool on itself, or beside one
     /// the page does not offer, changes nothing.
     pub fn move_tool(&mut self, tool: ToolKind, target: Option<(ToolKind, bool)>) {
         let shown = self.shows(tool);
@@ -1287,18 +1282,16 @@ mod tests {
         );
     }
 
-    /// 侧栏功能: dragging the icons lines them up, the sidebar and the
-    /// local terminals follow, and dragging them back to the usual order
-    /// leaves nothing behind in the file.
+    /// 侧栏功能: dragging the icons lines them up, and dragging them back
+    /// to the usual order leaves nothing behind in the file.
     #[test]
     fn dragging_the_sidebar_tools_lays_them_out() {
         let mut tools = SidebarTools::default();
         assert_eq!(tools.order(), ToolKind::ALL.to_vec());
-        assert!(!tools.is_reordered());
 
         // 文件 first, before 命令片段.
         tools.move_tool(ToolKind::Files, Some((ToolKind::Snippets, false)));
-        assert!(tools.is_reordered());
+        assert!(!tools.is_default());
         assert_eq!(tools.order()[0], ToolKind::Files);
         assert_eq!(tools.order()[1], ToolKind::Snippets);
 
@@ -1310,7 +1303,6 @@ mod tests {
 
         // Back to the usual order is no change at all.
         tools.move_tool(ToolKind::Files, Some((ToolKind::History, true)));
-        assert!(!tools.is_reordered());
         assert!(tools.is_default());
         assert_eq!(tools, SidebarTools::default());
 

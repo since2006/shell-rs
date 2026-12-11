@@ -1,6 +1,7 @@
 //! GPU/NPU: the right sidebar's tool for an AI host's accelerators, read
 //! over the SSH terminal's own connection; and 侧栏功能, which offers it.
 
+use gpui_kit::{Modifiers, MouseDownEvent, MouseUpEvent, Pixels, Point};
 use shellrs::app::{EndProcess, RefreshGpu, ToolKind};
 
 use crate::support::*;
@@ -459,36 +460,27 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, cx| {
         assert_eq!(row_of(window, "gpu"), "shown");
         assert!(enabled(&window.find("sidebar-tools-reset")));
-        // A drag takes it to the other row, before the tile it comes down
-        // on: Kubernetes is what is left hidden.
-        window.drag_to("sidebar-tool-monitor", "sidebar-tool-kubernetes", cx);
+        // A drag takes it to the other row: let go on the row's own space,
+        // it only changes rows, keeping its place in the order.
+        window.drag_to("sidebar-tool-monitor", "sidebar-tools-hidden", cx);
     });
     assert_eq!(
         sidebar_tools(cx, &workspace),
-        serde_json::json!({"gpu": true, "monitor": false,
-            "order": ["snippets", "history", "files", "assistant", "tmux", "docker",
-            "monitor", "kubernetes", "services", "processes", "connections", "gpu",
-            "projects"]})
+        serde_json::json!({"gpu": true, "monitor": false})
     );
-    in_frame(cx, handle, |window, cx| {
+    in_frame(cx, handle, |window, _| {
         assert_eq!(row_of(window, "monitor"), "hidden");
-        // Back to the row it came from, again before the tile it comes down
-        // on.
-        window.drag_to("sidebar-tool-gpu", "sidebar-tool-monitor", cx);
+        assert!(
+            window.try_find("sidebar-tools-slot").is_none(),
+            "the drag left no line behind"
+        );
     });
-    assert_eq!(
-        sidebar_tools(cx, &workspace),
-        serde_json::json!({"monitor": false,
-            "order": ["snippets", "history", "files", "assistant", "tmux", "docker",
-            "gpu", "monitor", "kubernetes", "services", "processes", "connections",
-            "projects"]})
-    );
 
     in_frame(cx, handle, |window, cx| {
         window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx)
     });
     in_frame(cx, handle, |window, _| {
-        assert!(window.try_find("tool-gpu").is_none());
+        assert!(window.find("tool-gpu").visible());
         assert!(window.try_find("tool-monitor").is_none());
     });
 
@@ -516,8 +508,9 @@ fn the_tools_move_between_the_rows_in_the_settings(cx: &mut TestAppContext) {
 }
 
 /// 设置 › 终端 › 侧栏功能: a drag onto another tool lines them up, the
-/// switch and the tools beside a local terminal follow, and 恢复默认 takes
-/// the order back as well.
+/// switch beside a remote terminal follows while the one beside a local
+/// terminal keeps its three where they were, a drop on its own row's space
+/// goes to the row's end, and 恢复默认 takes the order back as well.
 #[gpui_kit::test]
 fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx);
@@ -567,22 +560,54 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
         );
     });
 
-    // A local terminal lines its three up the same way.
+    // A local terminal keeps 命令片段, 项目, 文件, whatever the drag did.
     in_frame(cx, handle, |window, cx| {
         window.dispatch_action(Box::new(NewLocalTerminal), cx)
     });
     in_frame(cx, handle, |window, _| {
         assert!(
-            window.find("tool-files").bounds().top() < window.find("tool-snippets").bounds().top()
-        );
-        assert!(
             window.find("tool-snippets").bounds().top()
                 < window.find("tool-projects").bounds().top()
+        );
+        assert!(
+            window.find("tool-projects").bounds().top() < window.find("tool-files").bounds().top()
+        );
+    });
+
+    // Let go on its own row's space, a tool goes to the row's end, after
+    // the last one shown, and stays shown: past the tiles on the way, their
+    // line goes as the drag leaves them.
+    open(cx);
+    in_frame(cx, handle, |window, cx| {
+        let (row, last) = (
+            window.find("sidebar-tools-shown").bounds(),
+            window.find("sidebar-tool-projects").bounds(),
+        );
+        let blank = point(row.right() - px(8.), last.center().y);
+        assert!(blank.x > last.right() + px(8.), "room after 项目");
+        let from = window.find("sidebar-tool-files").bounds().center();
+        window.drag(from, blank, cx);
+    });
+    let order = workspace.read_with(cx, |workspace, cx| {
+        workspace
+            .settings()
+            .read(cx)
+            .settings()
+            .sidebar_tools
+            .order()
+    });
+    assert_eq!(order[0], ToolKind::Snippets);
+    assert_eq!(&order[11..], [ToolKind::Projects, ToolKind::Files]);
+    in_frame(cx, handle, |window, _| {
+        assert!(
+            window
+                .within("sidebar-tools-shown")
+                .try_find("sidebar-tool-files")
+                .is_some()
         );
     });
 
     // 恢复默认 takes the order back with the showing.
-    open(cx);
     in_frame(cx, handle, |window, cx| {
         window.click("sidebar-tools-reset", cx)
     });
@@ -595,6 +620,195 @@ fn the_tools_line_up_as_dragged(cx: &mut TestAppContext) {
             window.find("tool-snippets").bounds().top() < window.find("tool-files").bounds().top(),
             "back to the usual order"
         );
+    });
+}
+
+/// A drag by hand in 侧栏功能, a frame at a time: pressed at the first
+/// point, through the rest, the mouse still down.
+fn drag_through(cx: &mut TestAppContext, handle: WindowHandle<Root>, points: &[Point<Pixels>]) {
+    in_frame(cx, handle, |window, cx| {
+        let first = points[0];
+        window.dispatch_event(
+            MouseMoveEvent {
+                position: first,
+                pressed_button: None,
+                modifiers: Modifiers::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Left,
+                position: first,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+    });
+    drag_through_more(cx, handle, &points[1..]);
+}
+
+/// The end of `drag_through`: the mouse let go at `at`.
+fn let_go(cx: &mut TestAppContext, handle: WindowHandle<Root>, at: Point<Pixels>) {
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_event(
+            MouseUpEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+    });
+}
+
+/// 设置 › 终端 › 侧栏功能 open on the group, in a window tall enough for it.
+fn open_sidebar_tools(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Workspace>) {
+    let (handle, workspace) = open_workspace(cx);
+    cx.simulate_window_resize(handle.into(), size(px(1280.), px(1400.)));
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(OpenSettings), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-1", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-1-2", cx)
+    });
+    (handle, workspace)
+}
+
+/// The line a drag in 侧栏功能 draws stands in the gap beside the tile the
+/// pointer is over, and the tiles stay put; let go in that gap, the tool
+/// goes where the line is. The tiles used to give way to the line, so a
+/// pointer aimed between two of them came down on no tile, and the tool
+/// went to the end of the row.
+#[gpui_kit::test]
+fn a_drop_between_two_tools_goes_where_the_line_is(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_sidebar_tools(cx);
+    let bounds = |cx: &mut TestAppContext, id: &str| {
+        let id = id.to_owned();
+        in_frame(cx, handle, move |window, _| window.find(id).bounds())
+    };
+    let (processes, tmux, docker) = (
+        bounds(cx, "sidebar-tool-processes"),
+        bounds(cx, "sidebar-tool-tmux"),
+        bounds(cx, "sidebar-tool-docker"),
+    );
+    assert!(tmux.right() < docker.left(), "tmux, then Docker, in a line");
+    let near_left = point(docker.left() + px(2.), docker.center().y);
+    let path: Vec<_> = (0..=8)
+        .map(|step| {
+            let along = step as f32 / 8.;
+            processes.center() + (near_left - processes.center()) * along
+        })
+        .collect();
+    drag_through(cx, handle, &path);
+    in_frame(cx, handle, |window, _| {
+        let line = window.find("sidebar-tools-slot").bounds();
+        assert!(
+            tmux.right() <= line.left() && line.right() <= docker.left(),
+            "the line {line:?} stands between tmux {tmux:?} and Docker {docker:?}"
+        );
+        assert_eq!(
+            window.find("sidebar-tool-docker").bounds(),
+            docker,
+            "Docker stays where it was"
+        );
+    });
+
+    // Into the gap, on the line, and let go there.
+    let gap = point((tmux.right() + docker.left()) / 2., docker.center().y);
+    drag_through_more(cx, handle, &[gap]);
+    let_go(cx, handle, gap);
+    let order = workspace.read_with(cx, |workspace, cx| {
+        workspace
+            .settings()
+            .read(cx)
+            .settings()
+            .sidebar_tools
+            .order()
+    });
+    let at = |tool| order.iter().position(|t| *t == tool).unwrap();
+    assert_eq!(
+        at(ToolKind::Processes) + 1,
+        at(ToolKind::Docker),
+        "before Docker: {order:?}"
+    );
+    assert_eq!(at(ToolKind::Tmux) + 1, at(ToolKind::Processes));
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("sidebar-tools-slot").is_none());
+    });
+}
+
+/// A drag in 侧栏功能 that leaves the rows takes its line away, and let go
+/// out there it changes nothing and leaves nothing behind: the line used to
+/// stay, with the tiles moved aside for it.
+#[gpui_kit::test]
+fn a_drag_let_go_outside_the_rows_leaves_no_line(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_sidebar_tools(cx);
+    let bounds = |cx: &mut TestAppContext, id: &str| {
+        let id = id.to_owned();
+        in_frame(cx, handle, move |window, _| window.find(id).bounds())
+    };
+    let (tmux, docker, row) = (
+        bounds(cx, "sidebar-tool-tmux"),
+        bounds(cx, "sidebar-tool-docker"),
+        bounds(cx, "sidebar-tools-shown"),
+    );
+    // tmux over Docker's right half: the line after Docker.
+    let over = point(docker.right() - px(4.), docker.center().y);
+    let path: Vec<_> = (0..=8)
+        .map(|step| tmux.center() + (over - tmux.center()) * (step as f32 / 8.))
+        .collect();
+    drag_through(cx, handle, &path);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.find("sidebar-tools-slot").bounds().left() >= docker.right());
+    });
+
+    // Up out of the row, the mouse still down: the line goes.
+    let outside = point(docker.right() + px(40.), row.top() - px(20.));
+    drag_through_more(cx, handle, &[outside]);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("sidebar-tools-slot").is_none());
+    });
+    let_go(cx, handle, outside);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("sidebar-tools-slot").is_none());
+        assert_eq!(window.find("sidebar-tool-docker").bounds(), docker);
+    });
+    assert_eq!(sidebar_tools(cx, &workspace), serde_json::json!({}));
+}
+
+/// More of a drag already under way: the mouse still down, a frame at each
+/// point.
+fn drag_through_more(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Root>,
+    points: &[Point<Pixels>],
+) {
+    in_frame(cx, handle, |window, cx| {
+        for position in points {
+            window.dispatch_event(
+                MouseMoveEvent {
+                    position: *position,
+                    pressed_button: Some(MouseButton::Left),
+                    modifiers: Modifiers::default(),
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.render_frame(cx);
+        }
     });
 }
 
