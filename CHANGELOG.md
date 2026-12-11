@@ -13,7 +13,6 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 ### Improved
 
 - The new and edit host dialogs are a little wider, with the username beside the password or credential.
-- After pasting into a terminal, the status bar briefly shows “Pasted N characters”, so a password pasted at a prompt that doesn't echo (such as `sudo`) has feedback. Only the count is shown, never the pasted text.
 
 ### Fixed
 

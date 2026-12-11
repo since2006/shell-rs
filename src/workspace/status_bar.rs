@@ -220,7 +220,7 @@ impl RenderOnce for WorkspaceStatusBar {
             // doesn't echo would otherwise give no sign of. Only the count,
             // never the pasted text.
             .when_some(self.paste_count, |bar, count| {
-                let label = tn!("terminal.paste.count", count);
+                let label = tn!("workspace.status.pasted", count);
                 bar.left(Separator::vertical()).left(
                     div()
                         .id("status-paste-count")
