@@ -52,6 +52,8 @@ gpui_kit::actions!(
         ImportMobaXterm,
         /// Open the import dialog for SecureCRT's sessions.
         ImportSecureCrt,
+        /// Open the import dialog for an electerm export's bookmarks.
+        ImportElecterm,
         /// Save every saved SSH host as an OpenSSH config file.
         ExportSshConfig,
         /// Open a new local login-shell terminal.

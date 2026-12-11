@@ -925,6 +925,10 @@ host.menu.import_securecrt:
   zh-CN: 从 SecureCRT 导入…
   en: Import from SecureCRT…
   ja: SecureCRT からインポート…
+host.menu.import_electerm:
+  zh-CN: 从 electerm 导入…
+  en: Import from electerm…
+  ja: electerm からインポート…
 host.menu.export_ssh_config:
   zh-CN: 导出为 SSH 配置…
   en: Export as SSH config…
@@ -1440,6 +1444,10 @@ host.import.title.securecrt:
   zh-CN: 从 SecureCRT 导入
   en: Import from SecureCRT
   ja: SecureCRT からインポート
+host.import.title.electerm:
+  zh-CN: 从 electerm 导入
+  en: Import from electerm
+  ja: electerm からインポート
 host.import.note.ssh_config:
   zh-CN: 列出 Host 行里写明名称的主机，通配符条目里的设置会带上。ProxyCommand 照样导入；ProxyJump 不导入，这些主机按直接连接导入；Match 块不读。
   en: Lists the hosts named on Host lines, with the settings of the wildcard entries that match them. ProxyCommand is imported; ProxyJump isn’t, so those hosts connect directly. Match blocks are skipped.
@@ -1464,6 +1472,10 @@ host.import.note.securecrt:
   zh-CN: 列出会话文件夹里的 SSH 和 Telnet 会话，子文件夹是分组，连同私钥文件。SecureCRT 加密保存的密码读不到，连接时再输入。
   en: Lists the SSH and Telnet sessions in the sessions folder, with its subfolders as groups and their key files. SecureCRT’s encrypted passwords can’t be read, so you enter them when connecting.
   ja: セッションフォルダーにある SSH と Telnet のセッションを、秘密鍵ファイルとともに一覧表示します。サブフォルダーはグループになります。SecureCRT が暗号化して保存しているパスワードは読み取れないため、接続時に入力してください。
+host.import.note.electerm:
+  zh-CN: 列出 electerm 导出的全部数据文件里的 SSH 和 Telnet 书签，连同分组、端口和用户名。标题为空的用地址作名称；RDP 等其他会话和明文密码都不导入，密码连接时再输入。
+  en: Lists the SSH and Telnet bookmarks in an electerm full-data export, with their groups, ports and usernames. Bookmarks with no title use their address as the name; other sessions such as RDP and the export's cleartext passwords are left out, so you enter passwords when connecting.
+  ja: electerm の全データ書き出しファイルにある SSH と Telnet のブックマークを、グループ、ポート、ユーザー名とともに一覧表示します。タイトルが空の場合はアドレスを名前として使います。RDP などのセッションと平文のパスワードはインポートせず、パスワードは接続時に入力してください。
 host.import.note.hashed.one:
   en: "%{count} hashed entry can’t be read."
 host.import.note.hashed.other:
@@ -1506,6 +1518,10 @@ host.import.choose_prompt.securecrt:
   zh-CN: 选择 SecureCRT 的会话文件夹（Sessions）
   en: Choose SecureCRT’s sessions folder (Sessions)
   ja: SecureCRT のセッションフォルダー（Sessions）を選択
+host.import.choose_prompt.electerm:
+  zh-CN: 选择 electerm 的导出文件（*-electerm-all-data.json）
+  en: Choose an electerm export file (*-electerm-all-data.json)
+  ja: electerm の書き出しファイル（*-electerm-all-data.json）を選択
 host.import.count.found.one:
   en: "%{count} host"
 host.import.count.found.other:
@@ -1608,6 +1624,10 @@ host.import.empty.securecrt:
   zh-CN: 这个文件夹里没有 SSH 或 Telnet 会话
   en: This folder has no SSH or Telnet sessions
   ja: このフォルダーには SSH または Telnet のセッションがありません
+host.import.empty.electerm:
+  zh-CN: 这个文件里没有 SSH 或 Telnet 书签
+  en: This file has no SSH or Telnet bookmarks
+  ja: このファイルには SSH または Telnet のブックマークがありません
 host.import.empty.known_hosts:
   zh-CN: 这个文件里没有读得出的主机
   en: This file has no readable hosts

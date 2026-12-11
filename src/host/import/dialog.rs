@@ -857,6 +857,7 @@ fn title(source: ImportSource) -> SharedString {
         ImportSource::Xshell => t!("host.import.title.xshell"),
         ImportSource::MobaXterm => t!("host.import.title.mobaxterm"),
         ImportSource::SecureCrt => t!("host.import.title.securecrt"),
+        ImportSource::Electerm => t!("host.import.title.electerm"),
     }
 }
 
@@ -869,6 +870,7 @@ fn note(source: ImportSource) -> SharedString {
         ImportSource::Xshell => t!("host.import.note.xshell"),
         ImportSource::MobaXterm => t!("host.import.note.mobaxterm"),
         ImportSource::SecureCrt => t!("host.import.note.securecrt"),
+        ImportSource::Electerm => t!("host.import.note.electerm"),
     }
 }
 
@@ -880,6 +882,7 @@ fn choose_prompt(source: ImportSource) -> SharedString {
         ImportSource::Xshell => t!("host.import.choose_prompt.xshell"),
         ImportSource::MobaXterm => t!("host.import.choose_prompt.mobaxterm"),
         ImportSource::SecureCrt => t!("host.import.choose_prompt.securecrt"),
+        ImportSource::Electerm => t!("host.import.choose_prompt.electerm"),
     }
 }
 
@@ -892,6 +895,7 @@ fn empty(source: ImportSource) -> SharedString {
         ImportSource::Xshell => t!("host.import.empty.xshell"),
         ImportSource::MobaXterm => t!("host.import.empty.mobaxterm"),
         ImportSource::SecureCrt => t!("host.import.empty.securecrt"),
+        ImportSource::Electerm => t!("host.import.empty.electerm"),
     }
 }
 

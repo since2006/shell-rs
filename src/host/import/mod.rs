@@ -1,11 +1,13 @@
 //! 导入主机: the hosts OpenSSH already knows about, read from
 //! `~/.ssh/config` or `~/.ssh/known_hosts`, or those another client keeps
-//! (Tabby, Xshell, MobaXterm, SecureCRT), previewed in a dialog and added
+//! (Tabby, Xshell, MobaXterm, SecureCRT, electerm), previewed in a dialog and added
 //! to the store. Existing hosts are never changed: an import only adds.
-//! The other clients' passwords are not read: they keep them encrypted,
-//! or in a keychain of their own.
+//! The other clients' passwords are not read: most keep them encrypted or
+//! in a keychain of their own; an electerm export's cleartext ones are
+//! left out too.
 
 mod dialog;
+mod electerm;
 mod known_hosts;
 mod mobaxterm;
 mod plan;
@@ -39,6 +41,8 @@ pub enum ImportSource {
     MobaXterm,
     /// A folder of SecureCRT's sessions (`.ini`), its folders the groups.
     SecureCrt,
+    /// An electerm export JSON: its SSH and Telnet bookmarks, in their groups.
+    Electerm,
 }
 
 impl ImportSource {
@@ -55,6 +59,7 @@ impl ImportSource {
             ImportSource::Xshell => xshell::default_folder(&places.documents),
             ImportSource::MobaXterm => places.config.join("MobaXterm").join("MobaXterm.ini"),
             ImportSource::SecureCrt => securecrt::default_folder(&places),
+            ImportSource::Electerm => electerm::default_file(&places.documents),
         }
     }
 
@@ -187,6 +192,10 @@ pub fn read_source(source: ImportSource, path: &Path, ssh_dir: &Path) -> ImportL
             &super::xshell_session::decode(&bytes),
             ssh_dir,
         )),
+        ImportSource::Electerm => match electerm::parse(&text) {
+            Ok(candidates) => found(candidates),
+            Err(error) => return ImportLoad::Failed(error),
+        },
         ImportSource::Xshell | ImportSource::SecureCrt => unreachable!("read as a folder"),
     };
     scan.candidates.retain(|candidate| !is_git_host(candidate));
