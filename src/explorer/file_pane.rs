@@ -200,6 +200,9 @@ pub struct FilePane {
     /// list is an empty directory.
     listed: bool,
     connection: ConnectionState,
+    /// What the server said before the login, shown under 正在连接 SFTP…
+    /// while it connects: a notice, or the link it waits on (issue #212).
+    banner: Option<SharedString>,
     transfer_enabled: bool,
     /// The right sidebar's remote pane: a narrow list, no 目录列表 or 查找,
     /// an upload button of its own (no local pane to upload from), and what
@@ -312,6 +315,7 @@ impl FilePane {
             } else {
                 ConnectionState::Connecting
             },
+            banner: None,
             transfer_enabled: false,
             compact: false,
             follow: None,
@@ -480,6 +484,21 @@ impl FilePane {
         self.sync_listing(cx);
         cx.notify();
     }
+    /// Show `banner` below what the server said before it, if anything:
+    /// a jump host's, then the host's.
+    pub fn add_banner(&mut self, banner: &str, cx: &mut Context<Self>) {
+        self.banner = Some(match &self.banner {
+            Some(before) => format!("{before}\n\n{banner}").into(),
+            None => banner.to_string().into(),
+        });
+        self.sync_listing(cx);
+    }
+    /// Forget what the server said, as a new connection starts.
+    pub fn clear_banner(&mut self, cx: &mut Context<Self>) {
+        if self.banner.take().is_some() {
+            self.sync_listing(cx);
+        }
+    }
     /// 同步浏览 as the tab has it, for the switch in the toolbar.
     pub fn set_sync_browsing(&mut self, on: bool, cx: &mut Context<Self>) {
         if self.sync_browsing != Some(on) {
@@ -552,6 +571,7 @@ impl FilePane {
             menu_hit: self.menu_hit.clone(),
             geometry: self.marquee.geometry.clone(),
             placeholder: self.placeholder(self.table.read(cx).delegate().hidden_count()),
+            banner: self.banner.clone(),
         };
         self.table.update(cx, |table, cx| {
             table.delegate_mut().configure(context);

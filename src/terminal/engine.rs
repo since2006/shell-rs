@@ -23,9 +23,10 @@ use alacritty_terminal::vte::ansi::{
 use futures::future::{Either, select};
 use gpui_kit::SharedString;
 
-use crate::connection::{ConnectionPrompt, ConnectionPromptReply, Latency};
+use crate::connection::{ConnectionPrompt, ConnectionPromptReply, Latency, LogEvent};
 use crate::host::HostOs;
 use crate::i18n::t;
+use crate::shared::{ConnectionLog, LogLineKind};
 
 use super::charset::OutputDecoder;
 use super::directory::ReportedDirectory;
@@ -137,6 +138,8 @@ pub struct TerminalEngine {
     size: TerminalSize,
     event_sender: mpsc::Sender<TerminalUiEvent>,
     event_task: Option<gpui_kit::Task<()>>,
+    /// What each connection told on its way (连接日志, issue #212).
+    connection_log: gpui_kit::Entity<ConnectionLog>,
 }
 
 /// A recording going on: which one, and the file it goes into.
@@ -170,6 +173,11 @@ impl TerminalEngine {
         );
         let channels = TerminalChannels::default();
         channels.attach(runtime.commands.clone());
+        let connection_log = gpui_kit::AppContext::new(cx, |_| {
+            let mut log = ConnectionLog::default();
+            log.push(LogLineKind::Connecting { again: false });
+            log
+        });
         let highlights_observer = cx.observe_global::<TerminalHighlights>(|this, cx| {
             *this
                 .highlights
@@ -211,6 +219,7 @@ impl TerminalEngine {
             size,
             event_sender,
             event_task: None,
+            connection_log,
         };
         this.event_task = Some(Self::listen(event_receiver, cx));
         this
@@ -273,8 +282,10 @@ impl TerminalEngine {
         match event.kind {
             TerminalUiEventKind::Started => {
                 self.lifecycle = TerminalLifecycle::Running;
+                self.log(LogLineKind::ShellOpened, cx);
                 return Some(TerminalEvent::Started);
             }
+            TerminalUiEventKind::Log(entry) => self.log(LogLineKind::Step(entry), cx),
             TerminalUiEventKind::Wakeup => {
                 self.runtime.wakeup_pending.store(false, Ordering::Release);
             }
@@ -282,12 +293,26 @@ impl TerminalEngine {
             TerminalUiEventKind::ResetTitle => self.title = None,
             TerminalUiEventKind::Exited { code, signal } => {
                 self.append_reconnect_hint();
+                self.log(
+                    LogLineKind::Exited {
+                        code,
+                        signal: signal.clone(),
+                    },
+                    cx,
+                );
                 self.lifecycle = TerminalLifecycle::Exited { code, signal };
                 self.latency = None;
                 self.directory = None;
             }
             TerminalUiEventKind::Failed(error) => {
                 self.append_reconnect_hint();
+                // Up and running, it went away; else it never came up.
+                let line = if matches!(self.lifecycle, TerminalLifecycle::Running) {
+                    LogLineKind::Lost(error.clone())
+                } else {
+                    LogLineKind::Failed(error.clone())
+                };
+                self.log(line, cx);
                 self.lifecycle = TerminalLifecycle::Failed(error);
                 self.latency = None;
                 self.directory = None;
@@ -334,6 +359,18 @@ impl TerminalEngine {
         None
     }
 
+    /// What each connection of this terminal told on its way.
+    pub fn connection_log(&self) -> gpui_kit::Entity<ConnectionLog> {
+        self.connection_log.clone()
+    }
+
+    fn log(&self, line: LogLineKind, cx: &mut gpui_kit::App) {
+        self.connection_log.update(cx, |log, cx| {
+            log.push(line);
+            cx.notify();
+        });
+    }
+
     pub(super) fn enable_reconnect_on_enter(&mut self) {
         self.reconnect_on_enter = true;
     }
@@ -364,6 +401,7 @@ impl TerminalEngine {
         self.title = None;
         self.latency = None;
         self.directory = None;
+        self.log(LogLineKind::Connecting { again: true }, cx);
         // Matches in the old emulator mean nothing in the new one.
         self.search.replace(None);
         self.runtime = TerminalRuntime::start(
@@ -424,6 +462,7 @@ impl TerminalEngine {
     }
 
     pub fn stop(&mut self, message: &str, cx: &mut gpui_kit::Context<Self>) {
+        self.log(LogLineKind::Stopped(message.to_string()), cx);
         self.generation = self.generation.saturating_add(1);
         self.runtime.shutdown();
         self.channels.detach();
@@ -1241,6 +1280,15 @@ impl TerminalRuntime {
                         TerminalTransportEvent::Prompt(prompt) => {
                             parser.proxy.send(TerminalUiEventKind::Prompt(prompt));
                         }
+                        TerminalTransportEvent::Log(entry) => {
+                            // Where OpenSSH shows it, before the shell: the
+                            // notice, or the link the login waits on.
+                            if let LogEvent::Banner(banner) = &entry.event {
+                                append_banner(&parser.term, &mut parser.processor, banner);
+                                parser.proxy.wakeup();
+                            }
+                            parser.proxy.send(TerminalUiEventKind::Log(entry));
+                        }
                         TerminalTransportEvent::NeedsLegacyAlgorithms => {
                             parser
                                 .proxy
@@ -1519,6 +1567,8 @@ enum TerminalUiEventKind {
         signal: Option<String>,
     },
     Failed(String),
+    /// See [`TerminalTransportEvent::Log`].
+    Log(crate::connection::LogEntry),
     /// See [`TerminalTransportEvent::NeedsLegacyAlgorithms`].
     NeedsLegacyAlgorithms,
     Prompt(ConnectionPrompt),
@@ -1557,6 +1607,22 @@ fn append_message_with_processor(
         processor.stop_sync(&mut *term);
     }
     processor.advance(&mut *term, line.as_bytes());
+}
+
+/// The server's banner, on lines of its own: as it came, made safe to show
+/// ([`crate::ssh::safe_banner`]). Not in the host's charset: the protocol
+/// has it in UTF-8.
+fn append_banner(term: &Arc<FairMutex<AlacrittyTerm>>, processor: &mut Processor, banner: &str) {
+    let mut term = term.lock();
+    // After what a reconnected terminal kept, which may end mid-line.
+    let mut text = if term.grid().cursor.point.column.0 == 0 {
+        String::new()
+    } else {
+        "\r\n".to_string()
+    };
+    text.push_str(&banner.replace('\n', "\r\n"));
+    text.push_str("\r\n");
+    processor.advance(&mut *term, text.as_bytes());
 }
 
 /// What waiting for the transport came to.
@@ -2668,6 +2734,30 @@ mod tests {
         assert!(screen_once_it_shows(&runtime, "before frame").contains("before frame"));
         // Held back meanwhile, as the update asked.
         assert!(started.elapsed() >= Duration::from_millis(150));
+    }
+
+    /// Issue #212: the server's banner, Tailscale's sign-in link, is shown
+    /// before the shell, below what a reconnected terminal kept.
+    #[test]
+    fn the_servers_banner_is_drawn_before_the_shell() {
+        let banner = |text: &str| {
+            TerminalTransportEvent::Log(crate::connection::LogEntry {
+                at: std::time::SystemTime::UNIX_EPOCH,
+                jump_host: None,
+                event: LogEvent::Banner(text.into()),
+            })
+        };
+        let runtime = run_script(vec![
+            TerminalTransportEvent::Replay(b"$ exit".to_vec()),
+            banner("# An additional check.\n# Visit: https://x.test/a"),
+            TerminalTransportEvent::Started,
+            TerminalTransportEvent::Output(b"$ ".to_vec()),
+        ]);
+        let screen = screen_once_it_shows(&runtime, "a\n$");
+        assert!(
+            screen.starts_with("$ exit\n# An additional check.\n# Visit: https://x.test/a\n$"),
+            "{screen}"
+        );
     }
 
     #[test]

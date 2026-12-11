@@ -60,3 +60,59 @@ shared.tab_menu.close_all:
   zh-CN: 关闭全部
   en: Close all
   ja: すべて閉じる
+shared.connection_log.title:
+  zh-CN: 连接日志：%{name}
+  en: "Connection log: %{name}"
+  ja: 接続ログ：%{name}
+shared.connection_log.menu:
+  zh-CN: 连接日志
+  en: Connection log
+  ja: 接続ログ
+shared.connection_log.copy:
+  zh-CN: 复制
+  en: Copy
+  ja: コピー
+shared.connection_log.copied:
+  zh-CN: 已复制连接日志
+  en: Connection log copied
+  ja: 接続ログをコピーしました
+shared.connection_log.empty:
+  zh-CN: 还没有记录。
+  en: Nothing logged yet.
+  ja: まだ記録はありません。
+shared.connection_log.kept:
+  zh-CN: 只记在这个标签里，关闭标签后清除；不记录密码和其他秘密。
+  en: Kept in this tab only and cleared when it closes. Passwords and other secrets are never logged.
+  ja: このタブにだけ記録され、タブを閉じると消えます。パスワードなどの秘密は記録されません。
+shared.connection_log.connecting:
+  zh-CN: 开始连接
+  en: Connecting
+  ja: 接続を開始します
+shared.connection_log.reconnecting:
+  zh-CN: 重新连接
+  en: Reconnecting
+  ja: 再接続します
+shared.connection_log.shell_opened:
+  zh-CN: 终端已打开
+  en: Terminal opened
+  ja: ターミナルを開きました
+shared.connection_log.sftp_ready:
+  zh-CN: SFTP 已连接
+  en: SFTP connected
+  ja: SFTP に接続しました
+shared.connection_log.failed:
+  zh-CN: 连接失败：%{error}
+  en: "Couldn’t connect: %{error}"
+  ja: 接続できませんでした：%{error}
+shared.connection_log.lost:
+  zh-CN: 连接已断开：%{reason}
+  en: "Connection lost: %{reason}"
+  ja: 接続が切れました：%{reason}
+shared.connection_log.exited:
+  zh-CN: 会话已结束（退出码 %{code}）
+  en: Session ended (exit code %{code})
+  ja: セッションが終了しました（終了コード %{code}）
+shared.connection_log.exited_signal:
+  zh-CN: 会话已结束（信号 %{signal}，退出码 %{code}）
+  en: Session ended (signal %{signal}, exit code %{code})
+  ja: セッションが終了しました（シグナル %{signal}、終了コード %{code}）

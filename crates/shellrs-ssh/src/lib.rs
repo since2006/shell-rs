@@ -15,6 +15,7 @@ mod ending;
 mod error;
 mod exec;
 mod latency;
+mod log;
 mod login;
 #[cfg(target_vendor = "apple")]
 mod nat64;
@@ -42,6 +43,7 @@ pub use error::{
 };
 pub use exec::{ExecError, ExecErrorKind, ExecExit, ExecFailure, ExecStream, run_command};
 pub use latency::{LATENCY_INTERVAL, Latency, LatencyLevel, round_trip};
+pub use log::{AuthAnswer, AuthAttempt, HostKeyTrust, LogEntry, LogEvent, LogSink, safe_banner};
 pub use login::{
     DEFAULT_KEY_FILES, HostLogin, JumpLogin, LoginMethod, LoginRoute, ProxyCommandLogin, ProxyKind,
     ProxyLogin, TotpLogin,

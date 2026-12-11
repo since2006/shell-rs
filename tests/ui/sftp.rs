@@ -3,7 +3,9 @@
 
 use crate::support::*;
 use gpui_kit::AnyWindowHandle;
-use shellrs::app::{CloseExplorer, ExplorerCommand, ExplorerShortcut};
+use shellrs::app::{
+    CenterTab, CloseExplorer, ExplorerCommand, ExplorerShortcut, ShowConnectionLog,
+};
 
 #[gpui_kit::test]
 async fn sftp_button_opens_explorer_and_navigates(cx: &mut TestAppContext) {
@@ -2357,6 +2359,95 @@ async fn sftp_connecting_shows_under_the_list_without_moving_it(cx: &mut TestApp
         assert_ne!(remote.find("pane-status").label(), Some("正在连接 SFTP…"));
     })
     .unwrap();
+}
+
+/// Issue #212: what the server says before the login, Tailscale's sign-in
+/// link, shows under 正在连接 SFTP… until the connection is up.
+#[gpui_kit::test]
+async fn the_servers_banner_shows_while_sftp_connects(cx: &mut TestAppContext) {
+    let (release, hold) = mpsc::channel();
+    let provider = Arc::new(FakeSftpProvider {
+        hold_connection: Arc::new(Mutex::new(Some(hold))),
+        ..Default::default()
+    });
+    let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(OpenExplorer(HostId(DB_01))), cx)
+    });
+    let banner = |jump_host: Option<&str>, text: &str| {
+        SftpEvent::Log(shellrs::connection::LogEntry {
+            at: std::time::SystemTime::now(),
+            jump_host: jump_host.map(str::to_string),
+            event: shellrs::connection::LogEvent::Banner(text.into()),
+        })
+    };
+    let events = provider.events.lock().unwrap()[0].clone();
+    events
+        .send_blocking(banner(Some("bastion"), "Authorized users only."))
+        .unwrap();
+    events
+        .send_blocking(banner(
+            None,
+            "# To authenticate, visit: https://login.tailscale.com/a/1",
+        ))
+        .unwrap();
+    // The tab reads its events on a timer.
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window
+            .within(("remote-pane", SFTP_TAB))
+            .try_find("connection-banner")
+            .is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, _| {
+        let remote = window.within(("remote-pane", SFTP_TAB));
+        assert_eq!(
+            remote.find("list-placeholder").label(),
+            Some("正在连接 SFTP…")
+        );
+        assert_eq!(
+            remote.find("connection-banner").label(),
+            Some(
+                "Authorized users only.\n\n# To authenticate, visit: https://login.tailscale.com/a/1"
+            )
+        );
+    });
+    release.send(()).unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.find("remote-path").value() == Some("/home/tester")
+    })
+    .await;
+    in_frame(cx, handle, |window, _| {
+        let remote = window.within(("remote-pane", SFTP_TAB));
+        assert!(remote.try_find("connection-banner").is_none());
+    });
+    // 连接日志 keeps what was said, at which host.
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowConnectionLog(CenterTab::Explorer(ExplorerId(SFTP_TAB))),
+    );
+    let log: Vec<String> = cx
+        .update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let text = window.find("connection-log").label().unwrap().to_owned();
+            text.lines()
+                .map(|line| line.get(14..).unwrap_or("").to_owned())
+                .collect()
+        })
+        .unwrap();
+    assert_eq!(
+        log,
+        [
+            "[跳板 bastion] 服务器的横幅消息：",
+            "    Authorized users only.",
+            "服务器的横幅消息：",
+            "    # To authenticate, visit: https://login.tailscale.com/a/1",
+            "SFTP 已连接",
+        ]
+    );
 }
 
 /// Until a directory has been read the list does not claim to be empty: it

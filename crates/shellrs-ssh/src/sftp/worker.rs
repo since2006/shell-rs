@@ -151,10 +151,16 @@ impl SftpWorker {
         let (answers_tx, answers) = async_channel::unbounded();
         let (operations_tx, operations) = async_channel::bounded(1);
         let prompt_events = events.clone();
-        let prompts = Arc::new(SshPrompts::new(
-            Arc::new(move |p| prompt_events.try_send(EngineEvent::Prompt(p))),
-            shutdown.clone(),
-        ));
+        let log_events = events.clone();
+        let prompts = Arc::new(
+            SshPrompts::new(
+                Arc::new(move |p| prompt_events.try_send(EngineEvent::Prompt(p))),
+                shutdown.clone(),
+            )
+            .logging(Arc::new(move |entry| {
+                log_events.try_send(EngineEvent::Log(entry));
+            })),
+        );
         let client: Arc<RwLock<Option<Arc<SftpClient>>>> = Arc::new(RwLock::new(None));
         let busy = Arc::new(AtomicBool::new(false));
         let router = {

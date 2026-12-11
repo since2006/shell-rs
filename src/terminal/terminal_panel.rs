@@ -13,13 +13,14 @@ use gpui_kit::*;
 use crate::app::{
     CatalogIcon, CenterTab, CloseEndedTerminal, CloseTerminal, CopyHostAddress, CopyHostId,
     DisconnectTerminal, DuplicateTerminal, EditHost, OpenSftpFromTerminal, ReconnectTerminal,
-    RenameTerminal, RevealHost, SendBreak,
+    RenameTerminal, RevealHost, SendBreak, ShowConnectionLog,
 };
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, RememberedSecrets};
 use crate::host::{ConnectionState, Host, HostConnection, HostId, HostOs, HostStore, ProtocolKind};
 use crate::i18n::t;
 use crate::shared::{
-    ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items, tab_bar_suffix,
+    ClosableTabTitle, ConnectionLog, HostMark, LatencyLabel, RenamableTab, close_tab_items,
+    tab_bar_suffix,
 };
 
 use super::{
@@ -341,6 +342,11 @@ impl TerminalPanel {
             group: self.tab_group.clone(),
             panel: cx.entity_id(),
         }
+    }
+
+    /// What each connection of the tab told on its way (连接日志).
+    pub fn connection_log(&self, cx: &App) -> Entity<ConnectionLog> {
+        self.terminal.read(cx).connection_log(cx)
     }
 
     pub fn terminal(&self) -> &Entity<TerminalView> {
@@ -709,11 +715,20 @@ impl TabMenu {
                     Box::new(CopyHostId(host_id)),
                 )
             });
-        menu = menu.menu_with_icon(
-            t!("terminal.remote.reconnect"),
-            Icon::new(CatalogIcon::RefreshCw),
-            Box::new(ReconnectTerminal(id)),
-        );
+        menu = menu
+            .menu_with_icon(
+                t!("terminal.remote.reconnect"),
+                Icon::new(CatalogIcon::RefreshCw),
+                Box::new(ReconnectTerminal(id)),
+            )
+            // What the connections of an SSH terminal told on their way.
+            .when(protocol.is_ssh(), |menu| {
+                menu.menu_with_icon(
+                    t!("shared.connection_log.menu"),
+                    Icon::new(CatalogIcon::ScrollText),
+                    Box::new(ShowConnectionLog(CenterTab::Terminal(id))),
+                )
+            });
         if self.editable && exists {
             menu = menu
                 .menu_with_icon(

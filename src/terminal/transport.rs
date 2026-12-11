@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 
 use super::{LocalLaunch, LocalShell, TerminalSize};
 use crate::connection::Latency;
-use crate::connection::{ConnectionPrompt, ConnectionPromptReply, RememberedSecrets};
+use crate::connection::{ConnectionPrompt, ConnectionPromptReply, LogEntry, RememberedSecrets};
 use crate::host::{HostConnection, HostLogin, HostOs, SerialLine, TelnetLogin};
 
 /// Commands accepted by every terminal byte-stream transport.
@@ -213,6 +213,10 @@ pub enum TerminalTransportEvent {
     Started,
     Output(Vec<u8>),
     Prompt(ConnectionPrompt),
+    /// What happened on the way to the host: the server's banner, which
+    /// the terminal shows (issue #212), and the steps of the login. Only
+    /// an SSH transport sends it.
+    Log(LogEntry),
     /// What the transport found running on the host. Sent once per successful
     /// connection, after the shell is up.
     HostOsDetected(HostOs),

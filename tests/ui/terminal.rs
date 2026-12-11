@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use crate::support::*;
 use gpui_kit::test::ClickOptions;
 use shellrs::app::{
-    CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, RestartLocalTerminal,
-    SelectAllTerminal, Shortcut, StopRecordingTerminal,
+    CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal,
+    RestartLocalTerminal, SelectAllTerminal, Shortcut, ShowConnectionLog, StopRecordingTerminal,
 };
 use shellrs::terminal::ClickAction;
 
@@ -707,6 +707,81 @@ async fn local_terminal_start_failure_is_kept_with_a_chinese_error(cx: &mut Test
                 .contains("终端错误：测试启动失败")
         );
     });
+}
+
+/// Issue #212: what the server says before the login shows in the
+/// terminal, and 连接日志 tells each connection's steps, the next one's
+/// below.
+#[gpui_kit::test]
+async fn a_remote_terminal_shows_the_banner_and_logs_its_connections(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory {
+        behavior: FakeBehavior::Banner("# To authenticate, visit: https://login.tailscale.com/a/1"),
+        ..Default::default()
+    });
+    let (handle, workspace) =
+        open_workspace_with_remote_factory(cx, HostStore::seed(), factory.clone());
+    let id = RemoteTerminalId(INITIAL_WEB_TERMINAL);
+    let screen = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let panel = workspace.read(cx).remote_terminal(id).unwrap().clone();
+            panel.read(cx).terminal().read(cx).screen_text(cx)
+        })
+    };
+    // The tab hears of the shell on a timer, after the screen shows it.
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        matches!(
+            remote_lifecycle(&workspace, id, cx),
+            TerminalLifecycle::Running
+        )
+    })
+    .await;
+    let shown = screen(cx);
+    assert!(
+        shown.starts_with("# To authenticate, visit: https://login.tailscale.com/a/1\n"),
+        "{shown}"
+    );
+
+    dispatch_from_workspace(cx, handle, ShowConnectionLog(CenterTab::Terminal(id)));
+    let log = |cx: &mut TestAppContext| -> Vec<String> {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let text = window.find("connection-log").label().unwrap().to_owned();
+            // Without the time each line starts with.
+            text.lines()
+                .map(|line| line.get(14..).unwrap_or("").to_owned())
+                .collect()
+        })
+        .unwrap()
+    };
+    assert_eq!(
+        log(cx),
+        [
+            "开始连接",
+            "正在连接 10.0.1.11:22",
+            "服务器的横幅消息：",
+            "    # To authenticate, visit: https://login.tailscale.com/a/1",
+            "登录成功",
+            "终端已打开",
+        ]
+    );
+    // It follows the tab: connected again, the dialog shows it below.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            let panel = workspace.remote_terminal(id).unwrap().clone();
+            panel.update(cx, |panel, cx| panel.disconnect(cx));
+        })
+    });
+    dispatch_from_workspace(cx, handle, ReconnectTerminal(id));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window
+            .find("connection-log")
+            .label()
+            .is_some_and(|text| text.matches("终端已打开").count() == 2)
+    })
+    .await;
+    let lines = log(cx);
+    assert_eq!(lines[6..9], ["已断开连接", "", "重新连接"], "{lines:?}");
 }
 
 #[gpui_kit::test]

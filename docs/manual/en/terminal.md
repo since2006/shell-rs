@@ -1,6 +1,6 @@
 ---
 title: "Terminal"
-description: "A terminal tab’s connection state and menu, scrollback and find, recording, links and the mouse, notifications, dropping files, highlighting, the clipboard, ZMODEM."
+description: "A terminal tab’s state and menu, login banner and connection log, scrollback and find, recording, links, the mouse, notifications, dropped files, ZMODEM."
 sidebar:
   order: 100
 ---
@@ -10,6 +10,12 @@ Remote terminal and SFTP tabs show their own connection state: the icon is in co
 The terminal’s context menu has “Copy”, “Paste”, “Select all”, “Find…”, “Clear screen” and “Compose pane”; a remote terminal’s also has “Copy IP” (“Copy hostname” when the address is a domain name) and “Copy ID” below “Copy”, and “Open SFTP”, “Reconnect” and “Disconnect” at the bottom. “Disconnect” disconnects only this tab: the tab stays and can reconnect at any time, and other tabs and SFTP for the same host aren’t affected. Settings › Terminal › Interaction can make right-click paste or do nothing instead, and can turn on “Copy on select”. A program that uses the mouse (as tmux or vim can) gets the right-click instead and shows its own menu, if it has one; hold Shift as you right-click to get this menu.
 
 - **Host keys**: the first time you connect to a host, you confirm its host key (“Trust and connect”); it’s recorded in ShellRS’s own `known_hosts` and not asked about again. When the server’s key doesn’t match the one recorded (the system was reinstalled or the key replaced, or someone may be posing as the server), a dialog shows the recorded and the current fingerprints: “Update and connect” deletes the old keys recorded for this host, puts the current one in their place and carries on connecting; “Cancel” doesn’t connect. “Test connection”, the external CLI and port forwards reconnecting by themselves only report an error in this case, without asking; connect to the host once in ShellRS to update the key.
+
+## Login banner and connection log
+
+The banner a server sends before the login (an SSH banner, such as a bastion host’s terms of use, or the sign-in link Tailscale SSH gives when it requires an additional check) shows in the remote terminal before the shell’s output, as OpenSSH shows it; through jump hosts, their banners show too. Its `http://` and `https://` links open like the terminal’s other links: ⌘-click (Ctrl-click on Windows and Linux). Colors and other control characters in a banner are removed, and only its text shows. While an SFTP tab connects, the banner shows on the remote side below “Connecting to SFTP…”, and a click on a link opens it.
+
+When a connection doesn’t come up, or to see the steps it took, right-click an SSH terminal tab or an SFTP tab and choose “Connection log” (it’s also in the “…” menu of the tab bar). It lists each connection of the tab in order, much like `ssh -v`: the proxy, proxy command or jump hosts on the way, the address reached, the server version, the algorithms agreed on, the host key’s fingerprint and whether it was trusted, the banner, the authentication methods the server accepts, each method tried and the server’s answer, and why the connection failed or was lost; reconnections follow below. While a connection is still under way, the open window keeps up with it; “Copy” copies all of it, ready to paste into an issue. The log is kept in the tab only and cleared when the tab closes, and secrets such as passwords, passphrases and verification codes are never logged. Telnet and serial terminals have no connection log.
 
 ## Scrollback and find
 

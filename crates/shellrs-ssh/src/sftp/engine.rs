@@ -7,7 +7,7 @@ use super::{
     TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
     edit::{ReadFailure, SaveFailure},
 };
-use crate::{ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, SftpChannel};
+use crate::{ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, LogEntry, SftpChannel};
 use anyhow::Result;
 use futures::future::BoxFuture;
 use std::{path::PathBuf, sync::Arc};
@@ -137,6 +137,9 @@ pub enum EngineEvent {
     },
     Disconnected(Disconnect),
     Prompt(ConnectionPrompt),
+    /// What happened on the way to the host: the server's banner (issue
+    /// #212), the steps of the login. Only a connection of its own sends it.
+    Log(LogEntry),
     Listed {
         request_id: u64,
         result: Result<DirectoryListing, Reason>,

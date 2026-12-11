@@ -56,14 +56,20 @@ where
     let result = runtime.block_on(async move {
         let (io_tx, io_rx) = tokio_mpsc::unbounded_channel();
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
-        let broker = Arc::new(SshPrompts::new(
-            Arc::new(move |prompt| {
-                events
-                    .try_send(TerminalTransportEvent::Prompt(prompt))
-                    .is_ok()
-            }),
-            shutdown_rx,
-        ));
+        let log = events.clone();
+        let broker = Arc::new(
+            SshPrompts::new(
+                Arc::new(move |prompt| {
+                    events
+                        .try_send(TerminalTransportEvent::Prompt(prompt))
+                        .is_ok()
+                }),
+                shutdown_rx,
+            )
+            .logging(Arc::new(move |entry| {
+                let _ = log.try_send(TerminalTransportEvent::Log(entry));
+            })),
+        );
         let router_broker = broker.clone();
         let router = tokio::spawn(async move {
             while let Some(command) = bridge_commands.recv().await {

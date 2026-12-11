@@ -3594,6 +3594,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_previous_tab))
             .on_action(cx.listener(Self::on_switch_to_tab))
             .on_action(cx.listener(Self::on_show_tab))
+            .on_action(cx.listener(Self::on_show_connection_log))
             .on_action(cx.listener(Self::on_close_tabs))
             .on_action(cx.listener(Self::on_rename_terminal))
             .on_action(cx.listener(Self::on_rename_explorer))

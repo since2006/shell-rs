@@ -571,6 +571,11 @@ impl TerminalView {
         self.engine.read(cx).lifecycle().clone()
     }
 
+    /// What each connection told on its way (连接日志).
+    pub fn connection_log(&self, cx: &App) -> Entity<crate::shared::ConnectionLog> {
+        self.engine.read(cx).connection_log()
+    }
+
     pub fn title(&self, cx: &App) -> Option<String> {
         self.engine.read(cx).title().map(str::to_owned)
     }

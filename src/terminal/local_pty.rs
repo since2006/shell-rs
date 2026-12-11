@@ -374,6 +374,7 @@ mod tests {
                     | TerminalTransportEvent::Failed(_)
                     | TerminalTransportEvent::Lost(_)
                     | TerminalTransportEvent::Prompt(_)
+                    | TerminalTransportEvent::Log(_)
                     | TerminalTransportEvent::HostOsDetected(_)
                     | TerminalTransportEvent::Latency(_)
                     | TerminalTransportEvent::WorkingDirectory(_)

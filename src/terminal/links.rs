@@ -2,9 +2,8 @@
 //! program marks itself with OSC 8 (`ls --hyperlink`, gcc, systemd), whose
 //! text may differ from where they lead.
 //!
-//! Only `http` and `https` count. Any other scheme names something on the
-//! server (`file://`) or starts a local program, neither of which a click in
-//! a remote terminal should open.
+//! Only `http` and `https` count, by the rules in [`crate::shared`]'s
+//! `web_link`.
 
 use alacritty_terminal::index::{Boundary, Point};
 use alacritty_terminal::term::Term;
@@ -13,11 +12,7 @@ use alacritty_terminal::term::search::{Match, RegexSearch};
 use gpui_kit::SharedString;
 
 use super::search::visible_matches;
-
-/// A web address in the text: the characters RFC 3986 allows after
-/// `http://` or `https://`. Written in lower case, so the search ignores
-/// case. Anything else, a space or a Chinese comma, ends it.
-const URL_PATTERN: &str = r"https?://[a-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+";
+use crate::shared::{URL_PATTERN, trim_url};
 
 pub fn url_search() -> RegexSearch {
     RegexSearch::new(URL_PATTERN).expect("the link pattern is valid")
@@ -26,25 +21,6 @@ pub fn url_search() -> RegexSearch {
 pub fn is_web_link(uri: &str) -> bool {
     let lower = uri.get(..8).unwrap_or(uri).to_ascii_lowercase();
     lower.starts_with("http://") || lower.starts_with("https://")
-}
-
-/// `text` without what ends a sentence rather than the address: a full
-/// stop, a comma, a quote, or a closing bracket with no opening one inside.
-/// `None` when nothing but the scheme is left.
-fn trim_url(text: &str) -> Option<&str> {
-    let mut url = text;
-    while let Some(last) = url.chars().last() {
-        let unbalanced = |open: char, close: char| {
-            last == close && url.matches(open).count() < url.matches(close).count()
-        };
-        if ".,;:!?'\"*".contains(last) || unbalanced('(', ')') || unbalanced('[', ']') {
-            url = &url[..url.len() - last.len_utf8()];
-        } else {
-            break;
-        }
-    }
-    let (_, rest) = url.split_once("://")?;
-    (!rest.is_empty()).then_some(url)
 }
 
 /// The web addresses on screen, in reading order, each with the cells it
@@ -132,28 +108,6 @@ impl LinkMarker {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sentence_punctuation_and_unmatched_brackets_end_an_address() {
-        assert_eq!(
-            trim_url("https://help.ubuntu.com."),
-            Some("https://help.ubuntu.com")
-        );
-        assert_eq!(
-            trim_url("https://example.com/a?b=1,"),
-            Some("https://example.com/a?b=1")
-        );
-        assert_eq!(trim_url("https://a.b/c)"), Some("https://a.b/c"));
-        assert_eq!(trim_url("https://a.b/c)."), Some("https://a.b/c"));
-        assert_eq!(
-            trim_url("https://en.wikipedia.org/wiki/Rust_(programming_language)"),
-            Some("https://en.wikipedia.org/wiki/Rust_(programming_language)")
-        );
-        assert_eq!(trim_url("https://a.b/[1]"), Some("https://a.b/[1]"));
-        assert_eq!(trim_url("https://a.b/c'"), Some("https://a.b/c"));
-        assert_eq!(trim_url("https://."), None);
-        assert_eq!(trim_url("http://"), None);
-    }
 
     #[test]
     fn only_web_addresses_are_links() {

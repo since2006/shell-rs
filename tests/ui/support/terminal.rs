@@ -19,6 +19,9 @@ pub enum FakeBehavior {
     PrintsBytes(&'static [u8]),
     /// A local shell in this folder, as this computer tells.
     InFolder(&'static str),
+    /// Tells its log it connected to 10.0.1.11:22, whose server sent this
+    /// banner, and logged in, before the shell is up.
+    Banner(&'static str),
     /// Answers what `exec --terminal` types the way a shell whose program
     /// is `exe` would: the probe, then the command line, which prints
     /// `ran` and ends with 0 when `ends`, and runs on otherwise.
@@ -219,6 +222,23 @@ impl TerminalTransport for FakeTerminalTransport {
     ) -> anyhow::Result<()> {
         if matches!(self.behavior, FakeBehavior::FailFirst) && self.run == 1 {
             anyhow::bail!("测试启动失败");
+        }
+        if let FakeBehavior::Banner(banner) = self.behavior {
+            use shellrs::connection::{LogEntry, LogEvent};
+            for event in [
+                LogEvent::Connecting {
+                    host: "10.0.1.11".into(),
+                    port: 22,
+                },
+                LogEvent::Banner(banner.into()),
+                LogEvent::LoggedIn,
+            ] {
+                events.send_blocking(TerminalTransportEvent::Log(LogEntry {
+                    at: std::time::SystemTime::now(),
+                    jump_host: None,
+                    event,
+                }))?;
+            }
         }
         events.send_blocking(TerminalTransportEvent::Started)?;
         if let FakeBehavior::ReportsOs(os) = self.behavior {

@@ -3,6 +3,7 @@ use super::error::{
     AgentProblem, AgentUnreachable, AuthError, ConnectError, ForwardProblem, KnownHostsError,
     MissingCredential, PasswordWanted, RouteFailure, WrapErr, find_cause, wrap,
 };
+use super::log::{AuthAnswer, AuthAttempt, HostKeyTrust, LogEntry, LogEvent, LogSink, safe_banner};
 use super::login::{
     DEFAULT_KEY_FILES, HostLogin, JumpLogin, LoginMethod, LoginRoute, ProxyCommandLogin,
     ProxyLogin, TotpLogin,
@@ -31,7 +32,7 @@ use std::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicU64, Ordering},
     },
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -237,6 +238,12 @@ impl SshConnector {
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
         let command =
             super::proxy_command::expand(&proxy.command, &login.host, login.port, &login.user)?;
+        broker.log(
+            jump_name,
+            LogEvent::StartingProxyCommand {
+                command: command.clone(),
+            },
+        );
         let (stream, watch) = super::proxy_command::spawn(&command)?;
         let leg = match jump_name {
             Some(name) => Leg::Jump {
@@ -274,10 +281,9 @@ impl SshConnector {
         secrets: &SharedSecretSource,
     ) -> Result<Tunnel> {
         Ok(match route {
-            LoginRoute::Direct => Box::new(step(broker, tcp(host, port, self.nat64)).await?),
+            LoginRoute::Direct => Box::new(direct(broker, None, host, port, self.nat64).await?),
             LoginRoute::Proxy(proxy) => {
-                let proxied = through_proxy(proxy, (host, port), secrets, self.nat64);
-                Box::new(step(broker, proxied).await?)
+                Box::new(proxied(broker, None, proxy, (host, port), secrets, self.nat64).await?)
             }
             // Only SSH logins take one (`through_proxy_command`).
             LoginRoute::ProxyCommand(_) => bail!(RouteFailure::ProxyCommandUnsupported),
@@ -313,6 +319,8 @@ impl SshConnector {
             broker: broker.clone(),
             fingerprint: fingerprint.clone(),
             forwarded,
+            host_key: None,
+            negotiated: false,
         };
         let connect = async {
             client::connect_stream(ssh_config(login.legacy_algorithms), tunnel, handler)
@@ -410,8 +418,10 @@ impl SshConnector {
             Some(tunnel) => self.log_in(tunnel, hop, leg, broker, secrets, None).await?,
             None => match &hop.route {
                 LoginRoute::Proxy(proxy) => {
-                    let proxied = through_proxy(proxy, (&hop.host, hop.port), secrets, self.nat64);
-                    let tunnel: Tunnel = Box::new(step(broker, proxied).await?);
+                    let target = (hop.host.as_str(), hop.port);
+                    let tunnel: Tunnel = Box::new(
+                        proxied(broker, Some(name), proxy, target, secrets, self.nat64).await?,
+                    );
                     self.log_in(tunnel, hop, leg, broker, secrets, None).await?
                 }
                 LoginRoute::ProxyCommand(proxy) => {
@@ -419,13 +429,20 @@ impl SshConnector {
                         .await?
                 }
                 LoginRoute::Direct | LoginRoute::Jump(_) => {
-                    let tunnel: Tunnel =
-                        Box::new(step(broker, tcp(&hop.host, hop.port, self.nat64)).await?);
+                    let socket = direct(broker, Some(name), &hop.host, hop.port, self.nat64);
+                    let tunnel: Tunnel = Box::new(socket.await?);
                     self.log_in(tunnel, hop, leg, broker, secrets, None).await?
                 }
             },
         };
         let (next_host, next_port) = next;
+        broker.log(
+            Some(name),
+            LogEvent::OpeningThroughJumpHost {
+                host: next_host.to_string(),
+                port: next_port,
+            },
+        );
         let open = async {
             handle
                 .channel_open_direct_tcpip(next_host, u32::from(next_port), "127.0.0.1", 0)
@@ -551,6 +568,57 @@ async fn tcp(host: &str, port: u16, nat64: bool) -> Result<TcpStream> {
     Ok(socket)
 }
 
+/// A socket to `host:port`, as [`step`] gives it up, logged at `jump_host`
+/// (the host itself when `None`).
+async fn direct(
+    broker: &SshPrompts,
+    jump_host: Option<&str>,
+    host: &str,
+    port: u16,
+    nat64: bool,
+) -> Result<TcpStream> {
+    broker.log(
+        jump_host,
+        LogEvent::Connecting {
+            host: host.to_string(),
+            port,
+        },
+    );
+    let socket = step(broker, tcp(host, port, nat64)).await?;
+    broker.log(
+        jump_host,
+        LogEvent::Connected {
+            address: socket.peer_addr().ok().map(|address| address.to_string()),
+        },
+    );
+    Ok(socket)
+}
+
+/// A socket to `target` through `proxy`, as [`step`] gives it up, logged
+/// at `jump_host` (the host itself when `None`).
+async fn proxied(
+    broker: &SshPrompts,
+    jump_host: Option<&str>,
+    proxy: &ProxyLogin,
+    target: (&str, u16),
+    secrets: &SharedSecretSource,
+    nat64: bool,
+) -> Result<TcpStream> {
+    broker.log(
+        jump_host,
+        LogEvent::ConnectingThroughProxy {
+            kind: proxy.kind,
+            proxy_host: proxy.host.clone(),
+            proxy_port: proxy.port,
+            host: target.0.to_string(),
+            port: target.1,
+        },
+    );
+    let socket = step(broker, through_proxy(proxy, target, secrets, nat64)).await?;
+    broker.log(jump_host, LogEvent::Connected { address: None });
+    Ok(socket)
+}
+
 /// Set up a socket an SSH connection runs on, directly or through a proxy.
 fn tune(socket: &TcpStream) {
     // As russh's own connect does: the terminal's keystrokes go out at once.
@@ -629,6 +697,11 @@ struct Asker<'a> {
 }
 
 impl Asker<'_> {
+    /// Tell the log `event`, at this host.
+    fn log(&self, event: LogEvent) {
+        self.prompts.log(self.jump_host, event);
+    }
+
     async fn ask_credential(
         &self,
         need: MissingCredential,
@@ -654,6 +727,8 @@ pub struct SshPrompts {
     /// asked of the user. When not, such a need fails the connection with a
     /// [`MissingCredential`] instead.
     interactive: bool,
+    /// Where what happens on the way is told, if anyone listens.
+    log: Option<LogSink>,
 }
 
 impl SshPrompts {
@@ -668,6 +743,26 @@ impl SshPrompts {
             shutdown,
             prompt_activity,
             interactive: true,
+            log: None,
+        }
+    }
+
+    /// Tell `sink` what happens on the way: the server's banner, the steps
+    /// of the login (see [`LogEntry`]).
+    pub fn logging(mut self, sink: LogSink) -> Self {
+        self.log = Some(sink);
+        self
+    }
+
+    /// Tell the log `event`, which happened at `jump_host` or, `None`, at
+    /// the host itself.
+    pub(crate) fn log(&self, jump_host: Option<&str>, event: LogEvent) {
+        if let Some(sink) = &self.log {
+            sink(LogEntry {
+                at: SystemTime::now(),
+                jump_host: jump_host.map(str::to_string),
+                event,
+            });
         }
     }
 
@@ -831,10 +926,40 @@ pub struct SshClientHandler {
     /// Where channels for a remote forward go. Only a forwarding connection
     /// has one; every other connection refuses such channels.
     forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+    /// The server's key and how it compares, for the log once the key
+    /// exchange is done: after the server's version and the algorithms, as
+    /// `ssh -v` tells them. `None` once told, so a rekey tells nothing.
+    host_key: Option<LogEvent>,
+    /// The first key exchange is done and told.
+    negotiated: bool,
+}
+
+/// The server's `key` for the log, `trust` as it compares.
+fn host_key_seen(key: &PublicKey, trust: HostKeyTrust) -> Option<LogEvent> {
+    Some(LogEvent::HostKey {
+        algorithm: key.algorithm().to_string(),
+        fingerprint: key.fingerprint(HashAlg::Sha256).to_string(),
+        trust,
+    })
 }
 
 impl client::Handler for SshClientHandler {
     type Error = anyhow::Error;
+
+    /// Shown where the connection is (issue #212): a notice, or the link
+    /// the login waits on, as Tailscale's check sends it.
+    async fn auth_banner(
+        &mut self,
+        banner: &str,
+        _: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let banner = safe_banner(banner);
+        if !banner.is_empty() {
+            self.broker
+                .log(self.jump_host.as_deref(), LogEvent::Banner(banner));
+        }
+        Ok(())
+    }
 
     async fn check_server_key(
         &mut self,
@@ -849,6 +974,7 @@ impl client::Handler for SshClientHandler {
             read_known_keys(&self.host, self.port, &self.known_hosts_path)?
         };
         if known.iter().any(|(_, saved)| saved == &key) {
+            self.host_key = host_key_seen(&key, HostKeyTrust::Known);
             return Ok(true);
         }
         // A key never seen, or one other than the saved: a reinstalled
@@ -879,6 +1005,7 @@ impl client::Handler for SshClientHandler {
         let _guard = lock(&self.known_hosts_lock);
         let now = read_known_keys(&self.host, self.port, &self.known_hosts_path)?;
         if now.iter().any(|(_, saved)| saved == &key) {
+            self.host_key = host_key_seen(&key, HostKeyTrust::Trusted);
             return Ok(true);
         }
         // The answer was about the keys saved then; another connection
@@ -901,7 +1028,46 @@ impl client::Handler for SshClientHandler {
         }
         learn_known_hosts_path(&self.host, self.port, &key, &self.known_hosts_path)
             .map_err(|_| write_failed())?;
+        let trust = if known.is_empty() {
+            HostKeyTrust::Trusted
+        } else {
+            HostKeyTrust::Replaced
+        };
+        self.host_key = host_key_seen(&key, trust);
         Ok(true)
+    }
+
+    /// The first exchange tells the log what was agreed on; a rekey,
+    /// nothing.
+    async fn kex_done(
+        &mut self,
+        _: Option<&[u8]>,
+        names: &russh::Names,
+        session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        if std::mem::replace(&mut self.negotiated, true) {
+            return Ok(());
+        }
+        let at = self.jump_host.as_deref();
+        let version = String::from_utf8_lossy(session.remote_sshid());
+        self.broker
+            .log(at, LogEvent::ServerVersion(safe_banner(&version)));
+        let cipher = names.cipher.as_ref().to_string();
+        // These authenticate themselves: the MAC agreed on goes unused.
+        let aead = cipher.contains("gcm") || cipher.contains("poly1305");
+        self.broker.log(
+            at,
+            LogEvent::Algorithms {
+                kex: names.kex.as_ref().to_string(),
+                host_key: names.key.to_string(),
+                cipher,
+                mac: (!aead).then(|| names.client_mac.as_ref().to_string()),
+            },
+        );
+        if let Some(host_key) = self.host_key.take() {
+            self.broker.log(at, host_key);
+        }
+        Ok(())
     }
 
     /// The server only opens these after a `tcpip-forward` request, which
@@ -1051,6 +1217,7 @@ async fn authenticate(
 ) -> Result<()> {
     let mut typed = None;
     authenticate_steps(handle, login, secrets, connector, broker, &mut typed).await?;
+    broker.log(LogEvent::LoggedIn);
     if let Some(password) = typed {
         secrets.accepted(&login.password, &password);
     }
@@ -1077,13 +1244,17 @@ async fn authenticate_steps(
         return Ok(());
     }
     let mut methods = remaining_methods(first);
+    broker.log(LogEvent::AuthMethods {
+        user: user.to_string(),
+        methods: method_names(&methods),
+    });
     let mut partial = false;
 
     // A login without a password tries the agent quietly and moves on; a
     // login that is only the agent says what went wrong with it.
     if matches!(method, LoginMethod::NoPassword | LoginMethod::Agent) {
         if methods.contains(&MethodKind::PublicKey) {
-            match try_agent(handle, user, &connector.agent).await? {
+            match try_agent(handle, user, &connector.agent, broker).await? {
                 Ok(result) => {
                     if result.success() {
                         return Ok(());
@@ -1115,6 +1286,9 @@ async fn authenticate_steps(
                 .await
                 .map_err(|_| anyhow!(AuthError::RsaHash))?
                 .flatten();
+            broker.log(LogEvent::Trying(AuthAttempt::KeyFile {
+                path: path.clone(),
+            }));
             let result = handle
                 .authenticate_publickey(user, PrivateKeyWithHashAlg::new(Arc::new(key), hash))
                 .await
@@ -1122,6 +1296,7 @@ async fn authenticate_steps(
             if result.success() {
                 return Ok(());
             }
+            tell_answer(broker, &result);
             partial = is_partial(&result);
             methods = remaining_methods(result);
             if partial {
@@ -1217,6 +1392,7 @@ async fn authenticate_steps(
         // Try what the host has saved before bothering anyone.
         if let Some(saved) = read_secret(secrets, &login.password).await {
             saved_offered = true;
+            broker.log(LogEvent::Trying(AuthAttempt::Password { saved: true }));
             let result = handle
                 .authenticate_password(user, saved.to_string())
                 .await
@@ -1224,6 +1400,7 @@ async fn authenticate_steps(
             if result.success() {
                 return Ok(());
             }
+            tell_answer(broker, &result);
             // The entry stays: the user typed it into the host dialog,
             // and deleting it behind their back would be baffling. This
             // connection just falls back to asking, and says why.
@@ -1242,6 +1419,7 @@ async fn authenticate_steps(
                 )
                 .await?;
                 let answer = Zeroizing::new(answer.into_inner());
+                broker.log(LogEvent::Trying(AuthAttempt::Password { saved: false }));
                 let result = handle
                     .authenticate_password(user, answer.to_string())
                     .await
@@ -1250,6 +1428,7 @@ async fn authenticate_steps(
                     *typed = Some(answer);
                     return Ok(());
                 }
+                tell_answer(broker, &result);
                 partial = is_partial(&result);
                 if partial {
                     *typed = Some(answer);
@@ -1400,6 +1579,7 @@ async fn try_agent(
     handle: &mut SshHandle,
     user: &str,
     location: &AgentLocation,
+    broker: Asker<'_>,
 ) -> Result<Result<AuthResult, AgentProblem>> {
     let mut agent = match connect_agent(location).await {
         Ok(agent) => agent,
@@ -1422,12 +1602,20 @@ async fn try_agent(
     let mut last = None;
     for identity in identities {
         let key = identity.public_key().into_owned();
+        let name = match identity.comment() {
+            "" => key.fingerprint(HashAlg::Sha256).to_string(),
+            comment => comment.to_string(),
+        };
+        broker.log(LogEvent::Trying(AuthAttempt::AgentKey { key: name }));
         match handle
             .authenticate_publickey_with(user, key, hash, &mut agent)
             .await
         {
             Ok(result) if result.success() => return Ok(Ok(result)),
-            Ok(result) => last = Some(result),
+            Ok(result) => {
+                tell_answer(broker, &result);
+                last = Some(result);
+            }
             Err(_) => continue,
         }
     }
@@ -1587,6 +1775,7 @@ async fn keyboard_interactive(
     mut password: Option<&mut KeyboardPassword>,
     mut codes: Option<&mut OneTimeCodes<'_>>,
 ) -> Result<KeyboardEnd> {
+    broker.log(LogEvent::Trying(AuthAttempt::KeyboardInteractive));
     let mut response = handle
         .authenticate_keyboard_interactive_start(user, None)
         .await
@@ -1620,6 +1809,10 @@ async fn keyboard_interactive(
                         password.rejected = true;
                     }
                 }
+                broker.log(LogEvent::Answer(answer(
+                    &remaining_methods,
+                    partial_success,
+                )));
                 return Ok(KeyboardEnd::Failure {
                     methods: remaining_methods,
                     partial: partial_success,
@@ -1630,6 +1823,14 @@ async fn keyboard_interactive(
                 instructions,
                 prompts,
             } => {
+                // What it says and asks, never what is answered.
+                broker.log(LogEvent::KeyboardQuestions {
+                    instructions: safe_banner(&instructions),
+                    prompts: prompts
+                        .iter()
+                        .map(|prompt| safe_banner(&prompt.prompt))
+                        .collect(),
+                });
                 let mut answers: Vec<Option<String>> = vec![None; prompts.len()];
                 if let Some(codes) = codes.as_deref_mut() {
                     let questions: Vec<&str> = prompts
@@ -1764,6 +1965,39 @@ async fn close_unanswered(handle: &mut SshHandle, answers: Vec<Option<String>>) 
             }
             _ => return,
         }
+    }
+}
+
+/// The names of `methods`, as the protocol has them.
+fn method_names(methods: &MethodSet) -> Vec<String> {
+    methods
+        .iter()
+        .map(|method| <&str>::from(method).to_string())
+        .collect()
+}
+
+/// The server's answer to a way in that did not get in: partway, with
+/// `methods` still to go, or refused.
+fn answer(methods: &MethodSet, partial: bool) -> AuthAnswer {
+    let methods = method_names(methods);
+    if partial {
+        AuthAnswer::Partial { methods }
+    } else {
+        AuthAnswer::Rejected { methods }
+    }
+}
+
+/// Tell the log how the server answered `result`, when it is not in.
+fn tell_answer(broker: Asker<'_>, result: &AuthResult) {
+    if let AuthResult::Failure {
+        remaining_methods,
+        partial_success,
+    } = result
+    {
+        broker.log(LogEvent::Answer(answer(
+            remaining_methods,
+            *partial_success,
+        )));
     }
 }
 
@@ -1953,8 +2187,8 @@ mod sign_in_tests {
     use crate::testing::{PasswordBy, TEST_PASSWORD, TEST_USER, TestServer};
     use crate::{
         AuthenticationRequest, ConnectionPromptKind, ConnectionPromptReply, ConnectionSecret,
-        HostLogin, LoginMethod, MissingCredential, RememberedSecrets, SecretRef, SecretSource,
-        SshConnectionConfig, SshConnector, SshPrompts, find_cause,
+        HostLogin, LogEntry, LogEvent, LoginMethod, MissingCredential, RememberedSecrets,
+        SecretRef, SecretSource, SshConnectionConfig, SshConnector, SshPrompts, find_cause,
     };
 
     /// The password the host has saved, or none.
@@ -2066,6 +2300,163 @@ mod sign_in_tests {
         };
         let questions = questions.lock().unwrap().clone();
         (result, questions)
+    }
+
+    /// Sign in to `bench`'s server with its password saved, trusting its
+    /// key; what the connection told its log.
+    async fn logged_sign_in(bench: &Bench) -> (Result<()>, Vec<LogEntry>) {
+        let connector = SshConnector::new(
+            bench.data.path().join("known_hosts"),
+            Arc::new(Saved(Some(TEST_PASSWORD))),
+        );
+        let login = HostLogin::new(
+            "127.0.0.1",
+            bench.server.port,
+            TEST_USER,
+            LoginMethod::Password,
+        );
+        let entries = Arc::new(Mutex::new(Vec::new()));
+        let (_shutdown, shutdown) = watch::channel(false);
+        let broker = Arc::new_cyclic(|broker: &Weak<SshPrompts>| {
+            let broker = broker.clone();
+            let entries = entries.clone();
+            SshPrompts::new(
+                Arc::new(move |prompt| {
+                    let Some(broker) = broker.upgrade() else {
+                        return false;
+                    };
+                    broker.respond(prompt.request_id(), ConnectionPromptReply::TrustAndSave);
+                    true
+                }),
+                shutdown,
+            )
+            .logging(Arc::new(move |entry| entries.lock().unwrap().push(entry)))
+        });
+        let result = tokio::time::timeout(
+            Duration::from_secs(20),
+            connector.connect(&SshConnectionConfig::from(&login), broker),
+        )
+        .await
+        .expect("in time");
+        let result = match result {
+            Ok((handle, _)) => {
+                crate::hang_up(handle, "test finished").await;
+                Ok(())
+            }
+            Err(error) => Err(error),
+        };
+        let entries = entries.lock().unwrap().clone();
+        (result, entries)
+    }
+
+    /// Issue #212: the server's banner, Tailscale's sign-in link, reaches
+    /// the log made safe to show.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_servers_banner_is_told_safe_to_show() {
+        let bench = Bench::start(PasswordBy::PasswordMethod).await;
+        bench.server.banner(
+            "\u{1b}[1m# Tailscale SSH requires an additional check.\u{1b}[0m\r\n\
+             # To authenticate, visit: https://login.tailscale.com/a/la01d736289d2a\r\n",
+        );
+        let (result, entries) = logged_sign_in(&bench).await;
+        result.unwrap();
+        let banners: Vec<_> = entries
+            .iter()
+            .filter_map(|entry| match &entry.event {
+                LogEvent::Banner(text) => Some((entry.jump_host.clone(), text.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            banners,
+            [(
+                None,
+                "# Tailscale SSH requires an additional check.\n\
+                 # To authenticate, visit: https://login.tailscale.com/a/la01d736289d2a"
+            )]
+        );
+    }
+
+    /// Issue #212: the log tells each step of a login, as `ssh -v` does,
+    /// and nothing secret.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_log_tells_each_step_of_the_login() {
+        let bench = Bench::start(PasswordBy::PasswordMethod).await;
+        let (result, entries) = logged_sign_in(&bench).await;
+        result.unwrap();
+        let port = bench.server.port;
+        let steps: Vec<String> = entries
+            .iter()
+            .map(|entry| {
+                assert_eq!(entry.jump_host, None);
+                match &entry.event {
+                    LogEvent::Connecting { host, port } => format!("connecting {host}:{port}"),
+                    LogEvent::Connected { address } => format!("connected {address:?}"),
+                    LogEvent::ServerVersion(version) => {
+                        assert!(version.starts_with("SSH-2.0-"), "{version}");
+                        "version".into()
+                    }
+                    LogEvent::Algorithms { kex, cipher, .. } => {
+                        assert!(!kex.is_empty() && !cipher.is_empty());
+                        "algorithms".into()
+                    }
+                    LogEvent::HostKey {
+                        algorithm,
+                        fingerprint,
+                        trust,
+                    } => {
+                        assert!(fingerprint.starts_with("SHA256:"), "{fingerprint}");
+                        format!("key {algorithm} {trust:?}")
+                    }
+                    LogEvent::AuthMethods { user, methods } => {
+                        format!("as {user}: {}", methods.join(","))
+                    }
+                    LogEvent::Trying(attempt) => format!("trying {attempt:?}"),
+                    LogEvent::Answer(answer) => format!("answer {answer:?}"),
+                    LogEvent::LoggedIn => "logged in".into(),
+                    other => format!("{other:?}"),
+                }
+            })
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                format!("connecting 127.0.0.1:{port}"),
+                format!("connected Some(\"127.0.0.1:{port}\")"),
+                "version".into(),
+                "algorithms".into(),
+                "key ssh-ed25519 Trusted".into(),
+                format!("as {TEST_USER}: password"),
+                "trying Password { saved: true }".into(),
+                "logged in".into(),
+            ]
+        );
+        // The second time, the key is the one trusted.
+        let (result, entries) = logged_sign_in(&bench).await;
+        result.unwrap();
+        assert!(entries.iter().any(|entry| matches!(
+            entry.event,
+            LogEvent::HostKey {
+                trust: crate::HostKeyTrust::Known,
+                ..
+            }
+        )));
+        let told = format!("{entries:?}");
+        assert!(!told.contains(TEST_PASSWORD), "{told}");
+    }
+
+    /// A server without a banner logs none.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_server_without_a_banner_tells_none() {
+        let bench = Bench::start(PasswordBy::PasswordMethod).await;
+        let (result, entries) = logged_sign_in(&bench).await;
+        result.unwrap();
+        assert!(
+            !entries
+                .iter()
+                .any(|entry| matches!(entry.event, LogEvent::Banner(_))),
+            "{entries:?}"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

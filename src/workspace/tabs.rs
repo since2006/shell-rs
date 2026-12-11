@@ -5,7 +5,8 @@
 use gpui_kit::component::dock::TabGroup;
 use gpui_kit::*;
 
-use crate::app::{NextTab, PreviousTab, ShowTab, SwitchToTab};
+use crate::app::{CenterTab, NextTab, PreviousTab, ShowConnectionLog, ShowTab, SwitchToTab};
+use crate::shared::{RenamableTab as _, open_connection_log};
 
 use super::Workspace;
 
@@ -68,6 +69,33 @@ impl Workspace {
                 group.select_tab(ix, window, cx);
             }
         });
+    }
+
+    /// 连接日志 of a remote terminal's or SFTP tab, titled after the tab.
+    pub(super) fn on_show_connection_log(
+        &mut self,
+        action: &ShowConnectionLog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (log, name) = match action.0 {
+            CenterTab::Terminal(id) => {
+                let Some(panel) = self.terminals.get(&id) else {
+                    return;
+                };
+                let panel = panel.read(cx);
+                (panel.connection_log(cx), panel.tab_title(cx))
+            }
+            CenterTab::Explorer(id) => {
+                let Some(panel) = self.explorer(id) else {
+                    return;
+                };
+                let panel = panel.read(cx);
+                (panel.connection_log(), panel.tab_title(cx))
+            }
+            _ => return,
+        };
+        open_connection_log(log, name, window, cx);
     }
 
     /// The tab `step` places away from the current one, around the ends.

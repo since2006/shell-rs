@@ -2,9 +2,11 @@ use crate::app::ExplorerDispatch as _;
 use crate::app::{ExplorerAction, ExplorerCommand};
 use crate::i18n::{t, tn};
 use crate::sftp::TransferDirection;
+use crate::shared::linked_text;
 use gpui_kit::component::{
     ActiveTheme as _, h_flex,
     table::{Column, ColumnSort, TableDelegate, TableState},
+    v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -37,6 +39,8 @@ pub(super) struct ListingContext {
     pub geometry: Rc<ListGeometry>,
     /// What the list says while it has no rows.
     pub placeholder: ListPlaceholder,
+    /// What the server said before the login, shown below 正在连接 SFTP….
+    pub banner: Option<SharedString>,
 }
 
 /// What the list says while it has no rows, put in words as it is drawn.
@@ -642,17 +646,45 @@ impl TableDelegate for FileListing {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let text = self.context.placeholder.text();
-        div()
-            .id("list-placeholder")
+        let banner = self
+            .context
+            .banner
+            .clone()
+            .filter(|_| self.context.placeholder == ListPlaceholder::Connecting);
+        v_flex()
             .size_full()
-            .flex()
+            .p_4()
+            .gap_3()
             .items_center()
             .justify_center()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(text.clone())
-            .test_support()
-            .aria_label(text)
+            .child(
+                div()
+                    .id("list-placeholder")
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text.clone())
+                    .test_support()
+                    .aria_label(text),
+            )
+            .children(banner.map(|banner| {
+                // A notice, or the link the login waits on: as the server
+                // wrote it, lined up as in a terminal, its links a click
+                // away. A long one scrolls.
+                div()
+                    .id("connection-banner")
+                    .test_support()
+                    .aria_label(banner.clone())
+                    .max_w(rems(42.))
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p_3()
+                    .rounded(cx.theme().radius)
+                    .bg(cx.theme().muted)
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .text_xs()
+                    .text_color(cx.theme().foreground)
+                    .child(linked_text("connection-banner-text", banner, cx))
+            }))
     }
 }
 

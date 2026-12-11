@@ -12,9 +12,9 @@ use crate::app::ExplorerDispatch as _;
 use crate::{
     app::{
         CatalogIcon, CenterTab, CloseExplorer, CopyHostAddress, CopyHostId, ExplorerAction,
-        ExplorerCommand, OpenSftpFromExplorer, RenameExplorer, RevealHost,
+        ExplorerCommand, OpenSftpFromExplorer, RenameExplorer, RevealHost, ShowConnectionLog,
     },
-    connection::{ConnectionPrompt, ConnectionPromptReply, Latency, RememberedSecrets},
+    connection::{ConnectionPrompt, ConnectionPromptReply, Latency, LogEvent, RememberedSecrets},
     host::{
         AuthKind, BookmarkSide, ConnectionState, Host, HostDraft, HostId, HostLogin, HostStore,
     },
@@ -25,7 +25,8 @@ use crate::{
         TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
     },
     shared::{
-        ClosableTabTitle, HostMark, LatencyLabel, RenamableTab, close_tab_items, tab_bar_suffix,
+        ClosableTabTitle, ConnectionLog, HostMark, LatencyLabel, LogLineKind, RenamableTab,
+        close_tab_items, tab_bar_suffix,
     },
 };
 use gpui_kit::component::{
@@ -141,6 +142,9 @@ pub struct ExplorerPanel {
     /// A title the user gave this tab. Lives as long as the tab, like the
     /// rest of the layout.
     custom_title: Option<SharedString>,
+    /// What each connection of the tab told on its way (连接日志, issue
+    /// #212).
+    connection_log: Entity<ConnectionLog>,
     /// The pane that held focus last, which takes it back on activation.
     last_remote: bool,
     /// The right sidebar's 文件 for a remote terminal, on the terminal's
@@ -458,6 +462,7 @@ impl ExplorerPanel {
             focus_handle,
             tab_group: None,
             custom_title: None,
+            connection_log: cx.new(|_| ConnectionLog::default()),
             last_remote: true,
             sidebar,
             local_only,
@@ -748,6 +753,12 @@ impl ExplorerPanel {
         self.send(SftpCommand::PromptReply { request_id, reply });
     }
     pub fn disconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state != ConnectionState::Disconnected {
+            self.log(
+                LogLineKind::Stopped(t!("sftp.worker.disconnected").to_string()),
+                cx,
+            );
+        }
         self.send(SftpCommand::Disconnect);
         self.state = ConnectionState::Disconnected;
         self.remote.update(cx, |pane, cx| {
@@ -757,6 +768,16 @@ impl ExplorerPanel {
         self.sync_available(cx);
         cx.emit(ExplorerPanelEvent::StateChanged(self.id, self.host_id));
         cx.notify();
+    }
+    /// What each connection of the tab told on its way.
+    pub fn connection_log(&self) -> Entity<ConnectionLog> {
+        self.connection_log.clone()
+    }
+    fn log(&self, line: LogLineKind, cx: &mut App) {
+        self.connection_log.update(cx, |log, cx| {
+            log.push(line);
+            cx.notify();
+        });
     }
     /// Close this tab's transfer confirmation or question, if one is open.
     fn close_transfer_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -793,12 +814,16 @@ impl ExplorerPanel {
     fn on_event(&mut self, event: SftpEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             SftpEvent::Connecting => {
+                let again = !self.connection_log.read(cx).is_empty();
+                self.log(LogLineKind::Connecting { again }, cx);
                 self.generation = NEXT_GENERATION.fetch_add(1, Ordering::Relaxed);
                 self.state = ConnectionState::Connecting;
                 self.latency = None;
+                self.remote.update(cx, |pane, cx| pane.clear_banner(cx));
                 cx.emit(ExplorerPanelEvent::StateChanged(self.id, self.host_id));
             }
             SftpEvent::Connected { home } => {
+                self.log(LogLineKind::SftpReady, cx);
                 self.state = ConnectionState::Connected;
                 self.copies_reconnected();
                 let first = self.remote.read(cx).home().is_empty();
@@ -820,6 +845,15 @@ impl ExplorerPanel {
                 cx.emit(ExplorerPanelEvent::StateChanged(self.id, self.host_id));
             }
             SftpEvent::Disconnected(message) => {
+                // Up, it went away; else it never came up. The user's own
+                // disconnect is logged as they asked for it.
+                match self.state {
+                    ConnectionState::Connected => self.log(LogLineKind::Lost(message.clone()), cx),
+                    ConnectionState::Connecting => {
+                        self.log(LogLineKind::Failed(message.clone()), cx)
+                    }
+                    ConnectionState::Disconnected => {}
+                }
                 self.state = ConnectionState::Disconnected;
                 self.latency = None;
                 self.abandon_remote_operations(cx);
@@ -838,6 +872,13 @@ impl ExplorerPanel {
                 self.generation,
                 prompt,
             )),
+            SftpEvent::Log(entry) => {
+                if let LogEvent::Banner(banner) = &entry.event {
+                    self.remote
+                        .update(cx, |pane, cx| pane.add_banner(banner.as_str(), cx));
+                }
+                self.log(LogLineKind::Step(entry), cx);
+            }
             // The search's listings, and an answer to one stopped since.
             SftpEvent::Listed { request_id, result } if request_id >= FIND_REQUESTS => {
                 self.find_listed(request_id, result, cx)
@@ -1597,6 +1638,11 @@ impl TabMenu {
                 Icon::new(CatalogIcon::RefreshCw),
                 Box::new(ExplorerAction::new(id, ExplorerCommand::Reconnect)),
                 !self.can_reconnect,
+            )
+            .menu_with_icon(
+                t!("shared.connection_log.menu"),
+                Icon::new(CatalogIcon::ScrollText),
+                Box::new(ShowConnectionLog(CenterTab::Explorer(id))),
             )
             .menu_with_check(
                 t!("explorer.sync_browsing.name"),

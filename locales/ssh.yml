@@ -561,3 +561,107 @@ ssh.exec.keyboard_interactive:
   zh-CN: 服务器在键盘交互式认证中提出了密码以外的问题（如验证码），外部 CLI 无法回答
   en: The server asks keyboard-interactive questions besides the password (such as a verification code), which the external CLI can’t answer
   ja: サーバーがキーボードインタラクティブ認証でパスワード以外の質問（認証コードなど）をしているため、外部 CLI では回答できません
+ssh.log.at_jump_host:
+  zh-CN: "[跳板 %{name}] %{text}"
+  en: "[jump host %{name}] %{text}"
+  ja: "[踏み台 %{name}] %{text}"
+ssh.log.connecting:
+  zh-CN: 正在连接 %{address}
+  en: Connecting to %{address}
+  ja: "%{address} に接続しています"
+ssh.log.connecting_through_proxy:
+  zh-CN: 经 %{kind} 代理 %{proxy} 连接 %{address}
+  en: Connecting to %{address} through the %{kind} proxy %{proxy}
+  ja: "%{kind} プロキシ %{proxy} 経由で %{address} に接続しています"
+ssh.log.starting_proxy_command:
+  zh-CN: 运行代理命令：%{command}
+  en: "Running the proxy command: %{command}"
+  ja: プロキシコマンドを実行します：%{command}
+ssh.log.opening_through_jump_host:
+  zh-CN: 打开到 %{address} 的通道
+  en: Opening a channel to %{address}
+  ja: "%{address} へのチャネルを開いています"
+ssh.log.connected_to:
+  zh-CN: 已连接到 %{address}
+  en: Connected to %{address}
+  ja: "%{address} に接続しました"
+ssh.log.connected:
+  zh-CN: 已连接
+  en: Connected
+  ja: 接続しました
+ssh.log.server_version:
+  zh-CN: 服务器版本：%{version}
+  en: "Server version: %{version}"
+  ja: サーバーのバージョン：%{version}
+ssh.log.algorithms:
+  zh-CN: 密钥交换 %{kex}，主机密钥 %{host_key}，加密 %{cipher}，MAC %{mac}
+  en: Key exchange %{kex}, host key %{host_key}, cipher %{cipher}, MAC %{mac}
+  ja: 鍵交換 %{kex}、ホスト鍵 %{host_key}、暗号 %{cipher}、MAC %{mac}
+ssh.log.algorithms_aead:
+  zh-CN: 密钥交换 %{kex}，主机密钥 %{host_key}，加密 %{cipher}
+  en: Key exchange %{kex}, host key %{host_key}, cipher %{cipher}
+  ja: 鍵交換 %{kex}、ホスト鍵 %{host_key}、暗号 %{cipher}
+ssh.log.host_key_known:
+  zh-CN: 主机密钥 %{key}，与已信任的一致
+  en: Host key %{key}, the one trusted
+  ja: ホスト鍵 %{key}（信頼済みのものと一致）
+ssh.log.host_key_trusted:
+  zh-CN: 主机密钥 %{key}，已信任并保存
+  en: Host key %{key}, trusted and saved
+  ja: ホスト鍵 %{key}（信頼して保存しました）
+ssh.log.host_key_replaced:
+  zh-CN: 主机密钥 %{key}，已替换之前信任的密钥
+  en: Host key %{key}, in place of the one trusted before
+  ja: ホスト鍵 %{key}（以前に信頼した鍵を置き換えました）
+ssh.log.banner:
+  zh-CN: 服务器的横幅消息：
+  en: "Server banner:"
+  ja: サーバーのバナー：
+ssh.log.auth_methods:
+  zh-CN: 以 %{user} 登录，服务器接受：%{methods}
+  en: "Logging in as %{user}; the server accepts: %{methods}"
+  ja: "%{user} としてログインします。サーバーが受け付ける方式：%{methods}"
+ssh.log.trying_agent_key:
+  zh-CN: 尝试 SSH Agent 中的密钥 %{key}
+  en: Trying the SSH agent key %{key}
+  ja: SSH エージェントの鍵 %{key} を試します
+ssh.log.trying_key_file:
+  zh-CN: 尝试私钥 %{path}
+  en: Trying the private key %{path}
+  ja: 秘密鍵 %{path} を試します
+ssh.log.trying_saved_password:
+  zh-CN: 尝试保存的密码
+  en: Trying the saved password
+  ja: 保存済みのパスワードを試します
+ssh.log.trying_typed_password:
+  zh-CN: 尝试输入的密码
+  en: Trying the password typed
+  ja: 入力されたパスワードを試します
+ssh.log.trying_keyboard_interactive:
+  zh-CN: 开始键盘交互认证
+  en: Starting keyboard-interactive authentication
+  ja: キーボード対話型認証を始めます
+ssh.log.keyboard_questions:
+  zh-CN: 服务器提问：%{questions}
+  en: "The server asks: %{questions}"
+  ja: サーバーの質問：%{questions}
+ssh.log.keyboard_message:
+  zh-CN: 服务器发来消息：
+  en: "The server says:"
+  ja: サーバーからのメッセージ：
+ssh.log.partial:
+  zh-CN: 部分通过，还需要：%{methods}
+  en: "Partly accepted; still needed: %{methods}"
+  ja: 一部の認証に成功しました。残りの方式：%{methods}
+ssh.log.rejected:
+  zh-CN: 被拒绝
+  en: Rejected
+  ja: 拒否されました
+ssh.log.rejected_with:
+  zh-CN: 被拒绝，服务器还接受：%{methods}
+  en: "Rejected; the server still accepts: %{methods}"
+  ja: 拒否されました。サーバーが受け付ける方式：%{methods}
+ssh.log.logged_in:
+  zh-CN: 登录成功
+  en: Logged in
+  ja: ログインしました

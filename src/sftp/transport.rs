@@ -8,7 +8,7 @@ use super::{
     TransferProgress, TransferQuestion, describe_disconnect, describe_reason, describe_reason_link,
 };
 use crate::{
-    connection::{ConnectionPrompt, Latency, RememberedSecrets},
+    connection::{ConnectionPrompt, Latency, LogEntry, RememberedSecrets},
     host::HostLogin,
     ssh::{SftpChannel, SshConnector},
     terminal::TerminalChannels,
@@ -34,6 +34,10 @@ pub enum SftpEvent {
     /// so.
     NeedsLegacyAlgorithms,
     Prompt(ConnectionPrompt),
+    /// What happened on the way to the host: the server's banner, which
+    /// the tab shows while it connects (issue #212), and the steps of the
+    /// login.
+    Log(LogEntry),
     Listed {
         request_id: u64,
         result: Result<DirectoryListing, String>,
@@ -165,6 +169,7 @@ fn app_event(event: EngineEvent) -> SftpEvent {
         EngineEvent::Connected { home } => SftpEvent::Connected { home },
         EngineEvent::Disconnected(why) => SftpEvent::Disconnected(describe_disconnect(&why)),
         EngineEvent::Prompt(prompt) => SftpEvent::Prompt(prompt),
+        EngineEvent::Log(entry) => SftpEvent::Log(entry),
         EngineEvent::Listed { request_id, result } => SftpEvent::Listed {
             request_id,
             result: result.map_err(|why| describe_reason(&why)),

@@ -534,6 +534,7 @@ fn sink(
             // connection measures its own latency.
             EngineEvent::Connecting
             | EngineEvent::Prompt(_)
+            | EngineEvent::Log(_)
             | EngineEvent::Latency(_)
             | EngineEvent::FileRead { .. }
             | EngineEvent::FileWritten { .. }

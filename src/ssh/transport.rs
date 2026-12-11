@@ -431,6 +431,8 @@ mod tests {
         /// How each connection ended, in order: `Ok` for a client that said
         /// goodbye, the server's error for one that went without a word.
         endings: Vec<Result<(), String>>,
+        /// What the server sends before the login, if anything.
+        banner: Option<String>,
     }
 
     #[derive(Clone)]
@@ -606,6 +608,15 @@ mod tests {
 
     impl server::Handler for TestServer {
         type Error = russh::Error;
+
+        async fn authentication_banner(&mut self) -> Result<Option<String>, Self::Error> {
+            Ok(self
+                .state
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .banner
+                .clone())
+        }
 
         async fn auth_password(
             &mut self,
@@ -1010,6 +1021,8 @@ mod tests {
         /// How the commands started beside the shell for the AI assistant
         /// ended, in order.
         background: Vec<Result<crate::terminal::ExecOutcome, String>>,
+        /// What the connection told its log until the shell was up.
+        log: Vec<crate::connection::LogEntry>,
     }
 
     /// Connect, answer whatever is asked, then shut down. The report says what
@@ -1063,6 +1076,7 @@ mod tests {
         });
         loop {
             match event_rx.recv_blocking().unwrap() {
+                TerminalTransportEvent::Log(entry) => report.log.push(entry),
                 TerminalTransportEvent::Prompt(prompt) => {
                     report.prompts.push(prompt.kind().clone());
                     command_tx
@@ -1202,6 +1216,7 @@ mod tests {
         let mut ready = false;
         while std::time::Instant::now() < deadline && !(started && ready) {
             match event_rx.recv_blocking().unwrap() {
+                TerminalTransportEvent::Log(_) => {}
                 TerminalTransportEvent::Prompt(prompt) => match prompt.kind() {
                     ConnectionPromptKind::UnknownHost(_) => command_tx
                         .send(TerminalTransportCommand::PromptReply {
@@ -2128,6 +2143,41 @@ mod tests {
         }
     }
 
+    /// Issue #212: the server's banner comes to the terminal, as Tailscale's
+    /// check sends its sign-in link.
+    #[test]
+    fn the_servers_banner_comes_to_the_terminal() {
+        let Some(server) = start_server(TestAuth::Password) else {
+            eprintln!(
+                "loopback sockets are unavailable in this sandbox; skipping integration body"
+            );
+            return;
+        };
+        server
+            .state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .banner = Some("Visit: https://login.tailscale.com/a/1\r\n".into());
+        let directory = tempfile::tempdir().unwrap();
+        let report = connect(
+            HostLogin::of(&password_host(server.port), None),
+            &directory.path().join("known_hosts"),
+            Arc::new(NoSecretStore),
+            false,
+            &[],
+            trust_and_type_password,
+        );
+        let banners: Vec<_> = report
+            .log
+            .iter()
+            .filter_map(|entry| match &entry.event {
+                crate::connection::LogEvent::Banner(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(banners, ["Visit: https://login.tailscale.com/a/1"]);
+    }
+
     #[test]
     fn commands_beside_the_shell_run_on_the_terminals_own_connection() {
         let Some(server) = start_server_replying(TestAuth::Password, tool_reply) else {
@@ -2876,9 +2926,13 @@ mod tests {
                     )
                     .unwrap();
             });
-            let prompt = match events.recv_blocking().unwrap() {
-                TerminalTransportEvent::Prompt(prompt) => prompt,
-                event => panic!("unexpected event: {event:?}"),
+            // What the log is told comes first: connecting, the server.
+            let prompt = loop {
+                match events.recv_blocking().unwrap() {
+                    TerminalTransportEvent::Prompt(prompt) => break prompt,
+                    TerminalTransportEvent::Log(_) => {}
+                    event => panic!("unexpected event: {event:?}"),
+                }
             };
             Some(Self {
                 server,

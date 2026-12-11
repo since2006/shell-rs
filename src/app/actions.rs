@@ -495,6 +495,9 @@ id_actions! {
     /// Show one center tab, in whichever group holds it: an item of the
     /// list of tabs that do not fit their tab bar (#210).
     ShowTab(CenterTab);
+    /// Open 连接日志 of a remote terminal's or SFTP tab: what its
+    /// connections told on their way (issue #212).
+    ShowConnectionLog(CenterTab);
 
     /// Show a tool in the right sidebar, or hide the sidebar if it is
     /// already showing that tool.
