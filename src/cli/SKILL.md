@@ -15,6 +15,7 @@ Run `shellrs --help` or `shellrs <command> --help` for details. Every command pr
 ```bash
 shellrs hosts list -q <keyword> --json
 shellrs hosts show <host-id> --json
+shellrs open <host-id> --json  # open a new terminal tab; authentication may still be pending
 shellrs exec <host-id> "<command>"
 shellrs upload <host-id> <local-path> <remote-path>
 shellrs download <host-id> <remote-path> <local-path>

@@ -88,7 +88,12 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     }
     // Only the production main window installs the native tray service.
     #[cfg(windows)]
-    crate::app::sync_window_tray(settings.window.close_to_tray, window, cx);
+    crate::app::sync_window_tray(
+        settings.window.close_to_tray,
+        settings.ask_on_mcp_window_close(),
+        window,
+        cx,
+    );
 
     let font = settings.terminal_font;
     let font = TerminalFont {

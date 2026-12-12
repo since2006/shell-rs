@@ -64,6 +64,118 @@ settings.category.shortcuts:
   zh-CN: 键盘快捷键
   en: Keyboard shortcuts
   ja: キーボードショートカット
+settings.category.mcp:
+  zh-CN: MCP
+  en: MCP
+  ja: MCP
+settings.mcp.rules:
+  zh-CN: "命令规则与调用历史"
+  en: "Command rules and history"
+  ja: "コマンドのルールと呼び出し履歴"
+settings.mcp.add:
+  zh-CN: 添加命令
+  en: Add command
+  ja: コマンドを追加
+settings.mcp.remove:
+  zh-CN: 移除
+  en: Remove
+  ja: 削除
+settings.mcp.exit_code:
+  zh-CN: "退出码"
+  en: "Exit code"
+  ja: "終了コード"
+settings.mcp.rules_help:
+  zh-CN: "精确规则填写完整命令；正则用 ^ 和 $ 包住命令，可在一个带固定名称前缀的参数中使用字符组，例如 gateway-[a-z0-9-]+。任一规则命中即可执行。"
+  en: "Enter a complete command or an anchored regex with one variable in a named argument, such as gateway-[a-z0-9-]+. Any matching rule grants access."
+  ja: "完全なコマンド、または gateway-[a-z0-9-]+ のように名前付き引数を 1 つ可変とする正規表現を入力します。一致する許可ルールがあれば実行できます。"
+settings.mcp.allowlist:
+  zh-CN: "命令白名单"
+  en: "Command allowlist"
+  ja: "コマンド許可リスト"
+settings.mcp.open_history:
+  zh-CN: 查看调用历史
+  en: View call history
+  ja: 呼び出し履歴を表示
+settings.mcp.back:
+  zh-CN: 返回 MCP 设置
+  en: Back to MCP settings
+  ja: MCP 設定に戻る
+settings.mcp.history:
+  zh-CN: "调用历史（按命令、工具、目标地址或堡垒机 ID 查询）"
+  en: "History (search by command, tool, target address or bastion ID)"
+  ja: "呼び出し履歴（コマンド、ツール、対象アドレス、踏み台 ID で検索）"
+settings.mcp.search:
+  zh-CN: "查询"
+  en: "Search"
+  ja: "検索"
+settings.mcp.older:
+  zh-CN: "更早的记录"
+  en: "Older entries"
+  ja: "以前の履歴"
+settings.mcp.no_history:
+  zh-CN: "没有匹配的记录"
+  en: "No matching entries"
+  ja: "一致する履歴はありません"
+settings.mcp.history_error:
+  zh-CN: "无法读取调用历史：%{error}"
+  en: "Could not read history — %{error}"
+  ja: "履歴を読み取れません：%{error}"
+settings.mcp.success:
+  zh-CN: "成功"
+  en: "Succeeded"
+  ja: "成功"
+settings.mcp.failed:
+  zh-CN: "失败"
+  en: "Failed"
+  ja: "失敗"
+settings.mcp.blocked:
+  zh-CN: "已拦截"
+  en: "Blocked"
+  ja: "拒否"
+settings.mcp.started:
+  zh-CN: "已开始（尚无结果）"
+  en: "Started (no result recorded)"
+  ja: "開始（結果未記録）"
+settings.mcp.ask_close:
+  zh-CN: "启用 MCP 时询问如何关闭窗口"
+  en: "Ask how to close the window when MCP is enabled"
+  ja: "MCP が有効なときウィンドウを閉じる方法を確認"
+settings.mcp.ask_close_help:
+  zh-CN: "若已选择关闭时最小化到托盘，则直接转入后台。"
+  en: "Choosing to always minimize to the tray takes precedence."
+  ja: "常にトレイに最小化する設定が優先されます。"
+settings.mcp.close_title:
+  zh-CN: "关闭 ShellRS 窗口？"
+  en: "Close the ShellRS window?"
+  ja: "ShellRS ウィンドウを閉じますか？"
+settings.mcp.close_message:
+  zh-CN: "转入托盘可保留当前连接。退出桌面端后，后台 MCP 仍可巡检，创建主机需要重新打开桌面端。"
+  en: "Keep current connections by minimizing to the tray. After quitting, MCP inspections remain available. Creating hosts requires reopening the app."
+  ja: "トレイに最小化すると接続を保持できます。終了後も MCP の点検は可能ですが、ホスト作成にはアプリの再起動が必要です。"
+settings.mcp.close_remember:
+  zh-CN: "不再询问，记住这次选择"
+  en: "Remember this choice and don’t ask again"
+  ja: "この選択を記憶し、次回から確認しない"
+settings.mcp.close_hide:
+  zh-CN: "最小化到托盘"
+  en: "Minimize to tray"
+  ja: "トレイに最小化"
+settings.mcp.local:
+  zh-CN: 本地接入（stdio）
+  en: Local connection (stdio)
+  ja: ローカル接続（stdio）
+settings.mcp.transport:
+  zh-CN: 客户端使用 shellrs-mcp 启动服务。启动参数为 --bastion 和堡垒机的主机 ID。
+  en: Configure the client to start shellrs-mcp with --bastion followed by the saved bastion host ID.
+  ja: クライアントの起動コマンドを shellrs-mcp に設定し、引数に --bastion と保存済みの踏み台ホストの ID を指定します。
+settings.mcp.enabled:
+  zh-CN: 允许 MCP 工具调用
+  en: Allow MCP tool calls
+  ja: MCP ツールの呼び出しを許可
+settings.mcp.enabled_description:
+  zh-CN: 允许客户端列出资产并执行巡检。关闭后，已连接的客户端也无法发起新的操作。
+  en: Let clients list assets and run inspections. Turning this off also blocks new operations from connected clients.
+  ja: クライアントに資産の一覧取得と点検を許可します。オフにすると、接続済みのクライアントからの新しい操作も停止します。
 settings.category.external_cli:
   zh-CN: 外部 CLI
   en: External CLI
@@ -1337,3 +1449,42 @@ settings.assistant.delete_all_description:
   zh-CN: 对话只存在这台电脑上，不同步。
   en: Conversations are kept on this computer only and don’t sync.
   ja: 会話はこのコンピューターにだけ保存され、同期されません。
+
+settings.mcp.reject:
+  zh-CN: "拒绝"
+  en: "Reject"
+  ja: "拒否"
+
+settings.mcp.requested:
+  zh-CN: "已提交审批"
+  en: "Submitted for approval"
+  ja: "承認申請済み"
+
+settings.mcp.edit_one:
+  zh-CN: 编辑
+  en: Edit
+  ja: 編集
+settings.mcp.save_one:
+  zh-CN: "保存"
+  en: "Save"
+  ja: "保存"
+
+settings.mcp.exact:
+  zh-CN: "批准此命令"
+  en: "Approve exact command"
+  ja: "このコマンドを許可"
+
+settings.mcp.similar:
+  zh-CN: "批准类似命令"
+  en: "Approve matching commands"
+  ja: "一致するコマンドを許可"
+
+settings.mcp.back_command:
+  zh-CN: "返回具体命令"
+  en: "Back to command"
+  ja: "コマンドに戻る"
+
+settings.mcp.confirm_pattern:
+  zh-CN: "确认批准此正则"
+  en: "Approve this pattern"
+  ja: "この正規表現を許可"

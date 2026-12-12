@@ -60,6 +60,10 @@ pub struct AppSettings {
     /// 终端 → 本地终端.
     pub local_terminal: LocalTerminalSettings,
     pub external_cli: ExternalCliSettings,
+    /// Allow MCP tool calls. Older profiles start with access disabled.
+    pub mcp_enabled: bool,
+    /// One case-sensitive command or tool glob per line.
+    pub mcp_allowlist: String,
     /// 同步.
     pub sync: SyncSettings,
     pub update: UpdateSettings,
@@ -493,6 +497,8 @@ pub struct WindowSettings {
     /// Windows only: hide the window in the notification area instead of
     /// quitting when its close button is clicked. Off until enabled.
     pub close_to_tray: bool,
+    /// Ask on Windows when MCP is enabled and the user has not chosen to always hide.
+    pub ask_on_mcp_close: bool,
     /// 退出前确认: ask before quitting while any tab is open (issue #152).
     /// Unsaved files are asked about either way.
     pub confirm_quit: bool,
@@ -504,6 +510,7 @@ impl Default for WindowSettings {
             remember_size: true,
             remember_position: true,
             close_to_tray: false,
+            ask_on_mcp_close: true,
             confirm_quit: true,
         }
     }
@@ -881,6 +888,10 @@ impl Choice for ClickAction {
 }
 
 impl AppSettings {
+    pub fn ask_on_mcp_window_close(&self) -> bool {
+        self.mcp_enabled && self.window.ask_on_mcp_close && !self.window.close_to_tray
+    }
+
     /// The global CLI switch always applies, including behind the password gate.
     pub fn is_external_cli_allowed(&self, locked: bool) -> bool {
         self.external_cli.enabled && (!locked || self.app_lock_allow_cli)
@@ -1608,6 +1619,19 @@ mod tests {
             serde_json::from_str(r#"{"window":{"close_to_tray":true}}"#).unwrap();
         assert!(settings.window.close_to_tray);
         assert!(settings.window.remember_size && settings.window.remember_position);
+    }
+
+    #[test]
+    fn mcp_close_question_respects_existing_tray_preferences() {
+        let mut settings: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.ask_on_mcp_window_close());
+        settings.mcp_enabled = true;
+        assert!(settings.ask_on_mcp_window_close());
+        settings.window.close_to_tray = true;
+        assert!(!settings.ask_on_mcp_window_close());
+        settings.window.close_to_tray = false;
+        settings.window.ask_on_mcp_close = false;
+        assert!(!settings.ask_on_mcp_window_close());
     }
 
     #[test]

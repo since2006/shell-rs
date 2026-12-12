@@ -242,7 +242,8 @@ impl CliUse {
             Request::Upload { .. } => Some(Self::Upload),
             Request::Download { .. } => Some(Self::Download),
             Request::Sync { .. } => Some(Self::Sync),
-            Request::List { .. }
+            Request::OpenTerminal { .. }
+            | Request::List { .. }
             | Request::ShowHost { .. }
             | Request::CreateHost { .. }
             | Request::UpdateHost { .. }
@@ -841,6 +842,7 @@ fn respond(
                 saved,
             )))
         }
+        Request::OpenTerminal { host } => change(shared, CliChange::OpenTerminal { host }),
         Request::CreateHost { fields } => change(shared, CliChange::CreateHost(fields)),
         Request::UpdateHost { host, fields } => {
             change(shared, CliChange::UpdateHost { host, fields })

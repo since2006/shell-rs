@@ -1255,3 +1255,43 @@ fn the_interface_language_changes_the_window_at_once(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn mcp_settings_switch_controls_access_independently(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("open-settings", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.within("settings").click("0-10", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    for before in [false, true] {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let switch = window
+                .within("settings")
+                .within("group-0")
+                .within("item-0")
+                .find("check");
+            assert_eq!(switch.checked(), Some(before));
+            window
+                .within("settings")
+                .within("group-0")
+                .within("item-0")
+                .click("check", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        workspace.read_with(cx, |workspace, cx| {
+            let settings = workspace.settings().read(cx).settings();
+            assert_eq!(settings.mcp_enabled, !before);
+            assert!(!settings.external_cli.enabled);
+        });
+    }
+}

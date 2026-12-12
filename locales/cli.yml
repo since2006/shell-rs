@@ -32,6 +32,15 @@ cli.unsupported:
   en: The external CLI is not supported on this system.
   ja: このシステムでは外部 CLI にまだ対応していません
 
+cli.open.done:
+  zh-CN: "已打开终端标签页 %{tab}"
+  en: "Opened terminal tab %{tab}"
+  ja: "ターミナルタブ %{tab} を開きました"
+cli.open.locked:
+  zh-CN: 请先解锁 ShellRS，再打开终端
+  en: Unlock ShellRS before opening a terminal.
+  ja: ターミナルを開く前に ShellRS のロックを解除してください。
+
 # Reading the command line and stdin.
 cli.exec.empty:
   zh-CN: 命令不能为空

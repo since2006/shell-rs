@@ -24,6 +24,7 @@ In Settings → External CLI:
 Commands (`shellrs --help` has the full details):
 
 ```sh
+shellrs open <ID> [--json]                    # open a new terminal tab; complete any login prompts in ShellRS
 shellrs hosts list [-q <keyword>] [--json]     # list hosts; JSON when the output isn't a terminal
 shellrs hosts show <ID> [--json]               # one host's full settings
 shellrs exec <ID> "<command>"                  # or --stdin to read the command from stdin
@@ -37,6 +38,22 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ```
 
 - `<ID>` is the 16-character host ID: the `id` in `shellrs hosts list`, which is also what “Copy ID” on a host’s context menu copies. The list also includes quick connections and external connections whose tabs are open (`"temporary": true`); see “Quick connect” and “Opening from a bastion host (external connections)”.
+
+## Headless JumpServer inspections
+
+Build the MCP server with `cargo build --locked --bin shellrs-mcp`. Set your MCP client's command to the absolute path of that executable and its arguments to `["--bastion", "<saved SSH host ID>"]`. It communicates over standard input and output and reads the same ShellRS profile as the desktop app. Turn on “Allow MCP tool calls” under Settings → MCP. Access defaults to off. Turning it off blocks the next tool call from every client. The desktop app can be closed after enabling access. If an application password is configured, the setting for CLI access while locked applies. A saved password, key or configured time-based code can be used by the SSH core. An unknown or changed host key or a challenge requiring a person ends the request.
+
+`list_assets` reads numbered addresses from the classic text menu. When the server supplies recognized page information it follows subsequent pages. Check `complete` before treating the result as a full inventory. `inspect_asset` — Supply a target IP and an approved command. The server selects the unique authorized asset and verifies its IP after login before executing the command.
+
+`{"ip":"192.0.2.100","command":"kubectl get nodes"}`
+
+`{"ip":"192.0.2.100","command":"kubectl logs -n game gateway-abc --tail=1","request_approval":true,"suggested_regex":"^kubectl logs -n game gateway-[a-z0-9-]+ --tail=1$"}`
+
+Add `--allow-host-create` to the MCP server arguments to expose `create_host`. It accepts a name, IP address, SSH user and optional port, and requires the running desktop app with the external CLI enabled to save a direct SSH profile. Authentication details can then be configured in ShellRS. Asset inspections remain independent of the desktop app.
+
+In Settings → MCP, add a rule with +, then edit, save or delete individual entries. Manual rules apply to all targets. Each proposal shows a concrete command and a suggested regex. Either approval creates a lasting rule for all hosts. Existing host-specific rules keep their scope until the same rule is approved again. Pending commands appear first. Preview the regex before approving similar commands. Saved rules sort alphabetically. The original tool call returns the local decision. After a client timeout or disconnect, reconnect with `await_approval(request_id)`. An approved command is rechecked when the client retries it. Regexes match the whole command and may vary one named argument using a character class such as `[a-z0-9-]+`. Old exact entries migrate once; review old wildcard entries again. Call history stores the exit code and up to 4096 characters of output.
+
+On Windows, closing the main window with MCP enabled offers to minimize to the tray. Change this under Settings → Application → Window. Always minimizing to the tray takes precedence.
 
 ## Running commands
 

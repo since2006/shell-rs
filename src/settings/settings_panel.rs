@@ -89,6 +89,7 @@ pub struct SettingsPanel {
     local_shell: Entity<LocalShellEditor>,
     /// SFTP › 打开文件's field.
     external_editor: Entity<ExternalEditorEditor>,
+    mcp: Entity<super::mcp_page::McpPage>,
     /// SFTP › 本地目录's field.
     local_folder: Entity<LocalFolderEditor>,
     /// The monospace families to choose the terminal font from; empty until
@@ -118,6 +119,7 @@ impl SettingsPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mcp = cx.new(|cx| super::mcp_page::McpPage::new(store.clone(), window, cx));
         let highlight_rules = cx.new(|cx| HighlightRulesEditor::new(store.clone(), window, cx));
         let background_images = cx.new(|cx| BackgroundImagesEditor::new(store.clone(), window, cx));
         let shortcuts = cx.new(|cx| ShortcutsEditor::new(store.clone(), window, cx));
@@ -126,6 +128,9 @@ impl SettingsPanel {
         let local_folder = cx.new(|cx| LocalFolderEditor::new(store.clone(), window, cx));
         let drag_landing = cx.new(|_| DragLanding::default());
         let subscriptions = [
+            cx.subscribe(&mcp, |_, _, _: &super::mcp_page::HistoryNavigation, cx| {
+                cx.notify()
+            }),
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.observe(&hosts, |_, _, cx| cx.notify()),
             cx.observe(&drag_landing, |_, _, cx| cx.notify()),
@@ -154,6 +159,7 @@ impl SettingsPanel {
             .map(|lock| cx.observe(&lock, |_, _, cx| cx.notify()));
         Self {
             _lock_subscription: lock_subscription,
+            mcp,
             store,
             hosts,
             integration,
@@ -272,6 +278,18 @@ impl Panel for SettingsPanel {
 
 impl Render for SettingsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.mcp.read(cx).history_open {
+            return div()
+                .id("mcp-history-page")
+                .size_full()
+                .overflow_y_scroll()
+                .p_4()
+                .bg(cx.theme().background)
+                .text_color(cx.theme().foreground)
+                .track_focus(&self.focus_handle)
+                .child(self.mcp.clone())
+                .into_any_element();
+        }
         div()
             .id("settings")
             .test_support()
@@ -301,6 +319,7 @@ impl Render for SettingsPanel {
                         .map(|(ix, category)| category.page(ix, self, cx)),
                 ),
             )
+            .into_any_element()
     }
 }
 
@@ -318,7 +337,7 @@ struct Category {
 type CategoryGroups = fn(&SettingsPanel, &App) -> Vec<SettingGroup>;
 
 /// The categories, in the order the left column lists them.
-const CATEGORIES: [Category; 10] = [
+const CATEGORIES: [Category; 11] = [
     Category {
         title: "settings.category.appearance",
         icon: CatalogIcon::Palette,
@@ -368,6 +387,11 @@ const CATEGORIES: [Category; 10] = [
         title: "settings.category.about",
         icon: CatalogIcon::Info,
         groups: about_groups,
+    },
+    Category {
+        title: "settings.category.mcp",
+        icon: CatalogIcon::Plug,
+        groups: mcp_groups,
     },
 ];
 
@@ -1125,17 +1149,29 @@ fn application_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
             .description(t!("settings.window.confirm_quit_description")),
         ]);
     let window_group = if cfg!(windows) {
-        window_group.item(
-            SettingItem::new(
-                t!("settings.window.close_to_tray"),
-                switch(
-                    |window| window.close_to_tray,
-                    |window, on| window.close_to_tray = on,
-                    false,
-                ),
+        window_group
+            .item(
+                SettingItem::new(
+                    t!("settings.window.close_to_tray"),
+                    switch(
+                        |window| window.close_to_tray,
+                        |window, on| window.close_to_tray = on,
+                        false,
+                    ),
+                )
+                .description(t!("settings.window.close_to_tray_description")),
             )
-            .description(t!("settings.window.close_to_tray_description")),
-        )
+            .item(
+                SettingItem::new(
+                    t!("settings.mcp.ask_close"),
+                    switch(
+                        |window| window.ask_on_mcp_close,
+                        |window, on| window.ask_on_mcp_close = on,
+                        true,
+                    ),
+                )
+                .description(t!("settings.mcp.ask_close_help")),
+            )
     } else {
         window_group
     };
@@ -1294,6 +1330,33 @@ fn app_lock_group(store: &Entity<SettingsStore>, cx: &App) -> SettingGroup {
         );
     }
     SettingGroup::new().title(t!("app_lock.title")).items(items)
+}
+
+fn mcp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
+    let (reader, writer) = (panel.store.clone(), panel.store.clone());
+    let page = panel.mcp.clone();
+    vec![
+        SettingGroup::new()
+            .title(t!("settings.mcp.local"))
+            .description(t!("settings.mcp.transport"))
+            .items([SettingItem::new(
+                t!("settings.mcp.enabled"),
+                SettingField::switch(
+                    move |cx| reader.read(cx).settings().mcp_enabled,
+                    move |enabled, cx| {
+                        writer.update(cx, |store, cx| {
+                            store.update(|settings| settings.mcp_enabled = enabled, cx)
+                        });
+                    },
+                )
+                .default_value(false),
+            )
+            .description(t!("settings.mcp.enabled_description"))]),
+        SettingGroup::new()
+            .title(t!("settings.mcp.rules"))
+            .description(t!("settings.mcp.rules_help"))
+            .items([SettingItem::render(move |_, _, _| page.clone())]),
+    ]
 }
 
 /// 外部 CLI: whether the `shellrs` command may use the saved hosts, the
