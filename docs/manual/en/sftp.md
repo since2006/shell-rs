@@ -9,7 +9,7 @@ Open a host’s “SFTP” tab to browse local and remote folders. As with termi
 
 ## Toolbars
 
-Each pane has two rows of toolbar, with the path label below them. When a pane is too narrow, buttons hide whole, from right to left, rather than wrapping (their commands are still in the context menus and shortcuts). A new SFTP tab splits evenly between the local and remote sides; wherever you drag the dividers between the sides and the queue, they stay there until the tab closes, even when you switch to another tab and back. The local side opens in your home folder, or in the one set in Settings › SFTP › Local folder › Default folder:
+Each pane has two rows of toolbar, with the path label below them. When a pane is too narrow, buttons hide whole, from right to left, rather than wrapping (their commands are still in the context menus and shortcuts). A new SFTP tab splits evenly between the local and remote sides; wherever you drag the divider between the sides, it stays there until the tab closes, even when you switch to another tab and back. Once you drag the transfer queue’s height, every queue that appears after it opens at that height, also after a restart. The local side opens in your home folder, or in the one set in Settings › SFTP › Local folder › Default folder:
 
 - First row (navigation):
   - The folder list: lists every level from the root to the current folder, plus Home, Desktop, Documents and Downloads on the local side, and on Windows every drive (such as “C: Local disk” and “D: Local disk”); choose one to go there.
@@ -177,12 +177,12 @@ Images (PNG, JPG, GIF, WebP, SVG, BMP, ICO, TIFF) and Markdown can be previewed,
 
 ## Transfers
 
-Works like WinSCP’s queue panel: it appears below the two panes when there are transfers, its height can be dragged, and it collapses once all finished batches are cleared.
+Works like WinSCP’s queue panel: it appears below the two panes when there are transfers, and collapses once all finished batches are cleared. Its height can be dragged and is remembered (the right sidebar’s Files keeps its own); when the window grows or shrinks, the queue keeps its height and the panes change instead.
 
 - One row per batch: Direction (upload / download), Source (the item’s path for a single item, the folder they’re in for several), Destination, Transferred (in the same units as the “Size” column), Time (time left), Speed (over the last few seconds) and Progress.
 - Batches run top to bottom in the order they were added. A new one goes at the end, and the list scrolls down to show it.
 - The Transfers header and the SFTP tab, after its title, show where the transfers stand, so you can tell from another tab or a long queue without scrolling: Transferring (batches waiting their turn count too) or Stopped (stopped, or waiting for you to reconnect after the connection dropped). Once everything has ended, they show how this run went: Transfer complete or Partially failed. A run is the batches added since the queue was last idle; failures from earlier runs no longer count. On the tab, the result goes once you’ve seen it: it ended while you were in that tab, or you came back to it. The header keeps it until you clear finished batches or start the next run. Hover over the icon on the tab to see what it means.
-- A batch in progress shows an overall progress bar, with a second line below for the file being transferred (when several are going at once, the one that has been going longest) and its own progress bar, like the two progress bars in WinSCP’s progress dialog.
+- A batch in progress shows an overall progress bar, with a line below for each file being transferred, each with its own progress bar and the one going longest at the top: as many lines as files go at once (“Maximum concurrent transfers”), each replaced by the next file when it’s done. A batch of one file is that file and gets no line of its own. These match the two progress bars in WinSCP’s progress dialog.
 - The Progress column shows: Waiting, Scanning, a percentage, Waiting for an answer, a note about reconnecting, Stopped, Done, N items failed, Removed.
 - Click the arrow at the start of a row to expand the batch’s results item by item (Done, Skipped, or Failed with the reason), newest first.
 - Toolbar: Resume (a stopped batch), Stop (a batch in progress), Remove from queue (the selected waiting or finished batches, or a stopped batch), Discard partial transfer, Clear finished.

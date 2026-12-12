@@ -382,12 +382,57 @@ pub struct TransferProgress {
     pub(crate) current_source: String,
     pub(crate) current_bytes: u64,
     pub(crate) current_total: u64,
+    /// Every file in flight, the one going longest first: as many as
+    /// 最大同时传输数量 lets move at once. Between files the last ones stay
+    /// up, as `current_source` does.
+    pub(crate) files: Vec<FileProgress>,
     /// Time spent transferring, not waiting on questions or reconnects.
     pub(crate) elapsed: Duration,
     /// The size of the files skipped or failed: never sent, but done with.
     pub(crate) settled_bytes: u64,
     /// What a reconnecting batch is waiting for, worded as its first link.
     pub(crate) note: Option<Reason>,
+}
+
+/// A file moving now: where from and where to, and how far it has got.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileProgress {
+    source: String,
+    target: String,
+    bytes: u64,
+    total: u64,
+}
+
+impl FileProgress {
+    pub fn new(
+        source: impl Into<String>,
+        target: impl Into<String>,
+        bytes: u64,
+        total: u64,
+    ) -> Self {
+        Self {
+            source: source.into(),
+            target: target.into(),
+            bytes,
+            total,
+        }
+    }
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+    pub fn total(&self) -> u64 {
+        self.total
+    }
+    /// How far it has got, from 0 to 1.
+    pub fn fraction(&self) -> f32 {
+        fraction(self.bytes, self.total)
+    }
 }
 
 /// How one item of a transfer ended, for 详情.
@@ -468,6 +513,35 @@ impl TransferProgress {
         self.current = target.into();
         self.current_bytes = bytes;
         self.current_total = total;
+        self.files = vec![FileProgress::new(
+            self.current_source.clone(),
+            self.current.clone(),
+            bytes,
+            total,
+        )];
+        self
+    }
+    /// How many items the batch has, for fakes and tests.
+    pub fn with_items(mut self, total: usize) -> Self {
+        self.total = total;
+        self
+    }
+    /// What a reconnecting batch waits for, for fakes and tests.
+    pub fn with_note(mut self, note: Reason) -> Self {
+        self.note = Some(note);
+        self
+    }
+    /// The files in flight, the first going longest, for fakes and tests;
+    /// the batch has at least as many items.
+    pub fn with_files(mut self, files: Vec<FileProgress>) -> Self {
+        self.total = self.total.max(files.len());
+        if let Some(first) = files.first() {
+            self.current_source = first.source.clone();
+            self.current = first.target.clone();
+            self.current_bytes = first.bytes;
+            self.current_total = first.total;
+        }
+        self.files = files;
         self
     }
     /// How the batch's items ended so far.
@@ -537,6 +611,11 @@ impl TransferProgress {
     /// How far the file in flight has got, from 0 to 1.
     pub fn current_fraction(&self) -> f32 {
         fraction(self.current_bytes, self.current_total)
+    }
+    /// Every file in flight, the one going longest first; the last ones
+    /// between files, none once the batch is done or broken off.
+    pub fn files(&self) -> &[FileProgress] {
+        &self.files
     }
     pub fn elapsed(&self) -> Duration {
         self.elapsed

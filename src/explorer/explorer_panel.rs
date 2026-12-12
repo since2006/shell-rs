@@ -1,7 +1,7 @@
 use super::{
     ExplorerId, ExternalEditor, FileLocation, FilePane, FilePaneEvent, LoadIntent, LocalFolders,
-    PaneSide, QueueId, QueueState, Removal, SftpPaneLayout, TransferIndicator, TransferJob,
-    TransferQueue,
+    PaneSide, QueueHeights, QueueId, QueueState, Removal, SftpPaneLayout, TransferIndicator,
+    TransferJob, TransferQueue,
     file_edit::{Opening, PendingFile},
     find_window::{FIND_REQUESTS, FindWindow},
     pane_operations::PendingOperation,
@@ -35,7 +35,7 @@ use gpui_kit::component::{
     dock::{BasePanel, Panel, PanelEvent, TabGroup},
     menu::PopupMenu,
     notification::Notification,
-    resizable::{ResizableState, h_resizable, resizable_panel, v_resizable},
+    resizable::{ResizablePanelEvent, ResizableState, h_resizable, resizable_panel, v_resizable},
     spinner::Spinner,
     tooltip::Tooltip,
     v_flex,
@@ -413,6 +413,7 @@ impl ExplorerPanel {
                 }
             }
         };
+        let queue_split = cx.new(|_| ResizableState::default());
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.subscribe_in(&local, window, pane_event(false)),
@@ -433,6 +434,26 @@ impl ExplorerPanel {
                     cx.notify();
                 })
             }),
+            // Dragged: the next queues open as tall.
+            cx.subscribe_in(
+                &queue_split,
+                window,
+                |this, split, _: &ResizablePanelEvent, window, cx| {
+                    let Some(height) = split.read(cx).sizes().last().copied() else {
+                        return;
+                    };
+                    this.dispatch.dispatch_explorer_action(
+                        &ExplorerAction::new(
+                            this.id,
+                            ExplorerCommand::RememberQueueHeight {
+                                height: f32::from(height).round() as u32,
+                            },
+                        ),
+                        window,
+                        cx,
+                    );
+                },
+            ),
             cx.on_app_quit(|this, _| {
                 this.send(SftpCommand::Shutdown);
                 async {}
@@ -483,7 +504,7 @@ impl ExplorerPanel {
             follow: false,
             follow_target: None,
             panes_split: cx.new(|_| ResizableState::default()),
-            queue_split: cx.new(|_| ResizableState::default()),
+            queue_split,
             pane_layout: SftpPaneLayout::current(cx),
             local_share: 0.5,
             sync_browsing,
@@ -1321,6 +1342,8 @@ impl ExplorerPanel {
             }
             // The workspace keeps the folder; here it outdoes the pane's.
             ExplorerCommand::RememberDownloadFolder { .. } => self.local_moved = false,
+            // The workspace keeps it; this queue is already that tall.
+            ExplorerCommand::RememberQueueHeight { .. } => {}
             ExplorerCommand::Enqueue(job) => self.enqueue(job.clone(), window, cx),
             ExplorerCommand::Delete { remote } => self.confirm_delete(*remote, window, cx),
             ExplorerCommand::DeletePaths { paths } => self.delete_paths(paths.clone(), window, cx),
@@ -1754,7 +1777,8 @@ impl Render for ExplorerPanel {
                 .into_any_element()
         };
         // The queue always has its place, shown only with something in it,
-        // so the panes keep their split when it comes and goes.
+        // so the panes keep their split when it comes and goes. It keeps its
+        // height as the window resizes; the panes take the rest.
         v_flex()
             .id(("explorer", sid.0))
             .test_support()
@@ -1768,8 +1792,12 @@ impl Render for ExplorerPanel {
                         .child(resizable_panel().child(panes))
                         .child(
                             resizable_panel()
-                                .size(px(180.))
-                                .size_range(px(96.)..px(480.))
+                                .size(px(QueueHeights::current(cx).height(self.sidebar)))
+                                .size_range(
+                                    px(*QueueHeights::RANGE.start())
+                                        ..px(*QueueHeights::RANGE.end()),
+                                )
+                                .fixed()
                                 .visible(!self.queue.is_empty())
                                 .child(self.render_queue(cx)),
                         ),

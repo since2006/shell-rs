@@ -206,6 +206,31 @@ impl QueueEntry {
             },
         }
     }
+
+    /// The status as the right sidebar's narrow queue shows it: a word
+    /// short enough to sit beside the batch's name, and what more there is
+    /// to say on a line of its own, such as why it reconnects or could not
+    /// start.
+    pub fn status_parts(&self) -> (String, Option<String>) {
+        let progress = self.progress.as_ref();
+        match (self.state(), &self.removed) {
+            (QueueState::Active, _)
+                if progress.map(TransferProgress::phase) == Some(TransferPhase::Reconnecting) =>
+            {
+                (
+                    t!("explorer.queue.status.reconnecting").into(),
+                    progress
+                        .and_then(TransferProgress::note)
+                        .map(crate::sftp::describe_reason_link),
+                )
+            }
+            (QueueState::Removed, Some(Removal::NotStarted(reason))) => (
+                t!("explorer.queue.status.not_started_short").into(),
+                Some(reason.clone()),
+            ),
+            _ => (self.status(), None),
+        }
+    }
 }
 
 /// `0.294` as `29%`.

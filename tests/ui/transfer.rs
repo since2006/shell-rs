@@ -209,7 +209,7 @@ async fn the_queue_scrolls_to_a_batch_as_it_is_added(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
     use shellrs::app::{ExplorerAction, ExplorerCommand};
-    use shellrs::sftp::{TransferPhase, TransferProgress};
+    use shellrs::sftp::{FileProgress, TransferPhase, TransferProgress};
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
     open_test_explorer(cx, handle).await;
@@ -284,10 +284,12 @@ async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
         [std::path::PathBuf::from("/local/tester/文件 乙.txt")]
     );
 
-    // Its file in flight gets a row and a bar of its own.
+    let file_row = |source: &str| ElementId::Name(format!("queue-file:{source}").into());
+    let file_status = |source: &str| ElementId::Name(format!("queue-file-status:{source}").into());
+    // A batch of one file is that file: no second row saying the same.
     send(SftpEvent::Progress(
         TransferProgress::new(TransferPhase::Transferring)
-            .with_bytes(512, 1024)
+            .with_bytes(256, 1024)
             .with_current(
                 "/local/tester/文件 乙.txt",
                 "/home/tester/文件 乙.txt",
@@ -295,15 +297,44 @@ async fn sftp_transfers_wait_their_turn_in_the_queue(cx: &mut TestAppContext) {
                 1024,
             ),
     ));
+    wait_for_head_status(cx, handle, "25%").await;
+    assert_eq!(label(cx, file_row("/local/tester/文件 乙.txt")), None);
+
+    // Each file in flight gets a row and a bar of its own, the one going
+    // longest first.
+    send(SftpEvent::Progress(
+        TransferProgress::new(TransferPhase::Transferring)
+            .with_bytes(512, 1024)
+            .with_files(vec![
+                FileProgress::new(
+                    "/local/tester/文件 乙.txt",
+                    "/home/tester/文件 乙.txt",
+                    256,
+                    1024,
+                ),
+                FileProgress::new("/local/tester/丙.txt", "/home/tester/丙.txt", 768, 1024),
+            ]),
+    ));
     wait_for_head_status(cx, handle, "50%").await;
     assert_eq!(
-        label(cx, ("queue-file", 2u64).into()).as_deref(),
+        label(cx, file_row("/local/tester/文件 乙.txt")).as_deref(),
         Some("/local/tester/文件 乙.txt")
     );
     assert_eq!(
-        label(cx, ("queue-file-status", 2u64).into()).as_deref(),
+        label(cx, file_status("/local/tester/文件 乙.txt")).as_deref(),
         Some("25%")
     );
+    assert_eq!(
+        label(cx, file_status("/local/tester/丙.txt")).as_deref(),
+        Some("75%")
+    );
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let first = window.find(file_row("/local/tester/文件 乙.txt")).bounds();
+        let second = window.find(file_row("/local/tester/丙.txt")).bounds();
+        assert!(first.bottom() <= second.top(), "{first:?} {second:?}");
+    })
+    .unwrap();
 
     // Cleared once done, and the queue goes away with its last row.
     let clear = |cx: &mut TestAppContext| {
@@ -911,4 +942,92 @@ async fn sftp_shows_transfer_status_indicators_on_tab_and_queue_header(cx: &mut 
     .unwrap();
     cx.run_until_parked();
     assert_eq!(indicators(cx), (None, None));
+}
+
+/// The queue opens as tall as it was last dragged: in this tab at once, in
+/// the next tab, and for the next launch; 文件 in the sidebar keeps its own.
+#[gpui_kit::test]
+async fn the_transfer_queue_opens_as_tall_as_it_was_dragged(cx: &mut TestAppContext) {
+    use shellrs::app::{ExplorerAction, ExplorerCommand};
+    use shellrs::explorer::QueueHeights;
+    let provider = Arc::new(FakeSftpProvider::default());
+    let (handle, workspace) = open_workspace_with_sftp(cx, provider.clone());
+    open_test_explorer(cx, handle).await;
+    let enqueue = |cx: &mut TestAppContext, explorer: u64| {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.dispatch_action(
+                Box::new(ExplorerAction::new(
+                    ExplorerId(explorer),
+                    ExplorerCommand::UploadPaths {
+                        paths: vec!["/local/tester/文件 甲.txt".into()],
+                        target: "/home/tester".into(),
+                    },
+                )),
+                cx,
+            );
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.click("upload-confirm", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let queue = |cx: &mut TestAppContext, explorer: u64| {
+        in_frame(cx, handle, |window, _| {
+            window.find(("transfer-queue", explorer)).bounds()
+        })
+    };
+
+    enqueue(cx, SFTP_TAB);
+    let opened = queue(cx, SFTP_TAB);
+    assert!(
+        (opened.size.height - px(QueueHeights::DEFAULT)).abs() < px(1.),
+        "{opened:?}"
+    );
+    // Its top edge, the split's handle, dragged 100 up.
+    in_frame(cx, handle, |window, cx| {
+        let from = point(opened.center().x, opened.top() + px(1.));
+        window.drag(from, point(from.x, from.y - px(100.)), cx);
+    });
+    cx.run_until_parked();
+    let dragged = queue(cx, SFTP_TAB);
+    assert!(
+        (dragged.size.height - px(QueueHeights::DEFAULT + 100.)).abs() < px(3.),
+        "{opened:?} → {dragged:?}"
+    );
+    let saved = cx.update(|cx| {
+        workspace
+            .read(cx)
+            .settings()
+            .read(cx)
+            .settings()
+            .queue_heights
+    });
+    assert_eq!(saved.sidebar, None);
+    assert_eq!(saved.tab, Some(f32::from(dragged.size.height).round()));
+
+    // The next tab's queue opens as tall.
+    const SECOND: u64 = SFTP_TAB + 1;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.dispatch_action(Box::new(OpenExplorer(HostId(DB_01))), cx);
+    })
+    .unwrap();
+    let ws = workspace.clone();
+    cx.wait_for(handle.into(), Duration::from_secs(2), move |window, cx| {
+        window.render_frame(cx);
+        ws.read(cx)
+            .explorer(ExplorerId(SECOND))
+            .is_some_and(|panel| panel.read(cx).connection_state() == ConnectionState::Connected)
+    })
+    .await;
+    enqueue(cx, SECOND);
+    let second = queue(cx, SECOND);
+    assert!(
+        (second.size.height - dragged.size.height).abs() < px(1.),
+        "{dragged:?} → {second:?}"
+    );
 }

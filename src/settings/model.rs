@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use crate::app::{ShortcutOverrides, ToolKind};
 use crate::explorer::{
-    ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, SftpPaneLayout, ShowHiddenFiles,
+    ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, QueueHeights, SftpPaneLayout,
+    ShowHiddenFiles,
 };
 use crate::i18n::t;
 use crate::network::{NetworkSettings, ProxyMode};
@@ -84,6 +85,9 @@ pub struct AppSettings {
     /// SFTP → 本地目录, and the folder last chosen for a download, which
     /// the download question keeps.
     pub local_folders: LocalFolders,
+    /// How tall the user last dragged the transfer queue, in the tabs and
+    /// in the sidebar's 文件.
+    pub queue_heights: QueueHeights,
     /// 终端 → 通知.
     pub notifications: NotificationSettings,
     /// 关键字高亮.
@@ -919,6 +923,7 @@ impl AppSettings {
             .filter(|shell| !shell.is_empty());
         self.external_editor = self.external_editor.normalized();
         self.local_folders = self.local_folders.normalized();
+        self.queue_heights = self.queue_heights.normalized();
         self
     }
 }

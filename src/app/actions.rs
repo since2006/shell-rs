@@ -1030,6 +1030,11 @@ pub enum ExplorerCommand {
     RememberDownloadFolder {
         path: String,
     },
+    /// The user dragged the transfer queue to `height` pixels: the next
+    /// queues open at it, in tabs or in the sidebar as this one is.
+    RememberQueueHeight {
+        height: u32,
+    },
     /// Put a confirmed upload or download on the transfer queue.
     Enqueue(crate::explorer::TransferJob),
     /// Ask to delete the pane's selection.

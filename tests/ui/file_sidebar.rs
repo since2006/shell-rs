@@ -457,6 +457,190 @@ async fn idle_files_disconnect_when_the_shell_exits(cx: &mut TestAppContext) {
     assert!(!shows_after_shell(cx, &fixture));
 }
 
+/// What 文件's queue shows of the running batch, as the engine says it.
+fn send_progress(fixture: &Fixture, progress: shellrs::sftp::TransferProgress) {
+    fixture.sftp.events.lock().unwrap()[0]
+        .send_blocking(SftpEvent::Progress(progress))
+        .unwrap();
+}
+
+async fn wait_for_label(
+    cx: &mut TestAppContext,
+    fixture: &Fixture,
+    id: impl Into<ElementId>,
+    wanted: &'static str,
+) {
+    let id = id.into();
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        move |window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find(id.clone())
+                .is_some_and(|element| element.label() == Some(wanted))
+        },
+    )
+    .await;
+}
+
+fn file_status(source: &str) -> ElementId {
+    ElementId::Name(format!("queue-file-status:{source}").into())
+}
+
+/// Several files move at once, up to 最大同时传输数量: the narrow queue
+/// gives each a line with a bar of its own beneath the batch, the one going
+/// longest first, and says how much of the batch has gone, all within the
+/// sidebar (issue #209 asked for a bar for each file).
+#[gpui_kit::test]
+async fn files_show_a_bar_for_each_file_in_flight(cx: &mut TestAppContext) {
+    use shellrs::sftp::{FileProgress, TransferPhase, TransferProgress};
+    let fixture = open(cx, FakeSftpProvider::default());
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    upload(cx, &fixture).await;
+    let file = |name: &str, bytes| {
+        FileProgress::new(
+            format!("/local/tester/{name}"),
+            format!("/home/tester/{name}"),
+            bytes,
+            400,
+        )
+    };
+    send_progress(
+        &fixture,
+        TransferProgress::new(TransferPhase::Transferring)
+            .with_bytes(300, 1200)
+            .with_files(vec![
+                file("a.iso", 100),
+                file("b.iso", 200),
+                file("c.iso", 0),
+            ]),
+    );
+    wait_for_label(cx, &fixture, "transfer-status", "25%").await;
+    in_frame(cx, fixture.handle, |window, _| {
+        let edge = window
+            .find(("tool-sidebar", INITIAL_WEB_TERMINAL))
+            .bounds()
+            .right();
+        let mut above = None;
+        for (name, done) in [("a.iso", "25%"), ("b.iso", "50%"), ("c.iso", "0%")] {
+            let source = format!("/local/tester/{name}");
+            let status = window.find(file_status(&source));
+            assert_eq!(status.label(), Some(done), "{name}");
+            assert!(status.bounds().right() <= edge, "{name}");
+            let row = window
+                .find(ElementId::Name(format!("queue-file:{source}").into()))
+                .bounds();
+            assert!(above.is_none_or(
+                |above: gpui_kit::Bounds<gpui_kit::Pixels>| above.bottom() <= row.top()
+            ));
+            above = Some(row);
+        }
+        assert_eq!(
+            window.find(("queue-stats", 1u64)).label(),
+            Some("300 B / 1.2 KB")
+        );
+    });
+
+    // One left in flight: the others' lines go.
+    send_progress(
+        &fixture,
+        TransferProgress::new(TransferPhase::Transferring)
+            .with_bytes(1000, 1200)
+            .with_items(3)
+            .with_files(vec![file("c.iso", 200)]),
+    );
+    wait_for_label(cx, &fixture, file_status("/local/tester/c.iso"), "50%").await;
+    in_frame(cx, fixture.handle, |window, _| {
+        assert!(
+            window
+                .try_find(file_status("/local/tester/a.iso"))
+                .is_none()
+        );
+    });
+
+    // Done: no file lines, no bar.
+    finish_batch(&fixture);
+    wait_for_label(cx, &fixture, ("queue-entry", 1u64), "已完成").await;
+    in_frame(cx, fixture.handle, |window, _| {
+        assert!(
+            window
+                .try_find(file_status("/local/tester/c.iso"))
+                .is_none()
+        );
+        assert!(window.try_find(("queue-bar", 1u64)).is_none());
+        assert!(window.try_find(("queue-stats", 1u64)).is_none());
+    });
+}
+
+/// A batch of one file is that file: no line of its own beneath it.
+#[gpui_kit::test]
+async fn files_show_no_file_line_for_a_batch_of_one(cx: &mut TestAppContext) {
+    use shellrs::sftp::{TransferPhase, TransferProgress};
+    let fixture = open(cx, FakeSftpProvider::default());
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    upload(cx, &fixture).await;
+    send_progress(
+        &fixture,
+        TransferProgress::new(TransferPhase::Transferring)
+            .with_bytes(100, 400)
+            .with_current("/local/tester/big.iso", "/home/tester/big.iso", 100, 400),
+    );
+    wait_for_label(cx, &fixture, "transfer-status", "25%").await;
+    in_frame(cx, fixture.handle, |window, _| {
+        assert!(window.try_find(("queue-bar", 1u64)).is_some());
+        assert!(
+            window
+                .try_find(file_status("/local/tester/big.iso"))
+                .is_none()
+        );
+    });
+}
+
+/// Beside the batch's name the status is a word; why it reconnects goes on
+/// a line of its own rather than off the sidebar's edge.
+#[gpui_kit::test]
+async fn files_say_why_a_batch_reconnects_beneath_it(cx: &mut TestAppContext) {
+    use shellrs::sftp::{TransferPhase, TransferProgress};
+    let fixture = open(cx, FakeSftpProvider::default());
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    upload(cx, &fixture).await;
+    send_progress(
+        &fixture,
+        TransferProgress::new(TransferPhase::Reconnecting)
+            .with_note(anyhow::anyhow!("connection reset").into()),
+    );
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            window.try_find(("queue-note", 1u64)).is_some()
+        },
+    )
+    .await;
+    in_frame(cx, fixture.handle, |window, _| {
+        let edge = window
+            .find(("tool-sidebar", INITIAL_WEB_TERMINAL))
+            .bounds()
+            .right();
+        let note = window.find(("queue-note", 1u64));
+        assert!(
+            note.label()
+                .is_some_and(|note| note.contains("connection reset"))
+        );
+        assert!(note.bounds().right() <= edge);
+        let status = window.find("transfer-status");
+        // The whole status for assistive technology, a word on the screen.
+        assert!(
+            status
+                .label()
+                .is_some_and(|status| status.contains("connection reset"))
+        );
+        assert!(status.bounds().right() <= edge);
+    });
+}
+
 #[gpui_kit::test]
 async fn closing_a_terminal_whose_files_download_asks_first(cx: &mut TestAppContext) {
     let fixture = open(cx, FakeSftpProvider::default());

@@ -599,6 +599,14 @@ explorer.queue.status.removed:
   zh-CN: 已移出
   en: Removed
   ja: キューから削除済み
+explorer.queue.status.not_started_short:
+  zh-CN: 无法开始
+  en: Couldn’t start
+  ja: 開始できませんでした
+explorer.queue.remaining:
+  zh-CN: 剩余 %{time}
+  en: "%{time} left"
+  ja: 残り %{time}
 explorer.transfer_indicator.transferring:
   zh-CN: 正在传输
   en: Transferring

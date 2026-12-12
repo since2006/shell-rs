@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use super::{
-    EngineEvent, TransferDetail, TransferDirection, TransferOutcome, TransferPhase,
+    EngineEvent, FileProgress, TransferDetail, TransferDirection, TransferOutcome, TransferPhase,
     TransferProgress, control::TransferControl, speed::TransferClock,
 };
 
@@ -79,6 +79,7 @@ impl TransferMeter {
             self.progress.current_source.clear();
             self.progress.current_bytes = 0;
             self.progress.current_total = 0;
+            self.progress.files.clear();
         }
         self.progress.phase = phase;
         self.progress.elapsed = self.clock.elapsed(now);
@@ -171,11 +172,14 @@ impl TransferMeter {
     /// the next run starts them over.
     pub fn abandon(&mut self) {
         self.in_flight.clear();
+        // They start over from nothing: no bars left showing where they were.
+        self.progress.files.clear();
         self.show_current();
     }
 
-    /// Say where the batch is: what is done, and the item in flight longest.
-    /// Between items the last one stays up rather than flicker.
+    /// Say where the batch is: what is done, the items in flight, and the
+    /// one in flight longest. Between items the last ones stay up rather
+    /// than flicker.
     fn show_current(&mut self) {
         self.progress.completed_bytes = self
             .in_flight
@@ -188,6 +192,74 @@ impl TransferMeter {
             self.progress.current_source.clone_from(&entry.source);
             self.progress.current_bytes = entry.bytes;
             self.progress.current_total = entry.total;
+            self.progress.files = self
+                .in_flight
+                .iter()
+                .map(|entry| {
+                    FileProgress::new(
+                        entry.source.clone(),
+                        entry.target.clone(),
+                        entry.bytes,
+                        entry.total,
+                    )
+                })
+                .collect();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TransferMeter, TransferPhase};
+    use crate::sftp::{EventSink, TransferDetail, TransferDirection, control::TransferControl};
+
+    fn control() -> TransferControl {
+        let (_cancel, cancel) = tokio::sync::watch::channel(false);
+        let (_answers, answers) = async_channel::unbounded();
+        TransferControl {
+            events: EventSink::new(|_| true),
+            cancel,
+            answers,
+        }
+    }
+
+    fn shown(meter: &TransferMeter) -> Vec<(String, u64)> {
+        meter
+            .progress
+            .files()
+            .iter()
+            .map(|file| (file.source().to_string(), file.bytes()))
+            .collect()
+    }
+
+    /// Each file moving at once has its own progress, the one going
+    /// longest first, as the queue shows a bar for each.
+    #[test]
+    fn every_file_in_flight_is_shown_until_the_batch_ends() {
+        let control = control();
+        let mut meter = TransferMeter::new(TransferDirection::Upload, 3, 300);
+        meter.phase(TransferPhase::Transferring, &control);
+        let a = meter.begin("/a".into(), "/srv/a".into(), 100, &control);
+        let b = meter.begin("/b".into(), "/srv/b".into(), 100, &control);
+        meter.advance(b, 40, 40, &control);
+        meter.advance(a, 10, 10, &control);
+        assert_eq!(shown(&meter), [("/a".into(), 10), ("/b".into(), 40)]);
+        assert_eq!(meter.progress.current_source(), "/a");
+
+        meter.settle(a, TransferDetail::done("/srv/a"), 100, &control);
+        assert_eq!(shown(&meter), [("/b".into(), 40)]);
+        // Between files the last one stays up.
+        meter.settle(b, TransferDetail::done("/srv/b"), 100, &control);
+        assert_eq!(shown(&meter), [("/b".into(), 40)]);
+
+        let c = meter.begin("/c".into(), "/srv/c".into(), 100, &control);
+        meter.advance(c, 5, 5, &control);
+        // Broken off, they start over: no bars left where they were.
+        meter.abandon();
+        assert!(meter.progress.files().is_empty());
+        let c = meter.begin("/c".into(), "/srv/c".into(), 100, &control);
+        meter.settle(c, TransferDetail::done("/srv/c"), 100, &control);
+        meter.phase(TransferPhase::Completed, &control);
+        assert!(meter.progress.files().is_empty());
     }
 }

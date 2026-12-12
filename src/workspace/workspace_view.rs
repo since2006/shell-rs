@@ -2204,6 +2204,19 @@ impl Workspace {
                     )
                 })
             }
+            // Saved like any setting, for the next queue and the next launch.
+            ExplorerCommand::RememberQueueHeight { height } => {
+                let sidebar = panel.read(cx).is_sidebar();
+                let height = *height as f32;
+                self.settings.update(cx, |settings, cx| {
+                    settings.update(
+                        |settings| {
+                            settings.queue_heights = settings.queue_heights.with(sidebar, height)
+                        },
+                        cx,
+                    )
+                })
+            }
             // The sidebar's 文件 has no 查找文件 to count.
             ExplorerCommand::FindFiles
                 if panel.read(cx).connection_state() == ConnectionState::Connected
