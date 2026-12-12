@@ -303,6 +303,7 @@ impl TerminalEngine {
                 self.lifecycle = TerminalLifecycle::Exited { code, signal };
                 self.latency = None;
                 self.directory = None;
+                return Some(TerminalEvent::Exited);
             }
             TerminalUiEventKind::Failed(error) => {
                 self.append_reconnect_hint();
@@ -1047,6 +1048,10 @@ pub enum TerminalEvent {
     /// The shell is there: connected, for a remote terminal, again after
     /// each reconnection.
     Started,
+    /// The shell ended on its own: it exited, or the server ended it. A
+    /// remote terminal's connection may outlive it for a while, as long as
+    /// the right sidebar's 文件 has a channel open on it.
+    Exited,
     PromptRequested(ConnectionPrompt),
     HostOsDetected(HostOs),
     /// The connection failed on a server of old algorithms only, which

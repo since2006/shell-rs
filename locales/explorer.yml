@@ -489,6 +489,10 @@ explorer.queue.clear_finished:
   zh-CN: 清除已完成
   en: Clear finished
   ja: 完了した項目をクリア
+explorer.queue.after_shell:
+  zh-CN: 终端已退出，传输完成后断开连接。
+  en: The terminal exited. Disconnects when the transfers finish.
+  ja: ターミナルが終了しました。転送が終わると切断します。
 explorer.queue.column.operation:
   zh-CN: 操作
   en: Direction

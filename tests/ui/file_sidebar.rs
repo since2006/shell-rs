@@ -279,6 +279,184 @@ async fn files_go_down_and_come_back_with_their_terminal(cx: &mut TestAppContext
     assert_eq!(*fixture.sftp.on_terminal.lock().unwrap(), 1);
 }
 
+/// A terminal whose shell ends when `exit` is typed, as one the server
+/// logs out for want of input (`TMOUT`) does, with 文件 beside it.
+async fn open_exiting(cx: &mut TestAppContext) -> Fixture {
+    let fixture = open_with(
+        cx,
+        FakeSftpProvider::default(),
+        FakeTerminalFactory {
+            behavior: FakeBehavior::Exits,
+            ..FakeTerminalFactory::default()
+        },
+    );
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    fixture
+}
+
+/// Upload a file from 文件, which the fake engine starts and leaves
+/// running.
+async fn upload(cx: &mut TestAppContext, fixture: &Fixture) {
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.dispatch_action(
+            Box::new(ExplorerAction::new(
+                ExplorerId(FILES),
+                ExplorerCommand::UploadPaths {
+                    paths: vec!["/local/tester/big.iso".into()],
+                    target: "/home/tester".into(),
+                },
+            )),
+            cx,
+        )
+    });
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.click("upload-confirm", cx)
+    });
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            window.try_find("transfer-status").is_some()
+        },
+    )
+    .await;
+}
+
+/// The shell ends; until the terminal knows.
+async fn exit_shell(cx: &mut TestAppContext, fixture: &Fixture) {
+    cx.update(|cx| {
+        let panel = fixture
+            .workspace
+            .read(cx)
+            .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+            .unwrap()
+            .clone();
+        let view = panel.read(cx).terminal().clone();
+        view.update(cx, |view, cx| view.enter_command("exit", true, false, cx))
+            .unwrap();
+    });
+    let workspace = fixture.workspace.clone();
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        move |window, cx| {
+            window.render_frame(cx);
+            matches!(
+                workspace
+                    .read(cx)
+                    .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+                    .unwrap()
+                    .read(cx)
+                    .lifecycle(cx),
+                TerminalLifecycle::Exited { .. }
+            )
+        },
+    )
+    .await;
+    settle(cx);
+}
+
+/// The fake engine ends the running batch, as the real one says.
+fn finish_batch(fixture: &Fixture) {
+    use shellrs::sftp::{TransferPhase, TransferProgress};
+    let events = fixture.sftp.events.lock().unwrap()[0].clone();
+    events
+        .send_blocking(SftpEvent::Progress(TransferProgress::new(
+            TransferPhase::Completed,
+        )))
+        .unwrap();
+    events.send_blocking(SftpEvent::Idle).unwrap();
+}
+
+fn shows_after_shell(cx: &mut TestAppContext, fixture: &Fixture) -> bool {
+    in_frame(cx, fixture.handle, |window, _| {
+        window.try_find(("queue-after-shell", FILES)).is_some()
+    })
+}
+
+/// The server ending the shell (`TMOUT`) leaves 文件's transfer to run to
+/// its end on the connection, which goes after it (issue #209).
+#[gpui_kit::test]
+async fn files_finish_their_transfers_when_the_shell_exits(cx: &mut TestAppContext) {
+    let fixture = open_exiting(cx).await;
+    upload(cx, &fixture).await;
+    exit_shell(cx, &fixture).await;
+
+    // Still connected, the batch running, and the queue says why.
+    assert_eq!(state(&fixture, cx), Some(ConnectionState::Connected));
+    assert!(shows_after_shell(cx, &fixture));
+    cx.update(|cx| {
+        let panel = sidebar(&fixture, INITIAL_WEB_TERMINAL, cx).unwrap();
+        assert!(panel.read(cx).is_transferring());
+    });
+
+    finish_batch(&fixture);
+    wait_for_state(cx, &fixture, ConnectionState::Disconnected).await;
+    assert!(!shows_after_shell(cx, &fixture));
+    // Nothing opened on a connection the terminal no longer has.
+    assert_eq!(fixture.terminals.sftp_opens(), [1]);
+    assert_eq!(*fixture.sftp.reconnects.lock().unwrap(), 0);
+}
+
+/// Connecting the terminal again meanwhile does not cut the transfer off:
+/// 文件 goes over to the new connection once it is done.
+#[gpui_kit::test]
+async fn files_move_to_the_terminals_new_connection_after_their_transfers(cx: &mut TestAppContext) {
+    let fixture = open_exiting(cx).await;
+    upload(cx, &fixture).await;
+    exit_shell(cx, &fixture).await;
+
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.dispatch_action(
+            Box::new(ReconnectTerminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))),
+            cx,
+        )
+    });
+    let workspace = fixture.workspace.clone();
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        move |window, cx| {
+            window.render_frame(cx);
+            workspace
+                .read(cx)
+                .remote_terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))
+                .unwrap()
+                .read(cx)
+                .lifecycle(cx)
+                == TerminalLifecycle::Running
+        },
+    )
+    .await;
+    settle(cx);
+    // The batch runs on where it was; the queue no longer says it ends.
+    assert_eq!(state(&fixture, cx), Some(ConnectionState::Connected));
+    assert!(!shows_after_shell(cx, &fixture));
+    assert_eq!(fixture.terminals.sftp_opens(), [1]);
+    assert_eq!(*fixture.sftp.reconnects.lock().unwrap(), 0);
+
+    finish_batch(&fixture);
+    // Runs count across terminals: staging-api's was the second.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while fixture.terminals.sftp_opens() != [1, 3] && std::time::Instant::now() < deadline {
+        settle(cx);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(fixture.terminals.sftp_opens(), [1, 3]);
+    wait_for_state(cx, &fixture, ConnectionState::Connected).await;
+    assert_eq!(*fixture.sftp.reconnects.lock().unwrap(), 1);
+}
+
+/// With nothing to transfer, 文件 lets the connection go with the shell.
+#[gpui_kit::test]
+async fn idle_files_disconnect_when_the_shell_exits(cx: &mut TestAppContext) {
+    let fixture = open_exiting(cx).await;
+    exit_shell(cx, &fixture).await;
+    wait_for_state(cx, &fixture, ConnectionState::Disconnected).await;
+    assert!(!shows_after_shell(cx, &fixture));
+}
+
 #[gpui_kit::test]
 async fn closing_a_terminal_whose_files_download_asks_first(cx: &mut TestAppContext) {
     let fixture = open(cx, FakeSftpProvider::default());

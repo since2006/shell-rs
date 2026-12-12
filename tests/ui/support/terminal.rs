@@ -32,6 +32,9 @@ pub enum FakeBehavior {
     /// Runs `rz` when a line of it is typed: says the header `rz` starts
     /// ZMODEM with, and nothing after.
     Rz,
+    /// Ends as a shell does when a line of `exit` is typed, or when the
+    /// server logs it out (`TMOUT`): exited with 0, its run over.
+    Exits,
 }
 
 /// What lrzsz's `rz` prints first: its greeting, then ZRINIT.
@@ -284,18 +287,28 @@ impl TerminalTransport for FakeTerminalTransport {
                         .unwrap_or_else(|error| error.into_inner())
                         .push(bytes.clone());
                     let mut answer = shell_answer(self.behavior, &bytes);
-                    if matches!(self.behavior, FakeBehavior::Rz) {
+                    let mut exits = false;
+                    if matches!(self.behavior, FakeBehavior::Rz | FakeBehavior::Exits) {
                         line.extend_from_slice(&bytes);
                         if line.ends_with(b"\r") {
-                            if line == b"rz\r" {
+                            if line == b"rz\r" && matches!(self.behavior, FakeBehavior::Rz) {
                                 answer = Some(RZ_STARTS.to_vec());
                             }
+                            exits = line.ends_with(b"exit\r")
+                                && matches!(self.behavior, FakeBehavior::Exits);
                             line.clear();
                         }
                     }
                     events.send_blocking(TerminalTransportEvent::Output(bytes))?;
                     if let Some(answer) = answer {
                         events.send_blocking(TerminalTransportEvent::Output(answer))?;
+                    }
+                    if exits {
+                        events.send_blocking(TerminalTransportEvent::Exited {
+                            code: 0,
+                            signal: None,
+                        })?;
+                        return Ok(());
                     }
                 }
                 // A transfer's bytes are not echoed: the other end takes them.

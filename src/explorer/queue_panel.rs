@@ -150,6 +150,20 @@ impl ExplorerPanel {
                         ExplorerCommand::ClearFinishedTransfers,
                     )),
             )
+            // Why the transfers go on with the terminal ended, and that
+            // they are the last on this connection.
+            .when(self.disconnects_after_queue(), |queue| {
+                queue.child(
+                    div()
+                        .id(("queue-after-shell", sid.0))
+                        .test_support()
+                        .px_2()
+                        .pb_1()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(t!("explorer.queue.after_shell")),
+                )
+            })
             // The sidebar's batches stack their parts on lines of their own,
             // with no columns to title.
             .when(!self.is_sidebar(), |queue| {

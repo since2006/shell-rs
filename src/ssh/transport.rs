@@ -26,9 +26,11 @@ use std::{
     future::Future,
     pin::Pin,
     sync::{Arc, mpsc},
+    task::{Context, Poll},
     time::Duration,
 };
-use tokio::sync::mpsc as tokio_mpsc;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::{mpsc as tokio_mpsc, watch};
 use tokio::time::MissedTickBehavior;
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 /// What the server is told when ShellRS ends a terminal's connection; it
@@ -174,6 +176,10 @@ impl SshTerminalTransport {
         type Side<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
         let mut side_queue: VecDeque<Side<'_>> = VecDeque::new();
         let mut side: Option<Side<'_>> = None;
+        // Each SFTP channel opened here holds one of these for as long as
+        // its stream is there: what keeps the connection after the shell
+        // (see `outlive_shell`).
+        let (leases, _) = watch::channel(());
 
         // The exit status may come after the EOF, so the channel is read
         // until it closes, as a command beside the shell is.
@@ -210,7 +216,12 @@ impl SshTerminalTransport {
                         let _ = request.reply.send(Err(describe_channel_error(&ChannelError::ShellOnlySftp)));
                     }
                     Some(TerminalTransportCommand::OpenSftp(request)) => {
-                        side_queue.push_back(Box::pin(answer_sftp(&handle, fingerprint.clone(), request)));
+                        side_queue.push_back(Box::pin(answer_sftp(
+                            &handle,
+                            fingerprint.clone(),
+                            leases.subscribe(),
+                            request,
+                        )));
                     }
                     Some(TerminalTransportCommand::OpenExec(request)) if shell_only => {
                         let _ = request.reply.send(Err(describe_channel_error(&ChannelError::ShellOnly)));
@@ -308,6 +319,7 @@ impl SshTerminalTransport {
                         signal: exit_signal,
                     })
                     .await;
+                outlive_shell(&leases, &mut io_rx).await;
                 hang_up(handle, GOODBYE).await;
             }
             Ending::Lost => {
@@ -362,18 +374,91 @@ async fn answer_exec(handle: &SshHandle, request: ExecRequest) {
 }
 
 /// Open an SFTP channel beside the shell and answer its request with the
-/// channel's stream. The stream goes on to the SFTP worker's own runtime;
-/// the connection's session task stays here, on the terminal's.
-async fn answer_sftp(handle: &SshHandle, fingerprint: String, request: SftpChannelRequest) {
+/// channel's stream, which holds `lease` for as long as it is there. The
+/// stream goes on to the SFTP worker's own runtime; the connection's
+/// session task stays here, on the terminal's.
+async fn answer_sftp(
+    handle: &SshHandle,
+    fingerprint: String,
+    lease: watch::Receiver<()>,
+    request: SftpChannelRequest,
+) {
     let result = open_sftp_channel(handle, EXEC_TIMEOUT)
         .await
         .map(|stream| SftpChannel {
-            stream,
+            stream: Box::new(Leased {
+                stream,
+                _lease: lease,
+            }),
             fingerprint,
         })
         .map_err(|error| describe_error(&error));
     // The asker may have stopped waiting.
     let _ = request.reply.send(result);
+}
+
+/// Once the server has ended the shell, keep the connection for the SFTP
+/// channels still open on it, until the last one goes: the shell's end is
+/// not theirs, as ssh waits for its forwarded connections once the shell
+/// exits. A shell that logs itself out after a while without input
+/// (`TMOUT`) would otherwise cut off 文件's transfer (issue #209); 文件
+/// lets its channel go once its queue is done.
+///
+/// Nothing new opens on the connection meanwhile: asked for a channel, the
+/// asker hears there is no connection. Nor does the terminal stop it: a
+/// reconnect starts a new connection beside this one, and a closed tab
+/// closes its 文件, which closes the channel.
+async fn outlive_shell(
+    leases: &watch::Sender<()>,
+    commands: &mut tokio_mpsc::UnboundedReceiver<TerminalTransportCommand>,
+) {
+    let closed = leases.closed();
+    tokio::pin!(closed);
+    loop {
+        tokio::select! {
+            () = &mut closed => return,
+            // Requests are dropped, which closes their answers.
+            command = commands.recv() => {
+                if command.is_none() {
+                    break;
+                }
+            }
+        }
+    }
+    closed.await;
+}
+
+/// An SFTP channel's stream, holding its lease on the connection (see
+/// [`outlive_shell`]) until the SFTP session lets the stream go.
+struct Leased {
+    stream: Box<dyn super::ChannelStream>,
+    _lease: watch::Receiver<()>,
+}
+
+impl AsyncRead for Leased {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Leased {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.get_mut().stream).poll_write(cx, buf)
+    }
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_flush(cx)
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_shutdown(cx)
+    }
 }
 
 /// Start a command beside the shell and answer its request with the
@@ -762,6 +847,22 @@ mod tests {
             }
             session.eof(channel)?;
             session.close(channel)?;
+            Ok(())
+        }
+
+        /// Starts SFTP, as far as opening a channel for 文件 goes: what is
+        /// sent on it comes back, as on the shell's.
+        async fn subsystem_request(
+            &mut self,
+            channel: russh::ChannelId,
+            name: &str,
+            session: &mut server::Session,
+        ) -> Result<(), Self::Error> {
+            if name == "sftp" {
+                session.channel_success(channel)?;
+            } else {
+                session.channel_failure(channel)?;
+            }
             Ok(())
         }
 
@@ -1427,6 +1528,114 @@ mod tests {
             "{end:?}"
         );
         // And the connection then says goodbye.
+        assert_eq!(server.endings(1), [Ok(())]);
+    }
+
+    /// The server ending the shell (an idle `TMOUT`, `exit`) leaves the
+    /// connection to the SFTP channel 文件 has on it, until that goes
+    /// (issue #209).
+    #[test]
+    fn an_sftp_channel_keeps_the_connection_after_the_shell_exits() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let Some(server) = start_server(TestAuth::Password) else {
+            return;
+        };
+        let terminal = open_terminal(&server);
+        let open_sftp = || {
+            let (reply, answer) = tokio::sync::oneshot::channel();
+            terminal
+                .commands
+                .send(TerminalTransportCommand::OpenSftp(SftpChannelRequest {
+                    reply,
+                }))
+                .unwrap();
+            answer
+        };
+        let mut channel = open_sftp()
+            .blocking_recv()
+            .expect("answered")
+            .expect("opened");
+
+        terminal
+            .commands
+            .send(TerminalTransportCommand::Write(b"exit\n".to_vec()))
+            .unwrap();
+        loop {
+            match terminal.events.recv_blocking().unwrap() {
+                TerminalTransportEvent::Exited { code: 7, .. } => break,
+                end @ (TerminalTransportEvent::Exited { .. }
+                | TerminalTransportEvent::Lost(_)
+                | TerminalTransportEvent::Failed(_)) => panic!("{end:?}"),
+                _ => {}
+            }
+        }
+
+        // The channel still carries what it is sent, and the server echoes.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let echoed = runtime.block_on(async {
+            channel.stream.write_all(b"still here").await.unwrap();
+            let mut echoed = [0; 10];
+            tokio::time::timeout(
+                Duration::from_secs(3),
+                channel.stream.read_exact(&mut echoed),
+            )
+            .await
+            .expect("echoed in time")
+            .unwrap();
+            echoed
+        });
+        assert_eq!(&echoed, b"still here");
+        // Nothing new opens on it: the asker hears so at once.
+        let refused = runtime
+            .block_on(async { tokio::time::timeout(Duration::from_secs(3), open_sftp()).await });
+        assert!(refused.expect("answered in time").is_err());
+        // Nor does the terminal's going on to a new connection end it.
+        terminal
+            .commands
+            .send(TerminalTransportCommand::Shutdown)
+            .unwrap();
+        thread::sleep(Duration::from_millis(200));
+        assert!(!terminal.worker.is_finished());
+        assert_eq!(server.endings(0), []);
+
+        // Once the channel goes, so does the connection, with a goodbye.
+        // (russh closes a channel's stream from a task.)
+        runtime.block_on(async { drop(channel) });
+        terminal.worker.join().unwrap().unwrap();
+        assert_eq!(server.endings(1), [Ok(())]);
+    }
+
+    /// The shell exiting with no SFTP channel open ends the connection at
+    /// once, as before.
+    #[test]
+    fn a_shell_exiting_alone_ends_the_connection() {
+        let Some(server) = start_server(TestAuth::Password) else {
+            return;
+        };
+        let terminal = open_terminal(&server);
+        // One opened and let go again holds nothing.
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        terminal
+            .commands
+            .send(TerminalTransportCommand::OpenSftp(SftpChannelRequest {
+                reply,
+            }))
+            .unwrap();
+        let channel = answer.blocking_recv().expect("answered").expect("opened");
+        // russh closes a channel's stream from a task.
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async { drop(channel) });
+        let end = terminal.end_with(b"exit\n");
+        assert!(
+            matches!(end, TerminalTransportEvent::Exited { code: 7, .. }),
+            "{end:?}"
+        );
         assert_eq!(server.endings(1), [Ok(())]);
     }
 

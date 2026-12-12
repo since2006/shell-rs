@@ -39,6 +39,10 @@ pub enum TerminalPanelEvent {
     StatusChanged(RemoteTerminalId, HostId),
     /// Connected, again after each reconnection.
     Connected(RemoteTerminalId, HostId),
+    /// The shell ended on its own (see [`TerminalEvent::Exited`]): the
+    /// right sidebar's 文件 lets go of the connection once its transfers
+    /// are done.
+    ShellExited(RemoteTerminalId),
     PromptRequested(RemoteTerminalId, HostId, ConnectionPrompt),
     HostOsDetected(HostId, HostOs),
     /// The connection failed on a server of old algorithms only, which the
@@ -239,6 +243,7 @@ impl TerminalPanel {
                         }
                         cx.emit(TerminalPanelEvent::Connected(this.id, this.host_id));
                     }
+                    TerminalEvent::Exited => cx.emit(TerminalPanelEvent::ShellExited(this.id)),
                     TerminalEvent::PromptRequested(prompt) => {
                         cx.emit(TerminalPanelEvent::PromptRequested(
                             this.id,

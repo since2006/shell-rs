@@ -60,6 +60,16 @@ enum Kind {
     /// A local terminal's 文件: the local pane, no connection.
     LocalFiles,
 }
+/// What a remote terminal's 文件 does with the connection once its queue
+/// has nothing left to run, the terminal's shell having ended while a batch
+/// ran (issue #209). The connection stays that long, for the queue alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterShell {
+    /// Let it go: the terminal has no connection of its own now.
+    Disconnect,
+    /// Go over to the one the terminal has made since.
+    Reconnect,
+}
 #[derive(Clone, Debug)]
 pub enum ExplorerPanelEvent {
     Activated(ExplorerId),
@@ -131,6 +141,9 @@ pub struct ExplorerPanel {
     /// The engine is working on a command: a batch, a resume or a discard.
     /// Cleared by its `Idle`, which is when the next batch may go.
     pub(super) engine_busy: bool,
+    /// A remote terminal's 文件 whose terminal's shell ended while a batch
+    /// ran: what it does once the queue is done (see [`AfterShell`]).
+    after_shell: Option<AfterShell>,
     pub(super) question: Option<TransferQuestion>,
     /// A transfer question is on screen, as opposed to a dialog of the
     /// user's own such as the confirmation of the next upload.
@@ -455,6 +468,7 @@ impl ExplorerPanel {
             latency: None,
             queue: TransferQueue::default(),
             engine_busy: false,
+            after_shell: None,
             question: None,
             question_shown: false,
             dialog_open: false,
@@ -598,6 +612,58 @@ impl ExplorerPanel {
     /// stopped (that one goes on with its own 继续).
     pub fn can_reconnect(&self) -> bool {
         self.state != ConnectionState::Connecting && !self.engine_busy && !self.head_stopped()
+    }
+    /// 重新连接, when it is there: a new connection for an SFTP tab, a new
+    /// channel on the terminal's for 文件.
+    fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.can_reconnect() {
+            if self.state == ConnectionState::Connected {
+                self.disconnect(window, cx);
+            }
+            // With no stopped batch, 继续 is a bare reconnect.
+            self.engine_busy = true;
+            self.send(SftpCommand::Resume);
+        }
+    }
+    /// A remote terminal's 文件: the terminal's shell ended on its own,
+    /// for want of input (`TMOUT`) or with `exit`. Its connection stays
+    /// while 文件 has a channel on it, as ssh's stays for its forwarded
+    /// connections (see the SSH transport's `outlive_shell`): 文件 lets go
+    /// at once, or once the batches in its queue have run (issue #209).
+    pub fn shell_exited(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.engine_busy {
+            self.after_shell = Some(AfterShell::Disconnect);
+            cx.notify();
+        } else {
+            self.disconnect(window, cx);
+        }
+    }
+    /// A remote terminal's 文件: the terminal connected again. 文件 opens
+    /// a channel on the new connection, at once, or once what it still runs
+    /// on the old one is done.
+    pub fn terminal_connected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.after_shell.is_some() {
+            self.after_shell = Some(AfterShell::Reconnect);
+            cx.notify();
+        } else {
+            self.reconnect(window, cx);
+        }
+    }
+    /// The terminal's shell ended and 文件 kept its connection for the
+    /// queue, which is done now: as the terminal is.
+    fn after_queue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(after) = self.after_shell.take() else {
+            return;
+        };
+        self.disconnect(window, cx);
+        if after == AfterShell::Reconnect {
+            self.reconnect(window, cx);
+        }
+    }
+    /// The terminal's shell ended and the connection stays only until the
+    /// queue is done, which the queue says.
+    pub(super) fn disconnects_after_queue(&self) -> bool {
+        self.after_shell == Some(AfterShell::Disconnect)
     }
     /// Tell the user the remote side is disconnected, and why, with 重新连接
     /// right there. When the queue owns reconnecting (a stopped batch waits
@@ -761,6 +827,8 @@ impl ExplorerPanel {
         }
         self.send(SftpCommand::Disconnect);
         self.state = ConnectionState::Disconnected;
+        // Whatever the queue was waited for, it goes now.
+        self.after_shell = None;
         self.remote.update(cx, |pane, cx| {
             pane.disconnected(t!("explorer.connection.lost").to_string(), cx)
         });
@@ -950,6 +1018,9 @@ impl ExplorerPanel {
             SftpEvent::Idle => {
                 self.engine_busy = false;
                 self.start_next_if_idle(window, cx);
+                if !self.engine_busy {
+                    self.after_queue(window, cx);
+                }
             }
             SftpEvent::Notice(message) => {
                 window.push_notification(Notification::error(message), cx);
@@ -1328,16 +1399,7 @@ impl ExplorerPanel {
                     self.send(SftpCommand::Resume);
                 }
             }
-            ExplorerCommand::Reconnect => {
-                if self.can_reconnect() {
-                    if self.state == ConnectionState::Connected {
-                        self.disconnect(window, cx);
-                    }
-                    // With no stopped batch, 继续 is a bare reconnect.
-                    self.engine_busy = true;
-                    self.send(SftpCommand::Resume);
-                }
-            }
+            ExplorerCommand::Reconnect => self.reconnect(window, cx),
             ExplorerCommand::DiscardTransfer => {
                 if !self.engine_busy && self.head_stopped() {
                     self.queue.abandon_head(Removal::Discarded);

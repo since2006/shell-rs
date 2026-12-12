@@ -3156,16 +3156,17 @@ fn new_terminal_panel(
                     this.check_directory_follow(*terminal_id, window, cx);
                 }
                 // 文件 comes back with its terminal: a channel on the new
-                // connection, whatever the old one's state.
-                if let Some(panel) = this.file_sidebar(*terminal_id).cloned()
-                    && panel.read(cx).can_reconnect()
-                {
-                    let id = panel.read(cx).id();
-                    this.on_explorer_action(
-                        &ExplorerAction::new(id, ExplorerCommand::Reconnect),
-                        window,
-                        cx,
-                    );
+                // connection, whatever the old one's state, once what it
+                // still runs on the old one is done.
+                if let Some(panel) = this.file_sidebar(*terminal_id).cloned() {
+                    panel.update(cx, |panel, cx| panel.terminal_connected(window, cx));
+                }
+            }
+            // The server ended the shell, maybe for want of input (`TMOUT`):
+            // 文件's transfers go on, and its connection with them.
+            TerminalPanelEvent::ShellExited(terminal_id) => {
+                if let Some(panel) = this.file_sidebar(*terminal_id).cloned() {
+                    panel.update(cx, |panel, cx| panel.shell_exited(window, cx));
                 }
             }
             TerminalPanelEvent::PromptRequested(terminal_id, host_id, prompt) => this
