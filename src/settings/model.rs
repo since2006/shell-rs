@@ -241,6 +241,10 @@ pub struct InterfaceSettings {
     /// and small buttons in them, so the terminal gets more of the window.
     /// Off until the user turns it on.
     pub compact_mode: bool,
+    /// 使用系统标题栏 (issue #196, Linux only): the desktop draws the
+    /// windows' title bars and buttons, ShellRS's title bar a row below.
+    /// Off: ShellRS draws its own frame, in its theme.
+    pub system_title_bar: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -248,6 +252,7 @@ impl Default for InterfaceSettings {
         Self {
             font_size: DEFAULT_INTERFACE_FONT_SIZE,
             compact_mode: false,
+            system_title_bar: false,
         }
     }
 }
@@ -1416,6 +1421,18 @@ mod tests {
         let settings: AppSettings =
             serde_json::from_str(r#"{"interface":{"compact_mode":true}}"#).unwrap();
         assert!(settings.interface.compact_mode);
+    }
+
+    /// 使用系统标题栏: ShellRS draws its own frame on a fresh install and
+    /// with settings written before the choice was there.
+    #[test]
+    fn shellrs_draws_its_frame_until_asked_for_the_systems() {
+        assert!(!AppSettings::default().interface.system_title_bar);
+        let settings: AppSettings = serde_json::from_str(r#"{"interface":{}}"#).unwrap();
+        assert!(!settings.interface.system_title_bar);
+        let settings: AppSettings =
+            serde_json::from_str(r#"{"interface":{"system_title_bar":true}}"#).unwrap();
+        assert!(settings.interface.system_title_bar);
     }
 
     /// 最大同时传输数量: three unless the file says otherwise, and never

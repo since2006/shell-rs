@@ -121,6 +121,18 @@ settings.appearance.compact_mode_keywords:
   zh-CN: 紧凑,密度,间距,空间,标题栏,状态栏
   en: compact,density,spacing,space,titlebar,statusbar
   ja: コンパクト,密度,余白,スペース,タイトルバー,ステータスバー
+settings.appearance.system_title_bar:
+  zh-CN: 使用系统标题栏
+  en: Use system title bar
+  ja: システムのタイトルバーを使用
+settings.appearance.system_title_bar_description:
+  zh-CN: 标题栏和窗口按钮由桌面环境提供，ShellRS 的按钮移到下面一行。窗口在你的桌面上显示或拖动不正常时打开。
+  en: The desktop draws the title bar and window buttons, and ShellRS’s buttons move to a row below. Turn this on if the window looks or moves wrong on your desktop.
+  ja: タイトルバーとウィンドウボタンをデスクトップ環境が表示し、ShellRS のボタンはその下の行に移ります。お使いのデスクトップでウィンドウの表示や移動がおかしいときにオンにします。
+settings.appearance.system_title_bar_keywords:
+  zh-CN: 系统,标题栏,窗口,边框,装饰,窗口按钮,CSD
+  en: system,titlebar,title bar,window,frame,border,decorations,buttons,CSD
+  ja: システム,タイトルバー,ウィンドウ,枠,装飾,ウィンドウボタン,CSD
 settings.appearance.theme:
   zh-CN: 主题
   en: Theme

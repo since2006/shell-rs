@@ -1,7 +1,7 @@
 //! 设置: the tab, 外观, 外部 CLI and the title bar's theme switch.
 
 use crate::support::*;
-use shellrs::app::Shortcut;
+use shellrs::app::{Shortcut, SystemTitleBar};
 use shellrs::settings::CompactMode;
 
 /// The app's list hover is in effect, not the theme's own (a 0.6 alpha):
@@ -948,6 +948,64 @@ fn compact_mode_is_off_until_switched_on_in_the_appearance_page(cx: &mut TestApp
             Some(true)
         );
     });
+}
+
+/// 外观 › 常规 › 使用系统标题栏 (issue #196): only on Linux, the one
+/// platform where an app chooses who draws its frame. There it is off until
+/// switched on, and then the settings keep the choice and the windows ask
+/// the desktop for its frame.
+#[gpui_kit::test]
+fn the_system_title_bar_is_a_choice_on_linux_only(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    cx.update(|cx| assert_eq!(SystemTitleBar::get(cx), SystemTitleBar(false)));
+    in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-0", cx)
+    });
+
+    // The fifth item, after 紧凑模式.
+    let switch = |window: &mut gpui_kit::Window| {
+        let item = window
+            .within("settings")
+            .within("group-0")
+            .try_find("item-4");
+        item.map(|_| {
+            window
+                .within("settings")
+                .within("group-0")
+                .within("item-4")
+                .find("check")
+                .checked()
+        })
+    };
+    let shown = in_frame(cx, handle, |window, _| switch(window));
+    if !cfg!(target_os = "linux") {
+        assert_eq!(shown, None);
+        return;
+    }
+    assert_eq!(shown, Some(Some(false)));
+    in_frame(cx, handle, |window, cx| {
+        window
+            .within("settings")
+            .within("group-0")
+            .within("item-4")
+            .click("check", cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert_eq!(SystemTitleBar::get(cx), SystemTitleBar(true));
+        assert!(
+            workspace
+                .read(cx)
+                .settings()
+                .read(cx)
+                .settings()
+                .interface
+                .system_title_bar
+        );
+    });
+    let shown = in_frame(cx, handle, |window, _| switch(window));
+    assert_eq!(shown, Some(Some(true)));
 }
 
 /// 设置 › SFTP › 传输: 最大同时传输数量 shows three, marked as the default,

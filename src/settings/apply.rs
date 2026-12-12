@@ -1,6 +1,7 @@
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::*;
 
+use crate::app::SystemTitleBar;
 use crate::explorer::{
     ExternalEditor, FileIconStyle, FileSizeFormat, LocalFolders, QueueHeights, SftpPaneLayout,
     ShowHiddenFiles,
@@ -18,8 +19,8 @@ use super::compact::CompactMode;
 
 /// Bring the window in line with the settings: the theme chosen for the
 /// appearance, in the app and its terminals, and the terminals' background
-/// picture for it, the interface's font size, the
-/// locale, the terminal font,
+/// picture for it, the interface's font size, who draws the window frames,
+/// the locale, the terminal font,
 /// mouse and highlight rules, the keyboard shortcuts, the SFTP size format and
 /// icons, how many files SFTP moves at once, whether it shows hidden files,
 /// and whether the host tree shows its hosts' details.
@@ -58,6 +59,17 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     if cx.try_global::<CompactMode>() != Some(&compact) {
         cx.set_global(compact);
         window.refresh();
+    }
+
+    // 使用系统标题栏: the open windows ask the desktop again. The first time
+    // round the main window has just opened with the choice.
+    let title_bar = SystemTitleBar(settings.interface.system_title_bar);
+    let current = cx.try_global::<SystemTitleBar>().copied();
+    if current != Some(title_bar) {
+        cx.set_global(title_bar);
+        if current.is_some() {
+            title_bar.request(window, cx);
+        }
     }
 
     let colors = TerminalColors::new(chosen);

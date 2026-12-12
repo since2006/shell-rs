@@ -391,52 +391,60 @@ impl Category {
 fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     let store = &panel.store;
     let (compact_reader, compact_writer) = (store.clone(), store.clone());
+    let interface = SettingGroup::new()
+        .title(t!("settings.appearance.interface"))
+        .items([
+            SettingItem::new(
+                t!("settings.appearance.language"),
+                choice_field(
+                    store,
+                    |settings| settings.language,
+                    |settings, language| settings.language = language,
+                ),
+            ),
+            SettingItem::new(
+                t!("settings.appearance.mode"),
+                choice_field(
+                    store,
+                    |settings| settings.appearance,
+                    |settings, appearance| settings.appearance = appearance,
+                ),
+            ),
+            SettingItem::new(
+                t!("settings.appearance.font_size"),
+                font_size_field(
+                    store,
+                    INTERFACE_FONT_SIZE_RANGE,
+                    |settings| settings.interface.font_size,
+                    |settings, size| settings.interface.font_size = size,
+                ),
+            )
+            .description(t!("settings.appearance.font_size_description"))
+            .keywords(keywords(t!("settings.appearance.font_size_keywords"))),
+            SettingItem::new(
+                t!("settings.appearance.compact_mode"),
+                SettingField::switch(
+                    move |cx| compact_reader.read(cx).settings().interface.compact_mode,
+                    move |on, cx| {
+                        compact_writer.update(cx, |store, cx| {
+                            store.update(|settings| settings.interface.compact_mode = on, cx)
+                        });
+                    },
+                )
+                .default_value(false),
+            )
+            .description(t!("settings.appearance.compact_mode_description"))
+            .keywords(keywords(t!("settings.appearance.compact_mode_keywords"))),
+        ]);
+    // Only Linux lets an app draw its frame or leave it to the desktop;
+    // elsewhere the choice means nothing.
+    let interface = if cfg!(target_os = "linux") {
+        interface.item(system_title_bar_item(store))
+    } else {
+        interface
+    };
     vec![
-        SettingGroup::new()
-            .title(t!("settings.appearance.interface"))
-            .items([
-                SettingItem::new(
-                    t!("settings.appearance.language"),
-                    choice_field(
-                        store,
-                        |settings| settings.language,
-                        |settings, language| settings.language = language,
-                    ),
-                ),
-                SettingItem::new(
-                    t!("settings.appearance.mode"),
-                    choice_field(
-                        store,
-                        |settings| settings.appearance,
-                        |settings, appearance| settings.appearance = appearance,
-                    ),
-                ),
-                SettingItem::new(
-                    t!("settings.appearance.font_size"),
-                    font_size_field(
-                        store,
-                        INTERFACE_FONT_SIZE_RANGE,
-                        |settings| settings.interface.font_size,
-                        |settings, size| settings.interface.font_size = size,
-                    ),
-                )
-                .description(t!("settings.appearance.font_size_description"))
-                .keywords(keywords(t!("settings.appearance.font_size_keywords"))),
-                SettingItem::new(
-                    t!("settings.appearance.compact_mode"),
-                    SettingField::switch(
-                        move |cx| compact_reader.read(cx).settings().interface.compact_mode,
-                        move |on, cx| {
-                            compact_writer.update(cx, |store, cx| {
-                                store.update(|settings| settings.interface.compact_mode = on, cx)
-                            });
-                        },
-                    )
-                    .default_value(false),
-                )
-                .description(t!("settings.appearance.compact_mode_description"))
-                .keywords(keywords(t!("settings.appearance.compact_mode_keywords"))),
-            ]),
+        interface,
         SettingGroup::new()
             .title(t!("settings.appearance.theme"))
             .description(t!("settings.appearance.theme_description"))
@@ -444,6 +452,29 @@ fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
         background_group(&panel.background_images, store, ThemeMode::Light),
         background_group(&panel.background_images, store, ThemeMode::Dark),
     ]
+}
+
+/// 外观 › 常规 › 使用系统标题栏 (issue #196, Linux only): the desktop's title
+/// bar and window buttons over ShellRS's own frame. The open windows change
+/// at once.
+fn system_title_bar_item(store: &Entity<SettingsStore>) -> SettingItem {
+    let (reader, writer) = (store.clone(), store.clone());
+    SettingItem::new(
+        t!("settings.appearance.system_title_bar"),
+        SettingField::switch(
+            move |cx| reader.read(cx).settings().interface.system_title_bar,
+            move |on, cx| {
+                writer.update(cx, |store, cx| {
+                    store.update(|settings| settings.interface.system_title_bar = on, cx)
+                });
+            },
+        )
+        .default_value(false),
+    )
+    .description(t!("settings.appearance.system_title_bar_description"))
+    .keywords(keywords(t!(
+        "settings.appearance.system_title_bar_keywords"
+    )))
 }
 
 /// What the preview shows: letters, digits, the characters that are easy to

@@ -68,7 +68,7 @@ fn main() {
         let options = shellrs::workspace::window_options(
             saved.as_ref(),
             settings.settings().window,
-            settings.settings().interface.compact_mode,
+            settings.settings().interface,
             cx,
         );
         cx.spawn(async move |cx| {

@@ -69,8 +69,8 @@ use crate::host::{
 use crate::i18n::t;
 use crate::promotion::{PromotionServices, Promotions};
 use crate::settings::{
-    Appearance, DEFAULT_INTERFACE_FONT_SIZE, SettingsPanel, SettingsPanelEvent, SettingsStore,
-    SettingsStoreEvent, WindowSettings,
+    Appearance, DEFAULT_INTERFACE_FONT_SIZE, InterfaceSettings, SettingsPanel, SettingsPanelEvent,
+    SettingsStore, SettingsStoreEvent, WindowSettings,
 };
 use crate::sftp::{
     SftpRoute, SharedLocalDirectoryProvider, SharedSftpTransportProvider, SshSftpTransportProvider,
@@ -127,21 +127,25 @@ pub fn notify_once_open(notification: Notification, window: &mut Window, cx: &mu
 
 /// Window options for the main workspace window: where it was last, as much
 /// of it as 设置 › 应用 › 窗口 remembers, with macOS's window buttons where
-/// the title bar of 紧凑模式 (`compact`) or not has them from the first frame.
+/// the title bar of 紧凑模式 or not has them from the first frame, and on
+/// Linux the frame 使用系统标题栏 asks for.
 pub fn window_options(
     saved: Option<&WindowState>,
     settings: WindowSettings,
-    compact: bool,
+    interface: InterfaceSettings,
     cx: &mut App,
 ) -> WindowOptions {
     let (window_bounds, display_id) = window_placement(saved, settings, cx);
     let mut options = TitleBar::window_options();
     if let Some(titlebar) = &mut options.titlebar {
-        titlebar.traffic_light_position = Some(super::title_bar::traffic_light_position(compact));
+        titlebar.traffic_light_position = Some(super::title_bar::traffic_light_position(
+            interface.compact_mode,
+        ));
     }
     WindowOptions {
         window_bounds: Some(window_bounds),
         display_id,
+        window_decorations: crate::app::SystemTitleBar(interface.system_title_bar).decorations(),
         // Window geometry is a platform boundary; `px` is the API's unit.
         window_min_size: Some(gpui_kit::Size {
             width: px(960.),

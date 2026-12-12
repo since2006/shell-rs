@@ -1335,6 +1335,8 @@ impl ExplorerPanel {
             display_id: window.display(cx).map(|display| display.id()),
             window_min_size: Some(gpui_kit::size(px(520.), px(380.))),
             app_id: Some(crate::app::DESKTOP_APP_ID.into()),
+            // The frame the main window has, 使用系统标题栏 or not.
+            window_decorations: crate::app::SystemTitleBar::get(cx).decorations(),
             ..TitleBar::window_options()
         };
         let mut view = None;
