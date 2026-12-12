@@ -13,6 +13,7 @@ use gpui_kit::component::{dock::ToggleZoom, kbd::Kbd};
 use gpui_kit::*;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::keystrokes::{localize_keys, sync_keys};
 use super::*;
 use crate::i18n::t;
 use crate::terminal::{TERMINAL_FIND_KEY_CONTEXT, TERMINAL_KEY_CONTEXT, terminal_key_bindings};
@@ -589,6 +590,37 @@ impl<'de> Deserialize<'de> for ShortcutOverrides {
 }
 
 impl ShortcutOverrides {
+    /// The overrides as sync stores them.
+    pub fn overrides(&self) -> &BTreeMap<String, Option<String>> {
+        &self.0
+    }
+
+    /// The overrides as sync stores them: the primary modifier of each key
+    /// as `secondary`, so macOS's ⌘ reaches Windows and Linux as Ctrl.
+    pub fn sync_overrides(&self) -> BTreeMap<String, Option<String>> {
+        self.0
+            .iter()
+            .filter_map(|(id, keys)| match keys {
+                None => Some((id.clone(), None)),
+                Some(keys) => sync_keys(keys).map(|keys| (id.clone(), Some(keys))),
+            })
+            .collect()
+    }
+
+    /// The overrides a sync round brought, in this platform's keys, dropping
+    /// keys this version cannot read as the file's reader does.
+    pub fn from_overrides(overrides: BTreeMap<String, Option<String>>) -> Self {
+        Self(
+            overrides
+                .into_iter()
+                .filter_map(|(id, keys)| match keys {
+                    None => Some((id, None)),
+                    Some(keys) => localize_keys(&keys).map(|keys| (id, Some(keys))),
+                })
+                .collect(),
+        )
+    }
+
     /// What `shortcut` is bound to: the user's key, its default, or none
     /// when turned off or it has no default.
     pub fn keys(&self, shortcut: &Shortcut) -> Option<String> {
@@ -1259,6 +1291,19 @@ mod tests {
             "ctrl"
         };
         format!("{modifier}-{key}")
+    }
+
+    #[test]
+    fn overrides_cross_platforms_as_secondary() {
+        let mut overrides = ShortcutOverrides::default();
+        overrides
+            .0
+            .insert("new-host".into(), Some(primary("shift-w")));
+        let synced = overrides.sync_overrides();
+        assert_eq!(synced["new-host"].as_deref(), Some("secondary-shift-w"));
+        assert_eq!(ShortcutOverrides::from_overrides(synced), overrides);
+        overrides.0.insert("broken".into(), Some("a-b".into()));
+        assert!(!overrides.sync_overrides().contains_key("broken"));
     }
 
     /// Each binding as its keys, action and context.

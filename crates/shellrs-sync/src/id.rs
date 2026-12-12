@@ -67,6 +67,8 @@ pub enum Kind {
     Snippet,
     /// A model service of the AI assistant.
     AiProvider,
+    /// The user's keyboard shortcut overrides.
+    Shortcuts,
     /// An endpoint's sign-in password (SSH, Telnet).
     SecretPassword,
     /// A proxy's password.
@@ -91,7 +93,7 @@ pub enum Kind {
 impl Kind {
     /// Every kind this version knows, in the order the app takes them in:
     /// what a record points at comes before it.
-    pub const KNOWN: [Kind; 16] = [
+    pub const KNOWN: [Kind; 17] = [
         Kind::Group,
         Kind::Credential,
         Kind::Host,
@@ -100,6 +102,7 @@ impl Kind {
         Kind::SnippetCategory,
         Kind::Snippet,
         Kind::AiProvider,
+        Kind::Shortcuts,
         Kind::SecretPassword,
         Kind::SecretProxy,
         Kind::SecretCredential,
@@ -130,6 +133,7 @@ impl Kind {
             "snippet_category" => Self::SnippetCategory,
             "snippet" => Self::Snippet,
             "ai_provider" => Self::AiProvider,
+            "shortcuts" => Self::Shortcuts,
             "secret.password" => Self::SecretPassword,
             "secret.proxy" => Self::SecretProxy,
             "secret.credential" => Self::SecretCredential,
@@ -155,6 +159,7 @@ impl Kind {
             Self::SnippetCategory => "snippet_category",
             Self::Snippet => "snippet",
             Self::AiProvider => "ai_provider",
+            Self::Shortcuts => "shortcuts",
             Self::SecretPassword => "secret.password",
             Self::SecretProxy => "secret.proxy",
             Self::SecretCredential => "secret.credential",

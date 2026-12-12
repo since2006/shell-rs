@@ -910,6 +910,7 @@ fn deliverable(
             // A model service's, while the service is there.
             RecordData::AiKey(_) => has(Kind::AiProvider, &key.id),
             RecordData::AiProvider(_)
+            | RecordData::Shortcuts(_)
             | RecordData::Credential(_)
             | RecordData::SnippetCategory(_)
             | RecordData::Password(_)

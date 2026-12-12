@@ -504,7 +504,7 @@ impl Workspace {
             super::network::NetworkServices::offline(settings.read(cx).settings().network);
         let sync_location = settings.read(cx).settings().sync.location.clone();
         let sync = cx.new(|cx| {
-            let mut sync = SyncService::new(store.clone(), cx);
+            let mut sync = SyncService::new(store.clone(), settings.clone(), cx);
             sync.set_location(sync_location, cx);
             sync
         });

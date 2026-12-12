@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -102,6 +102,8 @@ pub struct HostData {
     /// The AI assistant's model services, in list order.
     ai_providers: Vec<AiProvider>,
     next_ai_provider_id: u64,
+    /// The keyboard shortcut overrides, once sync has seen them.
+    shortcuts: Option<ShortcutsSync>,
     /// 项目's groups and the local terminals in them, each in the order
     /// made.
     terminal_groups: Vec<TerminalGroup>,
@@ -143,6 +145,15 @@ pub struct HostData {
     sync_pending: BTreeSet<shellrs_sync::RecordKey>,
     /// The sync state as last stored, `None` while sync is not set up.
     sync_state: Option<Vec<u8>>,
+}
+
+/// The keyboard shortcut overrides as sync keeps them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShortcutsSync {
+    /// An action id mapped to its key bindings, or `None` for defaults.
+    pub overrides: BTreeMap<String, Option<String>>,
+    /// When the overrides were last edited, for the sync record's version.
+    pub edited_ms: u64,
 }
 
 /// A bookmark's order among its pane's, and when it was last edited
@@ -390,6 +401,7 @@ impl HostData {
             next_snippet_category_id: 1,
             ai_providers: Vec::new(),
             next_ai_provider_id: 1,
+            shortcuts: None,
             terminal_groups: Vec::new(),
             next_terminal_group_id: 1,
             saved_terminals: Vec::new(),
@@ -519,6 +531,7 @@ impl HostData {
                 + 1,
             next_ai_provider_id: ai_providers.iter().map(|p| p.id.0).max().unwrap_or(0) + 1,
             ai_providers,
+            shortcuts: None,
             next_terminal_group_id: terminal_groups.iter().map(|g| g.id.0).max().unwrap_or(0) + 1,
             next_saved_terminal_id: saved_terminals.iter().map(|t| t.id.0).max().unwrap_or(0) + 1,
             forwards,
@@ -939,6 +952,31 @@ impl HostData {
     /// The count of edits to what syncs; see `sync_revision`.
     pub fn sync_revision(&self) -> u64 {
         self.sync_revision
+    }
+
+    /// The keyboard shortcut overrides as sync last saw them.
+    pub fn synced_shortcuts(&self) -> Option<&ShortcutsSync> {
+        self.shortcuts.as_ref()
+    }
+
+    /// Take the keyboard shortcut overrides a sync round brought, or the
+    /// ones this device has, as an edit of what syncs.
+    pub fn set_synced_shortcuts(
+        &mut self,
+        overrides: BTreeMap<String, Option<String>>,
+        edited_ms: u64,
+    ) -> bool {
+        let next = ShortcutsSync {
+            overrides,
+            edited_ms,
+        };
+        if self.shortcuts.as_ref() == Some(&next) {
+            return false;
+        }
+        self.shortcuts = Some(next);
+        self.sync_revision += 1;
+        self.changed();
+        true
     }
 
     /// A [`PublicId`] no host in the store has yet.

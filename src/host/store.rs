@@ -4,6 +4,7 @@
 //! notifications and [`HostStoreEvent`]s, and runs the keychain writes on
 //! the background executor.
 
+use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 
@@ -196,6 +197,10 @@ impl HostStore {
             export: &SyncExport
         ) -> Result<SecretWork, ApplyError>;
         fn adopt_synced_secrets(written: &SecretsWritten);
+        fn set_synced_shortcuts(
+            overrides: BTreeMap<String, Option<String>>,
+            edited_ms: u64
+        ) -> bool;
     }
 
     /// Connect to what an `ssh://` or `sftp://` link from outside names

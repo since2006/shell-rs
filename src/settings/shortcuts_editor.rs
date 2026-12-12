@@ -2,6 +2,8 @@
 //! turn off, or put back. Changes go straight to the settings; the keymap
 //! is rebuilt from them (`app::apply_shortcuts`).
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -128,7 +130,20 @@ impl ShortcutsEditor {
 
     fn change(&self, change: impl FnOnce(&mut ShortcutOverrides), cx: &mut App) {
         self.store.update(cx, |store, cx| {
-            store.update(|settings| change(&mut settings.shortcuts), cx)
+            store.update(
+                |settings| {
+                    let before = settings.shortcuts.clone();
+                    change(&mut settings.shortcuts);
+                    if settings.shortcuts != before {
+                        let now = SystemTime::now()
+                            .duration_since(UNIX_EPOCH)
+                            .map_or(0, |elapsed| elapsed.as_millis() as u64);
+                        settings.sync.shortcuts_edited_ms =
+                            now.max(settings.sync.shortcuts_edited_ms.saturating_add(1));
+                    }
+                },
+                cx,
+            )
         });
     }
 }

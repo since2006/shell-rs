@@ -150,7 +150,8 @@ pub(crate) fn repairs(set: &RecordSet) -> Vec<(RecordKey, Body)> {
             RecordData::Credential(_)
             | RecordData::Password(_)
             | RecordData::ProxyPassword(_)
-            | RecordData::AiProvider(_) => {}
+            | RecordData::AiProvider(_)
+            | RecordData::Shortcuts(_) => {}
         }
         if delete {
             out.push((record.key.clone(), Body::Deleted));

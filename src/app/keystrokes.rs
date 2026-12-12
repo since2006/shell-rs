@@ -27,13 +27,70 @@ pub fn unparse_keys(keystroke: &Keystroke) -> String {
     keystroke.unparse(KEYS_OS)
 }
 
+/// The keys as sync stores them: the primary modifier — ⌘ on macOS, Ctrl
+/// elsewhere — becomes `secondary`, which every platform reads as its own.
+/// A modifier the user chose on purpose, Ctrl on macOS or the system key
+/// elsewhere, stays as it is.
+pub fn sync_keys(keys: &str) -> Option<String> {
+    parse_keys(keys).ok()?;
+    let mac = cfg!(target_os = "macos");
+    let mut replaced = false;
+    let tokens: Vec<String> = keys
+        .split('-')
+        .map(|token| {
+            let primary =
+                token.eq_ignore_ascii_case("cmd") || (!mac && token.eq_ignore_ascii_case("ctrl"));
+            if !replaced && primary {
+                replaced = true;
+                "secondary".to_string()
+            } else {
+                token.to_string()
+            }
+        })
+        .collect();
+    Some(tokens.join("-"))
+}
+
+/// The keys a sync record brings, spelled for this platform.
+pub fn localize_keys(keys: &str) -> Option<String> {
+    let keys = sync_keys(keys)?;
+    parse_keys(&keys)
+        .ok()
+        .map(|keystroke| unparse_keys(&keystroke))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{parse_keys, unparse_keys};
+    use super::{localize_keys, parse_keys, sync_keys, unparse_keys};
 
     #[gpui_kit::test]
     fn the_system_is_the_one_gpui_reports(cx: &mut gpui_kit::TestAppContext) {
         assert_eq!(super::KEYS_OS, cx.update(|cx| cx.platform_info().os));
+    }
+
+    #[test]
+    fn sync_keys_spell_the_primary_modifier_as_secondary() {
+        if cfg!(target_os = "macos") {
+            assert_eq!(
+                sync_keys("cmd-shift-w").as_deref(),
+                Some("secondary-shift-w")
+            );
+            assert_eq!(
+                localize_keys("secondary-shift-w").as_deref(),
+                Some("cmd-shift-w")
+            );
+            assert_eq!(sync_keys("ctrl-alt-x").as_deref(), Some("ctrl-alt-x"));
+        } else {
+            assert_eq!(
+                sync_keys("ctrl-shift-w").as_deref(),
+                Some("secondary-shift-w")
+            );
+            assert_eq!(
+                localize_keys("secondary-shift-w").as_deref(),
+                Some("ctrl-shift-w")
+            );
+            assert_eq!(sync_keys("alt-x").as_deref(), Some("alt-x"));
+        }
     }
 
     #[test]

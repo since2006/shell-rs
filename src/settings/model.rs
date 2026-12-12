@@ -753,6 +753,9 @@ pub struct ExternalCliSettings {
 pub struct SyncSettings {
     /// Where, while sync is on.
     pub location: Option<SyncLocation>,
+    /// When the shortcuts were last edited here, for the sync record's
+    /// version. Zero until the first edit.
+    pub shortcuts_edited_ms: u64,
 }
 
 /// 关于 → 应用更新.

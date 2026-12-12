@@ -125,6 +125,7 @@ References are other records' ids. `null` means none.
 | `snippet_category` | `name` (not empty), `parent` (snippet category or null)¹, `sort_order`¹ |
 | `snippet` | `category` (or null), `name`, `command` (not empty), `scope` (`all`, `group`, `host`), `scope_id` (null exactly when `all`), `run_on_click`, `sort_order`¹ |
 | `ai_provider`⁵ | a model service of the AI assistant: `name` (not empty), `protocol` (`anthropic`: Anthropic's Messages, `openai`: OpenAI's Chat Completions, `openai_responses`: OpenAI's Responses), `base_url` (not empty: the address the protocol's path goes after, `/v1/messages`, `/v1/chat/completions` or `/v1/responses`; after an address whose path already names a version, such as `…/v1` or `…/api/paas/v4`, the path without its `/v1`), `models` [model names, at least one, none empty; the first is used when none is picked], `sort_order`, `context_window` (how many tokens its conversations may hold, 1000 to 100000000, or null to go by the address)⁶ |
+| `shortcuts`¹² | `overrides`: an object of action id → key bindings (not empty) or null, the user's keyboard shortcut overrides; `secondary` in a binding is ⌘ on macOS and Ctrl elsewhere; its id is `shortcuts` |
 | `secret.password` | `user` (may be empty), `host` (not empty), `port`, `value`: the password saved for signing in as `user` at `host:port`, shared by every host that does; its id is the first 16 bytes, hex, of SHA-256(`user` ‖ 0x00 ‖ `host` ‖ 0x00 ‖ `port` in decimal) |
 | `secret.proxy` | as `secret.password`, for a proxy |
 | `secret.credential` | `value`: the password of the password credential with this id |
@@ -197,12 +198,17 @@ reads as `utf-8`, and so does a label this version does not know (a later
 one may add encodings): the host is still used. An older version keeps it
 as a field it does not know.
 
+The kind marked ¹² was added after ShellRS 0.1.23. An older version keeps
+it as a kind it does not know and passes it on unchanged. An action id it
+does not know is kept as it is, for the version that does.
+
 Not synced, each device's own: serial hosts (their port is this computer's);
 a host's detected system, last connection and sidebar tool; a group's expanded
 state; a key credential's file path; a forward's automatic start; local SFTP
 bookmarks; 项目 (local terminals); the AI assistant's conversations and
-which model each device uses by default; the app's settings; known
-hosts; the servers temporary connections were allowed old algorithms for.
+which model each device uses by default; the app's settings other than
+keyboard shortcuts; known hosts; the servers temporary connections were
+allowed old algorithms for.
 
 ### After a merge
 

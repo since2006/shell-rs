@@ -2,10 +2,13 @@
 //! computer, what waits for the user, and turning it off. The folder is one
 //! `MemoryStore` shared by every computer of a test.
 
+use std::collections::BTreeMap;
+
 use shellrs::app::{
-    RemoveSyncDevice, ReviewSync, SetUpSync, ShowSyncSetupCode, SyncNow, TurnOffSync,
+    RemoveSyncDevice, ReviewSync, SetUpSync, ShortcutOverrides, ShowSyncSetupCode, SyncNow,
+    TurnOffSync,
 };
-use shellrs::settings::SyncLocation;
+use shellrs::settings::{SettingsStore, SyncLocation};
 use shellrs::sync::{Attention, EDIT_PAUSE, SyncPhase, SyncService, SyncServices};
 use shellrs_sync::store::Op;
 use shellrs_sync::{DeviceInfo, KdfParams, MemoryStore, StoreError, SyncStore, layout};
@@ -101,6 +104,7 @@ impl Desk {
 /// Another computer, without a window: its own store, keychain and sync.
 struct Laptop {
     store: Entity<HostStore>,
+    settings: Entity<SettingsStore>,
     sync: Entity<SyncService>,
     _keys: tempfile::TempDir,
 }
@@ -111,14 +115,16 @@ fn laptop(cx: &mut TestAppContext, folder: &Arc<MemoryStore>) -> Laptop {
         .with_secrets(Arc::new(InMemorySecretStore::default()))
         .with_key_dir(keys.path());
     let store = cx.new(|_| store);
+    let settings = cx.new(|_| SettingsStore::in_memory());
     let services = services(folder, "laptop");
     let sync = cx.new(|cx| {
-        let mut sync = SyncService::new(store.clone(), cx);
+        let mut sync = SyncService::new(store.clone(), settings.clone(), cx);
         sync.set_services(services, cx);
         sync
     });
     Laptop {
         store,
+        settings,
         sync,
         _keys: keys,
     }
@@ -328,6 +334,49 @@ async fn an_edit_reaches_the_other_computer_after_a_pause(cx: &mut TestAppContex
         window.dispatch_action(Box::new(SyncNow), cx)
     });
     assert!(host_names(&store, cx).contains(&"queue-01".to_string()));
+}
+
+#[gpui_kit::test]
+async fn shortcut_edits_sync_between_computers(cx: &mut TestAppContext) {
+    let folder = Arc::new(MemoryStore::new());
+    let desk = desk(cx, &folder);
+    set_up_on_the_desk(cx, &desk).await;
+    let laptop = laptop(cx, &folder);
+    laptop.join(cx).await;
+
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-shift-w"
+    } else {
+        "ctrl-shift-w"
+    };
+    let settings = cx.update(|cx| desk.workspace.read(cx).settings().clone());
+    settings.update(cx, |settings, cx| {
+        settings.update(
+            |settings| {
+                settings.shortcuts = ShortcutOverrides::from_overrides(BTreeMap::from([(
+                    "workspace.close".into(),
+                    Some(keys.into()),
+                )]));
+                settings.sync.shortcuts_edited_ms = 10;
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+
+    in_frame(cx, desk.handle, |window, cx| {
+        window.dispatch_action(Box::new(SyncNow), cx)
+    });
+    cx.run_until_parked();
+    laptop.sync_now(cx);
+
+    let overrides = laptop.settings.read_with(cx, |settings, _| {
+        settings.settings().shortcuts.overrides().clone()
+    });
+    assert_eq!(
+        overrides,
+        BTreeMap::from([("workspace.close".into(), Some(keys.into()))])
+    );
 }
 
 #[gpui_kit::test]

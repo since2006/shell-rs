@@ -6,6 +6,8 @@
 //! so whatever the app is given it can store; a record that breaks one is
 //! parked rather than given.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
@@ -45,6 +47,16 @@ pub enum RecordData {
     AiProvider(AiProviderData),
     /// The API key of the model service with the record's id.
     AiKey(Secret),
+    /// The user's keyboard shortcut overrides, by action id.
+    Shortcuts(ShortcutsData),
+}
+
+/// The user's keyboard shortcut overrides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShortcutsData {
+    /// An action id mapped to its key bindings, or `None` to use the
+    /// action's defaults.
+    pub overrides: BTreeMap<String, Option<String>>,
 }
 
 /// A model service of the AI assistant: its key is a record of its own.
@@ -426,6 +438,7 @@ impl RecordData {
             Self::LoginRulePassword(_) => Kind::SecretLoginRule,
             Self::AiProvider(_) => Kind::AiProvider,
             Self::AiKey(_) => Kind::SecretAiKey,
+            Self::Shortcuts(_) => Kind::Shortcuts,
         }
     }
 
@@ -521,8 +534,31 @@ pub(crate) fn parse(key: &RecordKey, data: &Map) -> Result<RecordData, String> {
             )?,
         }),
         Kind::SecretAiKey => RecordData::AiKey(r.secret()?),
+        Kind::Shortcuts => RecordData::Shortcuts(ShortcutsData {
+            overrides: parse_shortcuts(&r)?,
+        }),
         Kind::Secret(_) | Kind::Other(_) => return Err(format!("unknown kind {}", key.kind)),
     })
+}
+
+/// The overrides of the one shortcuts record: action id to keys, or null.
+fn parse_shortcuts(r: &Reader) -> Result<BTreeMap<String, Option<String>>, String> {
+    let Some(Value::Object(overrides)) = r.0.get("overrides") else {
+        return Err("overrides is not an object".into());
+    };
+    let mut out = BTreeMap::new();
+    for (action, keys) in overrides {
+        if action.is_empty() {
+            return Err("a shortcut override has no action".into());
+        }
+        let keys = match keys {
+            Value::Null => None,
+            Value::String(keys) if !keys.is_empty() => Some(keys.clone()),
+            _ => return Err("a shortcut override is not keys or null".into()),
+        };
+        out.insert(action.clone(), keys);
+    }
+    Ok(out)
 }
 
 /// A password for an endpoint, filed under that endpoint's id.
@@ -833,6 +869,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "sort_order",
             "context_window",
         ],
+        Kind::Shortcuts => &["overrides"],
         Kind::SecretCredential
         | Kind::SecretPassphrase
         | Kind::SecretPrivateKey
@@ -850,6 +887,7 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             ("parent", json!(group.parent)),
             ("sort_order", json!(group.sort_order)),
         ],
+        RecordData::Shortcuts(shortcuts) => vec![("overrides", json!(shortcuts.overrides))],
         RecordData::Credential(credential) => vec![
             ("name", json!(credential.name)),
             ("kind", json!(credential.kind.as_str())),
@@ -1410,7 +1448,37 @@ pub(crate) mod tests {
             RecordKey::new(Kind::AiProvider, "p1"),
             RecordData::AiProvider(provider),
         ));
+        records.push((
+            RecordKey::new(Kind::Shortcuts, "shortcuts"),
+            RecordData::Shortcuts(ShortcutsData {
+                overrides: BTreeMap::from([
+                    ("workspace.close".into(), Some("cmd-w".into())),
+                    ("terminal.new".into(), None),
+                ]),
+            }),
+        ));
         records
+    }
+
+    #[test]
+    fn shortcuts_read_back_and_reject_damaged_overrides() {
+        let key = RecordKey::new(Kind::Shortcuts, "shortcuts");
+        let data = RecordData::Shortcuts(ShortcutsData {
+            overrides: BTreeMap::from([
+                ("workspace.close".into(), Some("cmd-w".into())),
+                ("terminal.new".into(), None),
+            ]),
+        });
+        let written = write_into(&data, None);
+        assert_eq!(parse(&key, &written), Ok(data));
+
+        let mut empty_keys = written.clone();
+        empty_keys.insert("overrides".into(), json!({"workspace.close": ""}));
+        assert!(parse(&key, &empty_keys).is_err());
+
+        let mut no_action = written;
+        no_action.insert("overrides".into(), json!({"": null}));
+        assert!(parse(&key, &no_action).is_err());
     }
 
     /// `write_into` keeps from the copy it writes over the fields it does

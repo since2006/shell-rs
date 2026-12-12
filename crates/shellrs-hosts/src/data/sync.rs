@@ -19,17 +19,17 @@
 //! must not have it read back as deleted. A record applied keeps its edit
 //! time; one that is new has 0.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use gpui_shared_string::SharedString;
 use shellrs_sync::{
-    self as sync, Kind, LocalRecord, LocalSnapshot, RecordData, RecordKey, SyncState,
+    self as sync, Kind, LocalRecord, LocalSnapshot, RecordData, RecordKey, ShortcutsData, SyncState,
 };
 use zeroize::Zeroizing;
 
-use super::{BookmarkMeta, Failure, HostData, SecretError};
+use super::{BookmarkMeta, Failure, HostData, SecretError, ShortcutsSync};
 use crate::private_key::{read_small, write_key_file};
 use crate::secrets::{SecretRef, SecretStore};
 use crate::{
@@ -40,6 +40,9 @@ use crate::{
     PublicId, Route, SendDelay, Snippet, SnippetCategory, SnippetCategoryDraft, SnippetCategoryId,
     SnippetDraft, SnippetId, SnippetScope, TelnetSettings, TotpSettings,
 };
+
+/// The one shortcuts record's id.
+const SHORTCUTS_RECORD_ID: &str = "shortcuts";
 
 /// What one round of sync takes from the store, on the UI thread.
 #[derive(Clone)]
@@ -361,6 +364,7 @@ enum Write {
 /// Memory as it was before a round was applied, to go back to.
 struct Saved {
     groups: Vec<HostGroup>,
+    shortcuts: Option<ShortcutsSync>,
     hosts: Vec<Host>,
     credentials: Vec<Credential>,
     forwards: Vec<ForwardRule>,
@@ -610,6 +614,15 @@ impl HostData {
                     sort_order: snippet.sort_order,
                 }),
                 edited_ms: snippet.edited_ms,
+            });
+        }
+        if let Some(shortcuts) = &self.shortcuts {
+            records.push(LocalRecord {
+                id: SHORTCUTS_RECORD_ID.to_owned(),
+                data: RecordData::Shortcuts(ShortcutsData {
+                    overrides: shortcuts.overrides.clone(),
+                }),
+                edited_ms: shortcuts.edited_ms,
             });
         }
         for provider in &self.ai_providers {
@@ -953,6 +966,7 @@ impl HostData {
     fn saved(&self) -> Saved {
         Saved {
             groups: self.groups.clone(),
+            shortcuts: self.shortcuts.clone(),
             hosts: self.hosts.clone(),
             credentials: self.credentials.clone(),
             forwards: self.forwards.clone(),
@@ -977,6 +991,7 @@ impl HostData {
 
     fn restore(&mut self, saved: Saved) {
         self.groups = saved.groups;
+        self.shortcuts = saved.shortcuts;
         self.hosts = saved.hosts;
         self.credentials = saved.credentials;
         self.forwards = saved.forwards;
@@ -1454,6 +1469,16 @@ impl HostData {
                 SecretRef::ai_key(id),
                 Some(Zeroizing::new(value.expose().to_owned())),
             )),
+            RecordData::Shortcuts(data) => {
+                if id != SHORTCUTS_RECORD_ID {
+                    return;
+                }
+                let previous = self.shortcuts.as_ref().map_or(0, |s| s.edited_ms);
+                self.shortcuts = Some(ShortcutsSync {
+                    overrides: data.overrides.clone(),
+                    edited_ms: super::edited_after(previous),
+                });
+            }
             RecordData::AiProvider(data) => {
                 let Some(&provider_id) = ids.ai_providers.get(id) else {
                     return;
@@ -1634,6 +1659,15 @@ impl HostData {
                     self.ai_providers
                         .retain(|provider| provider.id != provider_id);
                     writes.push(Write::DeleteAiProvider(provider_id));
+                }
+            }
+            Kind::Shortcuts => {
+                if id == SHORTCUTS_RECORD_ID {
+                    let previous = self.shortcuts.as_ref().map_or(0, |s| s.edited_ms);
+                    self.shortcuts = Some(ShortcutsSync {
+                        overrides: BTreeMap::new(),
+                        edited_ms: super::edited_after(previous),
+                    });
                 }
             }
             Kind::SecretPassphrase | Kind::SecretPrivateKey => {
@@ -2043,6 +2077,35 @@ mod tests {
             }
         }
         run_secret_jobs(store);
+    }
+
+    #[test]
+    fn shortcuts_sync_and_the_newer_edit_wins() {
+        use std::collections::BTreeMap;
+
+        let (vault, keys) = vault();
+        let mut a = Device::new('a');
+        let mut b = Device::new('b');
+        a.store.set_synced_shortcuts(
+            BTreeMap::from([("workspace.close".into(), Some("cmd-shift-w".into()))]),
+            10,
+        );
+        a.sync(&vault, &keys);
+        b.sync(&vault, &keys);
+        assert_eq!(
+            b.store.synced_shortcuts().unwrap().overrides,
+            BTreeMap::from([("workspace.close".into(), Some("cmd-shift-w".into()))])
+        );
+
+        let edited = b.store.synced_shortcuts().unwrap().edited_ms + 1;
+        b.store
+            .set_synced_shortcuts(BTreeMap::from([("workspace.close".into(), None)]), edited);
+        b.sync(&vault, &keys);
+        a.sync(&vault, &keys);
+        assert_eq!(
+            a.store.synced_shortcuts().unwrap().overrides,
+            BTreeMap::from([("workspace.close".into(), None)])
+        );
     }
 
     #[test]

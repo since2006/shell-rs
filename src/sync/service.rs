@@ -24,9 +24,11 @@ use super::{
     Attention, Blocking, JobError, RoundEnd, RoundHost, SyncLocation, SyncServices, run_round,
     worker,
 };
+use crate::app::ShortcutOverrides;
 use crate::host::{HostData, HostStore};
 use crate::network::AppProxy;
 use crate::secrets::{SecretStore, SharedSecretStore};
+use crate::settings::SettingsStore;
 
 /// After an edit, how long the user may go on editing before a round runs.
 pub const EDIT_PAUSE: Duration = Duration::from_secs(5);
@@ -99,6 +101,11 @@ pub enum SyncEvent {
 
 pub struct SyncService {
     store: Entity<HostStore>,
+    settings: Entity<SettingsStore>,
+    /// The shortcuts as last taken from the settings, to tell an edit from
+    /// a notification about something else.
+    seen_shortcuts: ShortcutOverrides,
+    seen_shortcuts_edited_ms: u64,
     services: Option<SyncServices>,
     location: Option<SyncLocation>,
     phase: SyncPhase,
@@ -121,6 +128,7 @@ pub struct SyncService {
     last_round_at: Option<Instant>,
     pause: Option<Task<()>>,
     _store: Subscription,
+    _settings: Subscription,
 }
 
 impl EventEmitter<SyncEvent> for SyncService {}
@@ -128,7 +136,11 @@ impl EventEmitter<SyncEvent> for SyncService {}
 impl SyncService {
     /// A service with nothing to work with: it never syncs. The workspace
     /// gives production its services.
-    pub fn new(store: Entity<HostStore>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        store: Entity<HostStore>,
+        settings: Entity<SettingsStore>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let seen_revision = store.read(cx).sync_revision();
         let subscription = cx.observe(&store, |this, store, cx| {
             let revision = store.read(cx).sync_revision();
@@ -137,8 +149,48 @@ impl SyncService {
                 this.sync_after_pause(cx);
             }
         });
+        let (shortcuts, mut shortcuts_edited_ms) = {
+            let settings = settings.read(cx).settings();
+            (
+                settings.shortcuts.clone(),
+                settings.sync.shortcuts_edited_ms,
+            )
+        };
+        // A settings file from before shortcuts synced has the overrides
+        // but no time to compare them by: count them as edited now, once.
+        if shortcuts_edited_ms == 0 && !shortcuts.overrides().is_empty() {
+            shortcuts_edited_ms = now_ms();
+            settings.update(cx, |settings, cx| {
+                settings.update(
+                    |settings| settings.sync.shortcuts_edited_ms = shortcuts_edited_ms,
+                    cx,
+                );
+            });
+        }
+        let settings_subscription = cx.observe(&settings, |this, settings, cx| {
+            let settings = settings.read(cx).settings();
+            let shortcuts = settings.shortcuts.clone();
+            let edited_ms = settings.sync.shortcuts_edited_ms;
+            if shortcuts == this.seen_shortcuts && edited_ms == this.seen_shortcuts_edited_ms {
+                return;
+            }
+            this.seen_shortcuts = shortcuts.clone();
+            this.seen_shortcuts_edited_ms = edited_ms;
+            let store = this.store.clone();
+            store.update(cx, |store, cx| {
+                store.set_synced_shortcuts(shortcuts.sync_overrides(), edited_ms, cx);
+            });
+        });
+        if shortcuts_edited_ms > 0 || !shortcuts.overrides().is_empty() {
+            store.update(cx, |store, cx| {
+                store.set_synced_shortcuts(shortcuts.sync_overrides(), shortcuts_edited_ms, cx);
+            });
+        }
         Self {
             store,
+            settings,
+            seen_shortcuts: shortcuts,
+            seen_shortcuts_edited_ms: shortcuts_edited_ms,
             services: None,
             location: None,
             phase: SyncPhase::Off,
@@ -154,6 +206,7 @@ impl SyncService {
             last_round_at: None,
             pause: None,
             _store: subscription,
+            _settings: settings_subscription,
         }
     }
 
@@ -296,6 +349,7 @@ impl SyncService {
                 self.phase = SyncPhase::Synced { at_ms: now_ms() };
                 self.devices = devices;
                 self.synced_revision = Some(revision);
+                self.adopt_synced_shortcuts(cx);
             }
             RoundEnd::Attention(attention) => {
                 // What the last round that went through found still stands.
@@ -314,6 +368,36 @@ impl SyncService {
         if mem::take(&mut self.again) {
             self.sync_automatically(cx);
         }
+    }
+
+    /// Put the shortcuts a round brought into the settings, which applies
+    /// them and writes them back to the store as this device's copy.
+    fn adopt_synced_shortcuts(&mut self, cx: &mut Context<Self>) {
+        let Some(synced) = self.store.read(cx).synced_shortcuts().cloned() else {
+            return;
+        };
+        let settings = self.settings.read(cx).settings();
+        if settings.shortcuts.sync_overrides() == synced.overrides
+            && settings.sync.shortcuts_edited_ms == synced.edited_ms
+        {
+            return;
+        }
+        // A local edit made while the round ran is already in the store and
+        // newer than what the round brought back: keep it.
+        if settings.sync.shortcuts_edited_ms > synced.edited_ms {
+            return;
+        }
+        let overrides = ShortcutOverrides::from_overrides(synced.overrides);
+        let edited_ms = synced.edited_ms;
+        self.settings.update(cx, |settings, cx| {
+            settings.update(
+                |settings| {
+                    settings.shortcuts = overrides;
+                    settings.sync.shortcuts_edited_ms = edited_ms;
+                },
+                cx,
+            );
+        });
     }
 
     /// Before quitting: a round if anything is not synced yet, and a task

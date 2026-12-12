@@ -32,7 +32,7 @@ pub use credential::*;
 pub use data::{
     ApplyError, BookmarkMeta, Change, Failure, HostData, HostEvent, KeyFileError, SecretEndpoint,
     SecretError, SecretJob, SecretOutcome, SecretPlace, SecretSource, SecretWork, SecretsRead,
-    SecretsWritten, SyncExport, read_secrets,
+    SecretsWritten, ShortcutsSync, SyncExport, read_secrets,
 };
 pub use database::{HostDatabase, OpenError, StoredData};
 pub use forward::*;
