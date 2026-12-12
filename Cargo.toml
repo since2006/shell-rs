@@ -45,10 +45,12 @@ default-members = [
 exclude = ["vendor"]
 resolver = "3"
 
-# GPUI's Linux platform with the input method fix of issue #72, until
-# upstream has it (vendor/README.md).
+# GPUI's Linux platform with the input method fix of issue #72, and its XIM
+# client decoding what fcitx 4 commits without a panic (issue #207), until
+# upstream has them (vendor/README.md).
 [patch.crates-io]
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+zed-xim = { path = "vendor/zed-xim" }
 
 [dependencies]
 gpui-kit = { version = "0.12.0", features = [

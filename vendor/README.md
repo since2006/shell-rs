@@ -15,3 +15,16 @@ GPUI 的 Linux 平台（Zed 的 `gpui_linux`，快照自 zed@a36d485），Apache
 在 Docker 里复现：X11（Xvfb）+ metacity + fcitx5，先起 fcitx5、再开 ShellRS，由窗口管理器给焦点，按 Ctrl+Space 打拼音；没打补丁时打出来的是字母，fcitx5 的日志（`--verbose='*=5'`）里 `XIM_CREATE_IC` 出现在 `XIM_GET_IM_VALUES` 之前，之后再没有请求。
 
 上游（Zed）合并修复后删掉这一份。
+
+## zed-xim 0.4.0-zed
+
+GPUI 在 X11 上用的 XIM 客户端：Zed 发到 crates.io 的 xim-rs（原作者 Riey），MIT，见 `zed-xim/LICENSE`。复制时没带 `.github`、`.vscode`、`Cargo.lock` 这些。
+
+**用 fcitx 4 输入中文时 ShellRS 崩溃（issue #207）。** 输入法经 XIM 交来的文字（上屏的、拼音的预编辑、重置时剩下的）是 COMPOUND_TEXT，zed-xim 用 `xim-ctext` 0.3.0 转成 UTF-8，转不了就 `expect`，整个程序 panic。0.3.0 只认 UTF-8 段和 JIS X 0208：fcitx5 交的是 UTF-8 段，不出事；fcitx 4（银河麒麟 V10、统信这些系统上的，搜狗输入法也基于它）交的中文是 GB2312 段（`ESC $ ( A`），一打中文就崩，打拼音的过程中也会。Zed 自己从 git 取它 fork 的 xim-rs，那份 2024 年起就认 GB2312；发到 crates.io 的 0.4.0-zed 却依赖了 crates.io 上的老 `xim-ctext`。
+
+补丁：
+
+- 依赖换成 `xim-ctext` 0.5.1（接口相同）：认 GB2312、KS C 5601、各 Latin 字符集，也认一次上屏里切回 ASCII 的 `ESC ( B`（中英文混着的词组，如搜狗的日期短语）。
+- `client.rs` 的三处 `expect` 改成 `decode_text`：解不了就记一条 warn、丢掉这次的文字（上屏的不上屏，预编辑当成空的），照常回答服务器。
+
+上游：Zed 2026-12-09 发了 `zed-xim` 0.3.0，代码同 0.4.0-zed，依赖换成它自己的 `zed-xim-ctext` 0.3.0（认 GB2312，但不认 `ESC ( B`，解不了照样 `expect`）。它的版本号比 0.4.0-zed 小，要 `gpui-pre-linux` 改了依赖才用得上。上游既不 panic、又认这些编码，并且到了我们用的 gpui-kit 时，删掉这一份。
