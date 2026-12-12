@@ -4,6 +4,18 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.24-beta.1]
+
+### Improved
+
+- On Linux, ShellRS draws its own window frame: the title bar follows the theme, and the window has rounded corners and a shadow and resizes from its edges. Before, desktops such as KDE and Kylin put their own title bar above ShellRS’s. If the window looks or moves wrong on your desktop, turn on “Use system title bar” in Appearance › Interface. ([#196](https://github.com/since2006/shell-rs/issues/196))
+- In the transfer queue, each file being transferred at the same time has its own progress bar (a batch transfers up to 3 at once by default), in SFTP tabs and in Files in the right sidebar. The narrow queue in Files is laid out again, with what’s transferring and its status, where it goes, and the total progress with speed and time left on lines of their own. The queue keeps the height you drag it to, one for SFTP tabs and one for Files, and keeps it when the window is resized. ([#209](https://github.com/since2006/shell-rs/issues/209))
+
+### Fixed
+
+- Transfers in Files in the right sidebar no longer stop when the server ends the shell (an idle logout set by `TMOUT`, or `exit`): the connection stays until they finish, and the queue says so. ([#209](https://github.com/since2006/shell-rs/issues/209))
+- On Linux with X11, typing Chinese with fcitx 4 (the input method framework of Kylin V10, UOS and similar systems) no longer crashes ShellRS. ([#207](https://github.com/since2006/shell-rs/issues/207))
+
 ## [0.1.23]
 
 ### Added
