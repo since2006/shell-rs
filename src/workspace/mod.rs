@@ -15,6 +15,7 @@ mod credentials;
 mod dock_skin;
 mod editors;
 mod exports;
+mod file_terminals;
 mod follow;
 mod forwards;
 mod front;

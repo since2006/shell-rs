@@ -4,7 +4,8 @@ use super::{
     file_listing::{ListPlaceholder, ListingContext, MenuHit, accept_drops, offer_drop},
     marquee::{self, ListMarquee, MarqueeList},
     pane_menu::{
-        PaneMenuState, bookmark_menu, directory_menu, item_menu, new_menu, size_format_menu,
+        PaneMenuState, TerminalItems, bookmark_menu, directory_menu, item_menu, new_menu,
+        size_format_menu,
     },
     path_ancestors,
 };
@@ -218,6 +219,9 @@ pub struct FilePane {
     /// The local terminal's 文件: this computer's folders alone, with no
     /// other side to transfer to and no host to keep bookmarks for.
     alone: bool,
+    /// A remote pane on a Windows host: its folders are no place for a
+    /// `cd` typed for a Unix shell, so the menus offer no terminal.
+    windows_host: bool,
     /// A file operation on this pane is running.
     busy: bool,
     store: Entity<HostStore>,
@@ -321,6 +325,7 @@ impl FilePane {
             follow: None,
             sync_browsing: None,
             alone: false,
+            windows_host: false,
             busy: false,
             store,
             dispatch,
@@ -430,6 +435,14 @@ impl FilePane {
     }
     pub fn child_path_of(&self, name: &str) -> String {
         child_path(&self.path, name, self.is_remote())
+    }
+    /// A row's full path, as 复制路径 copies it: `..`'s is the folder above.
+    pub fn entry_path(&self, entry: &FileEntry) -> String {
+        if entry.is_parent() {
+            self.parent_path()
+        } else {
+            self.child_path_of(&entry.name)
+        }
     }
     /// Where opening `entry` goes: a Windows shortcut's target, else the
     /// item itself.
@@ -545,6 +558,10 @@ impl FilePane {
             table.refresh(cx);
         });
         cx.notify();
+    }
+    /// A pane of a Windows host's; see `windows_host`.
+    pub(super) fn set_windows_host(&mut self) {
+        self.windows_host = true;
     }
     /// The local terminal's 文件; see `alone`.
     pub(super) fn is_alone(&self) -> bool {
@@ -1019,6 +1036,24 @@ impl FilePane {
             show_hidden: ShowHiddenFiles::get(self.side, cx),
             finds: self.is_remote() && !self.compact,
             alone: self.alone,
+            terminal: if self.windows_host {
+                TerminalItems::Unavailable
+            } else if self.alone {
+                TerminalItems::InsertOnly
+            } else if self.compact {
+                TerminalItems::Beside
+            } else {
+                TerminalItems::NewTab
+            },
+            target_paths: entries.iter().map(|entry| self.entry_path(entry)).collect(),
+            folder: match entries.as_slice() {
+                [entry] if entry.is_parent() => Some(self.parent_path()),
+                [entry] if entry.is_dir() => Some(self.open_path_of(entry)),
+                _ => None,
+            },
+            link: self.is_remote()
+                && matches!(entries.as_slice(), [entry] if entry.is_link() && entry.target.is_some()),
+            parent_selected: entries.iter().any(FileEntry::is_parent),
         }
     }
 }

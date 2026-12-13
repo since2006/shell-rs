@@ -46,6 +46,10 @@ pub enum SftpEvent {
         request_id: u64,
         result: Result<(), String>,
     },
+    Resolved {
+        request_id: u64,
+        result: Result<RemotePath, String>,
+    },
     FileRead {
         request_id: u64,
         result: Result<TextFile, ReadFailure>,
@@ -175,6 +179,10 @@ fn app_event(event: EngineEvent) -> SftpEvent {
             result: result.map_err(|why| describe_reason(&why)),
         },
         EngineEvent::Operated { request_id, result } => SftpEvent::Operated {
+            request_id,
+            result: result.map_err(|why| describe_reason(&why)),
+        },
+        EngineEvent::Resolved { request_id, result } => SftpEvent::Resolved {
             request_id,
             result: result.map_err(|why| describe_reason(&why)),
         },

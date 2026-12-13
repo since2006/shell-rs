@@ -1,5 +1,5 @@
-//! One-shot remote file operations: delete, rename, create, change
-//! permissions. Trees are walked with an explicit stack and symbolic links
+//! One-shot remote file operations: delete, rename, move, create, link,
+//! change permissions. Trees are walked with an explicit stack and symbolic links
 //! are never followed.
 
 use super::{EntryKind, RemoteOperation, RemotePath, SftpError, client::RemoteFs};
@@ -54,6 +54,35 @@ pub(crate) async fn run<F: RemoteFs>(fs: &F, operation: &RemoteOperation) -> Res
         RemoteOperation::CreateFile { path } => {
             let handle = fs.open(path, true).await?;
             fs.close(&handle).await
+        }
+        RemoteOperation::CreateSymlink { path, target } => {
+            if fs.metadata(path).await?.is_some() {
+                bail!(SftpError::Exists {
+                    name: path.file_name().into()
+                });
+            }
+            fs.symlink(target, path).await
+        }
+        RemoteOperation::Move { paths, into } => {
+            match fs.stat(into).await? {
+                Some(metadata) if metadata.kind() == EntryKind::Directory => {}
+                Some(_) => bail!(SftpError::NotAFolder {
+                    path: into.to_string()
+                }),
+                None => bail!(SftpError::RemoteFolderMissing {
+                    path: into.to_string()
+                }),
+            }
+            for path in paths {
+                let to = into.join(path.file_name())?;
+                if fs.metadata(&to).await?.is_some() {
+                    bail!(SftpError::Exists {
+                        name: to.file_name().into()
+                    });
+                }
+                fs.rename(path, &to).await?;
+            }
+            Ok(())
         }
         RemoteOperation::SetPermissions {
             paths,

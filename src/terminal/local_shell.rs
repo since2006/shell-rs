@@ -253,6 +253,17 @@ fn dropped_paths_for(paths: &[PathBuf], quoting: Quoting) -> String {
         .collect()
 }
 
+/// What 插入路径 in the right sidebar's 文件 types (issue #198), as dropped
+/// files type theirs: for a Unix shell on a host, or for this computer's
+/// shells when `on_host` is false.
+pub fn typed_paths(paths: &[String], on_host: bool) -> String {
+    let quoting = if on_host { Quoting::Posix } else { QUOTING };
+    paths
+        .iter()
+        .map(|path| dropped_path(path, quoting) + " ")
+        .collect()
+}
+
 /// `path` as one word. On Unix with a backslash before each character the
 /// shell would read otherwise, as Terminal.app writes it; a line break
 /// after one would join the lines, so a path with one is in single quotes.

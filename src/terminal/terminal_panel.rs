@@ -101,6 +101,31 @@ pub(crate) struct TerminalCopy {
     directory: Option<ReportedDirectory>,
 }
 
+impl TerminalCopy {
+    /// A new terminal of the host whose shell starts in `folder`, with what
+    /// another tab's connection was typed: 在新终端中打开 on an SFTP tab
+    /// (issue #198). `None` once the host is gone.
+    pub(crate) fn in_folder(
+        store: &HostStore,
+        host_id: HostId,
+        remembered: RememberedSecrets,
+        folder: String,
+    ) -> Option<Self> {
+        let host = store.host(host_id)?.clone();
+        Some(Self {
+            connection: store.connection_of(&host),
+            external: store.is_external(host_id),
+            host,
+            remembered,
+            title: None,
+            directory: Some(ReportedDirectory {
+                host: None,
+                path: folder,
+            }),
+        })
+    }
+}
+
 impl TerminalPanel {
     pub fn new(
         id: RemoteTerminalId,

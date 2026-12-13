@@ -162,6 +162,7 @@ impl SftpTransport for FakeSftpTransport {
                         "/empty" => Ok(DirectoryListing::new("/empty", vec![])),
                         "/dotfiles" => Ok(dotfiles_listing()),
                         "/gbk" => Ok(gbk_listing()),
+                        "/links" => Ok(links_listing()),
                         // The files put there, as `with_files` gave them.
                         "/pictures" => Ok(files_listing(&self.files, "/pictures")),
                         // A tree to search: the files put under it, and the
@@ -197,6 +198,15 @@ impl SftpTransport for FakeSftpTransport {
                             Ok(())
                         },
                     })?;
+                }
+                // `/links`' links, as the server's realpath has them.
+                SftpCommand::Resolve { request_id, path } => {
+                    let result = match path.as_str() {
+                        "/links/到目录" => Ok(RemotePath::new("/srv/真实目录")?),
+                        "/links/到文件" => Ok(RemotePath::new("/srv/真实/说明.txt")?),
+                        _ => Err("没有那个文件或目录".into()),
+                    };
+                    events.send_blocking(SftpEvent::Resolved { request_id, result })?;
                 }
                 SftpCommand::ReadFile { request_id, path } => {
                     self.reads.lock().unwrap().push(path.to_string());
@@ -601,6 +611,25 @@ fn gbk_listing() -> DirectoryListing {
                 "readme.txt",
                 FileMetadata::new(EntryKind::File, 20, Some(200), Some(0o644)),
             ),
+        ],
+    )
+}
+
+/// `/links`: a link to a folder, one to a file, and one to nothing.
+pub fn links_listing() -> DirectoryListing {
+    let link = |name: &str, target: Option<EntryKind>| {
+        DirectoryEntry::new(
+            name,
+            FileMetadata::new(EntryKind::Symlink, 9, Some(300), Some(0o120_777)),
+        )
+        .with_target_kind(target)
+    };
+    DirectoryListing::new(
+        "/links",
+        vec![
+            link("到目录", Some(EntryKind::Directory)),
+            link("到文件", Some(EntryKind::File)),
+            link("断开", None),
         ],
     )
 }

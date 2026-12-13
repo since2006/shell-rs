@@ -1572,7 +1572,7 @@ impl Workspace {
         self.open_remote_terminal(host_id, Some(copy), group, window, cx);
     }
 
-    fn open_remote_terminal(
+    pub(super) fn open_remote_terminal(
         &mut self,
         host_id: HostId,
         copy: Option<TerminalCopy>,
@@ -2243,6 +2243,10 @@ impl Workspace {
         }
         if matches!(action.command(), ExplorerCommand::CloseConfirmed) {
             self.remove_explorer(action.explorer(), window, cx);
+        } else if let ExplorerCommand::OpenInTerminal { remote, path } = action.command() {
+            self.open_in_terminal(action.explorer(), *remote, path, window, cx);
+        } else if let ExplorerCommand::InsertPaths { paths, .. } = action.command() {
+            self.insert_paths(action.explorer(), paths, window, cx);
         } else {
             panel.update(cx, |panel, cx| panel.execute(action.command(), window, cx));
         }

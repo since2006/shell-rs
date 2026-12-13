@@ -2,7 +2,7 @@
 //! SFTP worker, local ones on the background executor. Either way the pane
 //! stays busy until the result arrives, then re-reads its directory.
 
-use super::{ExplorerPanel, NewEntryKind};
+use super::{ExplorerPanel, LoadIntent, NewEntryKind};
 use crate::app::{ExplorerAction, ExplorerCommand, ExplorerDispatch as _};
 use crate::host::ConnectionState;
 use crate::i18n::t;
@@ -39,6 +39,17 @@ pub enum PaneOperation {
     CreateFolders {
         path: String,
     },
+    /// 新建 › 符号链接…: a link named `name` to `target`, as typed: relative
+    /// to the link's folder or absolute (issue #198). Remote side only.
+    Link {
+        name: String,
+        target: String,
+    },
+    /// 移动到…: the items into the folder `into`, by its whole path.
+    Move {
+        names: Vec<String>,
+        into: String,
+    },
 }
 
 /// What to do when an operation answers.
@@ -61,9 +72,10 @@ impl PaneOperation {
         match self {
             PaneOperation::Delete(_) => || t!("explorer.operation.delete_failed"),
             PaneOperation::Rename { .. } => || t!("explorer.operation.rename_failed"),
-            PaneOperation::Create { .. } | PaneOperation::CreateFolders { .. } => {
-                || t!("explorer.operation.create_failed")
-            }
+            PaneOperation::Create { .. }
+            | PaneOperation::CreateFolders { .. }
+            | PaneOperation::Link { .. } => || t!("explorer.operation.create_failed"),
+            PaneOperation::Move { .. } => || t!("explorer.operation.move_failed"),
             PaneOperation::Permissions { .. } => || t!("explorer.operation.permissions_failed"),
         }
     }
@@ -72,7 +84,9 @@ impl PaneOperation {
     fn result_name(&self) -> Option<String> {
         match self {
             PaneOperation::Rename { to, .. } => Some(to.clone()),
-            PaneOperation::Create { name, .. } => Some(name.clone()),
+            PaneOperation::Create { name, .. } | PaneOperation::Link { name, .. } => {
+                Some(name.clone())
+            }
             _ => None,
         }
     }
@@ -116,6 +130,14 @@ impl PaneOperation {
             PaneOperation::CreateFolders { path } => RemoteOperation::CreateDirectories {
                 path: RemotePath::new(path.as_str())?,
             },
+            PaneOperation::Link { name, target } => RemoteOperation::CreateSymlink {
+                path: directory.join(name)?,
+                target: target.clone(),
+            },
+            PaneOperation::Move { names, into } => RemoteOperation::Move {
+                paths: paths(names)?,
+                into: RemotePath::new(into.as_str())?,
+            },
         })
     }
 
@@ -144,6 +166,13 @@ impl PaneOperation {
                 add_x_to_dirs,
             } => provider.set_permissions(&paths(names), *edit, *recursive, *add_x_to_dirs),
             PaneOperation::CreateFolders { path } => provider.create_dir_all(Path::new(path)),
+            PaneOperation::Move { names, into } => names.iter().try_for_each(|name| {
+                provider.rename(&directory.join(name), &Path::new(into).join(name))
+            }),
+            // Only the remote side offers it.
+            PaneOperation::Link { .. } => {
+                Err(std::io::Error::from(std::io::ErrorKind::Unsupported).into())
+            }
         }
     }
 }
@@ -310,7 +339,64 @@ impl ExplorerPanel {
     /// the editor's reads and writes (all of them are remote).
     pub(super) fn abandon_remote_operations(&mut self, cx: &mut Context<Self>) {
         self.operations.retain(|_, pending| !pending.remote);
+        self.resolving.clear();
         self.files.clear();
         self.remote.update(cx, |pane, cx| pane.set_busy(false, cx));
+    }
+
+    /// 转到链接目标 on the selected remote link: the server resolves it, as
+    /// far as links go, and the pane goes there (issue #198).
+    pub(super) fn go_to_link_target(&mut self, cx: &mut Context<Self>) {
+        if self.connection_state() != ConnectionState::Connected {
+            return;
+        }
+        let pane = self.remote.read(cx);
+        let (path, folder) = match pane.selected_entries(cx).as_slice() {
+            [entry] if entry.is_link() && entry.target.is_some() => {
+                (pane.child_path_of(&entry.name), entry.is_dir())
+            }
+            _ => return,
+        };
+        let Ok(path) = RemotePath::new(path) else {
+            return;
+        };
+        self.next_operation += 1;
+        let request_id = self.next_operation;
+        self.resolving.insert(request_id, folder);
+        self.send(SftpCommand::Resolve { request_id, path });
+    }
+
+    /// The link resolved: into the folder it points to, or to the folder of
+    /// the file it points to with that file selected, as 定位 in 查找文件.
+    /// A jump, which 同步浏览 does not follow.
+    pub(super) fn link_resolved(
+        &mut self,
+        request_id: u64,
+        result: Result<RemotePath, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.resolving.remove(&request_id) else {
+            return;
+        };
+        let path = match result {
+            Ok(path) => path,
+            Err(message) => {
+                window.push_notification(
+                    Notification::error(message).title(t!("explorer.link.resolve_failed")),
+                    cx,
+                );
+                return;
+            }
+        };
+        let directory = if folder {
+            path
+        } else {
+            let name = path.file_name().to_string();
+            self.remote
+                .update(cx, |pane, _| pane.select_after_load(name));
+            path.parent()
+        };
+        self.navigate(true, directory.to_string(), LoadIntent::Visit, window, cx);
     }
 }

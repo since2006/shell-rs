@@ -17,6 +17,7 @@ mod connection;
 mod credential;
 mod docker;
 mod editor;
+mod file_commands;
 mod file_sidebar;
 mod forward;
 mod gpu;

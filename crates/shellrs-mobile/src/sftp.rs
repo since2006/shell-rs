@@ -536,6 +536,7 @@ fn sink(
             | EngineEvent::Prompt(_)
             | EngineEvent::Log(_)
             | EngineEvent::Latency(_)
+            | EngineEvent::Resolved { .. }
             | EngineEvent::FileRead { .. }
             | EngineEvent::FileWritten { .. }
             | EngineEvent::FileFetched { .. }

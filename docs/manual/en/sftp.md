@@ -19,7 +19,7 @@ Each pane has two rows of toolbar, with the path label below them. When a pane i
   - Find files (remote side only): see “Find files” below.
 - Second row (files):
   - “Download…” on the remote side and “Upload…” on the local side, whose drop-down also has “Choose files to upload…”.
-  - Delete, Rename…, Properties…, New (Folder… / File…).
+  - Delete, Rename…, Properties…, New (Folder… / File…, plus Symbolic link… on the remote side).
 
 ## Path label
 
@@ -70,8 +70,8 @@ Works like WinSCP’s synchronized browsing: while it’s on, when one side chan
 - Box selection: press and drag in the empty space to the right of the names, in the size, type, time and other columns, or below the list to draw a selection box; the rows inside it are selected. Start dragging with ⌘ or Shift held to add to the current selection. Dragging to the top or bottom edge of the list scrolls it. Dragging a file name is what drags files to the other side for transfer: pressing on an unselected file name selects only it (deselecting everything else), and only it is dragged; pressing on a selected file name drags everything selected. While dragging, “Upload N items” or “Download N items” appears only over the other side’s list; over your own list or anywhere else it can’t be dropped, the pointer shows that it isn’t allowed.
 - Keyboard: ↑↓, Home, End, PageUp and PageDown move, with Shift to extend the selection; Space or Insert toggles the current row; ⌘A selects all; Tab switches to the other side.
 - Right-clicking an unselected name cell selects it first; right-clicking empty space clears the selection and opens the empty-space menu.
-  - The menu on file names: Edit (for files; images, SVG and Markdown also have Preview, and images other than SVG have only Preview), Edit in external editor (when an external editor is set), Open with default app (see “Opening files in other apps” below), Upload… / Download…, Copy path (the full paths of the selected items, one per line), Delete, Rename…, Properties…. Double-clicking a folder goes into it, so the menu has no “Open”.
-  - The empty-space menu: Go to (Parent folder / Root folder / Home folder / Back / Forward), Refresh, Show hidden files (checked means this side shows them), Find files… (remote), Add path to bookmarks, New.
+  - The menu on file names: Edit (for files; images, SVG and Markdown also have Preview, and images other than SVG have only Preview), Edit in external editor (when an external editor is set), Open with default app (see “Opening files in other apps” below), Upload… / Download…, Copy path (the full paths of the selected items, one per line), Copy name (only the names, one per line), Open in new terminal (on a folder; see “Opening a folder in a terminal” below), Delete, Rename…, Move to… (remote), Properties…. A remote symbolic link also has Go to link target, after the open commands. Double-clicking a folder goes into it, so the menu has no “Open”.
+  - The empty-space menu: Go to (Parent folder / Root folder / Home folder / Back / Forward), Refresh, Show hidden files (checked means this side shows them), Find files… (remote), Open in new terminal (the current folder), Add path to bookmarks, New (plus Symbolic link… on the remote side).
 - Items whose names on the server aren’t UTF-8 (such as Chinese names an old system gave in GBK) are still listed: characters that can’t be read show as �, in lighter text. For now they can only be seen, not opened, transferred, renamed or deleted: double-clicking one says why, and the commands in the context menu are unavailable. A folder holding such names opens as usual, but downloading or deleting the whole folder stops at them.
 
 ## Shortcuts
@@ -117,12 +117,24 @@ As WinSCP’s Find Files, on the remote side only: click the magnifying glass at
 - Renaming and creating:
   - The name is checked against the current list: it can’t be empty, can’t be `.` or `..`, and can’t be the same as an existing item’s.
   - Renaming never overwrites an existing item.
+- Move to… (remote): moves the selected items to another folder on the server, keeping their names. The folder starts as the current one; type an absolute path, a path relative to the current folder, or one starting with `~` (the home folder). If an item with the same name is already there, the move stops without replacing it, and the items before it have already moved. Items can’t be moved to the folder they’re in, and a folder can’t be moved into itself. The server only changes where the items are, so it refuses a move to another disk (say from `/home` to a second disk mounted at `/data`); download and upload them instead.
+- Symbolic links (remote):
+  - “New › Symbolic link…”: enter the link’s name and where it points. That can be an absolute path or one relative to the link’s folder (such as `../shared/config`), and nothing has to be there yet. With an item selected, it points to that item’s full path to start with.
+  - “Go to link target”: a link to a folder takes you into the folder it really points to; a link to a file takes you to that file’s folder with the file selected. When links point to further links, you go straight to the final place. A link whose target is gone doesn’t have this command. As with bookmarks, sync browsing doesn’t move the other side.
 - Properties:
   - Shows the location, size and modification time, plus the owner and group for remote items.
   - Permissions are edited with a 3×3 grid of checkboxes and an octal number, kept in sync.
   - With several items selected, permission bits that differ between them stay as they are unless you change them.
   - When folders are included, the change can be applied recursively; a recursive change checks “Add execute permission to folders (X)” by default, so the folders can still be opened.
   - Symbolic links are left out of permission changes.
+
+## Opening a folder in a terminal
+
+- An SFTP tab’s context menus have “Open in new terminal”, like WinSCP’s “Open in PuTTY”:
+  - Remote side: opens a new terminal tab for the host, which goes to the folder once logged in (the folder you right-clicked, or the current folder from empty space). It logs in again; passwords you typed for this SFTP tab aren’t asked again, as with “Duplicate session”. If the host has “Commands after login”, they run first.
+  - This computer’s side: opens a new local terminal that starts in the folder.
+- The remote side of a Windows host doesn’t have it (its shells don’t take `cd -- '…'`).
+- The right sidebar’s Files sits next to its terminal and opens no new one; see “Files” in [Right sidebar](right-sidebar.md).
 
 ## Editing files
 

@@ -753,6 +753,66 @@ explorer.new.label:
   zh-CN: 名称
   en: Name
   ja: 名前
+explorer.link.title:
+  zh-CN: 新建符号链接
+  en: New symbolic link
+  ja: 新しいシンボリックリンク
+explorer.link.target:
+  zh-CN: 链接到
+  en: Points to
+  ja: リンク先
+explorer.link.target_description:
+  zh-CN: 绝对路径，或相对于链接所在文件夹的路径；目标可以不存在。
+  en: An absolute path, or one relative to the link’s folder. It doesn’t have to exist.
+  ja: 絶対パス、またはリンクのあるフォルダーからの相対パスです。存在しなくてもかまいません。
+explorer.terminal.open_failed:
+  zh-CN: 无法在终端中打开：%{error}
+  en: "Couldn’t open in the terminal: %{error}"
+  ja: ターミナルで開けませんでした：%{error}
+explorer.terminal.insert_failed:
+  zh-CN: 无法插入路径：%{error}
+  en: "Couldn’t insert the path: %{error}"
+  ja: パスを挿入できませんでした：%{error}
+explorer.link.resolve_failed:
+  zh-CN: 无法转到链接目标
+  en: Couldn’t go to the link target
+  ja: リンク先へ移動できませんでした
+explorer.link.target_empty:
+  zh-CN: 链接到的位置不能为空
+  en: Enter where the link points to
+  ja: リンク先を入力してください
+explorer.move.title_one:
+  zh-CN: 移动「%{name}」
+  en: Move “%{name}”
+  ja: 「%{name}」を移動
+explorer.move.title_several.other:
+  zh-CN: 移动 %{count} 个项目
+  en: Move %{count} items
+  ja: "%{count} 個の項目を移動"
+explorer.move.label:
+  zh-CN: 目标文件夹
+  en: Folder
+  ja: 移動先のフォルダー
+explorer.move.description:
+  zh-CN: 服务器上的文件夹：相对路径从当前文件夹算起，~ 是主目录。同名的项目不会被替换。
+  en: A folder on the server. A relative path starts at this folder, and ~ is the home folder. Items with the same name aren’t replaced.
+  ja: サーバー上のフォルダーです。相対パスは現在のフォルダーから、~ はホームフォルダーです。同じ名前の項目は置き換えられません。
+explorer.move.commit:
+  zh-CN: 移动
+  en: Move
+  ja: 移動
+explorer.move.empty:
+  zh-CN: 目标文件夹不能为空
+  en: Enter a folder
+  ja: 移動先のフォルダーを入力してください
+explorer.move.same_folder:
+  zh-CN: 已经在这个文件夹里
+  en: Already in this folder
+  ja: すでにこのフォルダーにあります
+explorer.move.into_itself:
+  zh-CN: 不能把「%{name}」移动到它自己里面
+  en: “%{name}” can’t be moved into itself
+  ja: 「%{name}」をそれ自身の中に移動することはできません
 
 explorer.file.connection_lost:
   zh-CN: SFTP 连接已断开
@@ -953,6 +1013,30 @@ explorer.command.copy_path:
   zh-CN: 复制路径
   en: Copy path
   ja: パスをコピー
+explorer.command.copy_name:
+  zh-CN: 复制名称
+  en: Copy name
+  ja: 名前をコピー
+explorer.command.open_in_new_terminal:
+  zh-CN: 在新终端中打开
+  en: Open in new terminal
+  ja: 新しいターミナルで開く
+explorer.command.open_in_terminal:
+  zh-CN: 在终端中打开
+  en: Open in terminal
+  ja: ターミナルで開く
+explorer.command.insert_paths:
+  zh-CN: 插入路径
+  en: Insert path
+  ja: パスを挿入
+explorer.command.go_to_link_target:
+  zh-CN: 转到链接目标
+  en: Go to link target
+  ja: リンク先へ移動
+explorer.command.move_to:
+  zh-CN: 移动到…
+  en: Move to…
+  ja: 移動…
 explorer.command.go:
   zh-CN: 前往
   en: Go to
@@ -977,6 +1061,10 @@ explorer.command.new_file:
   zh-CN: 文件…
   en: File…
   ja: ファイル…
+explorer.command.new_link:
+  zh-CN: 符号链接…
+  en: Symbolic link…
+  ja: シンボリックリンク…
 
 explorer.operation.delete_failed:
   zh-CN: 删除失败
@@ -994,6 +1082,10 @@ explorer.operation.permissions_failed:
   zh-CN: 修改权限失败
   en: Couldn’t change permissions
   ja: パーミッションを変更できませんでした
+explorer.operation.move_failed:
+  zh-CN: 移动失败
+  en: Couldn’t move
+  ja: 移動できませんでした
 
 explorer.properties.title_one:
   zh-CN: 「%{name}」的属性

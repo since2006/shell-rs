@@ -38,6 +38,9 @@ icon_assets!(
         Link,
         // 在主机列表中定位 on tab menus, 定位 in 查找文件.
         LocateFixed,
+        // 插入路径 and 移动到… in the file lists (issue #198).
+        TextCursorInput,
+        FolderInput,
         // The AI assistant's calls that run no command.
         ScrollText,
         FolderSymlink,

@@ -238,6 +238,26 @@ impl SftpWorker {
                                     .await;
                             });
                         }
+                        SftpCommand::Resolve { request_id, path } => {
+                            let shared = client.clone();
+                            let connected = client.read().await.clone();
+                            let events = events.clone();
+                            tokio::spawn(async move {
+                                let result = match connected {
+                                    Some(connected) => match connected.canonicalize(&path).await {
+                                        Ok(path) => Ok(path),
+                                        Err(error) => {
+                                            drop_broken(&shared, &connected, &events, &error).await;
+                                            Err(error.into())
+                                        }
+                                    },
+                                    None => Err(not_connected()),
+                                };
+                                let _ = events
+                                    .send(EngineEvent::Resolved { request_id, result })
+                                    .await;
+                            });
+                        }
                         SftpCommand::ReadFile { request_id, path } => {
                             let shared = client.clone();
                             let connected = client.read().await.clone();

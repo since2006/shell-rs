@@ -1398,6 +1398,73 @@ fn rename_and_create_refuse_existing_names() {
 }
 
 #[test]
+fn a_link_is_made_where_no_item_is() {
+    runtime().block_on(async {
+        let remote = Remote::new();
+        remote.file("/a", b"a");
+        let link = |path: &str| RemoteOperation::CreateSymlink {
+            path: remote_path(path),
+            target: "a".into(),
+        };
+        let error = super::operations::run(&remote, &link("/a"))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<SftpError>(),
+            Some(&SftpError::Exists { name: "a".into() })
+        );
+        assert_eq!(remote.bytes("/a"), b"a");
+        super::operations::run(&remote, &link("/to-a"))
+            .await
+            .unwrap();
+        assert_eq!(remote.nodes.borrow()["/to-a"].link, "a");
+    });
+}
+
+#[test]
+fn moving_needs_a_folder_and_stops_at_a_name_there_already() {
+    runtime().block_on(async {
+        let remote = Remote::new();
+        remote.dir("/in", 0o755);
+        remote.file("/a", b"a");
+        remote.file("/b", b"b");
+        remote.file("/in/b", b"old");
+        let moving = |into: &str| RemoteOperation::Move {
+            paths: vec![remote_path("/a"), remote_path("/b")],
+            into: remote_path(into),
+        };
+        for (into, expected) in [
+            (
+                "/missing",
+                SftpError::RemoteFolderMissing {
+                    path: "/missing".into(),
+                },
+            ),
+            ("/a", SftpError::NotAFolder { path: "/a".into() }),
+        ] {
+            let error = super::operations::run(&remote, &moving(into))
+                .await
+                .unwrap_err();
+            assert_eq!(error.downcast_ref::<SftpError>(), Some(&expected));
+        }
+        assert_eq!(remote.bytes("/a"), b"a", "nothing moved");
+        // The first moves; the second's name is taken, and nothing
+        // replaces the item there.
+        let error = super::operations::run(&remote, &moving("/in"))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<SftpError>(),
+            Some(&SftpError::Exists { name: "b".into() })
+        );
+        assert_eq!(remote.bytes("/in/a"), b"a");
+        assert!(!remote.nodes.borrow().contains_key("/a"));
+        assert_eq!(remote.bytes("/b"), b"b");
+        assert_eq!(remote.bytes("/in/b"), b"old");
+    });
+}
+
+#[test]
 fn create_directories_makes_the_missing_ones_above_and_stops_at_a_file() {
     runtime().block_on(async {
         let remote = Remote::new();
@@ -1887,6 +1954,42 @@ fn openssh_protocol_downloads_lists_owners_and_changes_files_without_following_l
         .await
         .unwrap();
         assert_eq!(std::fs::read(tree.join("空目录/新文件.txt")).unwrap(), b"");
+        // A link points where it was told to, though OpenSSH takes the two
+        // paths of the request the other way round; resolving it gives the
+        // file it names.
+        super::operations::run(
+            &client,
+            &RemoteOperation::CreateSymlink {
+                path: path("树/指向"),
+                target: "改名.bin".into(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_link(tree.join("指向")).unwrap(),
+            Path::new("改名.bin")
+        );
+        assert_eq!(
+            client.canonicalize(&path("树/指向")).await.unwrap(),
+            path("树/改名.bin")
+        );
+        // Moving keeps the names, a link moving as a link.
+        super::operations::run(
+            &client,
+            &RemoteOperation::Move {
+                paths: vec![path("树/改名.bin"), path("树/指向")],
+                into: path("树/空目录"),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read(tree.join("空目录/改名.bin")).unwrap(), data);
+        assert_eq!(
+            std::fs::read_link(tree.join("空目录/指向")).unwrap(),
+            Path::new("改名.bin")
+        );
+        assert!(!tree.join("改名.bin").exists());
         super::operations::run(
             &client,
             &RemoteOperation::Delete {

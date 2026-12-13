@@ -999,6 +999,38 @@ pub enum ExplorerCommand {
     CopySelectedPaths {
         remote: bool,
     },
+    /// 复制名称 on a row: the selected rows' names, one per line (issue
+    /// #198).
+    CopySelectedNames {
+        remote: bool,
+    },
+    /// 在新终端中打开 on an SFTP tab: a new terminal tab whose shell starts
+    /// in the folder `path`, the host's on the remote side and this
+    /// computer's on the local one, as WinSCP's 在 PuTTY 中打开. 在终端中打开
+    /// in a remote terminal's 文件: `cd` there in that terminal (issue #198).
+    OpenInTerminal {
+        remote: bool,
+        path: String,
+    },
+    /// 插入路径 in the right sidebar's 文件: `paths` typed into its
+    /// terminal, each one word to the shell, without Enter.
+    InsertPaths {
+        remote: bool,
+        paths: Vec<String>,
+    },
+    /// 转到链接目标: the folder a selected link points to, or the folder of
+    /// the file it points to with that file selected. Remote side only.
+    GoToLinkTarget {
+        remote: bool,
+    },
+    /// 新建 › 符号链接…: name a link and where it points. Remote side only.
+    NewLink {
+        remote: bool,
+    },
+    /// 移动到…: move the selection into another folder. Remote side only.
+    MoveTo {
+        remote: bool,
+    },
     /// Move keyboard focus to a pane's file list.
     FocusPane {
         remote: bool,

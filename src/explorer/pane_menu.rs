@@ -8,6 +8,7 @@ use crate::app::{
 };
 use crate::i18n::t;
 use gpui_kit::component::{Icon, IconName, menu::PopupMenu};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 /// What the menus need to know about a pane, read when a menu opens.
@@ -41,6 +42,49 @@ pub(super) struct PaneMenuState {
     pub finds: bool,
     /// The local terminal's 文件: nothing to transfer to, no bookmarks.
     pub alone: bool,
+    /// What the menus offer for a terminal.
+    pub terminal: TerminalItems,
+    /// The selected rows' full paths, as 复制路径 copies them.
+    pub target_paths: Vec<String>,
+    /// The single selected row is a folder, or a link or shortcut to one: the
+    /// folder a terminal opens in.
+    pub folder: Option<String>,
+    /// The single selected row is a remote link whose target is there.
+    pub link: bool,
+    /// `..` is among the selected rows: nothing moves it.
+    pub parent_selected: bool,
+}
+
+/// What the menus offer for a terminal (issue #198).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TerminalItems {
+    /// An SFTP tab: 在新终端中打开, a new tab whose shell starts in the
+    /// folder, as WinSCP's 在 PuTTY 中打开.
+    NewTab,
+    /// A remote terminal's 文件, beside its terminal: 在终端中打开 (`cd`
+    /// there) and 插入路径.
+    Beside,
+    /// A local terminal's 文件: 插入路径 alone. The `cd` typed would have to
+    /// suit cmd and PowerShell as well as the Unix shells.
+    InsertOnly,
+    /// A Windows host's remote side: none.
+    Unavailable,
+}
+
+impl TerminalItems {
+    fn opens(self) -> bool {
+        matches!(self, TerminalItems::NewTab | TerminalItems::Beside)
+    }
+    fn inserts(self) -> bool {
+        matches!(self, TerminalItems::Beside | TerminalItems::InsertOnly)
+    }
+    fn open_label(self) -> SharedString {
+        if self == TerminalItems::NewTab {
+            t!("explorer.command.open_in_new_terminal")
+        } else {
+            t!("explorer.command.open_in_terminal")
+        }
+    }
 }
 
 impl PaneMenuState {
@@ -54,6 +98,7 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
     let remote = state.remote;
     let none = state.targets.is_empty() || !state.can_modify;
     // A directory has no 打开: a double-click goes in.
+    let opens = state.edits_file.is_some() || state.link;
     let menu = if let Some(path) = state.edits_file.clone() {
         // A picture is only previewed: as text it would be refused. An SVG
         // is text, and is both edited and previewed.
@@ -102,10 +147,19 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
                 path: Some(path),
             }),
         )
-        .separator()
     } else {
         menu
     };
+    let menu = if state.link {
+        menu.menu_with_icon(
+            t!("explorer.command.go_to_link_target"),
+            Icon::new(CatalogIcon::FileSymlink),
+            state.action(ExplorerCommand::GoToLinkTarget { remote }),
+        )
+    } else {
+        menu
+    };
+    let menu = if opens { menu.separator() } else { menu };
     let (verb, icon) = if remote {
         (t!("explorer.command.download"), CatalogIcon::Download)
     } else {
@@ -121,11 +175,24 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
             state.targets.is_empty() || !state.can_transfer,
         )
     };
-    menu.menu_with_icon_and_disabled(
-        t!("explorer.command.copy_path"),
-        Icon::new(IconName::Copy),
-        state.action(ExplorerCommand::CopySelectedPaths { remote }),
-        state.targets.is_empty(),
+    let menu = menu
+        .menu_with_icon_and_disabled(
+            t!("explorer.command.copy_path"),
+            Icon::new(IconName::Copy),
+            state.action(ExplorerCommand::CopySelectedPaths { remote }),
+            state.targets.is_empty(),
+        )
+        .menu_with_icon_and_disabled(
+            t!("explorer.command.copy_name"),
+            Icon::new(CatalogIcon::ClipboardCopy),
+            state.action(ExplorerCommand::CopySelectedNames { remote }),
+            state.targets.is_empty(),
+        );
+    let menu = terminal_items(
+        menu,
+        state,
+        state.folder.clone(),
+        state.target_paths.clone(),
     )
     .separator()
     .menu_with_icon_and_disabled(
@@ -139,9 +206,18 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
         Icon::new(CatalogIcon::SquarePen),
         state.action(ExplorerCommand::Rename { remote }),
         none || state.targets.len() != 1,
-    )
-    .separator()
-    .menu_with_icon_and_disabled(
+    );
+    let menu = if remote {
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.command.move_to"),
+            Icon::new(CatalogIcon::FolderInput),
+            state.action(ExplorerCommand::MoveTo { remote }),
+            none || state.parent_selected,
+        )
+    } else {
+        menu
+    };
+    menu.separator().menu_with_icon_and_disabled(
         t!("explorer.command.properties"),
         Icon::new(IconName::Info),
         state.action(ExplorerCommand::Properties { remote }),
@@ -184,12 +260,47 @@ pub(super) fn directory_menu(
     } else {
         menu
     };
+    // This folder in a terminal.
+    let here = (!state.path.is_empty()).then(|| state.path.clone());
+    let paths = here.iter().cloned().collect();
+    let menu = terminal_items(menu, state, here, paths).separator();
     add_bookmark_item(menu, state).separator().submenu(
         t!("explorer.command.new"),
         window,
         cx,
         move |menu, _, _| new_menu(menu, &create),
     )
+}
+
+/// 在新终端中打开 or 在终端中打开 for `folder`, and 插入路径 for `paths`:
+/// what the pane's [`TerminalItems`] offer.
+fn terminal_items(
+    menu: PopupMenu,
+    state: &PaneMenuState,
+    folder: Option<String>,
+    paths: Vec<String>,
+) -> PopupMenu {
+    let remote = state.remote;
+    let menu = match folder {
+        Some(path) if state.terminal.opens() => menu.separator().menu_with_icon(
+            state.terminal.open_label(),
+            Icon::new(CatalogIcon::SquareTerminal),
+            state.action(ExplorerCommand::OpenInTerminal { remote, path }),
+        ),
+        _ if state.terminal.inserts() => menu.separator(),
+        _ => menu,
+    };
+    if state.terminal.inserts() {
+        let none = paths.is_empty();
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.command.insert_paths"),
+            Icon::new(CatalogIcon::TextCursorInput),
+            state.action(ExplorerCommand::InsertPaths { remote, paths }),
+            none,
+        )
+    } else {
+        menu
+    }
 }
 
 /// Right-click on the path label: WinSCP's panel menu.
@@ -314,6 +425,14 @@ pub(super) fn new_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
         }),
         !state.can_modify,
     )
+    .when(remote, |menu| {
+        menu.menu_with_icon_and_disabled(
+            t!("explorer.command.new_link"),
+            Icon::new(CatalogIcon::Link),
+            state.action(ExplorerCommand::NewLink { remote }),
+            !state.can_modify,
+        )
+    })
 }
 
 /// The toolbar's bookmark menu: this pane's bookmarks, then add or remove the

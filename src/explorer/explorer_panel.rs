@@ -16,7 +16,8 @@ use crate::{
     },
     connection::{ConnectionPrompt, ConnectionPromptReply, Latency, LogEvent, RememberedSecrets},
     host::{
-        AuthKind, BookmarkSide, ConnectionState, Host, HostDraft, HostId, HostLogin, HostStore,
+        AuthKind, BookmarkSide, ConnectionState, Host, HostDraft, HostId, HostLogin, HostOs,
+        HostStore,
     },
     i18n::t,
     sftp::{
@@ -122,6 +123,9 @@ pub struct ExplorerPanel {
     /// File operations waiting for their result, by request id.
     pub(super) operations: HashMap<u64, PendingOperation>,
     pub(super) next_operation: u64,
+    /// 转到链接目标 waiting for the server to resolve a link, by request id:
+    /// whether the link points to a folder.
+    pub(super) resolving: HashMap<u64, bool>,
     /// Reads and writes for the editor waiting for the worker, by request
     /// id; the files being read for a new editor tab.
     pub(super) files: HashMap<u64, PendingFile>,
@@ -318,6 +322,9 @@ impl ExplorerPanel {
             )
         });
         let sync_browsing = kind == Kind::Tab && host.sync_browsing;
+        if host.os == Some(HostOs::Windows) {
+            remote.update(cx, |pane, _| pane.set_windows_host());
+        }
         match kind {
             // Listing a folder such as Downloads makes macOS ask for access,
             // which a pane nobody sees has no business doing.
@@ -476,6 +483,7 @@ impl ExplorerPanel {
             local_provider,
             operations: HashMap::new(),
             next_operation: 0,
+            resolving: HashMap::new(),
             files: HashMap::new(),
             opening: HashSet::new(),
             find: None,
@@ -978,6 +986,9 @@ impl ExplorerPanel {
             SftpEvent::Operated { request_id, result } => {
                 self.finish_operation(request_id, result, window, cx)
             }
+            SftpEvent::Resolved { request_id, result } => {
+                self.link_resolved(request_id, result, window, cx)
+            }
             SftpEvent::FileRead { request_id, result } => self.finish_file_read(request_id, result),
             SftpEvent::FileWritten { request_id, result } => {
                 self.finish_file_write(request_id, result)
@@ -1285,18 +1296,30 @@ impl ExplorerPanel {
                 let paths: Vec<String> = pane
                     .selected_entries(cx)
                     .iter()
-                    .map(|entry| {
-                        if entry.is_parent() {
-                            pane.parent_path()
-                        } else {
-                            pane.child_path_of(&entry.name)
-                        }
-                    })
+                    .map(|entry| pane.entry_path(entry))
                     .collect();
                 if !paths.is_empty() {
                     cx.write_to_clipboard(ClipboardItem::new_string(paths.join("\n")));
                 }
             }
+            ExplorerCommand::CopySelectedNames { remote } => {
+                let names: Vec<String> = self
+                    .pane(*remote)
+                    .read(cx)
+                    .selected_entries(cx)
+                    .iter()
+                    .filter(|entry| !entry.is_parent())
+                    .map(|entry| entry.name.to_string())
+                    .collect();
+                if !names.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(names.join("\n")));
+                }
+            }
+            // A terminal's business: the workspace does them.
+            ExplorerCommand::OpenInTerminal { .. } | ExplorerCommand::InsertPaths { .. } => {}
+            ExplorerCommand::GoToLinkTarget { .. } => self.go_to_link_target(cx),
+            ExplorerCommand::NewLink { .. } => self.open_new_link(window, cx),
+            ExplorerCommand::MoveTo { .. } => self.open_move_to(window, cx),
             ExplorerCommand::FocusPane { remote } => {
                 let pane = if self.sidebar {
                     self.sidebar_pane()
@@ -1584,6 +1607,9 @@ fn needs_connection(command: &ExplorerCommand) -> bool {
         | C::Delete { remote }
         | C::Rename { remote }
         | C::New { remote, .. }
+        | C::GoToLinkTarget { remote }
+        | C::NewLink { remote }
+        | C::MoveTo { remote }
         | C::Properties { remote }
         | C::Operate { remote, .. }
         | C::CreateSyncFolder { remote, .. } => *remote,
