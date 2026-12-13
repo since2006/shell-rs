@@ -472,7 +472,12 @@ impl LocalDirectoryProvider for FakeLocalDirectory {
             .push((path.to_path_buf(), with.clone()));
         Ok(())
     }
-    fn external_copies(&self) -> std::path::PathBuf {
+    /// In 临时文件夹 when the test names one, else a folder of the fake's
+    /// own.
+    fn external_copies(&self, temporary: Option<&std::path::Path>) -> std::path::PathBuf {
+        if let Some(temporary) = temporary {
+            return temporary.join("ShellRS-open-test");
+        }
         self.copies
             .lock()
             .unwrap()

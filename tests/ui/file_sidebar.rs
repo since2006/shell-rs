@@ -1162,3 +1162,183 @@ async fn with_the_setting_off_files_neither_asks_nor_follows_until_switched_on(
         assert!(window.try_find("ok").is_none());
     });
 }
+
+/// Turn the test's clock a quarter of a look at the copies at a time, the
+/// fake server's thread catching up by the wall clock, until `done`.
+async fn until(cx: &mut TestAppContext, mut done: impl FnMut(&mut TestAppContext) -> bool) {
+    use shellrs::explorer::LOOK_EVERY;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while std::time::Instant::now() < deadline {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        cx.executor().advance_clock(LOOK_EVERY / 4);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("it never came");
+}
+
+/// Through the workspace's focus, as the app's menus and dialogs send.
+fn dispatch(cx: &mut TestAppContext, fixture: &Fixture, action: Box<dyn gpui_kit::Action>) {
+    use gpui_kit::Focusable as _;
+    let workspace = fixture.workspace.clone();
+    in_frame(cx, fixture.handle, move |window, cx| {
+        let focus = workspace.read(cx).focus_handle(cx);
+        focus.dispatch_action(action.as_ref(), window, cx)
+    });
+}
+
+/// Remote files open with programs here from 文件 too, as from an SFTP
+/// tab (issue #218), and each save goes back on the terminal's connection.
+/// While the window is away the system tells what a copy needs, and a click
+/// comes back to the terminal; closing the terminal, alone or with other
+/// tabs, asks about a save not on the server yet.
+#[gpui_kit::test]
+async fn files_open_remote_files_with_programs_as_sftp_tabs_do(cx: &mut TestAppContext) {
+    use shellrs::app::{CenterTab, CloseScope, CloseTabs, NewLocalTerminal};
+
+    let fixture = open(
+        cx,
+        FakeSftpProvider::with_files(&[(REMOTE_FILE, b"text\n")]),
+    );
+    show_files(cx, &fixture, INITIAL_WEB_TERMINAL, FILES).await;
+    let settings = cx.update(|cx| fixture.workspace.read(cx).settings().clone());
+    cx.update(|cx| {
+        settings.update(cx, |settings, cx| {
+            settings.update(
+                |settings| settings.external_editor.command = Some("code".into()),
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+
+    // The file's menu has both commands.
+    in_frame(cx, fixture.handle, |window, cx| {
+        window
+            .within(("remote-pane", FILES))
+            .right_click("name:文件 甲.txt", cx)
+    });
+    let items = in_frame(cx, fixture.handle, |window, _| {
+        let popup = window.within("popup-menu");
+        (0..40_usize)
+            .filter_map(|ix| popup.try_find(ix)?.label().map(str::to_string))
+            .collect::<Vec<_>>()
+    });
+    for item in ["用外部编辑器编辑", "用默认程序打开"] {
+        assert!(items.iter().any(|label| label == item), "{items:?}");
+    }
+    in_frame(cx, fixture.handle, |window, cx| window.press("escape", cx));
+
+    dispatch(
+        cx,
+        &fixture,
+        Box::new(ExplorerAction::new(
+            ExplorerId(FILES),
+            ExplorerCommand::EditExternally {
+                remote: true,
+                path: Some(REMOTE_FILE.into()),
+            },
+        )),
+    );
+    until(cx, |_| !fixture.local.opened().is_empty()).await;
+    let (copy, with) = fixture.local.opened()[0].clone();
+    assert_eq!(with, OpenWith::Editor("code".into()));
+    assert_eq!(copy.file_name().unwrap(), "文件 甲.txt");
+    assert_eq!(std::fs::read(&copy).unwrap(), b"text\n");
+    // Copied on the terminal's own connection: no login of its own.
+    assert_eq!(*fixture.sftp.on_terminal.lock().unwrap(), 1);
+    assert!(fixture.sftp.remembered.lock().unwrap().is_empty());
+
+    // Saved: written back.
+    std::fs::write(&copy, b"text 2\n").unwrap();
+    until(cx, |_| fixture.sftp.file(REMOTE_FILE) == b"text 2\n").await;
+
+    // Away in the program, another tab in front: someone changed the file
+    // on the server, so the next save waits on a question, which the
+    // system tells of, and a click comes back to the terminal.
+    dispatch(cx, &fixture, Box::new(NewLocalTerminal));
+    assert!(matches!(
+        cx.update(|cx| fixture.workspace.read(cx).active_tab()),
+        Some(CenterTab::LocalTerminal(_))
+    ));
+    gpui_kit::VisualTestContext::from_window(fixture.handle.into(), cx).deactivate_window();
+    fixture.sftp.change_file(REMOTE_FILE, b"theirs\n");
+    std::fs::write(&copy, b"text 3\n").unwrap();
+    until(cx, |cx| !cx.shown_system_notifications().is_empty()).await;
+    let shown = cx.shown_system_notifications();
+    assert_eq!(shown[0].tag.as_ref(), "sftp:1:/home/tester/文件 甲.txt");
+    assert_eq!(
+        shown[0].title.as_ref(),
+        "web-01：“文件 甲.txt”在服务器上已被修改"
+    );
+    cx.simulate_system_notification_response(gpui_kit::SystemNotificationResponse {
+        tag: shown[0].tag.clone(),
+        action_id: None,
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|cx| fixture.workspace.read(cx).active_tab()),
+        Some(CenterTab::Terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL)))
+    );
+    // Not overwritten: the save is not on the server.
+    wait_for(cx, fixture.handle, "cancel").await;
+    in_frame(cx, fixture.handle, |window, cx| window.click("cancel", cx));
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            window.try_find("cancel").is_none()
+        },
+    )
+    .await;
+    assert_eq!(fixture.sftp.file(REMOTE_FILE), b"theirs\n");
+
+    // Closing every tab asks once about it (关闭标签前确认 is off here),
+    // before any closes: 取消 keeps them all, the copy too.
+    dispatch(
+        cx,
+        &fixture,
+        Box::new(CloseTabs {
+            tab: CenterTab::Terminal(RemoteTerminalId(INITIAL_WEB_TERMINAL)),
+            scope: CloseScope::All,
+        }),
+    );
+    wait_for(cx, fixture.handle, "ok").await;
+    in_frame(cx, fixture.handle, |window, cx| window.click("cancel", cx));
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let workspace = fixture.workspace.read(cx);
+        assert!(sidebar(&fixture, INITIAL_WEB_TERMINAL, cx).is_some());
+        assert!(
+            workspace
+                .remote_terminal(RemoteTerminalId(INITIAL_STAGING_TERMINAL))
+                .is_some()
+        );
+        assert!(workspace.local_terminal(LocalTerminalId(1)).is_some());
+    });
+    assert!(copy.exists());
+
+    // Closing the terminal alone asks too; then the copy goes with it.
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            window.try_find("ok").is_none()
+        },
+    )
+    .await;
+    dispatch(
+        cx,
+        &fixture,
+        Box::new(CloseTerminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))),
+    );
+    wait_for(cx, fixture.handle, "ok").await;
+    in_frame(cx, fixture.handle, |window, cx| window.click("ok", cx));
+    cx.run_until_parked();
+    assert!(cx.update(|cx| sidebar(&fixture, INITIAL_WEB_TERMINAL, cx).is_none()));
+    assert!(!copy.parent().unwrap().exists());
+}

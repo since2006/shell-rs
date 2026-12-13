@@ -103,9 +103,9 @@ pub(super) fn notice_tag(tab: CenterTab) -> Option<String> {
     }
 }
 
-/// The tag of what the copy of `path`, opened from the SFTP tab
+/// The tag of what the copy of `path`, opened from the SFTP tab or 文件
 /// `explorer`, needs: its newest replaces its last, and a click shows that
-/// tab.
+/// tab, or the terminal of 文件.
 pub(super) fn copy_notice_tag(explorer: ExplorerId, path: &str) -> String {
     format!("sftp:{}:{path}", explorer.0)
 }
@@ -188,8 +188,9 @@ impl Workspace {
     }
 
     /// A remote file open with a program here needs the user. Its SFTP tab
-    /// has told them in the window; while the window is away, the system's
-    /// notification tells them where they are.
+    /// or 文件 has told them in the window; while the window is away, the
+    /// system's notification tells them where they are: the SFTP tab, or
+    /// the terminal of 文件.
     pub(super) fn on_copy_notice(
         &mut self,
         explorer: ExplorerId,
@@ -200,10 +201,19 @@ impl Workspace {
         if window.is_window_active() {
             return;
         }
-        let Some(panel) = self.explorers.get(&explorer) else {
+        let tab = match self.sidebar_terminal(explorer) {
+            Some(terminal) => self
+                .terminals
+                .get(&terminal)
+                .map(|panel| panel.read(cx).tab_title(cx)),
+            None => self
+                .explorers
+                .get(&explorer)
+                .map(|panel| panel.read(cx).tab_title(cx)),
+        };
+        let Some(tab) = tab else {
             return;
         };
-        let tab = panel.read(cx).tab_title(cx);
         cx.show_system_notification(SystemNotification {
             tag: copy_notice_tag(explorer, &notice.path).into(),
             title: t!(
@@ -231,6 +241,11 @@ impl Workspace {
     }
 
     fn show_notice_tab(&self, tab: CenterTab, window: &mut Window, cx: &mut Context<Self>) {
+        // A terminal's 文件 is shown with its terminal.
+        let tab = match tab {
+            CenterTab::Explorer(id) => self.sidebar_terminal(id).map_or(tab, CenterTab::Terminal),
+            tab => tab,
+        };
         let target = match tab {
             CenterTab::Explorer(id) => self
                 .explorers

@@ -778,6 +778,10 @@ explorer.open_with.program_failed:
   zh-CN: 程序没能打开这个文件。
   en: The app couldn’t open the file.
   ja: アプリでこのファイルを開けませんでした。
+explorer.open_with.copy_folder_failed:
+  zh-CN: "无法在“%{folder}”里存放副本：%{error}"
+  en: "Couldn’t put a copy in “%{folder}”: %{error}"
+  ja: "「%{folder}」にコピーを置けませんでした：%{error}"
 explorer.open_with.waiting:
   zh-CN: "“%{name}”已保存，重新连接后上传到服务器。"
   en: "“%{name}” was saved. It’s uploaded to the server when you reconnect."

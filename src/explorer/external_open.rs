@@ -7,7 +7,8 @@
 //! (WinSCP's way, which watches the same way). A save meets the same check
 //! as the editor's: the file on the server must be as it was last copied or
 //! written, or the user is asked before it is overwritten. The copies go
-//! with the SFTP tab.
+//! with the SFTP tab, or with the terminal whose 文件 opened them (issue
+//! #218), in the folder 临时文件夹 names or else the system's temporary one.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,12 +18,15 @@ use std::time::Duration;
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
 
-use super::{CopyNotice, ExplorerPanel, ExplorerPanelEvent, FileLocation};
+use super::{
+    CopyNotice, ExplorerPanel, ExplorerPanelEvent, FileLocation, LocalFolders, expand_path,
+};
 use crate::app::{ExplorerAction, ExplorerCommand, ExplorerDispatch as _};
 use crate::host::ConnectionState;
 use crate::i18n::t;
 use crate::sftp::{
-    FileStamp, OpenFailure, OpenWith, ReadFailure, RemotePath, SaveFailure, private_dir,
+    FileStamp, LocalDirectoryProvider, OpenFailure, OpenWith, ReadFailure, RemotePath, SaveFailure,
+    private_dir,
 };
 use crate::shared::{DeleteHandler, confirm_danger_with_cancel};
 
@@ -31,8 +35,8 @@ use crate::shared::{DeleteHandler, confirm_danger_with_cancel};
 /// finished writing it.
 pub const LOOK_EVERY: Duration = Duration::from_secs(1);
 
-/// The remote files of one SFTP tab open with programs here, by their path
-/// on the server.
+/// The remote files of one SFTP tab or 文件 open with programs here, by
+/// their path on the server.
 #[derive(Default)]
 pub(super) struct ExternalCopies {
     copies: HashMap<RemotePath, ExternalCopy>,
@@ -118,7 +122,8 @@ impl ExternalCopy {
     }
 }
 
-/// The copy goes with the tab, its folder with it.
+/// The copy goes with the tab (or the terminal of 文件), its folder with
+/// it.
 impl Drop for ExternalCopy {
     fn drop(&mut self) {
         if let Some(folder) = self.local.parent() {
@@ -141,13 +146,6 @@ enum Hold {
 }
 
 impl ExplorerPanel {
-    /// Whether files on one side open with programs here: always on this
-    /// computer's side; on the server's in an SFTP tab, not in the right
-    /// sidebar's 文件, whose connection is a terminal's.
-    pub fn opens_with_programs(&self, remote: bool) -> bool {
-        !remote || !self.is_sidebar()
-    }
-
     /// Whether `Open` on a file the editor refused hands it to the default
     /// program instead: one that is not text, and a local one too large. A
     /// remote one too large keeps the refusal, with its 下载: it would be
@@ -161,9 +159,7 @@ impl ExplorerPanel {
             FileLocation::Local(_) => {
                 matches!(failure, ReadFailure::NotText | ReadFailure::TooLarge(_))
             }
-            FileLocation::Remote(_) => {
-                self.opens_with_programs(true) && matches!(failure, ReadFailure::NotText)
-            }
+            FileLocation::Remote(_) => matches!(failure, ReadFailure::NotText),
         }
     }
 
@@ -181,15 +177,13 @@ impl ExplorerPanel {
                 let name = FileLocation::Local(path.clone()).name();
                 self.hand_to_program(path, name, with, window, cx);
             }
-            FileLocation::Remote(path) if self.opens_with_programs(true) => {
-                self.open_copy(path, with, window, cx)
-            }
-            FileLocation::Remote(_) => {}
+            FileLocation::Remote(path) => self.open_copy(path, with, window, cx),
         }
     }
 
     /// The names of the remote files open with programs here whose saves
-    /// are not on the server yet: closing the tab leaves them unsent.
+    /// are not on the server yet: closing the tab (or the terminal of
+    /// 文件) leaves them unsent.
     pub fn unsent_copies(&self) -> Vec<String> {
         let mut names: Vec<String> = self
             .external
@@ -270,20 +264,15 @@ impl ExplorerPanel {
         self.remote
             .update(cx, |pane, cx| pane.begin_opening(name.clone(), cx));
         let provider = self.local_provider.clone();
+        let temporary = LocalFolders::current(cx).temporary;
         let new = existing.is_none();
         cx.spawn_in(window, async move |this, cx| {
             let local = match existing {
                 Some(local) => Ok(local),
                 None => {
                     let name = name.clone();
-                    cx.background_spawn(async move {
-                        let folder = provider
-                            .external_copies()
-                            .join(uuid::Uuid::new_v4().simple().to_string());
-                        private_dir(&folder).map(|()| folder.join(name))
-                    })
-                    .await
-                    .map_err(|error| ReadFailure::Failed(error.to_string()))
+                    cx.background_spawn(async move { new_copy(&*provider, temporary, &name) })
+                        .await
                 }
             };
             // A new copy's folder, to take away again if it comes to nothing.
@@ -363,7 +352,8 @@ impl ExplorerPanel {
         .detach();
     }
 
-    /// Look at the copies every `LOOK_EVERY`, from now till the tab goes.
+    /// Look at the copies every `LOOK_EVERY`, from now till the tab (or
+    /// 文件) goes.
     fn watch_copies(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.external.watching.is_some() {
             return;
@@ -610,6 +600,35 @@ impl ExplorerPanel {
 /// The notifications of one copy: each replaces the last, so saving often
 /// leaves one.
 struct CopyNotification;
+
+/// Where a new copy of the file `name` goes: a folder of its own among the
+/// copies, which are in 临时文件夹 when the user named one (`~` is their
+/// home, and a relative path is under it), else in the system's temporary
+/// folder. Blocking.
+fn new_copy(
+    provider: &dyn LocalDirectoryProvider,
+    temporary: Option<String>,
+    name: &str,
+) -> Result<PathBuf, ReadFailure> {
+    let home = provider.home().to_string_lossy().into_owned();
+    let temporary =
+        temporary.map(|folder| PathBuf::from(expand_path(&folder, &home, &home, false)));
+    let copies = provider.external_copies(temporary.as_deref());
+    let folder = copies.join(uuid::Uuid::new_v4().simple().to_string());
+    private_dir(&folder)
+        .map(|()| folder.join(name))
+        .map_err(|error| {
+            let folder = copies.display();
+            ReadFailure::Failed(
+                t!(
+                    "explorer.open_with.copy_folder_failed",
+                    folder = folder,
+                    error = error
+                )
+                .into(),
+            )
+        })
+}
 
 /// A copy's size and modification time, or nothing while it is not there.
 fn local_stamp(path: &std::path::Path) -> Option<FileStamp> {

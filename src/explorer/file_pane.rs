@@ -1006,7 +1006,6 @@ impl FilePane {
                 }
                 _ => None,
             },
-            opens_with_programs: !self.is_remote() || !self.compact,
             external_editor: ExternalEditor::current(cx).command.is_some(),
             targets,
             can_go_up: self.parent_path() != self.path,

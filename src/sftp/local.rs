@@ -112,9 +112,11 @@ pub trait LocalDirectoryProvider: Send + Sync + 'static {
     /// program has it, not when it ends. Blocking.
     fn open_with(&self, path: &Path, with: &OpenWith) -> Result<(), OpenFailure>;
     /// Where this run keeps its copies of remote files opened with a program
-    /// here: a folder of its own, of this data directory alone, emptied of
-    /// what an earlier run left the first time it is asked for. Blocking.
-    fn external_copies(&self) -> PathBuf;
+    /// here: a folder of its own, of this data directory alone, in
+    /// `temporary` (临时文件夹) or else the system's temporary folder;
+    /// emptied of what an earlier run left the first time it is asked for.
+    /// Blocking.
+    fn external_copies(&self, temporary: Option<&Path>) -> PathBuf;
 }
 pub type SharedLocalDirectoryProvider = std::sync::Arc<dyn LocalDirectoryProvider>;
 
@@ -350,24 +352,33 @@ impl LocalDirectoryProvider for SystemLocalDirectoryProvider {
     fn open_with(&self, path: &Path, with: &OpenWith) -> Result<(), OpenFailure> {
         super::open_with(path, with)
     }
-    fn external_copies(&self) -> PathBuf {
-        static COPIES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-        COPIES
-            .get_or_init(|| {
-                let folder = external_copies_in(&std::env::temp_dir(), &crate::app::data_dir());
-                // One ShellRS runs per data directory: whatever is here an
-                // earlier run left, having quit before it could clear it.
-                let _ = std::fs::remove_dir_all(&folder);
-                let _ = private_dir(&folder);
-                folder
-            })
-            .clone()
+    fn external_copies(&self, temporary: Option<&Path>) -> PathBuf {
+        let temp = temporary.map_or_else(std::env::temp_dir, Path::to_path_buf);
+        cleared_once(external_copies_in(&temp, &crate::app::data_dir()))
     }
 }
 
-/// The folder in `temp` for the copies of the ShellRS whose data directory
-/// is `data`: its own, so two of them with different data directories keep
-/// apart, and the same each run, so a run clears what the last one left.
+/// `folder`, emptied the first time this run asks for it. One ShellRS runs
+/// per data directory: whatever is there then an earlier run left, having
+/// quit before it could clear it; after, it is this run's. Only ShellRS's
+/// own folder is emptied, never the 临时文件夹 the user named.
+fn cleared_once(folder: PathBuf) -> PathBuf {
+    static CLEARED: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let mut cleared = CLEARED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cleared.insert(folder.clone()) {
+        let _ = std::fs::remove_dir_all(&folder);
+        let _ = private_dir(&folder);
+    }
+    folder
+}
+
+/// The folder in `temp` (the system's temporary folder or 临时文件夹) for
+/// the copies of the ShellRS whose data directory is `data`: its own, so two
+/// of them with different data directories keep apart, and the same each
+/// run, so a run clears what the last one left.
 fn external_copies_in(temp: &Path, data: &Path) -> PathBuf {
     // FNV-1a: the same in every version, unlike std's hasher.
     let hash = data
@@ -474,6 +485,28 @@ mod tests {
             external_copies_in(temp, Path::new("/data")),
             temp.join("ShellRS-open-2e61291ce2d9239e")
         );
+    }
+
+    #[test]
+    fn a_folder_of_copies_is_emptied_once_a_run_and_the_one_around_it_never() {
+        let temporary = tempfile::tempdir().unwrap();
+        let theirs = temporary.path().join("notes.txt");
+        std::fs::write(&theirs, "mine").unwrap();
+        let folder = external_copies_in(temporary.path(), Path::new("/data"));
+        let left = folder.join("left").join("a.conf");
+        private_dir(left.parent().unwrap()).unwrap();
+        std::fs::write(&left, "an earlier run's").unwrap();
+
+        assert_eq!(cleared_once(folder.clone()), folder);
+        assert!(folder.is_dir());
+        assert!(!left.exists());
+        assert!(theirs.exists());
+        // This run's copies stay.
+        let copy = folder.join("now").join("a.conf");
+        private_dir(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, "this run's").unwrap();
+        cleared_once(folder);
+        assert!(copy.exists());
     }
 
     #[cfg(unix)]

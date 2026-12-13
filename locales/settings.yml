@@ -555,6 +555,26 @@ settings.external_editor.keywords:
   zh-CN: 外部编辑器,编辑器,打开方式,默认程序,VS Code,Notepad++,Sublime
   en: external editor,editor,open with,default app,VS Code,Notepad++,Sublime
   ja: 外部エディター,エディター,プログラムから開く,既定のアプリ,VS Code,Notepad++,Sublime
+settings.temporary_folder.title:
+  zh-CN: 临时文件夹
+  en: Temporary folder
+  ja: 一時フォルダー
+settings.temporary_folder.description:
+  zh-CN: 用默认程序或外部编辑器打开远程文件时，副本放在这个文件夹里的「ShellRS-open-…」文件夹中，关闭标签或终端后删除。留空时用系统的临时文件夹。
+  en: When you open a remote file with the default app or the external editor, its copy goes in a “ShellRS-open-…” folder inside this one, and is deleted when you close the tab or terminal. Leave it empty to use the system’s temporary folder.
+  ja: リモートファイルを既定のアプリや外部エディターで開くとき、コピーをこのフォルダー内の「ShellRS-open-…」フォルダーに置き、タブやターミナルを閉じると削除します。空欄のときは、システムの一時フォルダーを使います。
+settings.temporary_folder.placeholder:
+  zh-CN: 系统临时文件夹
+  en: System temporary folder
+  ja: システムの一時フォルダー
+settings.temporary_folder.browse_prompt:
+  zh-CN: 选择临时文件夹
+  en: Choose the temporary folder
+  ja: 一時フォルダーを選択
+settings.temporary_folder.keywords:
+  zh-CN: 临时文件夹,临时目录,临时文件,缓存,副本,外部编辑器,默认程序,temp
+  en: temporary folder,temp,temporary files,cache,copy,external editor,default app
+  ja: 一時フォルダー,テンポラリ,一時ファイル,キャッシュ,コピー,外部エディター,既定のアプリ,temp
 settings.sftp.file_sidebar:
   zh-CN: 文件侧栏
   en: Files sidebar

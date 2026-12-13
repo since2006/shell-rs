@@ -353,8 +353,8 @@ impl ExternalEditor {
     }
 }
 
-/// This computer's folders SFTP starts from. A global, set
-/// from the settings like `FileIconStyle`.
+/// This computer's folders SFTP starts from, and the one it keeps copies
+/// in. A global, set from the settings like `FileIconStyle`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocalFolders {
@@ -365,6 +365,10 @@ pub struct LocalFolders {
     /// starts from (see `ExplorerPanel::download_target`). `None` until the
     /// user chooses one.
     pub download: Option<String>,
+    /// 临时文件夹 (SFTP › 打开文件), as typed: where the copies of remote
+    /// files opened with programs here go, in a folder of ShellRS's own
+    /// inside it (issue #218). `None` is the system's temporary folder.
+    pub temporary: Option<String>,
 }
 
 impl Global for LocalFolders {}
@@ -382,6 +386,10 @@ impl LocalFolders {
                 .map(|folder| folder.trim().to_string())
                 .filter(|folder| !folder.is_empty()),
             download: self.download.filter(|folder| !folder.is_empty()),
+            temporary: self
+                .temporary
+                .map(|folder| folder.trim().to_string())
+                .filter(|folder| !folder.is_empty()),
         }
     }
 }

@@ -264,9 +264,9 @@ impl Workspace {
         names
     }
 
-    /// The remote files these SFTP tabs opened with programs here whose
-    /// saves are not on the server yet: closing the tabs loses them, as it
-    /// loses an editor's unsaved changes.
+    /// The remote files these SFTP tabs or terminals' 文件 opened with
+    /// programs here whose saves are not on the server yet: closing them
+    /// loses those, as it loses an editor's unsaved changes.
     pub(super) fn unsent_copies(&self, explorers: &[ExplorerId], cx: &App) -> Vec<String> {
         explorers
             .iter()
@@ -298,6 +298,7 @@ impl Workspace {
                 CenterTab::Terminal(id) => {
                     if let Some(&sidebar) = self.file_sidebars.get(id) {
                         editors.extend(self.editors_of(sidebar, cx));
+                        explorers.push(sidebar);
                     }
                 }
                 _ => {}
