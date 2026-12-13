@@ -24,6 +24,7 @@ sidebar:
 命令（`shellrs --help` 查看完整说明）：
 
 ```sh
+shellrs open <ID> [--json]                    # 打开新的终端标签页；登录提示在 ShellRS 中处理
 shellrs hosts list [-q <关键词>] [--json]      # 列出主机；输出不是终端时自动用 JSON
 shellrs hosts show <ID> [--json]               # 一台主机的全部配置
 shellrs exec <ID> "<命令>"                     # 或 --stdin 从标准输入读命令
@@ -37,6 +38,24 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ```
 
 - `<ID>` 是 16 位的主机 ID，即 `shellrs hosts list` 的 `id`，也就是主机右键「复制 ID」复制的内容。列表里还有标签开着的临时连接和外部连接（`"temporary": true`），见「临时连接」和「从堡垒机打开（外部连接）」。
+
+## 后台通过 JumpServer 巡检
+
+运行 `cargo build --locked --bin shellrs-mcp` 编译服务。在 MCP 客户端中，将启动命令设为这个程序的绝对路径，参数设为 `["--bastion", "<已保存的堡垒机主机 ID>"]`。服务使用标准输入输出，读取桌面端的同一份 ShellRS 配置。在「设置 → MCP」打开「允许 MCP 工具调用」后，可以关闭桌面端。MCP 默认关闭。关闭后，所有客户端的下一次工具调用都会被拒绝。若设置了应用密码，后台服务遵守锁定时的 CLI 访问设置。SSH 核心可使用已保存的密码、密钥和已配置的动态口令；主机密钥未经信任、发生变化或需要人工认证时，请求会结束。
+
+`list_assets` 从堡垒机的文字菜单读取资产编号和地址，能识别分页时会继续翻页。请根据 `complete` 判断结果是否完整。 `inspect_asset` — 传入目标 IP 和一条获准的命令。MCP 在授权资产中精确选机，登录后核对目标 IP，再执行命令。
+
+`{"ip":"192.0.2.100","command":"kubectl get nodes"}`
+
+`{"ip":"192.0.2.100","command":"kubectl logs -n game gateway-abc --tail=1","request_approval":true,"suggested_regex":"^kubectl logs -n game gateway-[a-z0-9-]+ --tail=1$"}`
+
+启动参数加入 `--allow-host-create` 后，MCP 会提供 `create_host`。传入名称、IP、SSH 用户名和可选端口，由已启用外部 CLI 的 ShellRS 桌面端保存直连主机。需要密码或凭据时，在 ShellRS 中配置。资产巡检可独立在后台运行。
+
+「设置 → MCP」中用 ＋ 新建规则，每一条可单独编辑、保存和删除。手工添加的规则适用于全部目标。AI 提交申请时同时提供完整命令和建议正则；在待批列表中选择「批准此命令」或「批准类似命令」，新批准的规则和手工规则一样适用于全部主机。旧版已批准的规则保留原范围，再次批准同一条规则后转为全局。待批命令固定在列表顶部。选择「批准类似命令」可预览正则并确认，已批准规则按字母排序。申请调用默认等待桌面端决定，批准及拒绝均返回给发起调用的客户端。若客户端超时或断开，可用 `await_approval(request_id)` 重新等待。批准后执行仍需再次调用并核对规则。正则完整匹配命令，可在一个带固定名称前缀的参数里使用 `[a-z0-9-]+` 等字符组。旧白名单中的精确条目迁移一次，通配条目需重新审核。
+
+在同一页点击「查询」查看本版本开始记录的工具调用。可按工具、计划执行的命令、IP 或堡垒机 ID 搜索，点击「更早的记录」翻页。本机历史记录保存命令、状态、退出码和前 4096 个字符的输出。当前 MCP 未提供 FTP 或 SFTP 目录查询、上传和下载。
+
+Windows 默认在启用 MCP 后关闭主窗口时询问是否转入托盘。可在「设置 → 应用 → 窗口」调整。若已选择始终关闭到托盘，该选择优先。
 
 ## 执行命令
 

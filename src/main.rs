@@ -76,8 +76,9 @@ fn main() {
                 .open_window(options, |window, cx| {
                     window.activate_window();
                     window.set_window_title("ShellRS");
+                    let settings = cx.new(|_| settings);
                     #[cfg(windows)]
-                    shellrs::app::listen_for_tray(window, cx);
+                    shellrs::app::listen_for_tray(window, settings.clone(), cx);
                     shellrs::app::hide_when_closed(
                         window,
                         cx,
@@ -93,7 +94,7 @@ fn main() {
                         )
                     });
                     shellrs::app_lock::AppLock::install(lock.clone(), cx);
-                    shellrs::settings::apply(settings.settings(), window, cx);
+                    shellrs::settings::apply(settings.read(cx).settings(), window, cx);
                     let server =
                         match shellrs::cli::CliServer::reserve(shellrs::app::cli_socket_path()) {
                             Ok(server) => server,
@@ -103,7 +104,7 @@ fn main() {
                                 return cx.new(|cx| Root::new(failure, window, cx));
                             }
                         };
-                    let background_cli = settings.settings().is_external_cli_allowed(true);
+                    let background_cli = settings.read(cx).settings().is_external_cli_allowed(true);
                     let shell = cx.new(|cx| {
                         shellrs::workspace::AppShell::new(
                             lock,
@@ -112,7 +113,6 @@ fn main() {
                             move |server, pending_links, window, cx| {
                                 let (store, problem) = open_store();
                                 let store = cx.new(|_| store);
-                                let settings = cx.new(|_| settings);
                                 let workspace = cx.new(|cx| {
                                     shellrs::workspace::Workspace::new_with_cli_server(
                                         store, settings, server, window, cx,

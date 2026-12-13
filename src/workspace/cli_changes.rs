@@ -148,11 +148,33 @@ impl Workspace {
     pub fn apply_cli_change(
         &mut self,
         change: CliChange,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Result<Reply, CliError>> {
         let store = self.store.read(cx);
         match change {
+            CliChange::OpenTerminal { host } => {
+                if crate::app_lock::is_locked(cx) {
+                    return Task::ready(Err(CliError::new(
+                        ErrorCode::NotEnabled,
+                        t!("cli.open.locked"),
+                    )));
+                }
+                let id = match find_saved_host(store, &host) {
+                    Ok(id) => id,
+                    Err(error) => return Task::ready(Err(error)),
+                };
+                let tab = self.open_remote_terminal(id, None, None, window, cx);
+                if let Some(tab) = tab {
+                    crate::app::bring_forward(window, cx);
+                    Task::ready(Ok(Reply::TerminalOpened { host, tab: tab.0 }))
+                } else {
+                    Task::ready(Err(CliError::new(
+                        ErrorCode::HostNotFound,
+                        t!("cli.change.host_gone"),
+                    )))
+                }
+            }
             CliChange::CreateHost(fields) => self.save_host_from_cli(None, fields, cx),
             CliChange::UpdateHost { host, fields } => match find_saved_host(store, &host) {
                 Ok(id) => self.save_host_from_cli(Some(id), fields, cx),

@@ -24,6 +24,7 @@ on:
       - "src/app/computer.rs"
       - "crates/shellrs-hosts/Cargo.toml"
       - "crates/shellrs-hosts/src/private_key.rs"
+      - "crates/shellrs-hosts/src/database.rs"
       - "src/app/window_hiding.rs"
       - "src/app/tray.rs"
       - "src/app/tray/**"
@@ -101,6 +102,11 @@ jobs:
       # the test programs: the local terminals below start on it too.
       - run: ./scripts/windows-conpty.ps1 target/debug/deps
         shell: pwsh
+      - run: "cargo test --locked --bin shellrs-mcp"
+      - run: "cargo test --locked --test mcp_approval"
+      - run: "cargo test --locked --lib mcp_"
+      - run: "cargo test --locked --test ui opening_a_saved_host_twice"
+      - run: "cargo test --locked --test ui mcp_settings_switch_controls_access_independently"
       - run: "cargo test --locked --lib ssh::"
       - run: "cargo test --locked -p shellrs-ssh -- --skip sftp::"
       - run: "cargo test --locked --test ui connection::"
