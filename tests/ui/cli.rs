@@ -545,6 +545,57 @@ async fn a_cli_run_whose_terminal_goes_away_may_have_run(cx: &mut TestAppContext
     assert!(factory.written_text().contains(" 'sleep 100'\r"));
 }
 
+/// A serial host's terminal takes a run as an SSH host's does (issue
+/// #108): the line often has a shell on it, and no other way in.
+#[gpui_kit::test]
+async fn a_cli_run_is_typed_into_a_serial_hosts_terminal(cx: &mut TestAppContext) {
+    let mut seeded = HostStore::seed();
+    let console = seeded.insert_unnotified(HostDraft::serial(
+        "console",
+        "/dev/ttyUSB0",
+        shellrs::host::SerialSettings::default(),
+        None,
+    ));
+    let serial = Arc::new(FakeTerminalFactory {
+        behavior: FakeBehavior::Shell {
+            exe: "/bin/busybox",
+            ends: true,
+        },
+        ..FakeTerminalFactory::default()
+    });
+    let (handle, workspace) = open_workspace_with_terminals(
+        cx,
+        seeded,
+        Arc::new(FakeTerminalFactory::default()),
+        Arc::new(FixedSerialTerminalTransportProvider::new(serial.clone())),
+    );
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(ConnectHost(console)), cx)
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(5), |_, cx| {
+        workspace
+            .read(cx)
+            .terminal(console, cx)
+            .is_some_and(|panel| panel.read(cx).lifecycle(cx).accepts_input())
+    })
+    .await;
+
+    let id = host_id(&workspace, console.0, cx);
+    let (run, events) = TerminalRun::new("uname".into());
+    assert_eq!(start_run(&workspace, &id, &run, cx), Ok(()));
+    assert_eq!(events.recv().unwrap(), RunEvent::Accepted);
+    let mut output = Vec::new();
+    let code = run.drive(&events, QUICK, &mut |step| {
+        if let RunProgress::Output(bytes) = step {
+            output.extend(bytes);
+        }
+        Ok(())
+    });
+    assert_eq!(code, Ok(0));
+    assert_eq!(output, b"ran\n");
+    assert!(serial.written_text().ends_with(" 'uname'\r"));
+}
+
 #[gpui_kit::test]
 fn the_cli_changes_a_protocol_while_open_tabs_keep_theirs(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx);

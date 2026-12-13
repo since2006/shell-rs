@@ -69,6 +69,11 @@ pub enum Counter {
     /// `sz`), files dropped on one included.
     ZmodemUpload,
     ZmodemDownload,
+    /// Transfers started from a terminal's 传输文件 menu (issue #108).
+    XmodemUpload,
+    XmodemDownload,
+    YmodemUpload,
+    YmodemDownload,
     /// A file opened in the editor.
     EditorLocal,
     EditorRemote,
@@ -137,7 +142,7 @@ pub enum Counter {
 }
 
 impl Counter {
-    pub const ALL: [Counter; 70] = [
+    pub const ALL: [Counter; 74] = [
         Self::Ssh,
         Self::SshJump,
         Self::SshProxy,
@@ -160,6 +165,10 @@ impl Counter {
         Self::Download,
         Self::ZmodemUpload,
         Self::ZmodemDownload,
+        Self::XmodemUpload,
+        Self::XmodemDownload,
+        Self::YmodemUpload,
+        Self::YmodemDownload,
         Self::EditorLocal,
         Self::EditorRemote,
         Self::PreviewImage,
@@ -234,6 +243,10 @@ impl Counter {
             Self::Download => "download",
             Self::ZmodemUpload => "zmodem_upload",
             Self::ZmodemDownload => "zmodem_download",
+            Self::XmodemUpload => "xmodem_upload",
+            Self::XmodemDownload => "xmodem_download",
+            Self::YmodemUpload => "ymodem_upload",
+            Self::YmodemDownload => "ymodem_download",
             Self::EditorLocal => "editor_local",
             Self::EditorRemote => "editor_remote",
             Self::PreviewImage => "preview_image",

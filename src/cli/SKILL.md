@@ -34,7 +34,7 @@ EOF
 
 ## Hosts Opened From a Bastion Host
 
-A host listed with `"temporary": true` may have been opened by a bastion host's link that allows one login. Then `exec`, `upload` and `download`, which log in again, fail with `missing_credential` or `connect_failed`, and the message says so. Run the command in the host's terminal open in ShellRS instead:
+A host listed with `"temporary": true` may have been opened by a bastion host's link that allows one login. Then `exec`, `upload` and `download`, which log in again, fail with `missing_credential` or `connect_failed`, and the message says so. Run the command in the host's terminal open in ShellRS instead, as for a serial host, which has no other way:
 
 ```bash
 shellrs exec <host-id> --terminal "<command>"
@@ -87,7 +87,7 @@ EOF
 - `group` is a path such as `生产/web`; groups that are not there are made.
 - A host logs in with `"auth": "password"` (its own password), `"credential"` (a saved credential, by its ID; the host logs in as the credential's user, or as `user` when given, so one key serves several users; `"user": ""` goes back to the credential's) or `"no_password"` (the SSH agent and the default keys).
 - `route` is `{"type": "direct"}`, `{"type": "jump", "hosts": ["<host-id>", ...]}` or `{"type": "proxy", "kind": "http", "host": "...", "port": 3128}`.
-- A host listed with `"protocol": "serial"` is a serial port of the user's computer, opened in a ShellRS terminal; it has `serial` (`device`, `baud`, `data_bits`, `parity`, `stop_bits`, `flow_control`) instead of `host`, `port`, `user`, `auth` and `route`. Create one with `{"name": "console", "serial": {"device": "/dev/ttyUSB0", "baud": 115200}}`. `exec`, `upload`, `download` and `sync` don't work on serial hosts.
+- A host listed with `"protocol": "serial"` is a serial port of the user's computer, opened in a ShellRS terminal; it has `serial` (`device`, `baud`, `data_bits`, `parity`, `stop_bits`, `flow_control`) instead of `host`, `port`, `user`, `auth` and `route`. Create one with `{"name": "console", "serial": {"device": "/dev/ttyUSB0", "baud": 115200}}`. `upload`, `download` and `sync` don't work on serial hosts, nor `exec` without `--terminal`: a command goes into the host's terminal open in ShellRS with `exec --terminal` (see Hosts Opened From a Bastion Host), when the line has a logged-in Linux shell on it (bash, dash or busybox ash), not a boot loader, a switch's command line or a login prompt.
 - A host listed with `"protocol": "telnet"` is a Telnet server (switches, console servers, embedded devices), opened in a ShellRS terminal. It has `host`, `port` (23 by default), `route` and `telnet` (`user_prompt`, `password_prompt`); its `auth` is its automatic login: `password` types `user` and `password` at the device's prompts, `credential` a password credential's, `no_password` none. Create one with `{"name": "switch", "protocol": "telnet", "host": "10.0.0.5", "auth": "password", "user": "admin", "password": "…"}`. `exec`, `upload`, `download` and `sync` don't work on Telnet hosts either.
 - A credential is `"kind": "password"`, `"key"` (with `key_path`, a key file on this machine, or `private_key`, the key's text for ShellRS to keep) or `"agent"`.
 - `hosts update` can change `protocol`: the host keeps its name, group and notes (between SSH and Telnet, its address and route too) and takes the new protocol's defaults for everything else, so give its new fields in the same request (a serial host's `serial.device`). An SSH host that other hosts use as a jump host or port forwards go via stays SSH. Tabs already open in ShellRS keep the settings they opened with.
@@ -156,5 +156,5 @@ Errors are printed to stderr with a code in brackets, such as `[not_enabled]`. E
 - `terminal_busy` (`--terminal`): a full-screen program has the terminal, another `--terminal` command still runs there, a ZMODEM transfer (`rz` / `sz`) has it, the shell did not answer, or it did not start the command (a bastion host's command filter may hold it back). Tell the user the message.
 - `unsupported_shell` (`--terminal`): the terminal runs a shell other than bash, dash or busybox ash. Tell the user.
 - `too_long` (`--terminal`): split the command into shorter ones.
-- `not_ssh`: the host is a Telnet or serial host, which has no SSH connection. Tell the user.
+- `not_ssh`: the host is a Telnet or serial host, which has no SSH connection. For a serial host, use `exec --terminal`; otherwise tell the user.
 - `connect_failed` saying there is no permission to connect to ShellRS: the agent's sandbox blocks local inter-process communication. Ask the user to allow it, or run the command outside the sandbox.

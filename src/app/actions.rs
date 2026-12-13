@@ -103,6 +103,18 @@ gpui_kit::actions!(
         /// 停止录制当前终端: the active terminal's recording ends, its file
         /// whole.
         StopRecordingTerminal,
+        /// 用 XMODEM 发送…: choose a file for the XMODEM receiver the
+        /// active terminal's other end runs, and send it (issue #108).
+        SendWithXmodem,
+        /// 用 YMODEM 发送…: choose files for the YMODEM receiver the active
+        /// terminal's other end runs, and send them.
+        SendWithYmodem,
+        /// 用 XMODEM 接收…: choose the file for what the XMODEM sender the
+        /// active terminal's other end runs sends, and receive it.
+        ReceiveWithXmodem,
+        /// 用 YMODEM 接收…: choose the folder for what the YMODEM sender the
+        /// active terminal's other end runs sends, and receive it.
+        ReceiveWithYmodem,
         /// 复制会话 for the remote terminal in front, from the keyboard.
         DuplicateFrontTerminal,
         /// 打开 SFTP on the host of the SSH terminal in front.

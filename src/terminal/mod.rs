@@ -32,6 +32,7 @@ mod terminal_panel;
 mod terminal_view;
 mod theme;
 mod transport;
+mod xmodem;
 mod zmodem;
 
 pub use background::{BackgroundImage, TerminalBackground};
@@ -95,4 +96,5 @@ pub use transport::{
     SharedTerminalTransportFactory, TelnetTerminalTransportProvider, TerminalChannels,
     TerminalTransport, TerminalTransportCommand, TerminalTransportEvent, TerminalTransportFactory,
 };
-pub use zmodem::{ZmodemDirection, ZmodemReply};
+pub use xmodem::ModemTransfer;
+pub use zmodem::{TransferDirection, ZmodemReply};

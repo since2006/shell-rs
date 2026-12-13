@@ -43,7 +43,8 @@ use super::notices::{NoticeScanner, ProgramNotice, TerminalNotice};
 use super::recording::{Recorded, RecordingLines, RecordingOutcome, record};
 use super::run::{BusyReason, RunFailure, RunHandle};
 use super::search::{MatchMarker, SearchDirection, SearchMark, SearchPosition, TerminalSearch};
-use super::zmodem::{Fed, Shown, Zmodem, ZmodemControl, ZmodemDirection, ZmodemReply};
+use super::xmodem::ModemTransfer;
+use super::zmodem::{Fed, Shown, TransferDirection, Zmodem, ZmodemControl, ZmodemReply};
 use super::{
     ExecOutput, ExecRequest, SharedTerminalTransportFactory, TerminalChannels, TerminalColors,
     TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalStatus, TerminalTheme,
@@ -862,7 +863,7 @@ impl TerminalEngine {
     /// transfer the terminal.
     pub fn upload_dropped(&self, files: Vec<PathBuf>) -> Result<(), SharedString> {
         if self.runtime.transferring() {
-            return Err(t!("terminal.zmodem.busy"));
+            return Err(t!("terminal.transfer.busy"));
         }
         // Sent first: `rz` answers once the other end has run it.
         let _ = self.runtime.zmodem.try_send(ZmodemControl::Dropped(files));
@@ -874,7 +875,28 @@ impl TerminalEngine {
         })
     }
 
-    /// Whether a ZMODEM transfer has the terminal.
+    /// Start an XMODEM or YMODEM transfer the user chose from the menu
+    /// (issue #108), once the other end runs its side. Says why not while
+    /// the terminal is not connected, a transfer has it, or a run that
+    /// another transfer would garble.
+    pub fn start_modem(&self, transfer: ModemTransfer) -> Result<(), SharedString> {
+        if !self.lifecycle.accepts_input() {
+            return Err(t!("terminal.transfer.not_connected"));
+        }
+        if self.runtime.transferring() {
+            return Err(t!("terminal.transfer.busy"));
+        }
+        if lock_run(&self.runtime.run)
+            .as_ref()
+            .is_some_and(RunHandle::is_active)
+        {
+            return Err(t!("terminal.transfer.running_command"));
+        }
+        let _ = self.runtime.zmodem.try_send(ZmodemControl::Start(transfer));
+        Ok(())
+    }
+
+    /// Whether a file transfer (ZMODEM, XMODEM or YMODEM) has the terminal.
     pub fn transferring(&self) -> bool {
         self.runtime.transferring()
     }
@@ -1067,7 +1089,7 @@ pub enum TerminalEvent {
     /// `rz` or `sz` started on the other end: the user chooses the files
     /// to upload or the folder to download into, and the answer goes to
     /// [`TerminalEngine::zmodem_reply`].
-    ZmodemAsk(ZmodemDirection),
+    ZmodemAsk(TransferDirection),
     /// Files were dropped on a terminal that takes them (a remote one),
     /// for [`TerminalEngine::upload_dropped`]. The view sends it.
     FilesDropped(Vec<PathBuf>),
@@ -1591,7 +1613,7 @@ enum TerminalUiEventKind {
     /// A finished line that a 关键字高亮 rule tells of.
     Keyword(KeywordHit),
     /// `rz` or `sz` started: the user chooses files or a folder.
-    ZmodemAsk(ZmodemDirection),
+    ZmodemAsk(TransferDirection),
 }
 
 fn append_message(term: &Arc<FairMutex<AlacrittyTerm>>, message: &str) {
@@ -3064,7 +3086,7 @@ mod tests {
             .find(|event| matches!(event.kind, TerminalUiEventKind::ZmodemAsk(_)));
         assert!(matches!(
             asked.map(|event| event.kind),
-            Some(TerminalUiEventKind::ZmodemAsk(ZmodemDirection::Download))
+            Some(TerminalUiEventKind::ZmodemAsk(TransferDirection::Download))
         ));
         assert!(runtime.transferring());
         // The header is not for the screen.
@@ -3098,7 +3120,7 @@ mod tests {
             .unwrap();
         assert!(ui.iter().any(|event| matches!(
             event.kind,
-            TerminalUiEventKind::ZmodemAsk(ZmodemDirection::Download)
+            TerminalUiEventKind::ZmodemAsk(TransferDirection::Download)
         )));
         runtime
             .zmodem

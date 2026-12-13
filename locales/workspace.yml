@@ -518,10 +518,14 @@ workspace.zmodem.choose_files:
   zh-CN: 上传
   en: Upload
   ja: アップロード
-workspace.zmodem.choose_folder:
+workspace.transfer.choose_folder:
   zh-CN: 保存到此处
   en: Save here
   ja: ここに保存
+workspace.transfer.send:
+  zh-CN: 发送
+  en: Send
+  ja: 送信
 workspace.zmodem.files_only:
   zh-CN: ZMODEM 只能上传文件，文件夹请用 SFTP 上传
   en: ZMODEM uploads only files. Upload folders with SFTP.

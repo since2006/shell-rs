@@ -1,6 +1,6 @@
 ---
 title: "Terminal"
-description: "A terminal tab’s state and menu, login banner and connection log, scrollback and find, recording, links, the mouse, notifications, dropped files, ZMODEM."
+description: "A terminal tab’s state and menu, login banner and connection log, scrollback and find, recording, links, the mouse, notifications, dropped files, file transfers."
 sidebar:
   order: 100
 ---
@@ -69,6 +69,15 @@ When a connection doesn’t come up, or to see the steps it took, right-click an
   - After you cancel a download, lrzsz’s `sz` sends on for a moment before it stops; ShellRS doesn’t show that data, and shows the prompt once it has stopped. Press Ctrl+C again to stop waiting.
   - Uploads also work with another ssh in between (you ssh on to another machine from the server and run `rz` there): ShellRS escapes line feeds too, so that ssh doesn’t take parts of the file for its escapes such as `~.` and `~?`, and you don’t need `ssh -e none`. With something on the way that eats control characters, such as telnet, run `rz -e`, and ShellRS escapes every control character. When the other end keeps getting the same data wrong, ShellRS cancels the transfer and says why.
   - A file can be at most 4 GB, the limit of the ZMODEM protocol. It doesn’t work inside tmux or screen, which change the data on its way. Over Telnet, the server has to handle carriage returns the way Telnet says (most do).
+
+## XMODEM and YMODEM transfers
+
+- **XMODEM and YMODEM transfers**: for devices without ZMODEM, such as U-Boot (`loadx`, `loady`) and microcontroller boot loaders, and for lrzsz’s `sx`, `rx`, `sb` and `rb`. Neither protocol starts with anything ShellRS can recognize, so it doesn’t take them up by itself: run the receiving or sending command on the other end first, then right-click the terminal and choose from “Transfer files”:
+  - “Send with XMODEM…” sends one file, “Send with YMODEM…” one or more. Sending starts once the other end is ready to receive (it sends `C` or NAK); whatever it prints as it starts shows as usual. If it isn’t ready within a minute, ShellRS stops and says why.
+  - “Receive with YMODEM…” asks for the folder to save into; the other end sends each file’s name, size and modification time. A file with the same name is saved as “name (1)”, never overwritten.
+  - “Receive with XMODEM…” asks for the file name in a save panel (in Downloads the first time). XMODEM sends neither name nor size: the file is filled up to a whole number of 128-byte blocks, so it may end with a few `0x1A` bytes. Use YMODEM to get files at their exact size.
+  - Progress and results show in the terminal as for ZMODEM. Press Ctrl+C to cancel; other keys do nothing meanwhile. A file not received in full is deleted. It works in SSH, Telnet, serial and local terminals; these items are unavailable while the terminal is transferring files or running a command from the external CLI or the AI assistant.
+  - Neither protocol escapes control characters, so they don’t work over a line with XON/XOFF flow control (software flow control on a serial port) or through programs that eat control characters (tmux, screen, a telnet client). Turn the flow control off, or use ZMODEM.
 
 ## Without a graphics card
 

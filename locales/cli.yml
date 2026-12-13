@@ -370,9 +370,9 @@ cli.server.not_absolute:
   en: "The local path must be absolute: %{path}"
   ja: ローカルパスは絶対パスで指定してください：%{path}
 cli.server.not_ssh:
-  zh-CN: "%{name} 是串口主机，没有 SSH 连接，只能在 ShellRS 的终端里用"
-  en: "%{name} is a serial host. It has no SSH connection and can only be used in a ShellRS terminal."
-  ja: "%{name} はシリアルホストのため SSH 接続がなく、ShellRS のターミナルでしか使用できません"
+  zh-CN: "%{name} 是串口主机，没有 SSH 连接：命令只能用 exec --terminal 打进它在 ShellRS 里打开的终端"
+  en: "%{name} is a serial host with no SSH connection. Run commands in its terminal open in ShellRS with exec --terminal."
+  ja: "%{name} はシリアルホストのため SSH 接続がありません。コマンドは exec --terminal で ShellRS に開いているターミナルで実行してください"
 cli.server.not_ssh_telnet:
   zh-CN: "%{name} 是 Telnet 主机，没有 SSH 连接，只能在 ShellRS 的终端里用"
   en: "%{name} is a Telnet host. It has no SSH connection and can only be used in a ShellRS terminal."

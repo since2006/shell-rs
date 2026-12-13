@@ -1,9 +1,11 @@
-//! ZMODEM in a terminal: `rz` on the other end asks for the files to
-//! upload, and files dropped on a remote terminal go to the `rz` typed
-//! for them.
+//! File transfers in a terminal: `rz` on the other end asks for the files
+//! to upload, files dropped on a remote terminal go to the `rz` typed for
+//! them, and XMODEM and YMODEM start from the terminal's menu.
 
 use crate::support::*;
 use std::path::PathBuf;
+
+use shellrs::app::{ReceiveWithXmodem, ReceiveWithYmodem, SendWithXmodem, SendWithYmodem};
 
 use shellrs::analytics::{Analytics, Counter, Signal};
 
@@ -42,14 +44,19 @@ fn screen(workspace: &Entity<Workspace>, cx: &App) -> String {
         .screen_text(cx)
 }
 
-/// ZMODEM counted, the seeded terminals' connections aside.
+/// File transfers counted, the seeded terminals' connections aside.
 fn counted(signals: &mpsc::Receiver<Signal>) -> Vec<Counter> {
     signals
         .try_iter()
         .filter_map(|signal| match signal {
-            Signal::Count(counter @ (Counter::ZmodemUpload | Counter::ZmodemDownload)) => {
-                Some(counter)
-            }
+            Signal::Count(
+                counter @ (Counter::ZmodemUpload
+                | Counter::ZmodemDownload
+                | Counter::XmodemUpload
+                | Counter::XmodemDownload
+                | Counter::YmodemUpload
+                | Counter::YmodemDownload),
+            ) => Some(counter),
             _ => None,
         })
         .collect()
@@ -193,4 +200,122 @@ async fn files_dropped_on_a_remote_terminal_go_up_without_asking(cx: &mut TestAp
     assert_eq!(factory.written_text(), "rz\r");
     assert!(!cx.did_prompt_for_paths());
     assert_eq!(counted(&signals), [Counter::ZmodemUpload]);
+}
+
+/// Choose `action` from web-01's terminal menu.
+fn from_the_menu(
+    cx: &mut TestAppContext,
+    handle: WindowHandle<Root>,
+    action: impl gpui_kit::Action,
+) {
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal", TERMINAL.0), cx);
+        window.dispatch_action(Box::new(action), cx);
+    });
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+async fn an_xmodem_upload_waits_for_the_receiver_and_ctrl_c_stops_it(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("firmware.bin");
+    std::fs::write(&file, [0x5a; 300]).unwrap();
+    let (handle, workspace, factory, signals) = open(cx);
+    running(cx, handle, &workspace).await;
+
+    from_the_menu(cx, handle, SendWithXmodem);
+    cx.simulate_path_prompt_response(|options| {
+        // XMODEM sends one file.
+        assert!(options.files && !options.multiple && !options.directories);
+        Some(vec![file.clone()])
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        screen(&workspace, cx).contains("正在用 XMODEM 上传，按 Ctrl+C 取消")
+    })
+    .await;
+    assert_eq!(counted(&signals), [Counter::XmodemUpload]);
+    // Nothing goes before the receiver asks.
+    assert!(factory.data().is_empty());
+
+    // Keys would land in the transfer: only Ctrl+C means anything.
+    let typed = factory.written_text();
+    in_frame(cx, handle, |window, cx| {
+        window.press("l", cx);
+        window.press("ctrl-c", cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        screen(&workspace, cx).contains("已取消")
+    })
+    .await;
+    assert_eq!(factory.written_text(), typed);
+    assert!(factory.data().starts_with(&[0x18; 10]), "the cancel");
+
+    // The terminal is the shell's again.
+    in_frame(cx, handle, |window, cx| window.press("l", cx));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, _| {
+        factory.written_text().ends_with('l')
+    })
+    .await;
+}
+
+#[gpui_kit::test]
+async fn a_ymodem_download_goes_to_a_folder_and_asks_the_sender_to_start(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (handle, workspace, factory, signals) = open(cx);
+    running(cx, handle, &workspace).await;
+
+    from_the_menu(cx, handle, ReceiveWithYmodem);
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.directories && !options.files && !options.multiple);
+        Some(vec![folder.path().to_path_buf()])
+    });
+    let started = format!("正在用 YMODEM 下载到 {}", folder.path().display());
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        screen(&workspace, cx).contains(&started) && factory.data().starts_with(b"C")
+    })
+    .await;
+    assert_eq!(counted(&signals), [Counter::YmodemDownload]);
+
+    // One transfer at a time.
+    from_the_menu(cx, handle, SendWithYmodem);
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.files && options.multiple);
+        Some(vec![folder.path().join("a.txt")])
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.notifications(cx).len() == 1
+    })
+    .await;
+    assert!(counted(&signals).is_empty());
+}
+
+#[gpui_kit::test]
+async fn an_xmodem_download_asks_for_the_file_and_choosing_nothing_starts_nothing(
+    cx: &mut TestAppContext,
+) {
+    let folder = tempfile::tempdir().unwrap();
+    let target = folder.path().join("dump.bin");
+    let (handle, workspace, factory, signals) = open(cx);
+    running(cx, handle, &workspace).await;
+
+    from_the_menu(cx, handle, SendWithYmodem);
+    cx.simulate_path_prompt_response(|_| None);
+    cx.run_until_parked();
+    assert!(!cx.read(|cx| screen(&workspace, cx)).contains("YMODEM"));
+    assert!(counted(&signals).is_empty());
+
+    // XMODEM sends no name: the user names the file, in Downloads first.
+    from_the_menu(cx, handle, ReceiveWithXmodem);
+    cx.simulate_new_path_selection(|offered| {
+        assert!(offered.ends_with("Downloads"), "{offered:?}");
+        Some(target.clone())
+    });
+    let started = format!("正在用 XMODEM 下载到 {}", target.display());
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        screen(&workspace, cx).contains(&started) && factory.data().starts_with(b"C")
+    })
+    .await;
+    assert_eq!(counted(&signals), [Counter::XmodemDownload]);
+    // Made once the first block comes.
+    assert!(!target.exists());
 }

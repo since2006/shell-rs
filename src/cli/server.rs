@@ -752,7 +752,7 @@ fn respond(
             Ok(Reply::Exit { code })
         }
         Request::ExecInTerminal { host, command } => {
-            let target = find_ssh(shared, &host)?;
+            let target = find_terminal_host(shared, &host)?;
             run_in_terminal(shared, writer, &target.info.id, command)
         }
         Request::Upload {
@@ -1006,18 +1006,32 @@ fn run_error(failure: RunFailure, host: &str) -> CliError {
 /// has not.
 fn find_ssh(shared: &Shared, id: &str) -> Result<CliTarget, CliError> {
     let target = find(shared, id)?;
-    let name = &target.host.name;
     match target.host.kind() {
         ProtocolKind::Ssh => Ok(target),
-        ProtocolKind::Telnet => Err(CliError::new(
-            ErrorCode::NotSsh,
-            t!("cli.server.not_ssh_telnet", name = name),
-        )),
-        ProtocolKind::Serial => Err(CliError::new(
-            ErrorCode::NotSsh,
-            t!("cli.server.not_ssh", name = name),
-        )),
+        ProtocolKind::Telnet | ProtocolKind::Serial => Err(not_ssh(&target)),
     }
+}
+
+/// [`find`] for `exec --terminal`, which types into the host's open
+/// terminal: an SSH host's, or a serial host's (issue #108), whose line
+/// often has a shell on it. Not a Telnet host's, whose terminal edits the
+/// line here when the server does not echo: what a run types ahead has
+/// not been tried through that.
+fn find_terminal_host(shared: &Shared, id: &str) -> Result<CliTarget, CliError> {
+    let target = find(shared, id)?;
+    match target.host.kind() {
+        ProtocolKind::Ssh | ProtocolKind::Serial => Ok(target),
+        ProtocolKind::Telnet => Err(not_ssh(&target)),
+    }
+}
+
+fn not_ssh(target: &CliTarget) -> CliError {
+    let name = &target.host.name;
+    let message = match target.host.kind() {
+        ProtocolKind::Telnet => t!("cli.server.not_ssh_telnet", name = name),
+        _ => t!("cli.server.not_ssh", name = name),
+    };
+    CliError::new(ErrorCode::NotSsh, message)
 }
 
 fn find(shared: &Shared, id: &str) -> Result<CliTarget, CliError> {

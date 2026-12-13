@@ -167,6 +167,26 @@ terminal.menu.stop_recording:
   zh-CN: 停止录制当前终端
   en: Stop recording
   ja: このターミナルの記録を停止
+terminal.menu.transfer:
+  zh-CN: 传输文件
+  en: Transfer files
+  ja: ファイル転送
+terminal.menu.send_xmodem:
+  zh-CN: 用 XMODEM 发送…
+  en: Send with XMODEM…
+  ja: XMODEM で送信…
+terminal.menu.send_ymodem:
+  zh-CN: 用 YMODEM 发送…
+  en: Send with YMODEM…
+  ja: YMODEM で送信…
+terminal.menu.receive_xmodem:
+  zh-CN: 用 XMODEM 接收…
+  en: Receive with XMODEM…
+  ja: XMODEM で受信…
+terminal.menu.receive_ymodem:
+  zh-CN: 用 YMODEM 接收…
+  en: Receive with YMODEM…
+  ja: YMODEM で受信…
 # The badge at the top right while a terminal is recorded, and where to.
 terminal.recording.badge:
   zh-CN: 录制中
@@ -344,19 +364,19 @@ terminal.notice.reconnect_or_close:
   zh-CN: 按 Enter 重新连接，按 Space 关闭标签页
   en: Press Enter to reconnect or Space to close the tab
   ja: Enter キーで再接続、Space キーでタブを閉じます
-terminal.zmodem.uploading:
-  zh-CN: 正在用 ZMODEM 上传，按 Ctrl+C 取消
-  en: Uploading with ZMODEM. Press Ctrl+C to cancel.
-  ja: ZMODEM でアップロード中です。Ctrl+C でキャンセルできます
-terminal.zmodem.downloading:
-  zh-CN: 正在用 ZMODEM 下载到 %{folder}，按 Ctrl+C 取消
-  en: Downloading with ZMODEM to %{folder}. Press Ctrl+C to cancel.
-  ja: ZMODEM で %{folder} にダウンロード中です。Ctrl+C でキャンセルできます
-terminal.zmodem.uploaded:
+terminal.transfer.uploading:
+  zh-CN: 正在用 %{protocol} 上传，按 Ctrl+C 取消
+  en: Uploading with %{protocol}. Press Ctrl+C to cancel.
+  ja: "%{protocol} でアップロード中です。Ctrl+C でキャンセルできます"
+terminal.transfer.downloading:
+  zh-CN: 正在用 %{protocol} 下载到 %{target}，按 Ctrl+C 取消
+  en: Downloading with %{protocol} to %{target}. Press Ctrl+C to cancel.
+  ja: "%{protocol} で %{target} にダウンロード中です。Ctrl+C でキャンセルできます"
+terminal.transfer.uploaded:
   zh-CN: "%{name}  100%  %{size}  %{rate}  已上传"
   en: "%{name}  100%  %{size}  %{rate}  Uploaded"
   ja: "%{name}  100%  %{size}  %{rate}  アップロード完了"
-terminal.zmodem.downloaded:
+terminal.transfer.downloaded:
   zh-CN: "%{name}  100%  %{size}  %{rate}  已下载"
   en: "%{name}  100%  %{size}  %{rate}  Downloaded"
   ja: "%{name}  100%  %{size}  %{rate}  ダウンロード完了"
@@ -364,7 +384,7 @@ terminal.zmodem.skipped:
   zh-CN: "%{name}  已跳过：远端已有同名文件"
   en: "%{name}  Skipped: the other end already has a file with this name"
   ja: "%{name}  スキップ：相手側に同じ名前のファイルがあります"
-terminal.zmodem.file_failed:
+terminal.transfer.file_failed:
   zh-CN: 无法上传 %{name}：%{error}
   en: "Couldn’t upload %{name}: %{error}"
   ja: "%{name} をアップロードできませんでした：%{error}"
@@ -372,15 +392,15 @@ terminal.zmodem.too_large:
   zh-CN: 文件超过 4 GB，ZMODEM 传不了
   en: The file is larger than 4 GB, more than ZMODEM can send
   ja: ファイルが 4 GB を超えているため、ZMODEM では転送できません
-terminal.zmodem.no_answer:
+terminal.transfer.no_answer:
   zh-CN: 传输失败：对方没有回应
   en: "Transfer failed: the other end stopped answering."
   ja: 転送に失敗しました：相手側が応答しません
-terminal.zmodem.peer_cancelled:
+terminal.transfer.peer_cancelled:
   zh-CN: 对方取消了传输
   en: The other end cancelled the transfer.
   ja: 相手側が転送をキャンセルしました
-terminal.zmodem.corrupt:
+terminal.transfer.corrupt:
   zh-CN: 传输失败：收到的数据有误
   en: "Transfer failed: the data arrived corrupted."
   ja: 転送に失敗しました：受信したデータが壊れています
@@ -388,27 +408,51 @@ terminal.zmodem.garbled:
   zh-CN: 传输失败：同一段数据重发多次，对方仍然收不对。中间如果还经过 telnet 这类会改动字符的程序，可以改用 rz -e
   en: "Transfer failed: the same data was sent again and again and never arrived intact. If something on the way changes characters, such as telnet, try rz -e."
   ja: 転送に失敗しました：同じデータを何度も再送しましたが、相手側で正しく受信できませんでした。途中に telnet など文字を書き換えるプログラムがある場合は、rz -e を使ってください
-terminal.zmodem.read_failed:
+terminal.transfer.read_failed:
   zh-CN: 传输失败：无法读取 %{path}：%{error}
   en: "Transfer failed: couldn’t read %{path}: %{error}"
   ja: 転送に失敗しました：%{path} を読み取れませんでした：%{error}
-terminal.zmodem.write_failed:
+terminal.transfer.write_failed:
   zh-CN: 传输失败：无法写入 %{path}：%{error}
   en: "Transfer failed: couldn’t write %{path}: %{error}"
   ja: 転送に失敗しました：%{path} に書き込めませんでした：%{error}
-terminal.zmodem.disconnected:
+terminal.transfer.disconnected:
   zh-CN: 传输中断：连接已断开
   en: "Transfer stopped: the connection was lost."
   ja: 転送が中断されました：接続が切断されました
-terminal.zmodem.protocol:
+terminal.transfer.protocol:
   zh-CN: 传输失败：%{error}
   en: "Transfer failed: %{error}"
   ja: 転送に失敗しました：%{error}
-terminal.zmodem.cancelled:
+terminal.transfer.cancelled:
   zh-CN: 已取消
   en: Cancelled
   ja: キャンセルしました
-terminal.zmodem.busy:
-  zh-CN: 终端正在用 ZMODEM 传输文件
-  en: The terminal is transferring files with ZMODEM.
-  ja: ターミナルは ZMODEM でファイルを転送中です
+terminal.transfer.busy:
+  zh-CN: 终端正在传输文件
+  en: The terminal is transferring files.
+  ja: ターミナルはファイルを転送中です
+terminal.transfer.no_receiver:
+  zh-CN: 传输失败：对方没有开始接收。先在对方运行接收命令（如 rb、rx 或 U-Boot 的 loady），再选择发送
+  en: "Transfer failed: the other end didn’t start receiving. Run its receive command first (such as rb, rx or U-Boot’s loady), then send."
+  ja: 転送に失敗しました：相手側が受信を開始しませんでした。先に相手側で受信コマンド（rb、rx、U-Boot の loady など）を実行してから送信してください
+terminal.transfer.no_sender:
+  zh-CN: 传输失败：对方没有开始发送。先在对方运行发送命令（如 sb、sx），再选择接收
+  en: "Transfer failed: the other end didn’t start sending. Run its send command first (such as sb or sx), then receive."
+  ja: 転送に失敗しました：相手側が送信を開始しませんでした。先に相手側で送信コマンド（sb、sx など）を実行してから受信してください
+terminal.transfer.rejected:
+  zh-CN: 传输失败：同一块数据发了 10 次，对方仍然没有收对
+  en: "Transfer failed: the same block was sent 10 times and never arrived intact."
+  ja: 転送に失敗しました：同じブロックを 10 回送信しましたが、相手側で正しく受信できませんでした
+terminal.transfer.out_of_order:
+  zh-CN: 传输失败：收到的数据块顺序不对
+  en: "Transfer failed: the blocks arrived out of order."
+  ja: 転送に失敗しました：受信したブロックの順序が正しくありません
+terminal.transfer.not_connected:
+  zh-CN: 终端没有连接，不能传输文件
+  en: The terminal isn’t connected, so it can’t transfer files.
+  ja: ターミナルが接続されていないため、ファイルを転送できません
+terminal.transfer.running_command:
+  zh-CN: 终端正在执行外部 CLI 或 AI 助手打进来的命令，等它结束再传输
+  en: The terminal is running a command typed in by the external CLI or the AI assistant. Transfer files once it ends.
+  ja: ターミナルは外部 CLI または AI アシスタントが入力したコマンドを実行中です。終了してから転送してください

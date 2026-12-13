@@ -52,6 +52,8 @@ icon_assets!(
         Play,
         Square,
         ArrowLeftRight,
+        // 传输文件 (XMODEM, YMODEM) in a terminal's menu.
+        ArrowDownUp,
         ArrowRightToLine,
         ArrowLeftToLine,
         Laptop,

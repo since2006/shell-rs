@@ -19,7 +19,7 @@ use crate::shared::{ClosableTabTitle, close_tab_items, tab_bar_suffix};
 
 use super::{
     LocalTerminalId, SharedTerminalTransportFactory, TerminalEvent, TerminalLifecycle,
-    TerminalNotice, TerminalStatus, TerminalView, ZmodemDirection, ZmodemReply,
+    TerminalNotice, TerminalStatus, TerminalView, TransferDirection, ZmodemReply,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,7 +33,7 @@ pub enum LocalTerminalPanelEvent {
     Notice(LocalTerminalId, TerminalNotice),
     /// `rz` or `sz` started (a shell of this computer can ssh on): the
     /// user chooses, and the answer goes to [`LocalTerminalPanel::zmodem_reply`].
-    ZmodemAsk(LocalTerminalId, ZmodemDirection),
+    ZmodemAsk(LocalTerminalId, TransferDirection),
     /// The shell is in another folder now.
     WorkingDirectory(LocalTerminalId, std::path::PathBuf),
 }

@@ -41,9 +41,9 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ## 执行命令
 
 - `exec` 每次临时建立连接，执行完即断开。远程命令没有标准输入，退出码就是远程命令的退出码；被信号终止时是 128 加信号编号。
-- `exec --terminal`（`exec --json` 里写 `"terminal": true`）不重新登录，而是把命令打进这台主机在 ShellRS 里已打开的远程终端，给只允许登录一次的堡垒机用（见「从堡垒机打开（外部连接）」）。它先发 Ctrl-C，打断终端里正在运行的程序、清掉输入行里没提交的内容，再输入一行探测和一行命令；这两行和命令的输出都显示在终端里。命令在终端当前的用户、目录和机器上执行（`su`、`sudo -i`、嵌套 `ssh` 之后也是），`--json` 的结果多一项 `context`（`user`、`host`、`cwd`、`shell`、`interp`）写明在哪里。命令的输出经管道，程序看不到终端：没有颜色和分页器，stderr 并进 stdout；命令没有标准输入，要密码的程序会停在终端里等。用哪个终端：右侧栏正对着的终端是这台主机的就用它，否则用这台主机最新的、已连接的终端。
+- `exec --terminal`（`exec --json` 里写 `"terminal": true`）不重新登录，而是把命令打进这台主机在 ShellRS 里已打开的远程终端，给只允许登录一次的堡垒机用（见「从堡垒机打开（外部连接）」），也给串口主机用：串口上没有别的办法执行命令，串口终端里要登录着 Linux 的 shell，引导程序（U-Boot）、交换机的命令行和登录提示都不行。它先发 Ctrl-C，打断终端里正在运行的程序、清掉输入行里没提交的内容，再输入一行探测和一行命令；这两行和命令的输出都显示在终端里。命令在终端当前的用户、目录和机器上执行（`su`、`sudo -i`、嵌套 `ssh` 之后也是），`--json` 的结果多一项 `context`（`user`、`host`、`cwd`、`shell`、`interp`）写明在哪里。命令的输出经管道，程序看不到终端：没有颜色和分页器，stderr 并进 stdout；命令没有标准输入，要密码的程序会停在终端里等。用哪个终端：右侧栏正对着的终端是这台主机的就用它，否则用这台主机最新的、已连接的终端。
   - 只支持 Linux 上的 bash、dash 和 busybox ash（否则报 `unsupported_shell`）。编码后的命令行，bash 和 dash 最多 4000 字节，busybox 最多 1000 字节（否则报 `too_long`）。
-  - 以下情况报 `terminal_busy`，命令没有执行：全屏程序（vim、less、top、tmux 等）占着终端；上一条 `--terminal` 命令还没结束；终端正在用 ZMODEM 传文件；5 秒内 shell 没有回应（前台程序不理 Ctrl-C，如 python、mysql）；15 秒内 shell 没有开始执行（可能被堡垒机的命令过滤或复核拦下，这时会再发一次 Ctrl-C）。终端没打开或没连接报 `no_terminal`。
+  - 以下情况报 `terminal_busy`，命令没有执行：全屏程序（vim、less、top、tmux 等）占着终端；上一条 `--terminal` 命令还没结束；终端正在用 ZMODEM、XMODEM 或 YMODEM 传文件；5 秒内 shell 没有回应（前台程序不理 Ctrl-C，如 python、mysql）；15 秒内 shell 没有开始执行（可能被堡垒机的命令过滤或复核拦下，这时会再发一次 Ctrl-C）。终端没打开或没连接报 `no_terminal`。
   - 执行过程中没有时限；命令行工具中途被结束时（如 Agent 超时），终端里的命令收到 Ctrl-C。
   - 那两行行首有空格，bash 设了 `ignorespace` 时不记进历史，否则会记下。停在不带提示的 `read -s`、或 vi 编辑模式的命令模式时认不出，会报「没有回应」。
 
@@ -56,8 +56,8 @@ shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 
 - `hosts` 和 `credentials` 管理保存的主机和凭据。`create`、`update` 从标准输入读一个 JSON 对象（`update` 只改给出的字段），字段见 `shellrs hosts create --help` 和 `shellrs credentials create --help`；`show --json` 的输出可以改了直接交回 `update`。校验和对话框一样，报错用对话框的说法：
   - 主机：`name`、`host`（地址）、`port`（默认 22）、`user`（默认 root）、`group`（分组路径如 `生产/数据库`，不存在就逐级新建；同一路径有不止一个分组时报错）、`auth`（`password` / `credential` / `no_password`）、`credential`（凭据 ID）、`password`、`route`（直接连接、按 ID 列出的跳板主机，或 HTTP / SOCKS5 代理；不能设置代理命令，`hosts show` 照样显示它，`update` 不给 `route` 时保持原样）、`notes`。跳板只能是保存的 SSH 主机，不能是自己。改了地址、端口或用户而没给密码时，保存的密码跟着搬过去，同对话框。
-  - 串口主机：`protocol` 是 `serial`（默认 `ssh`），用 `serial` 代替 `host`、`port`、`user`、`auth`、`credential`、`password` 和 `route`。`serial` 里有 `device`（新建时必填）、`baud`、`data_bits`、`parity`（`none` / `odd` / `even`）、`stop_bits`、`flow_control`（`none` / `rts_cts` / `xon_xoff`）。只给 `serial` 时就是串口主机。`exec`（含 `--terminal`）、`upload`、`download` 和 `sync` 对串口主机报 `not_ssh`。
-  - Telnet 主机：`protocol` 是 `telnet`，`port` 默认 23，`user` 可以为空；`auth` 是它的自动登录：`password` 输入自己的用户名和密码，`credential` 用一条密码凭据，`no_password` 不自动登录（默认；给了 `user` 或 `password` 而没给 `auth` 时打开自动登录）。`telnet` 里是两个提示文本 `user_prompt`、`password_prompt`（`null` 或空串用常见提示），只给 `telnet` 时就是 Telnet 主机。Telnet 主机不能当跳板；`exec`、`upload`、`download` 和 `sync` 对它同样报 `not_ssh`。
+  - 串口主机：`protocol` 是 `serial`（默认 `ssh`），用 `serial` 代替 `host`、`port`、`user`、`auth`、`credential`、`password` 和 `route`。`serial` 里有 `device`（新建时必填）、`baud`、`data_bits`、`parity`（`none` / `odd` / `even`）、`stop_bits`、`flow_control`（`none` / `rts_cts` / `xon_xoff`）。只给 `serial` 时就是串口主机。`exec`、`upload`、`download` 和 `sync` 对串口主机报 `not_ssh`，`exec --terminal` 可以用（见上文）。
+  - Telnet 主机：`protocol` 是 `telnet`，`port` 默认 23，`user` 可以为空；`auth` 是它的自动登录：`password` 输入自己的用户名和密码，`credential` 用一条密码凭据，`no_password` 不自动登录（默认；给了 `user` 或 `password` 而没给 `auth` 时打开自动登录）。`telnet` 里是两个提示文本 `user_prompt`、`password_prompt`（`null` 或空串用常见提示），只给 `telnet` 时就是 Telnet 主机。Telnet 主机不能当跳板；`exec`（含 `--terminal`）、`upload`、`download` 和 `sync` 对它同样报 `not_ssh`。
   - 凭据：`name`、`kind`（`password` / `key` / `agent`）、`user`、`password`、`key_path`（本机私钥文件）或 `private_key`（私钥全文，同对话框的「粘贴」，存进数据目录的 `keys/`）、`passphrase`。凭据的 ID 是 16 位随机串，`credentials list` 里有。
   - 密码、口令和私钥只写不读：写进系统钥匙串或 `keys/`，任何命令都不输出，`show` 只说有没有保存；ShellRS 保存的私钥连路径也不显示。
   - `update` 也能改 `protocol`：沿用名称、分组和备注（SSH 与 Telnet 之间还有地址和连接方式，端口不是默认值时也沿用），其余是新协议的默认值，可以在同一个请求里一起给（改成串口时要给 `serial.device`）。SSH 主机被别的主机当作跳板、或有端口转发经由它时，只能是 SSH。

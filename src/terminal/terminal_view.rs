@@ -27,7 +27,8 @@ use unicode_width::UnicodeWidthChar as _;
 
 use crate::app::{
     CatalogIcon, ClearTerminal, CopyTerminal, DismissTerminalFind, FindInTerminal,
-    FindNextInTerminal, FindPreviousInTerminal, PasteTerminal, RecordTerminal, SelectAllTerminal,
+    FindNextInTerminal, FindPreviousInTerminal, PasteTerminal, ReceiveWithXmodem,
+    ReceiveWithYmodem, RecordTerminal, SelectAllTerminal, SendWithXmodem, SendWithYmodem,
     StopRecordingTerminal, ToggleComposePane, parse_keys,
 };
 use crate::connection::{ConnectionPromptReply, Latency};
@@ -44,10 +45,10 @@ use super::scrollbar::ScrollbackHandle;
 use super::search::SearchMark;
 use super::send::delayed_steps;
 use super::{
-    ClickAction, SearchDirection, SharedTerminalTransportFactory, TerminalBackground,
-    TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput, TerminalInputEvent,
-    TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalSnapshot, TerminalStatus,
-    TerminalTheme, ZmodemReply,
+    ClickAction, ModemTransfer, SearchDirection, SharedTerminalTransportFactory,
+    TerminalBackground, TerminalColors, TerminalEngine, TerminalEvent, TerminalFont, TerminalInput,
+    TerminalInputEvent, TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalSnapshot,
+    TerminalStatus, TerminalTheme, ZmodemReply,
 };
 
 pub const TERMINAL_KEY_CONTEXT: &str = "Terminal";
@@ -770,6 +771,11 @@ impl TerminalView {
         self.engine.read(cx).zmodem_reply(reply);
     }
 
+    /// See [`TerminalEngine::start_modem`].
+    pub fn start_modem(&self, transfer: ModemTransfer, cx: &App) -> Result<(), SharedString> {
+        self.engine.read(cx).start_modem(transfer)
+    }
+
     /// See [`TerminalEngine::upload_dropped`].
     pub fn upload_dropped(
         &mut self,
@@ -1285,6 +1291,7 @@ impl TerminalView {
         let lifecycle = engine.lifecycle().clone();
         let can_clear = engine.accepts_clear();
         let recording = engine.recording().is_some();
+        let can_transfer = lifecycle.accepts_input() && !engine.transferring();
         let can_paste = lifecycle.accepts_input()
             && cx.read_from_clipboard().as_ref().and_then(pasted).is_some();
         let action_context = self.focus_handle.clone();
@@ -1292,7 +1299,7 @@ impl TerminalView {
         let compose_shown = cx
             .try_global::<ComposePaneShown>()
             .is_some_and(|shown| shown.0);
-        let menu = PopupMenu::build(window, cx, move |menu, _, cx| {
+        let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
             let menu = menu
                 .action_context(action_context)
                 .menu_with_icon_and_disabled(
@@ -1351,6 +1358,38 @@ impl TerminalView {
                         )
                     }
                 })
+                // XMODEM and YMODEM have nothing to find in the output, as
+                // ZMODEM has: the user starts them once the other end runs
+                // its side (issue #108).
+                .submenu_with_icon(
+                    Some(Icon::new(CatalogIcon::ArrowDownUp)),
+                    t!("terminal.menu.transfer"),
+                    window,
+                    cx,
+                    move |menu, _, _| {
+                        menu.menu_with_disabled(
+                            t!("terminal.menu.send_xmodem"),
+                            Box::new(SendWithXmodem),
+                            !can_transfer,
+                        )
+                        .menu_with_disabled(
+                            t!("terminal.menu.send_ymodem"),
+                            Box::new(SendWithYmodem),
+                            !can_transfer,
+                        )
+                        .separator()
+                        .menu_with_disabled(
+                            t!("terminal.menu.receive_xmodem"),
+                            Box::new(ReceiveWithXmodem),
+                            !can_transfer,
+                        )
+                        .menu_with_disabled(
+                            t!("terminal.menu.receive_ymodem"),
+                            Box::new(ReceiveWithYmodem),
+                            !can_transfer,
+                        )
+                    },
+                )
                 .menu_with_check(
                     t!("terminal.menu.compose"),
                     compose_shown,

@@ -48,7 +48,7 @@ The interface is in English, Simplified Chinese and Japanese.
 - Tabbed remote and local terminals (built on `alacritty_terminal`); full-screen programs like vim and htop work as expected.
 - Each tab shows the SSH round-trip latency live.
 - Find (smart case) and local clear; configurable font, size and line height.
-- ZMODEM: `rz` and `sz` upload and download files right in the terminal, over SSH, Telnet or a serial line; drop files on a terminal to upload them.
+- ZMODEM: `rz` and `sz` upload and download files right in the terminal, over SSH, Telnet or a serial line; drop files on a terminal to upload them. XMODEM and YMODEM from the terminal’s menu, for boot loaders such as U-Boot.
 - Drag tabs into side-by-side or stacked splits to watch a terminal and SFTP together.
 
 **Right sidebar tools**

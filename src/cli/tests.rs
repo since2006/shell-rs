@@ -135,8 +135,10 @@ fn store() -> HostStore {
     store
 }
 
+/// A serial host is listed, and runs a command only typed into its
+/// terminal (issue #108): it has no SSH connection to log in on again.
 #[test]
-fn a_serial_host_is_listed_but_runs_nothing() {
+fn a_serial_host_is_listed_and_runs_commands_only_in_its_terminal() {
     let dir = tempfile::tempdir().unwrap();
     let socket = cli_endpoint(dir.path());
     let server = CliServer::start(socket.clone(), Arc::new(FakeBackend::default())).unwrap();
@@ -161,6 +163,53 @@ fn a_serial_host_is_listed_but_runs_nothing() {
     assert_eq!(code, 0);
     assert!(stdout.contains("COM3 · 115200 8N1"), "{stdout}");
 
+    let (code, _, stderr) = run(
+        &socket,
+        Request::Exec {
+            host: id.clone(),
+            command: "true".into(),
+        },
+        false,
+    );
+    assert_eq!(code, 255);
+    let stderr = String::from_utf8(stderr).unwrap();
+    assert!(
+        stderr.contains("[not_ssh] console 是串口主机，没有 SSH 连接：命令只能用 exec --terminal"),
+        "{stderr}"
+    );
+
+    let command = {
+        let (socket, id) = (socket.clone(), id.clone());
+        std::thread::spawn(move || {
+            run(
+                &socket,
+                Request::ExecInTerminal {
+                    host: id,
+                    command: "uname".into(),
+                },
+                false,
+            )
+        })
+    };
+    let (host, run) = take_run(&server);
+    assert_eq!(host, id);
+    answer_run(run, "/bin/busybox", "Linux\r\n", 0);
+    let (code, stdout, _) = command.join().unwrap();
+    assert_eq!((code, stdout.as_str()), (0, "Linux\n"));
+}
+
+/// A Telnet host's terminal edits the line itself when the server does
+/// not echo, which `exec --terminal` has not been tried through.
+#[test]
+fn a_telnet_host_runs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = cli_endpoint(dir.path());
+    let server = CliServer::start(socket.clone(), Arc::new(FakeBackend::default())).unwrap();
+    let mut store = store();
+    let switch = store.insert_unnotified(HostDraft::telnet("switch", "10.0.0.5", 23, None));
+    server.set_hosts(&store);
+    server.set_enabled(true);
+    let id = store.host(switch).unwrap().public_id.to_string();
     for request in [
         Request::Exec {
             host: id.clone(),
@@ -174,7 +223,10 @@ fn a_serial_host_is_listed_but_runs_nothing() {
         let (code, _, stderr) = run(&socket, request, false);
         assert_eq!(code, 255);
         let stderr = String::from_utf8(stderr).unwrap();
-        assert!(stderr.contains("[not_ssh] console 是串口主机"), "{stderr}");
+        assert!(
+            stderr.contains("[not_ssh] switch 是 Telnet 主机"),
+            "{stderr}"
+        );
     }
 }
 

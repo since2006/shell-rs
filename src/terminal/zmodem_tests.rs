@@ -221,7 +221,7 @@ impl Remote for Rz {
 struct Talk {
     screen: Vec<u8>,
     notes: Vec<Note>,
-    asked: Vec<ZmodemDirection>,
+    asked: Vec<TransferDirection>,
 }
 
 impl Talk {
@@ -314,7 +314,7 @@ fn a_header_is_found_whole_or_across_chunks() {
     let (screen, found) = detector.scan(b"rz waiting to receive.**\x18B0100000023be50\r\x8a\x11");
     assert_eq!(screen, b"rz waiting to receive.**");
     let (direction, session) = found.unwrap();
-    assert_eq!(direction, ZmodemDirection::Upload);
+    assert_eq!(direction, TransferDirection::Upload);
     assert!(session.starts_with(b"**\x18B0100000023be50"));
 
     // Split after the ZDLE: held back until the rest decides.
@@ -323,7 +323,7 @@ fn a_header_is_found_whole_or_across_chunks() {
     let (screen, found) = detector.scan(b"B00000000000000\r\x8a\x11");
     assert!(screen.is_empty());
     let (direction, session) = found.unwrap();
-    assert_eq!(direction, ZmodemDirection::Download);
+    assert_eq!(direction, TransferDirection::Download);
     assert_eq!(session, b"**\x18B00000000000000\r\x8a\x11");
 
     // Not a header after all: what was held shows.
@@ -356,7 +356,7 @@ fn sz_files_land_in_the_folder_chosen() {
         Some(ZmodemReply::Folder(folder.path().to_path_buf())),
     );
 
-    assert_eq!(shown.asked, [ZmodemDirection::Download]);
+    assert_eq!(shown.asked, [TransferDirection::Download]);
     // The name taken gets a number; a path keeps only its last part.
     assert_eq!(
         std::fs::read(folder.path().join("a.txt")).unwrap(),
@@ -379,7 +379,11 @@ fn sz_files_land_in_the_folder_chosen() {
     assert_eq!(done, [("a (1).txt", 5000), ("b.bin", 70_000), ("empty", 0)]);
     assert!(matches!(
         shown.notes.first(),
-        Some(Note::Started(ZmodemDirection::Download, Some(_)))
+        Some(Note::Started(
+            TransferProtocol::Zmodem,
+            TransferDirection::Download,
+            Some(_)
+        ))
     ));
     // The prompt after it shows; the sender's `OO` does not.
     assert_eq!(shown.screen(), "rz\r**$ ");
@@ -456,7 +460,7 @@ fn rz_takes_the_files_chosen_and_keeps_the_ones_it_has() {
         Some(ZmodemReply::Files(files)),
     );
 
-    assert_eq!(shown.asked, [ZmodemDirection::Upload]);
+    assert_eq!(shown.asked, [TransferDirection::Upload]);
     assert!(rz.done);
     assert_eq!(
         rz.received,
@@ -777,7 +781,7 @@ fn files_dropped_go_to_the_rz_typed_for_them_without_asking() {
     let mut rz = Rz::new(None);
     let first = rz.start();
     let shown = converse(&mut zmodem, &mut rz, first, Some(ZmodemReply::Declined));
-    assert_eq!(shown.asked, [ZmodemDirection::Upload]);
+    assert_eq!(shown.asked, [TransferDirection::Upload]);
 }
 
 #[test]
@@ -785,7 +789,7 @@ fn declining_cancels_the_other_end() {
     let mut zmodem = Zmodem::default();
     let now = Instant::now();
     let fed = zmodem.feed(&Sz::new(&[("a", b"a")]).start(), now, true);
-    assert_eq!(fed.ask, Some(ZmodemDirection::Download));
+    assert_eq!(fed.ask, Some(TransferDirection::Download));
     assert!(zmodem.active());
 
     let fed = zmodem.control(ZmodemControl::Reply(ZmodemReply::Declined), now);
@@ -963,7 +967,7 @@ fn notes_read_as_lines_and_progress_stays_on_one() {
     let progress = Note::Progress {
         name: "backup.tar.gz".into(),
         done: 23 * 1024 * 1024,
-        size: 51 * 1024 * 1024,
+        size: Some(51 * 1024 * 1024),
         rate: 3 * 1024 * 1024,
     };
     assert_eq!(
@@ -979,7 +983,7 @@ fn notes_read_as_lines_and_progress_stays_on_one() {
     assert!(narrow.trim_start_matches("\r\x1b[K").width() < 44);
 
     let done = Note::Done {
-        direction: ZmodemDirection::Upload,
+        direction: TransferDirection::Upload,
         name: "a.txt".into(),
         size: 2048,
         rate: 1024,
@@ -989,9 +993,26 @@ fn notes_read_as_lines_and_progress_stays_on_one() {
         "\r\x1b[Ka.txt  100%  2.00 KB  1.00 KB/s  已上传\r\n"
     );
     assert_eq!(
-        Note::Started(ZmodemDirection::Upload, None).render(80),
+        Note::Started(TransferProtocol::Zmodem, TransferDirection::Upload, None).render(80),
         "\r\x1b[K正在用 ZMODEM 上传，按 Ctrl+C 取消\r\n"
     );
+    assert_eq!(
+        Note::Started(
+            TransferProtocol::Xmodem,
+            TransferDirection::Download,
+            Some("/tmp/u-boot.bin".into())
+        )
+        .render(80),
+        "\r\x1b[K正在用 XMODEM 下载到 /tmp/u-boot.bin，按 Ctrl+C 取消\r\n"
+    );
+    // An XMODEM download has no size to go by.
+    let no_size = Note::Progress {
+        name: "u-boot.bin".into(),
+        done: 3 * 1024,
+        size: None,
+        rate: 1024,
+    };
+    assert_eq!(no_size.render(80), "\r\x1b[Ku-boot.bin  3.00 KB  1.00 KB/s");
     assert_eq!(Note::Cancelled.render(80), "\r\x1b[K已取消\r\n");
 }
 
@@ -1010,7 +1031,11 @@ fn the_lines_show_between_the_output_around_them() {
         fed.shown[..2],
         [
             Shown::Output(b"rz waiting to receive.**".to_vec()),
-            Shown::Note(Note::Started(ZmodemDirection::Upload, None)),
+            Shown::Note(Note::Started(
+                TransferProtocol::Zmodem,
+                TransferDirection::Upload,
+                None
+            )),
         ]
     );
     // Its last line, then the prompt after it.

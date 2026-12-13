@@ -25,8 +25,8 @@ use crate::shared::{
 
 use super::{
     HostTerminalTransports, RemoteTerminalId, ReportedDirectory, TerminalEvent, TerminalLifecycle,
-    TerminalMenuItems, TerminalNotice, TerminalStatus, TerminalView, ZmodemDirection, ZmodemReply,
-    in_charset, typing_on_login,
+    TerminalMenuItems, TerminalNotice, TerminalStatus, TerminalView, TransferDirection,
+    ZmodemReply, in_charset, typing_on_login,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,7 +54,7 @@ pub enum TerminalPanelEvent {
     DirectoryChanged(RemoteTerminalId, ReportedDirectory),
     /// `rz` or `sz` started: the user chooses, and the answer goes to
     /// [`TerminalPanel::zmodem_reply`].
-    ZmodemAsk(RemoteTerminalId, ZmodemDirection),
+    ZmodemAsk(RemoteTerminalId, TransferDirection),
     /// Files dropped on the terminal, for [`TerminalPanel::upload_dropped`].
     FilesDropped(RemoteTerminalId, Vec<PathBuf>),
 }

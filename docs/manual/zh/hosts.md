@@ -150,5 +150,6 @@ sidebar:
 - **连接**：打开一个终端标签，用法同 SSH 的远程终端。断开后（如拔掉 USB 线）按 Enter 在原标签重连；改了波特率等参数，新开的标签才用新的设置。
 - **独占**：同一个串口同时只能被一个程序打开，macOS 和 Linux 上 ShellRS 也独占它。已经打开时再连接会报「已被占用」。Linux 上通常要把当前用户加入 `dialout` 组才能打开串口。
 - **菜单**：串口主机的右键菜单里没有「打开 SFTP」和「复制 IP」。鼠标停在串口主机上显示「设备 · 115200 8N1」。
+- **传文件和外部 CLI**：没有 SFTP，在串口终端里用 ZMODEM（`rz`、`sz`），或右键「传输文件」用 XMODEM、YMODEM 传，后者给 U-Boot 这类引导程序用（见「终端」的[XMODEM 和 YMODEM 传文件](terminal.md#xmodem-和-ymodem-传文件)）。外部 CLI 的 `exec --terminal` 可以把命令打进打开着的串口终端（见[执行命令](external-cli.md#执行命令)）。
 
-**尚未实现：堡垒机用 `telnet://` 链接拉起 ShellRS、用 XMODEM / YMODEM 传文件（ZMODEM 可以，见「终端」的「ZMODEM 传文件」）、控制 DTR / RTS 线、macOS 上用 socat 等程序造的虚拟串口（伪终端设不了波特率）。**
+**尚未实现：堡垒机用 `telnet://` 链接拉起 ShellRS、控制 DTR / RTS 线、macOS 上用 socat 等程序造的虚拟串口（伪终端设不了波特率）。**

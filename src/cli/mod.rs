@@ -155,10 +155,10 @@ enum Command {
         json: bool,
         /// Type the command into the host's terminal open in ShellRS
         /// instead of logging in again, for a bastion host that allows one
-        /// login. It sends Ctrl-C first, which interrupts whatever runs
-        /// there. Its stderr comes as stdout; with --json, the result also
-        /// has "context": the user, host, folder and shell it ran in. Bash,
-        /// dash and busybox ash only.
+        /// login, or a serial host. It sends Ctrl-C first, which interrupts
+        /// whatever runs there. Its stderr comes as stdout; with --json, the
+        /// result also has "context": the user, host, folder and shell it
+        /// ran in. Bash, dash and busybox ash only.
         #[arg(long)]
         terminal: bool,
     },
