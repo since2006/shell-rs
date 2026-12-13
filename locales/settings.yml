@@ -1132,6 +1132,62 @@ settings.sync.keywords:
   zh-CN: 同步,云,网盘,iCloud,Dropbox,OneDrive,设备,同步密码
   en: sync,cloud,iCloud,Dropbox,OneDrive,device,sync password
   ja: 同期,クラウド,クラウドドライブ,iCloud,Dropbox,OneDrive,デバイス,同期パスワード
+settings.sync.content:
+  zh-CN: 选择同步内容
+  en: Content to sync
+  ja: 同期する内容
+settings.sync.content_description:
+  zh-CN: 取消勾选的内容只保留在这台电脑，不上传也不从其他设备下载；重新勾选后下一轮同步生效。关闭不会删除本地已有的内容。
+  en: "Unticked content stays on this computer only: it is neither uploaded nor downloaded from other devices. Tick it again to sync on the next round. Turning a switch off does not delete local data."
+  ja: チェックを外した項目はこのコンピューターだけに残り、アップロードも他のデバイスからのダウンロードもされません。もう一度チェックすると次の同期から反映されます。オフにしてもローカルのデータは削除されません。
+settings.sync.content_hosts:
+  zh-CN: 主机与分组
+  en: Hosts and groups
+  ja: ホストとグループ
+settings.sync.content_hosts_description:
+  zh-CN: 保存的 SSH、Telnet 主机以及它们的分组；分组里的主机一起同步，避免出现没有主机的空分组。
+  en: Saved SSH and Telnet hosts and their groups. Hosts and the groups that organize them sync together, so a group is never left without its hosts.
+  ja: 保存済みの SSH・Telnet ホストとそのグループ。ホストとグループは一緒に同期され、ホストのいない空のグループは残りません。
+settings.sync.content_credentials:
+  zh-CN: 凭据
+  en: Credentials
+  ja: 認証情報
+settings.sync.content_credentials_description:
+  zh-CN: 密码凭据、密钥和 SSH Agent 的名称与用户名；主机引用的凭据要一起同步，否则主机会退回密码登录。
+  en: Password, key and SSH Agent credentials with their names and usernames. Credentials a host refers to must sync too, or the host falls back to signing in by password.
+  ja: パスワード・鍵・SSH Agent の認証情報と、その名前とユーザー名。ホストが参照する認証情報も同期しないと、ホストはパスワード認証に戻ります。
+settings.sync.content_forwards:
+  zh-CN: 端口转发
+  en: Port forwards
+  ja: ポートフォワード
+settings.sync.content_forwards_description:
+  zh-CN: 本地、远程和动态端口转发规则；转发所经由的主机不同步时，这条转发会被移除。
+  en: Local, remote and dynamic port-forward rules. A forward is removed if the host it goes through is not synced.
+  ja: ローカル・リモート・動的ポートフォワードのルール。経由するホストが同期されない場合、そのフォワードは削除されます。
+settings.sync.content_snippets:
+  zh-CN: 命令片段与分类
+  en: Snippets and categories
+  ja: スニペットとカテゴリ
+settings.sync.content_snippets_description:
+  zh-CN: 命令片段及其分类；片段与它所属的分类一起同步。
+  en: Command snippets and the categories that organize them. A snippet and its category sync together.
+  ja: コマンドスニペットとそのカテゴリ。スニペットと所属するカテゴリは一緒に同期されます。
+settings.sync.content_ai_providers:
+  zh-CN: AI 模型服务
+  en: AI model services
+  ja: AI モデルサービス
+settings.sync.content_ai_providers_description:
+  zh-CN: AI 助手的模型服务：接口类型、地址、模型列表和上下文大小，不含每台电脑各自选的模型和对话。
+  en: "The AI assistant's model services: protocol, address, model list and context size, but not each computer's own model choice or conversations."
+  ja: AI アシスタントのモデルサービス：プロトコル、アドレス、モデル一覧、コンテキストサイズ。各コンピューター固有のモデル選択や会話は含まれません。
+settings.sync.content_secrets_note:
+  zh-CN: 关于密码与密钥
+  en: About passwords and keys
+  ja: パスワードと鍵について
+settings.sync.content_secrets_note_description:
+  zh-CN: 密码、私钥、验证码密钥和 API Key 不是独立的同步项，没有开关；它们随所属内容一起同步，所属内容关闭时也不同步。
+  en: "Passwords, private keys, one-time-code secrets and API keys are not separate items to sync and have no switch. They follow the content they belong to and do not sync when that content is off."
+  ja: パスワード、秘密鍵、ワンタイムコードのシークレット、API キーは独立した同期項目ではなく、スイッチはありません。所属する内容と一緒に同期され、その内容がオフのときは同期されません。
 settings.sync.this_computer:
   zh-CN: 这台电脑
   en: This computer

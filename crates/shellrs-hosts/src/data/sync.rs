@@ -1881,8 +1881,15 @@ mod tests {
                 platform: "test".into(),
                 app_version: "0.0.0".into(),
             };
-            if let Pushed::Uploaded { state } =
-                push(vault, keys, &info, &self.state, &mut self.env).unwrap()
+            if let Pushed::Uploaded { state } = push(
+                vault,
+                keys,
+                &info,
+                &self.state,
+                &Capabilities::ALL,
+                &mut self.env,
+            )
+            .unwrap()
             {
                 self.state = state;
             }

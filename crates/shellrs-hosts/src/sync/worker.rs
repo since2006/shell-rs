@@ -248,6 +248,7 @@ pub fn pull_round(
     export: &SyncExport,
     state: Option<&[u8]>,
     opts: RoundOptions,
+    caps: Capabilities,
 ) -> Result<(Pulled, Keyring), JobError> {
     let mut env = SystemEnv;
     let mut keyring = load_keyring(secrets)?;
@@ -256,15 +257,7 @@ pub fn pull_round(
         None => SyncState::new(DeviceId::generate(&mut env)?),
     };
     let local = export.local(secrets, &state);
-    let mut pulled = pull(
-        store,
-        &keyring,
-        &state,
-        &local,
-        &Capabilities::ALL,
-        &opts,
-        &mut env,
-    )?;
+    let mut pulled = pull(store, &keyring, &state, &local, &caps, &opts, &mut env)?;
     if let Some(newer) = pulled.keyring.take() {
         // Kept for the rounds after; should the keychain refuse it, the
         // next round learns the keys again.
@@ -279,6 +272,7 @@ pub fn pull_round(
 
 /// The second half: the round's secrets written where they go, then this
 /// device's file uploaded from the state stored with the changes.
+#[allow(clippy::too_many_arguments)]
 pub fn push_round(
     store: &dyn SyncStore,
     secrets: &dyn SecretStore,
@@ -287,9 +281,10 @@ pub fn push_round(
     keyring: &Keyring,
     device: &DeviceInfo,
     state: &SyncState,
+    caps: Capabilities,
 ) -> (SecretsWritten, Result<Pushed, JobError>) {
     let written = work.run(secrets, key_dir);
-    let pushed = push(store, keyring, device, state, &mut SystemEnv).map_err(JobError::from);
+    let pushed = push(store, keyring, device, state, &caps, &mut SystemEnv).map_err(JobError::from);
     (written, pushed)
 }
 

@@ -762,6 +762,57 @@ pub struct ExternalCliSettings {
 pub struct SyncSettings {
     /// Where, while sync is on.
     pub location: Option<SyncLocation>,
+    /// Which content kinds are kept alike across devices. Secrets are not a
+    /// switch: they travel with the content they belong to.
+    pub capabilities: SyncCapabilities,
+}
+
+/// The content a user may choose to sync. One switch per group of records
+/// that belongs together; all are on by default so an existing user's sync
+/// behaves as before. A settings file from before these switches had no
+/// field: `#[serde(default)]` fills it with this all-on default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncCapabilities {
+    /// SSH and Telnet hosts, and the groups that organize them. A group
+    /// without its hosts (or hosts without their groups) is not useful: a
+    /// host whose group did not come would be moved to the top level.
+    pub hosts: bool,
+    pub credentials: bool,
+    pub forwards: bool,
+    /// Command snippets and their categories, for the same reason.
+    pub snippets: bool,
+    pub ai_providers: bool,
+}
+
+impl Default for SyncCapabilities {
+    fn default() -> Self {
+        Self {
+            hosts: true,
+            credentials: true,
+            forwards: true,
+            snippets: true,
+            ai_providers: true,
+        }
+    }
+}
+
+impl From<SyncCapabilities> for shellrs_sync::Capabilities {
+    fn from(value: SyncCapabilities) -> Self {
+        // The core keeps the finer kinds apart so a device that cannot
+        // store one (a phone without Telnet) can park just that kind. The
+        // desktop stores all of them; the switches group them for the user.
+        Self {
+            telnet: true,
+            groups: value.hosts,
+            hosts: value.hosts,
+            credentials: value.credentials,
+            forwards: value.forwards,
+            snippet_categories: value.snippets,
+            snippets: value.snippets,
+            ai_providers: value.ai_providers,
+        }
+    }
 }
 
 /// 关于 → 应用更新.

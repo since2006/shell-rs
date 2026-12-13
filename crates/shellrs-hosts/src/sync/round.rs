@@ -11,8 +11,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use shellrs_sync::{
-    ClientBuilder, DeviceInfo, KdfParams, LocalFolderStore, Pulled, Pushed, RemoteDevice,
-    RoundOptions, S3Location, S3Store, StoreError, SyncError, SyncStore, WebDavStore,
+    Capabilities, ClientBuilder, DeviceInfo, KdfParams, LocalFolderStore, Pulled, Pushed,
+    RemoteDevice, RoundOptions, S3Location, S3Store, StoreError, SyncError, SyncStore, WebDavStore,
 };
 
 use super::{JobError, SyncLocation, worker};
@@ -141,13 +141,15 @@ pub trait RoundHost {
 
 /// One round at `location`, tried again while its changes meet newer
 /// ones. `accept_removed` writes this device's file again though another
-/// device removed it.
+/// device removed it. `caps` selects which content kinds this device
+/// uploads and downloads.
 pub async fn run_round(
     host: &impl RoundHost,
     services: &SyncServices,
     location: &SyncLocation,
     opts: RoundOptions,
     accept_removed: bool,
+    caps: Capabilities,
 ) -> RoundEnd {
     let gone = || RoundEnd::Failed(JobError::Unavailable);
     let signs_in = location.signs_in();
@@ -179,7 +181,7 @@ pub async fn run_round(
             .background({
                 let (remote, secrets, export) = (remote.clone(), secrets.clone(), export.clone());
                 Box::new(move || {
-                    worker::pull_round(&*remote, &*secrets, &export, state.as_deref(), opts)
+                    worker::pull_round(&*remote, &*secrets, &export, state.as_deref(), opts, caps)
                 })
             })
             .await;
@@ -215,6 +217,7 @@ pub async fn run_round(
                         &keyring,
                         &device,
                         &state,
+                        caps,
                     )
                 })
             })

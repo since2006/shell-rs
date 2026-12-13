@@ -13,8 +13,8 @@ use crate::testing::{Device, credential, group, host, password};
 use crate::vault::tests::vault;
 use crate::{
     Auth, Capabilities, Change, DeviceId, FixedEnv, HostData, JoinMode, Keyring, Kind, Protocol,
-    Pushed, RecordData, RecordKey, RoundOptions, StoreError, SyncError, TelnetData, Warning,
-    envelope, layout,
+    Pushed, RecordData, RecordKey, RoundOptions, SnippetData, SnippetScope, StoreError, SyncError,
+    TelnetData, Warning, envelope, layout,
 };
 
 const START: u64 = 1_800_000_000_000;
@@ -626,7 +626,10 @@ fn a_device_that_cannot_store_a_record_keeps_it_for_the_others() {
     a.put("t1", telnet.clone());
     a.put("h1", host("web", None));
     a.sync(&store);
-    b.caps = Capabilities { telnet: false };
+    b.caps = Capabilities {
+        telnet: false,
+        ..Capabilities::ALL
+    };
     b.sync(&store);
     assert_eq!(b.get(Kind::Host, "t1"), None);
     assert_eq!(name(&b, "h1"), "web");
@@ -636,6 +639,59 @@ fn a_device_that_cannot_store_a_record_keeps_it_for_the_others() {
     a.sync(&store);
     assert_eq!(a.get(Kind::Host, "t1"), Some(&telnet));
     assert_eq!(name(&a, "h1"), "web-01");
+}
+
+fn snippet(id: &str) -> RecordData {
+    RecordData::Snippet(SnippetData {
+        category: None,
+        name: id.into(),
+        command: format!("echo {id}"),
+        scope: SnippetScope::All,
+        run_on_click: false,
+        sort_order: 0,
+    })
+}
+
+/// A content kind the user turned off is not written into this device's
+/// file, while the kinds left on still are. This is the upload half of
+/// choosing what to sync.
+#[test]
+fn a_kind_turned_off_is_not_uploaded() {
+    let (store, keys, mut a, _) = setup();
+    a.caps = Capabilities {
+        snippets: false,
+        ..Capabilities::ALL
+    };
+    a.put("s1", snippet("s1"));
+    a.put("h1", host("web", None));
+    a.sync(&store);
+    let file = read_file(&store, &keys, &a.state.device);
+    assert!(!file.records.contains_key(&key(Kind::Snippet, "s1")));
+    assert!(file.records.contains_key(&key(Kind::Host, "h1")));
+}
+
+/// A content kind the user turned off is not brought down from another
+/// device, while the kinds left on still are. This is the download half.
+#[test]
+fn a_kind_turned_off_is_not_downloaded() {
+    let (store, _, mut a, mut b) = setup();
+    a.put("s1", snippet("s1"));
+    a.put("h1", host("web", None));
+    a.sync(&store);
+    b.caps = Capabilities {
+        snippets: false,
+        ..Capabilities::ALL
+    };
+    let pulled = b.pull(&store).unwrap();
+    b.apply(&pulled);
+    assert_eq!(b.get(Kind::Snippet, "s1"), None);
+    assert_eq!(name(&b, "h1"), "web");
+    // The skipped record stays in B's sync state, so turning the switch
+    // back on shows it on the next round without A having to edit it again.
+    b.wait(1000);
+    b.caps = Capabilities::ALL;
+    b.sync(&store);
+    assert_eq!(b.get(Kind::Snippet, "s1"), Some(&snippet("s1")));
 }
 
 /// A group B cannot read shows as no group; B editing the host keeps the

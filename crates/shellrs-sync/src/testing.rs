@@ -148,7 +148,14 @@ impl Device {
     }
 
     pub fn push(&mut self, store: &dyn SyncStore) -> Result<Pushed, SyncError> {
-        let pushed = push(store, &self.keys, &self.info, &self.state, &mut self.env)?;
+        let pushed = push(
+            store,
+            &self.keys,
+            &self.info,
+            &self.state,
+            &self.caps,
+            &mut self.env,
+        )?;
         if let Pushed::Uploaded { state } = &pushed {
             self.state = state.clone();
         }

@@ -1134,7 +1134,7 @@ fn assistant_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
 
 /// 同步.
 fn sync_groups(panel: &SettingsPanel, cx: &App) -> Vec<SettingGroup> {
-    super::sync_page::sync_groups(&panel.sync, cx)
+    super::sync_page::sync_groups(&panel.sync, &panel.store, cx)
 }
 
 /// 应用: 窗口, what the next launch restores of the main window; 应用锁;

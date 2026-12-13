@@ -22,10 +22,14 @@ use crate::app::{
 };
 use crate::host::ErrorMessage as _;
 use crate::i18n::{t, tn};
-use crate::settings::SyncLocation;
+use crate::settings::{SettingsStore, SyncCapabilities, SyncLocation};
 use crate::sync::{Attention, JobError, SyncPhase, SyncService, SyncSnapshot};
 
-pub(super) fn sync_groups(sync: &Entity<SyncService>, cx: &App) -> Vec<SettingGroup> {
+pub(super) fn sync_groups(
+    sync: &Entity<SyncService>,
+    settings: &Entity<SettingsStore>,
+    cx: &App,
+) -> Vec<SettingGroup> {
     let snapshot = sync.read(cx).snapshot(cx);
     let Some(location) = snapshot.location.clone() else {
         return vec![
@@ -63,15 +67,83 @@ pub(super) fn sync_groups(sync: &Entity<SyncService>, cx: &App) -> Vec<SettingGr
             busy,
             || Box::new(ChangeSyncPassword),
         )]);
+    let content = SettingGroup::new()
+        .title(t!("settings.sync.content"))
+        .description(t!("settings.sync.content_description"))
+        .items(content_items(settings));
     [
         Some(this_computer),
         show_code_group(&location, snapshot.available),
         Some(devices_group(&snapshot)),
         Some(password),
+        Some(content),
     ]
     .into_iter()
     .flatten()
     .collect()
+}
+
+/// One switch per content kind, written straight to `SyncSettings` so the
+/// next round picks it up. Secrets are deliberately absent: they travel with
+/// the content they belong to.
+fn content_items(settings: &Entity<SettingsStore>) -> Vec<SettingItem> {
+    let item = |label,
+                description,
+                read: fn(&SyncCapabilities) -> bool,
+                write: fn(&mut SyncCapabilities, bool)| {
+        let reader = settings.clone();
+        let writer = settings.clone();
+        SettingItem::new(
+            label,
+            SettingField::switch(
+                move |cx| read(&reader.read(cx).settings().sync.capabilities),
+                move |on, cx| {
+                    writer.update(cx, |store, cx| {
+                        store.update(|settings| write(&mut settings.sync.capabilities, on), cx)
+                    });
+                },
+            ),
+        )
+        .description(description)
+    };
+    vec![
+        item(
+            t!("settings.sync.content_hosts"),
+            t!("settings.sync.content_hosts_description"),
+            |c| c.hosts,
+            |c, v| c.hosts = v,
+        ),
+        item(
+            t!("settings.sync.content_credentials"),
+            t!("settings.sync.content_credentials_description"),
+            |c| c.credentials,
+            |c, v| c.credentials = v,
+        ),
+        item(
+            t!("settings.sync.content_forwards"),
+            t!("settings.sync.content_forwards_description"),
+            |c| c.forwards,
+            |c, v| c.forwards = v,
+        ),
+        item(
+            t!("settings.sync.content_snippets"),
+            t!("settings.sync.content_snippets_description"),
+            |c| c.snippets,
+            |c, v| c.snippets = v,
+        ),
+        item(
+            t!("settings.sync.content_ai_providers"),
+            t!("settings.sync.content_ai_providers_description"),
+            |c| c.ai_providers,
+            |c, v| c.ai_providers = v,
+        ),
+        SettingItem::new(
+            t!("settings.sync.content_secrets_note"),
+            SettingField::render(|_, _, _| {
+                Label::new(t!("settings.sync.content_secrets_note_description")).text_sm()
+            }),
+        ),
+    ]
 }
 
 /// Sync is off: what it does, and the places it can go through.

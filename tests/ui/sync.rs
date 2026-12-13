@@ -111,9 +111,10 @@ fn laptop(cx: &mut TestAppContext, folder: &Arc<MemoryStore>) -> Laptop {
         .with_secrets(Arc::new(InMemorySecretStore::default()))
         .with_key_dir(keys.path());
     let store = cx.new(|_| store);
+    let settings = cx.new(|_| settings_store());
     let services = services(folder, "laptop");
     let sync = cx.new(|cx| {
-        let mut sync = SyncService::new(store.clone(), cx);
+        let mut sync = SyncService::new(store.clone(), settings, cx);
         sync.set_services(services, cx);
         sync
     });
