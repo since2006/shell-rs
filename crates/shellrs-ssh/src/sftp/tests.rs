@@ -24,6 +24,8 @@ struct Node {
     metadata: FileMetadata,
     data: Vec<u8>,
     link: String,
+    /// `(uid, gid)`.
+    ids: (u32, u32),
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Fault {
@@ -44,6 +46,8 @@ struct Remote {
     reads: Cell<usize>,
     short_reads: Cell<bool>,
     renames: Cell<usize>,
+    /// `setstat` requests sent by 属性.
+    setstats: Cell<usize>,
     denied: RefCell<Option<String>>,
 }
 impl Remote {
@@ -57,6 +61,7 @@ impl Remote {
             reads: Cell::new(0),
             short_reads: Cell::new(false),
             renames: Cell::new(0),
+            setstats: Cell::new(0),
             denied: RefCell::new(None),
         }
     }
@@ -72,6 +77,7 @@ impl Remote {
                 ),
                 data: bytes.to_vec(),
                 link: String::new(),
+                ids: (0, 0),
             },
         );
     }
@@ -136,8 +142,9 @@ impl RemoteFs for Remote {
             .iter()
             .filter_map(|(key, node)| {
                 let name = key.strip_prefix(&prefix)?;
-                (!name.is_empty() && !name.contains('/'))
-                    .then(|| DirectoryEntry::new(name, node.metadata.clone()))
+                (!name.is_empty() && !name.contains('/')).then(|| {
+                    DirectoryEntry::new(name, node.metadata.clone()).with_ids(Some(node.ids))
+                })
             })
             .collect())
     }
@@ -263,6 +270,7 @@ impl RemoteFs for Remote {
                 metadata: FileMetadata::new(EntryKind::Directory, 0, None, Some(0o755)),
                 data: vec![],
                 link: String::new(),
+                ids: (0, 0),
             },
         );
         Ok(())
@@ -274,6 +282,7 @@ impl RemoteFs for Remote {
                 metadata: FileMetadata::new(EntryKind::Symlink, 0, None, None),
                 data: vec![],
                 link: target.into(),
+                ids: (0, 0),
             },
         );
         Ok(())
@@ -315,19 +324,33 @@ impl RemoteFs for Remote {
             _ => bail!("not a directory"),
         }
     }
-    async fn set_permissions(&self, path: &RemotePath, permissions: u32) -> Result<()> {
+    async fn set_properties(
+        &self,
+        path: &RemotePath,
+        permissions: Option<u32>,
+        ids: Option<(u32, u32)>,
+    ) -> Result<()> {
+        self.setstats.set(self.setstats.get() + 1);
         let mut nodes = self.nodes.borrow_mut();
         let node = nodes
             .get_mut(path.as_str())
             .ok_or_else(|| anyhow::anyhow!("no such file"))?;
-        let m = &node.metadata;
-        node.metadata = FileMetadata::new(
-            m.kind(),
-            m.size(),
-            m.modified(),
-            Some((m.permissions().unwrap_or(0) & !0o7777) | permissions),
-        );
+        if let Some(permissions) = permissions {
+            let m = &node.metadata;
+            node.metadata = FileMetadata::new(
+                m.kind(),
+                m.size(),
+                m.modified(),
+                Some((m.permissions().unwrap_or(0) & !0o7777) | permissions),
+            );
+        }
+        if let Some(ids) = ids {
+            node.ids = ids;
+        }
         Ok(())
+    }
+    async fn ids(&self, path: &RemotePath) -> Result<Option<(u32, u32)>> {
+        Ok(self.nodes.borrow().get(path.as_str()).map(|node| node.ids))
     }
 }
 impl Remote {
@@ -359,6 +382,7 @@ impl Remote {
                 metadata: FileMetadata::new(EntryKind::Directory, 0, None, Some(0o040_000 | mode)),
                 data: vec![],
                 link: String::new(),
+                ids: (0, 0),
             },
         );
     }
@@ -369,11 +393,18 @@ impl Remote {
                 metadata: FileMetadata::new(EntryKind::Symlink, 0, None, Some(0o120_777)),
                 data: vec![],
                 link: target.into(),
+                ids: (0, 0),
             },
         );
     }
     fn mode(&self, path: &str) -> u32 {
         self.nodes.borrow()[path].metadata.permissions().unwrap() & 0o7777
+    }
+    fn ids_of(&self, path: &str) -> (u32, u32) {
+        self.nodes.borrow()[path].ids
+    }
+    fn own(&self, path: &str, ids: (u32, u32)) {
+        self.nodes.borrow_mut().get_mut(path).unwrap().ids = ids;
     }
 }
 struct Answers {
@@ -1001,6 +1032,7 @@ fn retrying_an_unreadable_folder_adds_only_its_files_to_the_download() {
                 metadata: FileMetadata::new(EntryKind::Directory, 4096, None, Some(0o040_755)),
                 data: vec![],
                 link: String::new(),
+                ids: (0, 0),
             },
         );
         remote.file("/srv/folder/inside.bin", &[1; 300]);
@@ -1314,9 +1346,10 @@ fn recursive_permissions_skip_links_and_can_keep_directories_searchable() {
         remote.file("/site/index.html", b"i");
         remote.link("/site/outside", "/etc");
         remote.dir("/etc", 0o755);
-        let chmod = |recursive, add_x_to_dirs| RemoteOperation::SetPermissions {
+        let chmod = |recursive, add_x_to_dirs| RemoteOperation::SetProperties {
             paths: vec![remote_path("/site")],
             edit: PermissionEdit::exact(0o644),
+            owner: OwnerEdit::default(),
             recursive,
             add_x_to_dirs,
         };
@@ -1334,6 +1367,86 @@ fn recursive_permissions_skip_links_and_can_keep_directories_searchable() {
             .unwrap();
         assert_eq!(remote.mode("/site"), 0o644);
         assert_eq!(remote.mode("/site/css"), 0o755, "not recursive this time");
+    });
+}
+
+/// The groups this process belongs to, which it may give its own files.
+#[cfg(unix)]
+fn own_groups() -> Vec<u32> {
+    // SAFETY: a first call with a zero length only counts the groups; the
+    // second fills a buffer of that size.
+    unsafe {
+        let count = libc::getgroups(0, std::ptr::null_mut());
+        let mut groups: Vec<libc::gid_t> = vec![0; count.max(0) as usize];
+        let filled = libc::getgroups(count, groups.as_mut_ptr());
+        groups.truncate(filled.max(0) as usize);
+        groups
+    }
+}
+
+#[test]
+fn an_owner_edit_keeps_the_id_left_alone_per_item() {
+    let group = OwnerEdit::new(None, Some(50));
+    assert_eq!(group.apply(Some((0, 0))), Some((0, 50)));
+    assert_eq!(group.apply(Some((501, 20))), Some((501, 50)));
+    assert_eq!(group.apply(Some((501, 50))), None, "nothing to change");
+    assert_eq!(group.apply(None), None, "the owner to keep is unknown");
+    let both = OwnerEdit::new(Some(33), Some(33));
+    assert_eq!(both.apply(None), Some((33, 33)));
+    assert_eq!(OwnerEdit::default().apply(Some((0, 0))), None);
+}
+
+#[test]
+fn a_change_of_group_walks_the_tree_from_its_listings_and_skips_links() {
+    runtime().block_on(async {
+        let remote = Remote::new();
+        remote.dir("/site", 0o755);
+        remote.dir("/site/css", 0o755);
+        remote.file("/site/css/a.css", b"a");
+        remote.file("/site/index.html", b"i");
+        remote.own("/site/index.html", (501, 20));
+        remote.file("/site/done.txt", b"d");
+        remote.own("/site/done.txt", (0, 33));
+        remote.link("/site/outside", "/etc");
+        remote.dir("/etc", 0o755);
+        let chgrp = |recursive| RemoteOperation::SetProperties {
+            paths: vec![remote_path("/site")],
+            edit: PermissionEdit::new(0, 0),
+            owner: OwnerEdit::new(None, Some(33)),
+            recursive,
+            add_x_to_dirs: false,
+        };
+        super::operations::run(&remote, &chgrp(false))
+            .await
+            .unwrap();
+        assert_eq!(remote.ids_of("/site"), (0, 33));
+        assert_eq!(remote.ids_of("/site/css"), (0, 0), "not recursive");
+        super::operations::run(&remote, &chgrp(true)).await.unwrap();
+        assert_eq!(remote.ids_of("/site/css"), (0, 33));
+        assert_eq!(remote.ids_of("/site/css/a.css"), (0, 33));
+        assert_eq!(remote.ids_of("/site/index.html"), (501, 33), "owner kept");
+        assert_eq!(remote.ids_of("/site/outside"), (0, 0), "links are skipped");
+        assert_eq!(remote.ids_of("/etc"), (0, 0), "and never followed");
+        // css, a.css and index.html; /site and done.txt had the group already.
+        assert_eq!(remote.setstats.get(), 1 + 3);
+
+        // Owner and permissions together go in one request per item.
+        remote.setstats.set(0);
+        super::operations::run(
+            &remote,
+            &RemoteOperation::SetProperties {
+                paths: vec![remote_path("/site/index.html")],
+                edit: PermissionEdit::exact(0o600),
+                owner: OwnerEdit::new(Some(0), None),
+                recursive: false,
+                add_x_to_dirs: false,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(remote.ids_of("/site/index.html"), (0, 33));
+        assert_eq!(remote.mode("/site/index.html"), 0o600);
+        assert_eq!(remote.setstats.get(), 1);
     });
 }
 
@@ -1880,6 +1993,16 @@ fn openssh_protocol_downloads_lists_owners_and_changes_files_without_following_l
         if !user.is_empty() {
             assert_eq!(entry("文件.bin").owner(), Some(user.as_str()));
         }
+        let local_ids = |p: &Path| {
+            use std::os::unix::fs::MetadataExt as _;
+            let metadata = std::fs::symlink_metadata(p).unwrap();
+            (metadata.uid(), metadata.gid())
+        };
+        assert_eq!(
+            entry("文件.bin").ids(),
+            Some(local_ids(&tree.join("文件.bin"))),
+            "the numeric owner and group are kept beside the names"
+        );
         assert_eq!(entry("外部").target_kind(), Some(EntryKind::Directory));
         assert_eq!(entry("链接").target_kind(), Some(EntryKind::File));
 
@@ -1919,9 +2042,10 @@ fn openssh_protocol_downloads_lists_owners_and_changes_files_without_following_l
         let keep_mode = mode(&served.join("keep"));
         super::operations::run(
             &client,
-            &RemoteOperation::SetPermissions {
+            &RemoteOperation::SetProperties {
                 paths: vec![path("树")],
                 edit: PermissionEdit::exact(0o640),
+                owner: OwnerEdit::default(),
                 recursive: true,
                 add_x_to_dirs: true,
             },
@@ -1934,6 +2058,26 @@ fn openssh_protocol_downloads_lists_owners_and_changes_files_without_following_l
             mode(&served.join("keep")),
             keep_mode,
             "a linked directory is not followed"
+        );
+        // A change of group to another group of this user, which needs no
+        // root: the request carries both ids, the owner as it was.
+        let (uid, gid) = local_ids(&tree.join("文件.bin"));
+        let other = own_groups().into_iter().find(|group| *group != gid);
+        super::operations::run(
+            &client,
+            &RemoteOperation::SetProperties {
+                paths: vec![path("树/文件.bin")],
+                edit: PermissionEdit::new(0, 0),
+                owner: OwnerEdit::new(None, Some(other.unwrap_or(gid))),
+                recursive: false,
+                add_x_to_dirs: false,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            local_ids(&tree.join("文件.bin")),
+            (uid, other.unwrap_or(gid))
         );
         super::operations::run(
             &client,

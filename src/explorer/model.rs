@@ -80,6 +80,9 @@ pub struct FileEntry {
     pub permissions: Option<u32>,
     pub owner: Option<SharedString>,
     pub group: Option<SharedString>,
+    /// The numeric owner and group, `(uid, gid)`, which 属性 changes them
+    /// by; `None` on this computer and when the server leaves them out.
+    pub ids: Option<(u32, u32)>,
 }
 
 impl FileEntry {
@@ -94,6 +97,7 @@ impl FileEntry {
             permissions: None,
             owner: None,
             group: None,
+            ids: None,
         }
     }
 
@@ -129,6 +133,7 @@ impl FileEntry {
             permissions: metadata.permissions(),
             owner: entry.owner().map(|owner| owner.to_string().into()),
             group: entry.group().map(|group| group.to_string().into()),
+            ids: entry.ids(),
         }
     }
 

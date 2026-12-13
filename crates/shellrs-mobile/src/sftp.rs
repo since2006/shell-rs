@@ -366,9 +366,10 @@ impl SftpSession {
             .iter()
             .map(|path| remote(path))
             .collect::<Result<_, _>>()?;
-        self.operate(RemoteOperation::SetPermissions {
+        self.operate(RemoteOperation::SetProperties {
             paths,
             edit: engine::PermissionEdit::exact(mode),
+            owner: engine::OwnerEdit::default(),
             recursive,
             add_x_to_dirs: false,
         })

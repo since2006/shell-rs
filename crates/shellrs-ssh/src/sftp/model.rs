@@ -106,6 +106,9 @@ pub struct DirectoryEntry {
     metadata: FileMetadata,
     owner: Option<String>,
     group: Option<String>,
+    /// The numeric owner and group, which a change of owner sends: SFTP
+    /// knows no names. `None` when the server leaves them out.
+    ids: Option<(u32, u32)>,
     target_kind: Option<EntryKind>,
     target_path: Option<String>,
 }
@@ -116,6 +119,7 @@ impl DirectoryEntry {
             metadata,
             owner: None,
             group: None,
+            ids: None,
             target_kind: None,
             target_path: None,
         }
@@ -123,6 +127,11 @@ impl DirectoryEntry {
     pub fn with_owner(mut self, owner: Option<String>, group: Option<String>) -> Self {
         self.owner = owner;
         self.group = group;
+        self
+    }
+    /// The numeric owner and group, as `(uid, gid)`.
+    pub fn with_ids(mut self, ids: Option<(u32, u32)>) -> Self {
+        self.ids = ids;
         self
     }
     /// For a symbolic link: the kind of what it points to, `None` when broken.
@@ -147,6 +156,10 @@ impl DirectoryEntry {
     }
     pub fn group(&self) -> Option<&str> {
         self.group.as_deref()
+    }
+    /// `(uid, gid)`.
+    pub fn ids(&self) -> Option<(u32, u32)> {
+        self.ids
     }
     pub fn target_kind(&self) -> Option<EntryKind> {
         self.target_kind
@@ -783,6 +796,44 @@ impl PermissionEdit {
         } else {
             mode
         }
+    }
+}
+
+/// One change of owner or group applied to many items, as WinSCP's
+/// properties dialog does: `None` leaves that id as it is on each item.
+/// SFTP sets both ids in one request, so a change of one needs the other's
+/// current value per item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerEdit {
+    uid: Option<u32>,
+    gid: Option<u32>,
+}
+impl OwnerEdit {
+    pub fn new(uid: Option<u32>, gid: Option<u32>) -> Self {
+        Self { uid, gid }
+    }
+    pub fn uid(&self) -> Option<u32> {
+        self.uid
+    }
+    pub fn gid(&self) -> Option<u32> {
+        self.gid
+    }
+    pub fn is_empty(&self) -> bool {
+        self.uid.is_none() && self.gid.is_none()
+    }
+    /// The `(uid, gid)` to set on an item whose ids are `current`: `None`
+    /// when they would not change, or when one is kept and the server did
+    /// not say what it is.
+    pub fn apply(&self, current: Option<(u32, u32)>) -> Option<(u32, u32)> {
+        let next = match (self.uid, self.gid, current) {
+            (None, None, _) => return None,
+            (Some(uid), Some(gid), _) => (uid, gid),
+            (uid, gid, Some((current_uid, current_gid))) => {
+                (uid.unwrap_or(current_uid), gid.unwrap_or(current_gid))
+            }
+            (_, _, None) => return None,
+        };
+        (Some(next) != current).then_some(next)
     }
 }
 

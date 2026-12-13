@@ -1,8 +1,8 @@
 //! One-shot remote file operations: delete, rename, move, create, link,
-//! change permissions. Trees are walked with an explicit stack and symbolic links
+//! change permissions and owners. Trees are walked with an explicit stack and symbolic links
 //! are never followed.
 
-use super::{EntryKind, RemoteOperation, RemotePath, SftpError, client::RemoteFs};
+use super::{EntryKind, FileMetadata, RemoteOperation, RemotePath, SftpError, client::RemoteFs};
 use anyhow::{Result, bail};
 
 pub(crate) async fn run<F: RemoteFs>(fs: &F, operation: &RemoteOperation) -> Result<()> {
@@ -84,33 +84,55 @@ pub(crate) async fn run<F: RemoteFs>(fs: &F, operation: &RemoteOperation) -> Res
             }
             Ok(())
         }
-        RemoteOperation::SetPermissions {
+        RemoteOperation::SetProperties {
             paths,
             edit,
+            owner,
             recursive,
             add_x_to_dirs,
         } => {
             // Parents first, so a change that grants access lets the walk in.
-            let mut stack: Vec<RemotePath> = paths.iter().rev().cloned().collect();
-            while let Some(path) = stack.pop() {
-                let Some(metadata) = fs.metadata(&path).await? else {
-                    continue;
+            // A child's mode and ids come with its listing; only the items
+            // chosen are looked up.
+            let mut stack: Vec<(RemotePath, Option<Listed>)> = paths
+                .iter()
+                .rev()
+                .map(|path| (path.clone(), None))
+                .collect();
+            while let Some((path, listed)) = stack.pop() {
+                let (metadata, ids) = match listed {
+                    Some(listed) => listed,
+                    None => {
+                        let Some(metadata) = fs.metadata(&path).await? else {
+                            continue;
+                        };
+                        let ids = if owner.is_empty() {
+                            None
+                        } else {
+                            fs.ids(&path).await?
+                        };
+                        (metadata, ids)
+                    }
                 };
-                let is_dir = metadata.kind() == EntryKind::Directory;
                 if metadata.kind() == EntryKind::Symlink {
                     continue;
                 }
-                if let Some(mode) = metadata.permissions() {
-                    let next = edit.apply(mode, is_dir, *add_x_to_dirs);
-                    if next != mode {
-                        fs.set_permissions(&path, next & 0o7777).await?;
-                    }
+                let is_dir = metadata.kind() == EntryKind::Directory;
+                let mode = metadata
+                    .permissions()
+                    .map(|mode| (mode, edit.apply(mode, is_dir, *add_x_to_dirs)))
+                    .filter(|(mode, next)| next != mode)
+                    .map(|(_, next)| next & 0o7777);
+                let ids = owner.apply(ids);
+                if mode.is_some() || ids.is_some() {
+                    fs.set_properties(&path, mode, ids).await?;
                 }
                 if *recursive && is_dir {
                     let mut children = fs.read_dir(&path).await?;
                     children.sort_by(|a, b| b.name().cmp(a.name()));
                     for child in children {
-                        stack.push(path.join(child.name())?);
+                        let listed = (child.metadata().clone(), child.ids());
+                        stack.push((path.join(child.name())?, Some(listed)));
                     }
                 }
             }
@@ -118,6 +140,9 @@ pub(crate) async fn run<F: RemoteFs>(fs: &F, operation: &RemoteOperation) -> Res
         }
     }
 }
+
+/// An item's metadata and `(uid, gid)` as its directory's listing gave them.
+type Listed = (FileMetadata, Option<(u32, u32)>);
 
 /// Delete a path and, for a directory, everything under it: children before
 /// their directory. A link is removed as a link.

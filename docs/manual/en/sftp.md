@@ -125,8 +125,9 @@ As WinSCP’s Find Files, on the remote side only: click the magnifying glass at
   - Shows the location, size and modification time, plus the owner and group for remote items.
   - Permissions are edited with a 3×3 grid of checkboxes and an octal number, kept in sync.
   - With several items selected, permission bits that differ between them stay as they are unless you change them.
-  - When folders are included, the change can be applied recursively; a recursive change checks “Add execute permission to folders (X)” by default, so the folders can still be opened.
-  - Symbolic links are left out of permission changes.
+  - Remote items’ owner and group can be changed too: type a name or a numeric ID, or pick from the menu at the end of the field, which lists the names that appear in this folder. SFTP knows only numeric IDs, so a name can only be matched through the folder’s list (as in WinSCP); for a name that doesn’t appear there, type its numeric ID (`id name` on the server shows it). With several items selected, a field where they differ starts empty, and left empty each item keeps its own; changing only the group keeps each owner, and the other way round. Usually only root can change the owner, and other users can only change the group to one they belong to; otherwise the server refuses with a permission error.
+  - When folders are included, the change can be applied recursively (“Also apply to the files and subfolders inside”, permissions, owner and group alike); a recursive change checks “Add execute permission to folders (X)” by default, so the folders can still be opened. A recursive change of owner or group asks first, as it can’t be undone. To give back the files inside a folder that have another owner, pick the same name in the menu again; items that already have it aren’t touched.
+  - Symbolic links are left out of permission, owner and group changes (changing one would change what it points to).
 
 ## Opening a folder in a terminal
 

@@ -1,22 +1,33 @@
 //! 属性: what the selection is, and its rwx permissions as WinSCP edits
 //! them: a 3×3 grid and an octal field that stay in step. With several items,
 //! a bit that differs between them is left alone unless the user changes it.
+//! On the remote side the owner and group change too, by name or number
+//! (issue #198): SFTP sets numbers, so a name is known only when this
+//! folder's listing shows it with its number, as in WinSCP. A change of
+//! owner through subfolders is confirmed first.
 
+use super::explorer_panel::ExplorerSender;
 use super::{ExplorerPanel, FileEntry, PaneOperation, format_changed, format_size};
 use crate::app::ExplorerCommand;
 use crate::i18n::{t, tn};
-use crate::sftp::PermissionEdit;
-use crate::shared::commit_footer;
+use crate::sftp::{OwnerEdit, PermissionEdit};
+use crate::shared::{commit_footer, form_error_notification};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _, WindowExt as _,
+    button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
+    dialog::DialogButtonProps,
     h_flex,
     input::{Input, InputEvent, InputState},
+    menu::{DropdownMenu as _, PopupMenuItem},
     separator::Separator,
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// The nine rwx bits, owner read first.
 const BITS: [u32; 9] = [
@@ -95,6 +106,194 @@ fn parse_octal(text: &str) -> Option<u32> {
         .flatten()
 }
 
+/// The id a field asks for: `Ok(None)` when it is empty or left alone,
+/// `Err` with the text when it is neither a name `known` holds nor a
+/// number. Once `touched`, the text shown at first counts too: root asked
+/// for again reaches the files inside that are not root's yet.
+fn requested_id(
+    text: &str,
+    initial: &str,
+    touched: bool,
+    known: &[(SharedString, u32)],
+) -> Result<Option<u32>, String> {
+    if text.is_empty() || (!touched && text == initial) {
+        return Ok(None);
+    }
+    if let Some((_, id)) = known.iter().find(|(name, _)| name.as_ref() == text) {
+        return Ok(Some(*id));
+    }
+    text.parse().map(Some).map_err(|_| text.to_string())
+}
+
+/// The owner and group names `entries` show with their numbers, one per
+/// name, by name.
+fn known_ids(entries: &[FileEntry]) -> [Vec<(SharedString, u32)>; 2] {
+    let mut owners = BTreeMap::new();
+    let mut groups = BTreeMap::new();
+    for entry in entries {
+        let Some((uid, gid)) = entry.ids else {
+            continue;
+        };
+        if let Some(owner) = &entry.owner {
+            owners.entry(owner.to_string()).or_insert(uid);
+        }
+        if let Some(group) = &entry.group {
+            groups.entry(group.to_string()).or_insert(gid);
+        }
+    }
+    [owners, groups].map(|names| {
+        names
+            .into_iter()
+            .map(|(name, id)| (name.into(), id))
+            .collect()
+    })
+}
+
+/// The one value every item has, `None` when they differ or some have none.
+fn common<'a>(values: impl Iterator<Item = Option<&'a SharedString>>) -> Option<String> {
+    let mut values = values;
+    let first = values.next()??;
+    values
+        .all(|value| value == Some(first))
+        .then(|| first.to_string())
+}
+
+/// 所有者 or 组 on the remote side: a name or a number, with the names this
+/// folder shows in a menu at the field's end.
+struct IdField {
+    input: Entity<InputState>,
+    /// What the field showed at first: the items' one name, or empty when
+    /// they differ.
+    initial: String,
+    /// Typed in or chosen from the menu: until then the ids stay as they are.
+    touched: Rc<Cell<bool>>,
+    known: Vec<(SharedString, u32)>,
+    _subscription: Subscription,
+}
+
+impl IdField {
+    fn new(
+        initial: Option<String>,
+        known: Vec<(SharedString, u32)>,
+        window: &mut Window,
+        cx: &mut Context<PropertiesForm>,
+    ) -> Self {
+        let initial = initial.unwrap_or_default();
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t!("explorer.properties.mixed"))
+                .default_value(initial.clone())
+        });
+        let touched = Rc::new(Cell::new(false));
+        let subscription = cx.subscribe(&input, {
+            let touched = touched.clone();
+            move |_, _, event: &InputEvent, _| {
+                if matches!(event, InputEvent::Change) {
+                    touched.set(true);
+                }
+            }
+        });
+        Self {
+            input,
+            initial,
+            touched,
+            known,
+            _subscription: subscription,
+        }
+    }
+
+    /// What is typed, without the blanks around it.
+    fn text(&self, cx: &App) -> String {
+        self.input.read(cx).value().trim().to_string()
+    }
+
+    fn requested(&self, cx: &App) -> Result<Option<u32>, String> {
+        requested_id(
+            &self.text(cx),
+            &self.initial,
+            self.touched.get(),
+            &self.known,
+        )
+    }
+
+    /// The text, when it asks for a change.
+    fn changed_text(&self, cx: &App) -> Option<String> {
+        self.requested(cx).ok().flatten().map(|_| self.text(cx))
+    }
+
+    fn render(
+        &self,
+        label: SharedString,
+        id: &'static str,
+        menu_id: &'static str,
+        tooltip: SharedString,
+        cx: &App,
+    ) -> impl IntoElement {
+        let input = Input::new(&self.input)
+            .id(id)
+            .small()
+            .aria_label(label.clone());
+        let input = if self.known.is_empty() {
+            input
+        } else {
+            let (state, known, current, touched) = (
+                self.input.clone(),
+                self.known.clone(),
+                self.text(cx),
+                self.touched.clone(),
+            );
+            input.suffix(
+                Button::new(menu_id)
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::ChevronDown)
+                    .tooltip(tooltip)
+                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                        known.iter().fold(menu, |menu, (name, _)| {
+                            let (state, name, touched) =
+                                (state.clone(), name.clone(), touched.clone());
+                            menu.item(
+                                PopupMenuItem::new(name.clone())
+                                    .checked(current == name.as_ref())
+                                    .on_click(move |_, window, cx| {
+                                        touched.set(true);
+                                        state.update(cx, |input, cx| {
+                                            input.set_value(name.clone(), window, cx)
+                                        });
+                                    }),
+                            )
+                        })
+                    }),
+            )
+        };
+        h_flex()
+            .gap_3()
+            .text_sm()
+            .child(
+                div()
+                    .w_16()
+                    .flex_shrink_0()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(label),
+            )
+            .child(div().w_48().child(input))
+    }
+}
+
+/// What 应用 asks for.
+struct Request {
+    edit: PermissionEdit,
+    owner: OwnerEdit,
+    recursive: bool,
+    add_x_to_dirs: bool,
+}
+
+impl Request {
+    fn is_empty(&self) -> bool {
+        self.edit.is_empty() && !self.add_x_to_dirs && self.owner.is_empty()
+    }
+}
+
 struct PropertiesForm {
     items: Vec<FileEntry>,
     location: String,
@@ -102,6 +301,10 @@ struct PropertiesForm {
     draft: PermissionDraft,
     /// Links carry no permissions of their own; only the rest change.
     editable: bool,
+    /// 所有者 and 组, on the remote side when every item but the links came
+    /// with its numbers; otherwise they are only shown.
+    owner: Option<IdField>,
+    group: Option<IdField>,
     has_dirs: bool,
     recursive: bool,
     add_x_to_dirs: bool,
@@ -112,6 +315,7 @@ struct PropertiesForm {
 impl PropertiesForm {
     fn new(
         items: Vec<FileEntry>,
+        listed: &[FileEntry],
         location: String,
         remote: bool,
         window: &mut Window,
@@ -139,9 +343,32 @@ impl PropertiesForm {
                 cx.notify();
             }
         });
+        let targets: Vec<&FileEntry> = items.iter().filter(|item| !item.is_link()).collect();
+        let owned = remote && !targets.is_empty() && targets.iter().all(|item| item.ids.is_some());
+        let (owner, group) = if owned {
+            let [owners, groups] = known_ids(listed);
+            (
+                Some(IdField::new(
+                    common(targets.iter().map(|item| item.owner.as_ref())),
+                    owners,
+                    window,
+                    cx,
+                )),
+                Some(IdField::new(
+                    common(targets.iter().map(|item| item.group.as_ref())),
+                    groups,
+                    window,
+                    cx,
+                )),
+            )
+        } else {
+            (None, None)
+        };
         Self {
             has_dirs: items.iter().any(|item| item.kind == super::FileKind::Dir),
             editable: !modes.is_empty(),
+            owner,
+            group,
             items,
             location,
             remote,
@@ -165,6 +392,40 @@ impl PropertiesForm {
                     .child(label),
             )
             .child(div().min_w_0().text_ellipsis().child(value))
+    }
+
+    /// What 应用 asks for; `Err` with a name this folder does not show.
+    fn request(&self, cx: &App) -> Result<Request, String> {
+        let id = |field: &Option<IdField>| match field {
+            Some(field) => field.requested(cx),
+            None => Ok(None),
+        };
+        let recursive = self.recursive && self.has_dirs;
+        Ok(Request {
+            edit: if self.editable {
+                self.draft.edit()
+            } else {
+                PermissionEdit::new(0, 0)
+            },
+            owner: OwnerEdit::new(id(&self.owner)?, id(&self.group)?),
+            recursive,
+            add_x_to_dirs: self.editable && recursive && self.add_x_to_dirs,
+        })
+    }
+
+    /// The confirmation a change of owner through subfolders needs.
+    fn confirmation(&self, cx: &App) -> SharedString {
+        let text = |field: &Option<IdField>| field.as_ref().and_then(|f| f.changed_text(cx));
+        match (text(&self.owner), text(&self.group)) {
+            (Some(owner), Some(group)) => t!(
+                "explorer.properties.confirm_owner_and_group",
+                owner = owner,
+                group = group
+            ),
+            (Some(owner), None) => t!("explorer.properties.confirm_owner", owner = owner),
+            (None, Some(group)) => t!("explorer.properties.confirm_group", group = group),
+            (None, None) => SharedString::default(),
+        }
     }
 
     /// One value when every item agrees, otherwise a note that they differ.
@@ -240,7 +501,32 @@ impl Render for PropertiesForm {
                     cx,
                 ))
             })
-            .when(self.remote, |this| {
+            .when_some(
+                self.owner.as_ref().zip(self.group.as_ref()),
+                |this, (owner, group)| {
+                    this.child(owner.render(
+                        t!("explorer.column.owner"),
+                        "owner-input",
+                        "owner-menu",
+                        t!("explorer.properties.owners_here"),
+                        cx,
+                    ))
+                    .child(group.render(
+                        t!("explorer.properties.group"),
+                        "group-input",
+                        "group-menu",
+                        t!("explorer.properties.groups_here"),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t!("explorer.properties.id_note")),
+                    )
+                },
+            )
+            .when(self.remote && self.owner.is_none(), |this| {
                 this.child(Self::row(
                     t!("explorer.column.owner"),
                     Self::shared(
@@ -301,33 +587,38 @@ impl Render for PropertiesForm {
                         }),
                 )
             })
-            .when(self.has_dirs && self.editable, |this| {
-                this.child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            Checkbox::new("perm-recursive")
-                                .label(t!("explorer.properties.recursive"))
-                                .small()
-                                .checked(self.recursive)
-                                .on_change(cx.listener(|this, checked: &bool, _, cx| {
-                                    this.recursive = *checked;
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            Checkbox::new("perm-dir-x")
-                                .label(t!("explorer.properties.dir_x"))
-                                .small()
-                                .checked(self.add_x_to_dirs)
-                                .disabled(!self.recursive)
-                                .on_change(cx.listener(|this, checked: &bool, _, cx| {
-                                    this.add_x_to_dirs = *checked;
-                                    cx.notify();
-                                })),
-                        ),
-                )
-            })
+            .when(
+                self.has_dirs && (self.editable || self.owner.is_some()),
+                |this| {
+                    this.child(
+                        v_flex()
+                            .gap_1()
+                            .child(
+                                Checkbox::new("perm-recursive")
+                                    .label(t!("explorer.properties.recursive"))
+                                    .small()
+                                    .checked(self.recursive)
+                                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                                        this.recursive = *checked;
+                                        cx.notify();
+                                    })),
+                            )
+                            .when(self.editable, |this| {
+                                this.child(
+                                    Checkbox::new("perm-dir-x")
+                                        .label(t!("explorer.properties.dir_x"))
+                                        .small()
+                                        .checked(self.add_x_to_dirs)
+                                        .disabled(!self.recursive)
+                                        .on_change(cx.listener(|this, checked: &bool, _, cx| {
+                                            this.add_x_to_dirs = *checked;
+                                            cx.notify();
+                                        })),
+                                )
+                            }),
+                    )
+                },
+            )
     }
 }
 
@@ -340,6 +631,7 @@ impl ExplorerPanel {
     ) {
         let pane = self.pane(remote).read(cx);
         let items = pane.selected_entries(cx);
+        let listed = pane.listed_entries(cx);
         let location = pane.path();
         if items.is_empty() || !self.can_modify(remote, cx) || window.has_active_dialog(cx) {
             return;
@@ -354,7 +646,12 @@ impl ExplorerPanel {
             .filter(|item| !item.is_link())
             .map(|item| item.name.to_string())
             .collect();
-        let form = cx.new(|cx| PropertiesForm::new(items, location, remote, window, cx));
+        let confirm_title = if let [name] = names.as_slice() {
+            t!("explorer.properties.confirm_title_one", name = name)
+        } else {
+            tn!("explorer.properties.confirm_title_several", names.len())
+        };
+        let form = cx.new(|cx| PropertiesForm::new(items, &listed, location, remote, window, cx));
         let sender = self.sender();
         let focus = window.focused(cx);
         window.open_dialog(cx, move |dialog, _, _| {
@@ -366,27 +663,51 @@ impl ExplorerPanel {
                 .footer(commit_footer("commit", t!("explorer.properties.apply")))
                 .on_ok({
                     let (form, sender, names) = (form.clone(), sender.clone(), names.clone());
+                    let (focus, confirm_title) = (focus.clone(), confirm_title.clone());
                     move |_, window, cx| {
-                        let (edit, recursive, add_x_to_dirs, editable) = {
-                            let form = form.read(cx);
-                            let recursive = form.recursive && form.has_dirs;
-                            (
-                                form.draft.edit(),
-                                recursive,
-                                recursive && form.add_x_to_dirs,
-                                form.editable,
-                            )
+                        let request = match form.read(cx).request(cx) {
+                            Ok(request) => request,
+                            Err(name) => {
+                                window.push_notification(
+                                    form_error_notification(t!(
+                                        "explorer.properties.unknown_id",
+                                        name = name
+                                    )),
+                                    cx,
+                                );
+                                return false;
+                            }
                         };
                         // Nothing to change: close without a round trip.
-                        if !editable || (edit.is_empty() && !add_x_to_dirs) {
+                        if request.is_empty() {
                             return true;
                         }
-                        let operation = PaneOperation::Permissions {
+                        let confirm = request.recursive && !request.owner.is_empty();
+                        let operation = PaneOperation::Properties {
                             names: names.clone(),
-                            edit,
-                            recursive,
-                            add_x_to_dirs,
+                            edit: request.edit,
+                            owner: request.owner,
+                            recursive: request.recursive,
+                            add_x_to_dirs: request.add_x_to_dirs,
                         };
+                        if confirm {
+                            // Once this dialog has begun to close.
+                            let description = form.read(cx).confirmation(cx);
+                            let (sender, focus, title) =
+                                (sender.clone(), focus.clone(), confirm_title.clone());
+                            window.defer(cx, move |window, cx| {
+                                confirm_owner_change(
+                                    title,
+                                    description,
+                                    ExplorerCommand::Operate { remote, operation },
+                                    sender,
+                                    focus,
+                                    window,
+                                    cx,
+                                )
+                            });
+                            return true;
+                        }
                         sender.send(ExplorerCommand::Operate { remote, operation }, window, cx);
                         true
                     }
@@ -403,10 +724,55 @@ impl ExplorerPanel {
     }
 }
 
+/// A change of owner or group through subfolders, the one the user asked
+/// for in 属性: confirmed before it goes, as nothing undoes it and a wrong
+/// owner can lock a service or a user out of their own files.
+fn confirm_owner_change(
+    title: SharedString,
+    description: SharedString,
+    command: ExplorerCommand,
+    sender: ExplorerSender,
+    focus: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window.open_alert_dialog(cx, move |dialog, _, _| {
+        dialog
+            .title(title.clone())
+            .description(description.clone())
+            .button_props(
+                DialogButtonProps::default()
+                    .ok_text(t!("explorer.properties.confirm_change"))
+                    .ok_variant(ButtonVariant::Danger)
+                    .cancel_text(t!("common.cancel")),
+            )
+            .show_cancel(true)
+            .on_cancel({
+                let focus = focus.clone();
+                move |_, window, cx| {
+                    if let Some(focus) = &focus {
+                        window.focus(focus, cx);
+                    }
+                    true
+                }
+            })
+            .on_ok({
+                let (sender, focus, command) = (sender.clone(), focus.clone(), command.clone());
+                move |_, window, cx| {
+                    sender.send(command.clone(), window, cx);
+                    if let Some(focus) = &focus {
+                        window.focus(focus, cx);
+                    }
+                    true
+                }
+            })
+    });
+}
+
 #[cfg(test)]
 mod tests {
     // Explicit imports: `gpui_kit::*` would shadow `#[test]`.
-    use super::{PermissionDraft, parse_octal};
+    use super::{PermissionDraft, parse_octal, requested_id};
     use crate::sftp::PermissionEdit;
 
     #[test]
@@ -446,6 +812,33 @@ mod tests {
         assert_eq!(edit.apply(0o40_700, true, true), 0o40_755);
         assert_eq!(edit.apply(0o40_700, true, false), 0o40_644);
         assert_eq!(edit.apply(0o100_700, false, true), 0o100_644);
+    }
+
+    #[test]
+    fn an_owner_is_a_name_shown_here_or_a_number() {
+        let known = [("root".into(), 0), ("www-data".into(), 33)];
+        assert_eq!(requested_id("www-data", "root", true, &known), Ok(Some(33)));
+        assert_eq!(requested_id("1000", "root", true, &known), Ok(Some(1000)));
+        assert_eq!(
+            requested_id("root", "root", false, &known),
+            Ok(None),
+            "left alone"
+        );
+        assert_eq!(
+            requested_id("root", "root", true, &known),
+            Ok(Some(0)),
+            "asked for again, for the items inside"
+        );
+        assert_eq!(
+            requested_id("", "", true, &known),
+            Ok(None),
+            "left as they differ"
+        );
+        assert_eq!(
+            requested_id("nginx", "root", true, &known),
+            Err("nginx".to_string()),
+            "a name this folder doesn't show"
+        );
     }
 
     #[test]

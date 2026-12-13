@@ -1,9 +1,10 @@
 //! The file lists' commands of issue #198: a folder in a terminal (a new one
-//! from an SFTP tab, the one beside 文件), symbolic links, and 移动到….
+//! from an SFTP tab, the one beside 文件), symbolic links, 移动到…, and the
+//! owner and group in 属性.
 
 use crate::support::*;
 use shellrs::app::{ExplorerAction, ExplorerCommand};
-use shellrs::sftp::RemoteOperation;
+use shellrs::sftp::{OwnerEdit, PermissionEdit, RemoteOperation};
 
 struct Fixture {
     handle: WindowHandle<Root>,
@@ -508,6 +509,140 @@ async fn move_to_moves_the_selection_into_another_folder(cx: &mut TestAppContext
         Some(&RemoteOperation::Move {
             paths: vec![path("/home/tester/目录"), path("/home/tester/文件 甲.txt")],
             into: path("/home/tester/../shared"),
+        })
+    );
+}
+
+/// Type `text` in place of what the field holds.
+fn retype(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App, field: &'static str, text: &str) {
+    window.click(field, cx);
+    window.press("secondary-a", cx);
+    window.press("backspace", cx);
+    window.input(text, cx);
+}
+
+/// 属性 on the remote side changes the owner and group by name or number, a
+/// name only as this folder shows it with its number; a change through the
+/// subfolders is confirmed first.
+#[gpui_kit::test]
+async fn properties_change_owners_by_name_or_number(cx: &mut TestAppContext) {
+    let fixture = open(cx, FakeSftpProvider::default());
+    open_tab(cx, &fixture).await;
+    click_row(cx, &fixture, ("remote-pane", SFTP_TAB), "目录");
+    send(
+        cx,
+        &fixture,
+        SFTP_TAB,
+        ExplorerCommand::Properties { remote: true },
+    );
+    in_frame(cx, fixture.handle, |window, cx| {
+        assert_eq!(window.find("owner-input").value(), Some("root"));
+        assert_eq!(window.find("group-input").value(), Some("wheel"));
+        retype(window, cx, "owner-input", "nginx");
+        window.click("commit", cx);
+    });
+    in_frame(cx, fixture.handle, |window, _| {
+        assert_eq!(
+            window.find("form-error").label(),
+            Some("「nginx」没有出现在这个文件夹里，查不到它的 ID。请填写数字 ID。")
+        );
+    });
+    // The menu offers the names listed here.
+    in_frame(cx, fixture.handle, |window, cx| {
+        window.click("owner-menu", cx)
+    });
+    assert!(menu_has(cx, &fixture, "www-data") && menu_has(cx, &fixture, "root"));
+    // Escape closes the menu and leaves the dialog.
+    close_menu(cx, &fixture);
+    in_frame(cx, fixture.handle, |window, _| {
+        assert!(window.try_find("popup-menu").is_none());
+        assert!(window.try_find("commit").is_some());
+    });
+    in_frame(cx, fixture.handle, |window, cx| {
+        retype(window, cx, "owner-input", "www-data");
+        retype(window, cx, "group-input", "1000");
+        window.click("perm-recursive", cx);
+    });
+    in_frame(cx, fixture.handle, |window, cx| window.click("commit", cx));
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            window.try_find("commit").is_none() && window.try_find("ok").is_some()
+        },
+    )
+    .await;
+    assert!(
+        fixture.sftp.operations.lock().unwrap().is_empty(),
+        "nothing goes before the confirmation"
+    );
+    in_frame(cx, fixture.handle, |window, cx| window.click("ok", cx));
+    cx.wait_for(fixture.handle.into(), Duration::from_secs(2), |_, _| {
+        !fixture.sftp.operations.lock().unwrap().is_empty()
+    })
+    .await;
+    assert_eq!(
+        fixture.sftp.operations.lock().unwrap().last(),
+        Some(&RemoteOperation::SetProperties {
+            paths: vec![RemotePath::new("/home/tester/目录").unwrap()],
+            edit: PermissionEdit::new(0, 0),
+            owner: OwnerEdit::new(Some(33), Some(1000)),
+            recursive: true,
+            add_x_to_dirs: true,
+        })
+    );
+
+    // A file's group alone goes without asking; the owner stays per item.
+    let workspace = fixture.workspace.clone();
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            let explorer = workspace
+                .read(cx)
+                .explorer(ExplorerId(SFTP_TAB))
+                .unwrap()
+                .read(cx);
+            window.try_find("ok").is_none() && !explorer.remote().read(cx).is_busy()
+        },
+    )
+    .await;
+    click_row(cx, &fixture, ("remote-pane", SFTP_TAB), "文件 乙.txt");
+    send(
+        cx,
+        &fixture,
+        SFTP_TAB,
+        ExplorerCommand::Properties { remote: true },
+    );
+    cx.wait_for(
+        fixture.handle.into(),
+        Duration::from_secs(2),
+        |window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find("group-input")
+                .is_some_and(|input| input.value() == Some("www-data"))
+        },
+    )
+    .await;
+    in_frame(cx, fixture.handle, |window, cx| {
+        retype(window, cx, "group-input", "wheel");
+        window.click("commit", cx);
+    });
+    cx.wait_for(fixture.handle.into(), Duration::from_secs(2), |_, _| {
+        fixture.sftp.operations.lock().unwrap().len() == 2
+    })
+    .await;
+    assert_eq!(
+        fixture.sftp.operations.lock().unwrap().last(),
+        Some(&RemoteOperation::SetProperties {
+            paths: vec![RemotePath::new("/home/tester/文件 乙.txt").unwrap()],
+            edit: PermissionEdit::new(0, 0),
+            owner: OwnerEdit::new(None, Some(0)),
+            recursive: false,
+            add_x_to_dirs: false,
         })
     );
 }

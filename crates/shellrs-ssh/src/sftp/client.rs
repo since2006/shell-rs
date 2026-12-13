@@ -56,8 +56,17 @@ pub(crate) trait RemoteFs {
     async fn remove(&self, path: &RemotePath) -> Result<()>;
     /// Remove an empty directory.
     async fn rmdir(&self, path: &RemotePath) -> Result<()>;
-    /// Set the permission bits of a path (`setstat`, which follows links).
-    async fn set_permissions(&self, path: &RemotePath, permissions: u32) -> Result<()>;
+    /// Set the permission bits and the owner and group (`(uid, gid)`) of a
+    /// path in one `setstat`, which follows links, as WinSCP sends it.
+    async fn set_properties(
+        &self,
+        path: &RemotePath,
+        permissions: Option<u32>,
+        ids: Option<(u32, u32)>,
+    ) -> Result<()>;
+    /// The numeric owner and group of a path (`lstat`), as `(uid, gid)`;
+    /// `None` when it is missing or the server leaves them out.
+    async fn ids(&self, path: &RemotePath) -> Result<Option<(u32, u32)>>;
 }
 
 pub(crate) struct SftpClient {
@@ -240,7 +249,8 @@ impl SftpClient {
                                 });
                             entries.push(
                                 DirectoryEntry::new(entry.filename, metadata(&entry.attrs))
-                                    .with_owner(owner, group),
+                                    .with_owner(owner, group)
+                                    .with_ids(entry.attrs.uid.zip(entry.attrs.gid)),
                             );
                         }
                     }
@@ -377,17 +387,31 @@ impl RemoteFs for SftpClient {
         self.raw.rmdir(path.as_str()).await?;
         Ok(())
     }
-    async fn set_permissions(&self, path: &RemotePath, permissions: u32) -> Result<()> {
+    async fn set_properties(
+        &self,
+        path: &RemotePath,
+        permissions: Option<u32>,
+        ids: Option<(u32, u32)>,
+    ) -> Result<()> {
         self.raw
             .setstat(
                 path.as_str(),
                 FileAttributes {
-                    permissions: Some(permissions & 0o7777),
+                    permissions: permissions.map(|mode| mode & 0o7777),
+                    uid: ids.map(|(uid, _)| uid),
+                    gid: ids.map(|(_, gid)| gid),
                     ..FileAttributes::empty()
                 },
             )
             .await?;
         Ok(())
+    }
+    async fn ids(&self, path: &RemotePath) -> Result<Option<(u32, u32)>> {
+        match self.raw.lstat(path.as_str()).await {
+            Ok(attrs) => Ok(attrs.attrs.uid.zip(attrs.attrs.gid)),
+            Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
+            Err(error) => Err(error.into()),
+        }
     }
 }
 fn metadata(attrs: &FileAttributes) -> FileMetadata {

@@ -657,7 +657,16 @@ pub fn fake_listing(path: &str) -> DirectoryListing {
             .with_target_kind(Some(EntryKind::Directory)),
         ]
         .into_iter()
-        .map(|entry| entry.with_owner(Some("root".into()), Some("wheel".into())))
+        .map(|entry| {
+            let (owner, group, ids) = if entry.name() == "文件 乙.txt" {
+                ("www-data", "www-data", (33, 33))
+            } else {
+                ("root", "wheel", (0, 0))
+            };
+            entry
+                .with_owner(Some(owner.into()), Some(group.into()))
+                .with_ids(Some(ids))
+        })
         .collect(),
     )
 }

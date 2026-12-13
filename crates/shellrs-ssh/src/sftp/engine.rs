@@ -3,8 +3,8 @@
 //! an event is a [`Reason`], for whoever shows it to word.
 
 use super::{
-    DirectoryListing, DownloadRequest, FileBytes, FileStamp, PermissionEdit, Reason, RemotePath,
-    TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
+    DirectoryListing, DownloadRequest, FileBytes, FileStamp, OwnerEdit, PermissionEdit, Reason,
+    RemotePath, TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
     edit::{ReadFailure, SaveFailure},
 };
 use crate::{ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, LogEntry, SftpChannel};
@@ -52,9 +52,13 @@ pub enum RemoteOperation {
         paths: Vec<RemotePath>,
         into: RemotePath,
     },
-    SetPermissions {
+    /// 属性: permission bits and owner and group in one `setstat` per item,
+    /// parents before their children; links are skipped (the request would
+    /// change what they point to) and never followed.
+    SetProperties {
         paths: Vec<RemotePath>,
         edit: PermissionEdit,
+        owner: OwnerEdit,
         recursive: bool,
         add_x_to_dirs: bool,
     },

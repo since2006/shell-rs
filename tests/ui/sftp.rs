@@ -222,7 +222,8 @@ async fn sftp_panes_list_winscp_columns_and_open_links_to_directories(cx: &mut T
             ["..", "目录", "链接目录", "文件 乙.txt", "文件 甲.txt"]
         );
         assert_eq!(rows[2].target, Some(FileKind::Dir));
-        assert_eq!(rows[3].owner.as_deref(), Some("root"));
+        assert_eq!(rows[3].owner.as_deref(), Some("www-data"));
+        assert_eq!(rows[4].owner.as_deref(), Some("root"));
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -1537,7 +1538,7 @@ async fn local_places_are_read_again_with_each_listing(cx: &mut TestAppContext) 
 async fn sftp_file_commands_confirm_validate_and_send_one_operation(cx: &mut TestAppContext) {
     use shellrs::app::{ExplorerAction, ExplorerCommand};
     use shellrs::explorer::NewEntryKind;
-    use shellrs::sftp::{PermissionEdit, RemoteOperation};
+    use shellrs::sftp::{OwnerEdit, PermissionEdit, RemoteOperation};
     let provider = Arc::new(FakeSftpProvider::default());
     let local = FakeLocalDirectory::default();
     let (handle, workspace) = open_workspace_with_services(cx, provider.clone(), local.clone());
@@ -1694,15 +1695,16 @@ async fn sftp_file_commands_confirm_validate_and_send_one_operation(cx: &mut Tes
     cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
         matches!(
             last_operation(),
-            Some(RemoteOperation::SetPermissions { .. })
+            Some(RemoteOperation::SetProperties { .. })
         ) && idle(cx)
     })
     .await;
     assert_eq!(
         last_operation(),
-        Some(RemoteOperation::SetPermissions {
+        Some(RemoteOperation::SetProperties {
             paths: vec![path("文件 甲.txt")],
             edit: PermissionEdit::new(0o100, 0),
+            owner: OwnerEdit::default(),
             recursive: false,
             add_x_to_dirs: false,
         })

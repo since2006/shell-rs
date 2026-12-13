@@ -7,7 +7,7 @@ use crate::app::{ExplorerAction, ExplorerCommand, ExplorerDispatch as _};
 use crate::host::ConnectionState;
 use crate::i18n::t;
 use crate::sftp::{
-    LocalDirectoryProvider, PermissionEdit, RemoteOperation, RemotePath, SftpCommand,
+    LocalDirectoryProvider, OwnerEdit, PermissionEdit, RemoteOperation, RemotePath, SftpCommand,
     describe_sftp_chain,
 };
 use anyhow::Result;
@@ -28,9 +28,11 @@ pub enum PaneOperation {
         kind: NewEntryKind,
         name: String,
     },
-    Permissions {
+    /// 属性: permission bits, and on the remote side owner and group.
+    Properties {
         names: Vec<String>,
         edit: PermissionEdit,
+        owner: OwnerEdit,
         recursive: bool,
         add_x_to_dirs: bool,
     },
@@ -76,7 +78,10 @@ impl PaneOperation {
             | PaneOperation::CreateFolders { .. }
             | PaneOperation::Link { .. } => || t!("explorer.operation.create_failed"),
             PaneOperation::Move { .. } => || t!("explorer.operation.move_failed"),
-            PaneOperation::Permissions { .. } => || t!("explorer.operation.permissions_failed"),
+            PaneOperation::Properties { owner, .. } if !owner.is_empty() => {
+                || t!("explorer.operation.properties_failed")
+            }
+            PaneOperation::Properties { .. } => || t!("explorer.operation.permissions_failed"),
         }
     }
 
@@ -116,14 +121,16 @@ impl PaneOperation {
             } => RemoteOperation::CreateFile {
                 path: directory.join(name)?,
             },
-            PaneOperation::Permissions {
+            PaneOperation::Properties {
                 names,
                 edit,
+                owner,
                 recursive,
                 add_x_to_dirs,
-            } => RemoteOperation::SetPermissions {
+            } => RemoteOperation::SetProperties {
                 paths: paths(names)?,
                 edit: *edit,
+                owner: *owner,
                 recursive: *recursive,
                 add_x_to_dirs: *add_x_to_dirs,
             },
@@ -159,11 +166,13 @@ impl PaneOperation {
                 kind: NewEntryKind::File,
                 name,
             } => provider.create_file(&directory.join(name)),
-            PaneOperation::Permissions {
+            // This computer's side offers no change of owner.
+            PaneOperation::Properties {
                 names,
                 edit,
                 recursive,
                 add_x_to_dirs,
+                ..
             } => provider.set_permissions(&paths(names), *edit, *recursive, *add_x_to_dirs),
             PaneOperation::CreateFolders { path } => provider.create_dir_all(Path::new(path)),
             PaneOperation::Move { names, into } => names.iter().try_for_each(|name| {
