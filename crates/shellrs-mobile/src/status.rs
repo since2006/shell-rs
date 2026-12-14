@@ -106,9 +106,9 @@ pub struct HostSnapshot {
     pub memory: MemoryUsage,
     /// Every interface, loopback and idle ones included.
     pub interfaces: Vec<InterfaceRate>,
-    /// The name of the host's main interface: where the default route
-    /// goes out, or else the busy one that carried the most.
-    pub main_interface: Option<String>,
+    /// The host's main interface, one of `interfaces`: where the default
+    /// route goes out, or else the busy one that carried the most.
+    pub main_interface: Option<InterfaceRate>,
     /// The whole disks' rates; `None` until two readings had them.
     pub disk_io: Option<Vec<DiskRate>>,
     /// The busiest whole disk's share of the time with I/O under way.
@@ -405,20 +405,8 @@ fn host_snapshot(snapshot: &monitor::Snapshot) -> HostSnapshot {
             swap_used: memory.swap_used(),
             swap_percent: memory.swap_percent(),
         },
-        interfaces: snapshot
-            .interfaces
-            .iter()
-            .map(|interface| InterfaceRate {
-                name: interface.name.clone(),
-                received: interface.received,
-                transmitted: interface.transmitted,
-                bytes: interface.bytes,
-                idle: interface.idle,
-            })
-            .collect(),
-        main_interface: snapshot
-            .main_interface()
-            .map(|interface| interface.name.clone()),
+        interfaces: snapshot.interfaces.iter().map(interface_rate).collect(),
+        main_interface: snapshot.main_interface().map(interface_rate),
         disk_io: snapshot.disk_io.as_ref().map(|disks| {
             disks
                 .iter()
@@ -465,6 +453,16 @@ impl From<monitor::ProcessState> for ProcessState {
             monitor::ProcessState::Idle => ProcessState::Idle,
             monitor::ProcessState::Other => ProcessState::Other,
         }
+    }
+}
+
+fn interface_rate(interface: &monitor::InterfaceRate) -> InterfaceRate {
+    InterfaceRate {
+        name: interface.name.clone(),
+        received: interface.received,
+        transmitted: interface.transmitted,
+        bytes: interface.bytes,
+        idle: interface.idle,
     }
 }
 

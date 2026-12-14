@@ -1246,7 +1246,10 @@ async fn status_reads_a_host_over_its_connection() {
     let snapshot = status.snapshot.expect("read");
     assert_eq!(snapshot.cpu.map(|cpu| cpu.total), Some(25.));
     assert_eq!(snapshot.memory.used, (996608 - 565480) * 1024);
-    assert_eq!(snapshot.main_interface.as_deref(), Some("eth0"));
+    let main = snapshot.main_interface.expect("eth0 has the default route");
+    assert_eq!(main.name, "eth0");
+    // 987654321 bytes in, both readings.
+    assert_eq!(main.received, Some(0.));
     assert_eq!(snapshot.load.map(|load| load.tasks), Some(Some(180)));
     let process = &snapshot.processes.expect("with the details")[0];
     assert_eq!(

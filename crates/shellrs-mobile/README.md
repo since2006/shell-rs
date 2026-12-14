@@ -263,8 +263,8 @@ any other says what it is.
   memory, network, disk I/O, TCP, the processes busiest first), the disks,
   the failed units and the connection's last three minutes for the charts.
   Rates need two readings: the first of a connection, or one more than 15
-  seconds after the last, has none. `mainInterface` names the interface to
-  show, `moreProcesses` says the host had more than
+  seconds after the last, has none. `mainInterface` is the interface to
+  show, and `moreProcesses` says the host had more processes than
   `statusProcessLimit()`. `loadLevel` says what colour a share takes (70%
   and 90%), the same as the desktop's.
 - `read` returns `unsupported` with `uname -s` for a host that is not
