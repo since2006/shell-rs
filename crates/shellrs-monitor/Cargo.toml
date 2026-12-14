@@ -1,0 +1,15 @@
+[package]
+name = "shellrs-monitor"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "ShellRS monitor core: what a Linux host is asked about its load and its processes, and the shares and rates its answers give"
+license = "MIT"
+repository = "https://github.com/since2006/shell-rs"
+
+# Nothing to build on: commands are text, answers are parsed by hand, and
+# the time comes from the caller.
+[dependencies]
+
+[dev-dependencies]
+tempfile = "3"

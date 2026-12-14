@@ -1,0 +1,31 @@
+# The monitor core (crates/shellrs-monitor), on its own: it builds on
+# nothing, so this takes a minute. Its tests also run with the app's (`cargo
+# test`); those that run its commands with `sh` run on Linux here.
+name: monitor
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "crates/shellrs-monitor/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/monitor.yml"
+  workflow_dispatch:
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml picks the toolchain; this installs it with the
+      # components it lists before the cache key is computed.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt -p shellrs-monitor --check
+      - run: cargo clippy -p shellrs-monitor --all-targets -- -D warnings
+      - run: cargo test --locked -p shellrs-monitor

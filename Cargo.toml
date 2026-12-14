@@ -20,9 +20,9 @@ path = "src/main.rs"
 name = "shellrs-cli"
 path = "src/bin/shellrs-cli.rs"
 
-# The sync, SSH and hosts cores are crates of their own, under MIT, so the
-# mobile apps can link them as well. Cargo commands here build, test and lint them
-# too.
+# The sync, SSH, hosts, assistant and monitor cores are crates of their own,
+# under MIT, so the mobile apps can link them as well. Cargo commands here
+# build, test and lint them too.
 [workspace]
 # The mobile apps' bindings build only when asked for (`-p shellrs-mobile`):
 # their generator and its dependencies are no use to the desktop app.
@@ -31,6 +31,7 @@ members = [
     "crates/shellrs-ssh",
     "crates/shellrs-hosts",
     "crates/shellrs-assistant",
+    "crates/shellrs-monitor",
     "crates/shellrs-mobile",
 ]
 default-members = [
@@ -39,6 +40,7 @@ default-members = [
     "crates/shellrs-ssh",
     "crates/shellrs-hosts",
     "crates/shellrs-assistant",
+    "crates/shellrs-monitor",
 ]
 # Upstream crates with a patch of ours, see vendor/README.md: not ours to
 # test, lint or format.

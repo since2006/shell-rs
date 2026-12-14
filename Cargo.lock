@@ -8502,6 +8502,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "shellrs-monitor"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "shellrs-ssh"
 version = "0.1.0"
 dependencies = [
