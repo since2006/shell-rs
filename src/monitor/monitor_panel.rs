@@ -16,11 +16,12 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::MonitorDetail;
-use super::linux::{self, Parsed, Parts};
-use super::model::{
-    DiskUsage, InterfaceRate, Memory, Snapshot, SystemInfo, Tracker, bars_per_row, format_rate,
+use shellrs_monitor::{
+    DiskUsage, InterfaceRate, Memory, Parts, Snapshot, StatusReader, SystemInfo,
 };
+
+use super::MonitorDetail;
+use super::layout::{bars_per_row, format_rate};
 use crate::app::{CatalogIcon, ToggleMonitorDetail};
 use crate::i18n::{t, tn};
 use crate::shared::{
@@ -33,19 +34,17 @@ use crate::terminal::{ExecResult, ExecTarget, RemoteTerminalId, exec_answer};
 /// dashes.
 const INTERVAL: Duration = Duration::from_secs(2);
 const SECOND_READING: Duration = Duration::from_secs(1);
-/// Disks are read this seldom: they fill slowly, and `df` is the slowest
-/// part of a reading.
-const DISK_INTERVAL: Duration = Duration::from_secs(30);
+
 /// 系统监控: the CPU, memory, network and disks of the host of the SSH
 /// terminal in front, read every two seconds while the panel shows.
 ///
-/// Each reading runs `linux::command` beside the shell, on the terminal's
-/// own connection: no second login, nothing asked again. What does not
-/// change while connected is asked once per connection, the disks every
-/// half minute, so most readings start no process on the host but the `sh`
-/// running them. Nothing runs on the host while the panel is hidden. What
-/// each terminal's host showed last is kept, so coming back to a terminal
-/// shows its numbers at once.
+/// Each reading runs what the monitor core's `StatusReader` asks for beside
+/// the shell, on the terminal's own connection: no second login, nothing
+/// asked again. What does not change while connected is asked once per
+/// connection, the disks every half minute, so most readings start no
+/// process on the host but the `sh` running them. Nothing runs on the host
+/// while the panel is hidden. What each terminal's host showed last is
+/// kept, so coming back to a terminal shows its numbers at once.
 pub struct MonitorPanel {
     target: Option<ExecTarget>,
     active: bool,
@@ -63,31 +62,29 @@ pub struct MonitorPanel {
     sampling: Option<Task<()>>,
 }
 
-#[derive(Default)]
 struct HostState {
-    tracker: Tracker,
-    snapshot: Option<Snapshot>,
-    /// With the terminal's connection it was read on: a reconnect may land
-    /// on another machine.
-    system: Option<(u64, SystemInfo)>,
-    /// With when they were read.
-    disks: Option<(Instant, Vec<DiskUsage>)>,
+    reader: StatusReader,
+    /// The moment the reader's times count from.
+    origin: Instant,
+    /// The terminal's connection the reader's last reading came over: a
+    /// reconnect may land on another machine.
+    connection: Option<u64>,
     problem: Option<Problem>,
 }
 
 impl HostState {
-    /// What the next reading on `connection` asks for besides the load.
-    fn parts_due(&self, connection: u64, now: Instant) -> Parts {
-        let system = self
-            .system
-            .as_ref()
-            .is_none_or(|(read_on, _)| *read_on != connection);
-        let disks = system
-            || self
-                .disks
-                .as_ref()
-                .is_none_or(|(at, _)| now.saturating_duration_since(*at) >= DISK_INTERVAL);
-        Parts { system, disks }
+    fn new(now: Instant) -> Self {
+        Self {
+            reader: StatusReader::new(),
+            origin: now,
+            connection: None,
+            problem: None,
+        }
+    }
+
+    /// `now` as the reader counts time.
+    fn time(&self, now: Instant) -> Duration {
+        now.saturating_duration_since(self.origin)
     }
 }
 
@@ -102,7 +99,7 @@ enum Problem {
 }
 
 /// What one try at a reading came back with.
-enum Outcome {
+enum Answer {
     Output(ExecResult),
     NotConnected,
 }
@@ -159,29 +156,31 @@ impl MonitorPanel {
                     let view = view.read(cx);
                     let connection = view.generation(cx);
                     let now = cx.background_executor().now();
-                    let parts = this.hosts.get(&target.terminal).map_or(
-                        Parts {
-                            system: true,
-                            disks: true,
-                        },
-                        |host| host.parts_due(connection, now),
-                    );
-                    let reply = view.exec(linux::command(parts), cx)?;
-                    Some((reply, connection))
+                    let host = this
+                        .hosts
+                        .entry(target.terminal)
+                        .or_insert_with(|| HostState::new(now));
+                    if host.connection != Some(connection) {
+                        host.reader.reset();
+                        host.connection = Some(connection);
+                    }
+                    let request = host.reader.request(host.time(now));
+                    let reply = view.exec(request.command, cx)?;
+                    Some((reply, request.parts))
                 });
                 let Ok(request) = request else { break };
-                let (outcome, connection) = match request {
-                    None => (Outcome::NotConnected, 0),
-                    Some((reply, connection)) => (
+                let (answer, parts) = match request {
+                    None => (Answer::NotConnected, Parts::default()),
+                    Some((reply, parts)) => (
                         exec_answer(reply, cx)
                             .await
-                            .map_or(Outcome::NotConnected, Outcome::Output),
-                        connection,
+                            .map_or(Answer::NotConnected, Answer::Output),
+                        parts,
                     ),
                 };
                 if this
                     .update(cx, |this, cx| {
-                        this.record(target.terminal, connection, outcome, cx)
+                        this.record(target.terminal, parts, answer, cx)
                     })
                     .is_err()
                 {
@@ -194,30 +193,26 @@ impl MonitorPanel {
         }));
     }
 
+    /// Keep what a reading that asked for `parts` came back with.
     fn record(
         &mut self,
         terminal: RemoteTerminalId,
-        connection: u64,
-        outcome: Outcome,
+        parts: Parts,
+        answer: Answer,
         cx: &mut Context<Self>,
     ) {
         let now = cx.background_executor().now();
-        let host = self.hosts.entry(terminal).or_default();
-        host.problem = match outcome {
-            Outcome::NotConnected => Some(Problem::NotConnected),
-            Outcome::Output(Err(error)) => Some(Problem::Failed(error)),
-            Outcome::Output(Ok(output)) => match linux::parse(&output) {
-                Parsed::Reading(mut reading) => {
-                    if let Some(system) = reading.system.take() {
-                        host.system = Some((connection, system));
-                    }
-                    if let Some(disks) = reading.disks.take() {
-                        host.disks = Some((now, disks));
-                    }
-                    host.snapshot = Some(host.tracker.update(*reading, now));
-                    None
-                }
-                Parsed::Unsupported(system) => Some(Problem::Unsupported(system)),
+        let host = self
+            .hosts
+            .entry(terminal)
+            .or_insert_with(|| HostState::new(now));
+        let time = host.time(now);
+        host.problem = match answer {
+            Answer::NotConnected => Some(Problem::NotConnected),
+            Answer::Output(Err(error)) => Some(Problem::Failed(error)),
+            Answer::Output(Ok(output)) => match host.reader.read(parts, &output, time) {
+                shellrs_monitor::Outcome::Read => None,
+                shellrs_monitor::Outcome::Unsupported(system) => Some(Problem::Unsupported(system)),
             },
         };
         cx.notify();
@@ -230,9 +225,9 @@ impl Render for MonitorPanel {
             .target
             .as_ref()
             .and_then(|target| self.hosts.get(&target.terminal));
-        let snapshot = host.and_then(|host| host.snapshot.as_ref());
-        let system = host.and_then(|host| host.system.as_ref().map(|(_, system)| system));
-        let disks = host.and_then(|host| host.disks.as_ref().map(|(_, disks)| disks.as_slice()));
+        let snapshot = host.and_then(|host| host.reader.snapshot());
+        let system = host.and_then(|host| host.reader.system());
+        let disks = host.and_then(|host| host.reader.disks());
         let problem = host.and_then(|host| host.problem.clone());
         let interfaces_unfolded = self.interfaces_unfolded;
         let cores = CoresLayout {
@@ -441,7 +436,7 @@ fn render_cpu(
     let more = layout
         .per_row
         .filter(|per_row| cores.is_some_and(|cores| cores.len() > *per_row));
-    let count = tn!("monitor.cpu.cores", snapshot.cores);
+    let count = tn!("monitor.cpu.cores", snapshot.core_count);
     let meta = if more.is_some() {
         unfold_button(
             "monitor-cores-toggle",
@@ -497,8 +492,8 @@ fn render_cpu(
 /// there are: 64 take three rows at the sidebar's usual width. Folded, only
 /// the first row; it measures its width for the next frame to know how many
 /// make one. Pointing at a bar tells its core's number and share.
-fn render_cores(cores: &[f32], layout: &CoresLayout, cx: &App) -> impl IntoElement {
-    let core = |index: usize, load: f32| {
+fn render_cores(cores: &[f64], layout: &CoresLayout, cx: &App) -> impl IntoElement {
+    let core = |index: usize, load: f64| {
         t!(
             "monitor.cpu.core",
             index = index,
@@ -542,7 +537,7 @@ fn render_cores(cores: &[f32], layout: &CoresLayout, cx: &App) -> impl IntoEleme
                         .bottom_0()
                         .left_0()
                         .w_full()
-                        .h(relative(load.clamp(0., 100.) / 100.))
+                        .h(relative((load.clamp(0., 100.) / 100.) as f32))
                         .rounded_sm()
                         .bg(color),
                 )
@@ -593,7 +588,7 @@ fn render_memory(memory: &Memory, cx: &App) -> impl IntoElement {
                             ))
                             .child(amount(
                                 "monitor-memory-amount",
-                                memory.used,
+                                memory.used(),
                                 memory.total,
                                 cx,
                             )),
@@ -610,7 +605,7 @@ fn render_memory(memory: &Memory, cx: &App) -> impl IntoElement {
                                 ))
                                 .child(amount(
                                     "monitor-swap-amount",
-                                    memory.swap_used,
+                                    memory.swap_used(),
                                     memory.swap_total,
                                     cx,
                                 )),
@@ -749,7 +744,7 @@ fn render_disks(disks: &[DiskUsage], cx: &App) -> impl IntoElement {
                     disk.mount
                 )))
                 .small()
-                .value(percent)
+                .value(percent as f32)
                 .color(color),
             )
             .child(

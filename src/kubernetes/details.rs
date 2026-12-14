@@ -1941,7 +1941,7 @@ impl KubernetesDetails {
         let share = |used: Option<f64>, total: Option<f64>| {
             used.zip(total)
                 .filter(|(_, total)| *total > 0.)
-                .map(|(used, total)| (used / total * 100.) as f32)
+                .map(|(used, total)| used / total * 100.)
         };
         let cpu_percent = share(usage.cpu, usage.cpu_total);
         let memory_percent = share(
@@ -2097,7 +2097,7 @@ impl KubernetesDetails {
                             .child(meter(
                                 "k8s-disk-usage",
                                 t!("k8s.node_filesystem"),
-                                Some(disk.used as f32 / disk.total as f32 * 100.),
+                                Some(disk.used as f64 / disk.total as f64 * 100.),
                                 cx,
                             ))
                             .child(amount("k8s-disk-amount", disk.used, disk.total, cx)),

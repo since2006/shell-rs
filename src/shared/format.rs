@@ -21,7 +21,7 @@ pub fn format_bytes(bytes: u64) -> String {
 }
 
 /// 「43.3%」.
-pub fn format_percent(percent: f32) -> String {
+pub fn format_percent(percent: f64) -> String {
     format!("{percent:.1}%")
 }
 

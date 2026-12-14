@@ -8,24 +8,7 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::*;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Load {
-    Normal,
-    High,
-    Critical,
-}
-impl Load {
-    pub fn of(percent: f32) -> Self {
-        if percent >= 90. {
-            Self::Critical
-        } else if percent >= 70. {
-            Self::High
-        } else {
-            Self::Normal
-        }
-    }
-}
+use shellrs_monitor::Level;
 
 /// A card: its icon and title, with `meta` at the end of the title row.
 pub fn card(
@@ -50,11 +33,13 @@ pub fn card(
     )
 }
 
-pub fn load_color(percent: f32, cx: &App) -> Hsla {
-    match Load::of(percent) {
-        Load::Normal => cx.theme().success,
-        Load::High => cx.theme().warning,
-        Load::Critical => cx.theme().danger,
+/// Green, orange or red by the monitor core's levels, the same in every
+/// app.
+pub fn load_color(percent: f64, cx: &App) -> Hsla {
+    match Level::of(percent) {
+        Level::Normal => cx.theme().success,
+        Level::High => cx.theme().warning,
+        Level::Critical => cx.theme().danger,
     }
 }
 
@@ -65,12 +50,12 @@ pub fn numeric(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-pub fn gauge(id: &'static str, percent: Option<f32>, cx: &App) -> impl IntoElement {
+pub fn gauge(id: &'static str, percent: Option<f64>, cx: &App) -> impl IntoElement {
     let color = percent.map_or(cx.theme().muted_foreground, |percent| {
         load_color(percent, cx)
     });
     ProgressCircle::new(id)
-        .value(percent.unwrap_or(0.))
+        .value(percent.unwrap_or(0.) as f32)
         .color(color)
         .size_16()
         .child(
@@ -93,7 +78,7 @@ pub fn gauge(id: &'static str, percent: Option<f32>, cx: &App) -> impl IntoEleme
 pub fn meter(
     id: &'static str,
     label: SharedString,
-    percent: Option<f32>,
+    percent: Option<f64>,
     cx: &App,
 ) -> impl IntoElement {
     let color = percent.map_or(cx.theme().muted_foreground, |percent| {
@@ -115,7 +100,7 @@ pub fn meter(
         .child(
             Progress::new(SharedString::from(format!("{id}-bar")))
                 .small()
-                .value(percent.unwrap_or(0.))
+                .value(percent.unwrap_or(0.) as f32)
                 .color(color),
         )
 }

@@ -138,6 +138,9 @@ shellrs-hosts = { path = "crates/shellrs-hosts" }
 # The AI assistant's model protocols, loop and conversations; its own crate,
 # under MIT, so the mobile apps can link it too.
 shellrs-assistant = { path = "crates/shellrs-assistant" }
+# What a host is asked about its load and processes, and what the answers
+# say; its own crate, under MIT, so the mobile apps can link it too.
+shellrs-monitor = { path = "crates/shellrs-monitor" }
 trash = "5"
 # Online update: the signed manifest, its versions and the downloads. The
 # default features keep rustls with the OS trust store and the system proxy

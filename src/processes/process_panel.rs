@@ -19,9 +19,12 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::linux::{self, Parsed};
+use shellrs_monitor::PROCESS_LIMIT;
+use shellrs_monitor::processes::{self, Parsed, Tracker};
+
 use super::model::{
-    Order, Process, ProcessDetails, ProcessSort, ProcessState, Snapshot, Tracker, format_started,
+    Order, Process, ProcessDetails, ProcessSort, ProcessState, Snapshot, StateLabel as _,
+    format_started,
 };
 use crate::app::{CatalogIcon, EndProcess, RefreshProcesses, ShowProcess, SortProcesses};
 use crate::i18n::{UiLocale, t, tn};
@@ -39,7 +42,8 @@ const RETRY: Duration = Duration::from_secs(2);
 /// their memory and CPU, read every 15 seconds while the panel shows; a
 /// right click on one ends it.
 ///
-/// Each reading runs `linux::command` beside the shell, on the terminal's
+/// Each reading runs the monitor core's `processes::command` beside the
+/// shell, on the terminal's
 /// own connection: no second login, nothing asked again. Nothing runs on
 /// the host while the panel is hidden. What each terminal's host showed
 /// last is kept, so coming back to a terminal shows its list at once. The
@@ -186,7 +190,7 @@ impl ProcessPanel {
                 let request = this.update(cx, |this, cx| {
                     let view = target.view.upgrade()?;
                     let view = view.read(cx);
-                    let reply = view.exec(linux::command(), cx)?;
+                    let reply = view.exec(processes::command(), cx)?;
                     let connection = view.generation(cx);
                     this.loading = true;
                     cx.notify();
@@ -229,14 +233,14 @@ impl ProcessPanel {
             }
             Some(Ok(output)) => output,
         };
-        match linux::parse(&output) {
+        match processes::parse(&output) {
             Parsed::Reading(reading) => {
                 if host.connection != Some(connection) {
                     host.tracker = Tracker::default();
                     host.connection = Some(connection);
                 }
                 let now = chrono::Utc::now().timestamp();
-                let snapshot = host.tracker.update(*reading, now);
+                let snapshot = Snapshot::new(host.tracker.update(&reading, now), reading.truncated);
                 let shares = snapshot
                     .processes()
                     .iter()
@@ -303,7 +307,7 @@ impl ProcessPanel {
                 header.child(render_problem(&problem, cx))
             })
             .when(snapshot.truncated(), |header| {
-                let text = t!("processes.panel.truncated", limit = linux::LIMIT);
+                let text = t!("processes.panel.truncated", limit = PROCESS_LIMIT);
                 header.child(
                     div()
                         .id("processes-truncated")
@@ -683,7 +687,7 @@ fn render_process(
         .child(
             Progress::new(SharedString::from(format!("process-memory-{pid}")))
                 .small()
-                .value(process.memory_percent)
+                .value(process.memory_percent as f32)
                 .color(cx.theme().info),
         )
 }

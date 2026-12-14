@@ -14,7 +14,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 
 use super::linux::{command_line, command_line_command};
-use super::model::{ProcessDetails, format_started};
+use super::model::{ProcessDetails, StateLabel as _, format_started};
 use crate::app::{CatalogIcon, EndProcess};
 use crate::i18n::t;
 use crate::shared::{format_bytes, format_duration, format_percent};

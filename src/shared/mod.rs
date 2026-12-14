@@ -29,7 +29,7 @@ pub use dialog::{
 pub use format::{format_bytes, format_duration, format_percent};
 pub use host_mark::HostMark;
 pub use latency_label::LatencyLabel;
-pub use metrics::{Load, amount, card, gauge, load_color, meter, numeric};
+pub use metrics::{amount, card, gauge, load_color, meter, numeric};
 pub use rename_tab_dialog::{RenamableTab, open_rename_tab_dialog};
 pub use row_tooltip::{RowTooltip, RowTooltipTrigger, RowTooltips};
 pub use segmented_control::{Segment, SegmentedControl};
