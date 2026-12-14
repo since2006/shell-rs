@@ -15,8 +15,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::*;
 use shellrs_sync::{
-    ClientBuilder, DeviceId, DeviceInfo, JoinMode, RemoteDevice, RoundOptions, StoreError,
-    SyncError, SyncState, SyncStore,
+    Capabilities, ClientBuilder, DeviceId, DeviceInfo, JoinMode, RemoteDevice, RoundOptions,
+    StoreError, SyncError, SyncState, SyncStore,
 };
 use zeroize::Zeroizing;
 
@@ -27,6 +27,7 @@ use super::{
 use crate::host::{HostData, HostStore};
 use crate::network::AppProxy;
 use crate::secrets::{SecretStore, SharedSecretStore};
+use crate::settings::SettingsStore;
 
 /// After an edit, how long the user may go on editing before a round runs.
 pub const EDIT_PAUSE: Duration = Duration::from_secs(5);
@@ -99,6 +100,7 @@ pub enum SyncEvent {
 
 pub struct SyncService {
     store: Entity<HostStore>,
+    settings: Entity<SettingsStore>,
     services: Option<SyncServices>,
     location: Option<SyncLocation>,
     phase: SyncPhase,
@@ -127,8 +129,12 @@ impl EventEmitter<SyncEvent> for SyncService {}
 
 impl SyncService {
     /// A service with nothing to work with: it never syncs. The workspace
-    /// gives production its services.
-    pub fn new(store: Entity<HostStore>, cx: &mut Context<Self>) -> Self {
+    /// gives production its services and settings.
+    pub fn new(
+        store: Entity<HostStore>,
+        settings: Entity<SettingsStore>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let seen_revision = store.read(cx).sync_revision();
         let subscription = cx.observe(&store, |this, store, cx| {
             let revision = store.read(cx).sync_revision();
@@ -139,6 +145,7 @@ impl SyncService {
         });
         Self {
             store,
+            settings,
             services: None,
             location: None,
             phase: SyncPhase::Off,
@@ -275,6 +282,9 @@ impl SyncService {
             join: JoinMode::Merge,
         };
         let accept_removed = mem::take(&mut self.accept_removed);
+        // Read the content switches now, so a change in the settings page
+        // takes effect on the next round without a restart.
+        let caps: Capabilities = self.settings.read(cx).settings().sync.capabilities.into();
         let store = self.store.downgrade();
         self.phase = SyncPhase::Syncing;
         cx.notify();
@@ -283,7 +293,7 @@ impl SyncService {
                 store,
                 cx: cx.clone(),
             };
-            let ended = run_round(&host, &services, &location, opts, accept_removed).await;
+            let ended = run_round(&host, &services, &location, opts, accept_removed, caps).await;
             this.update(cx, |this, cx| this.round_ended(ended, cx)).ok();
         }));
     }

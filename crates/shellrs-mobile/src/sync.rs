@@ -13,7 +13,8 @@ use shellrs_hosts::sync::{
     self as hosts_sync, Blocking, JobError, RoundEnd, RoundHost, SyncServices, run_round, worker,
 };
 use shellrs_sync::{
-    DeviceId, JoinMode, RemoteDevice, RoundOptions, StoreError, SyncError, SyncState, SyncStore,
+    Capabilities, DeviceId, JoinMode, RemoteDevice, RoundOptions, StoreError, SyncError, SyncState,
+    SyncStore,
 };
 use tokio::sync::Mutex as Turn;
 use zeroize::Zeroizing;
@@ -544,7 +545,16 @@ impl Inner {
             allow_mass_delete,
             join: JoinMode::Merge,
         };
-        let ended = run_round(&host, &self.services, &location, opts, accept_removed).await;
+        // The phone has no per-content switches: it syncs everything.
+        let ended = run_round(
+            &host,
+            &self.services,
+            &location,
+            opts,
+            accept_removed,
+            Capabilities::ALL,
+        )
+        .await;
         match ended {
             RoundEnd::Synced { revision, devices } => {
                 let mut memory = self.memory();

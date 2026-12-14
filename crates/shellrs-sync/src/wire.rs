@@ -359,11 +359,59 @@ pub enum SnippetScope {
 /// What the app can store; records it cannot are parked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capabilities {
+    /// Telnet hosts can be stored.
     pub telnet: bool,
+    /// Host groups can be stored.
+    pub groups: bool,
+    /// Credentials can be stored.
+    pub credentials: bool,
+    /// Hosts can be stored.
+    pub hosts: bool,
+    /// Port forwarding rules can be stored.
+    pub forwards: bool,
+    /// Snippet categories can be stored.
+    pub snippet_categories: bool,
+    /// Snippets can be stored.
+    pub snippets: bool,
+    /// AI model services can be stored.
+    pub ai_providers: bool,
 }
 
 impl Capabilities {
-    pub const ALL: Self = Self { telnet: true };
+    pub const ALL: Self = Self {
+        telnet: true,
+        groups: true,
+        credentials: true,
+        hosts: true,
+        forwards: true,
+        snippet_categories: true,
+        snippets: true,
+        ai_providers: true,
+    };
+
+    /// Whether records of `kind` may be stored. Non-secret kinds are checked
+    /// against the matching content switch; `telnet` is a sub-filter on
+    /// `Host` records whose protocol is Telnet, handled by `RecordData::fits`.
+    pub fn allows(self, kind: &Kind) -> bool {
+        match kind {
+            Kind::Group => self.groups,
+            Kind::Credential => self.credentials,
+            Kind::Host => self.hosts,
+            Kind::Bookmark => self.hosts,
+            Kind::Forward => self.forwards,
+            Kind::SnippetCategory => self.snippet_categories,
+            Kind::Snippet => self.snippets,
+            Kind::AiProvider => self.ai_providers,
+            Kind::SecretPassword | Kind::SecretProxy | Kind::SecretTotp | Kind::SecretLoginRule => {
+                self.hosts
+            }
+            Kind::SecretCredential | Kind::SecretPassphrase | Kind::SecretPrivateKey => {
+                self.credentials
+            }
+            Kind::SecretAiKey => self.ai_providers,
+            Kind::Secret(_) | Kind::Other(_) => true,
+        }
+    }
 }
 
 /// The id of the bookmark of `path` on `host`.
@@ -436,6 +484,30 @@ impl RecordData {
                 protocol: Protocol::Telnet(_),
                 ..
             }) if !caps.telnet => Err("Telnet hosts are not supported here".into()),
+            Self::Group(_) if !caps.groups => Err("groups are not synchronized here".into()),
+            Self::Credential(_) if !caps.credentials => {
+                Err("credentials are not synchronized here".into())
+            }
+            Self::Host(_) if !caps.hosts => Err("hosts are not synchronized here".into()),
+            Self::Bookmark(_) if !caps.hosts => Err("bookmarks are not synchronized here".into()),
+            Self::Forward(_) if !caps.forwards => Err("forwards are not synchronized here".into()),
+            Self::SnippetCategory(_) if !caps.snippet_categories => {
+                Err("snippet categories are not synchronized here".into())
+            }
+            Self::Snippet(_) if !caps.snippets => Err("snippets are not synchronized here".into()),
+            Self::AiProvider(_) if !caps.ai_providers => {
+                Err("AI model services are not synchronized here".into())
+            }
+            // Secrets always pass: they sync with whatever content they belong to,
+            // and are filtered by owner kind where they are pushed.
+            Self::Password(_)
+            | Self::ProxyPassword(_)
+            | Self::CredentialPassword(_)
+            | Self::Passphrase(_)
+            | Self::PrivateKey(_)
+            | Self::Totp(_)
+            | Self::LoginRulePassword(_)
+            | Self::AiKey(_) => Ok(()),
             _ => Ok(()),
         }
     }
@@ -2101,7 +2173,14 @@ pub(crate) mod tests {
             .unwrap()
             .1;
         assert!(telnet.fits(&Capabilities::ALL).is_ok());
-        assert!(telnet.fits(&Capabilities { telnet: false }).is_err());
+        assert!(
+            telnet
+                .fits(&Capabilities {
+                    telnet: false,
+                    ..Capabilities::ALL
+                })
+                .is_err()
+        );
     }
 
     #[test]

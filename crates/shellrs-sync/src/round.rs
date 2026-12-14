@@ -506,12 +506,14 @@ pub fn pull(
 }
 
 /// Upload this device's file from `state`, the state the app stored after
-/// its last pull.
+/// its last pull. Records whose content kind is not selected in `caps`
+/// are not uploaded.
 pub fn push(
     store: &dyn SyncStore,
     keys: &Keyring,
     device: &DeviceInfo,
     state: &SyncState,
+    caps: &Capabilities,
     env: &mut dyn Env,
 ) -> Result<Pushed, SyncError> {
     if let Some(min_reader) = state.read_only {
@@ -523,6 +525,9 @@ pub fn push(
             .ok_or_else(|| SyncError::StateUnreadable("its secrets do not open".into()))?;
         records.extend(secrets);
     }
+    // Keep only records whose content kind is selected for sync: non-secret
+    // kinds by their own switch, secrets by their owner kind's switch.
+    records.retain(|key, _| caps.allows(&key.kind));
     let digest = records_digest(device, &records);
     let generation = keys.current_generation();
     if state
