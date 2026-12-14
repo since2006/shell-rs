@@ -292,9 +292,9 @@ settings.interaction.confirm_close:
   en: Confirm before closing tabs
   ja: タブを閉じる前に確認
 settings.interaction.confirm_close_description:
-  zh-CN: 关闭终端和 SFTP 标签前先确认。正在传输或有没保存的文件时总会询问。
-  en: Ask before closing terminal and SFTP tabs. Running transfers and unsaved files are always asked about.
-  ja: ターミナルと SFTP のタブを閉じる前に確認します。転送中のときや、保存していないファイルがあるときは常に確認します。
+  zh-CN: 关闭终端和 SFTP 标签前先确认。退出应用前是否确认，在「设置 › 应用 › 窗口」里设置。
+  en: Ask before closing terminal and SFTP tabs. Whether to ask before quitting the app is set in Settings › General › Window.
+  ja: ターミナルと SFTP のタブを閉じる前に確認します。アプリを終了する前に確認するかどうかは「設定 › 一般 › ウィンドウ」で設定します。
 settings.cursor_style.block:
   zh-CN: 方块
   en: Block
@@ -714,9 +714,9 @@ settings.window.confirm_quit:
   en: Confirm before quitting
   ja: 終了前に確認
 settings.window.confirm_quit_description:
-  zh-CN: 有打开的标签时，退出前先确认。没保存的文件总会询问。
-  en: Ask before quitting while any tab is open. Unsaved files are always asked about.
-  ja: 開いているタブがあるときは、終了する前に確認します。保存していないファイルがあるときは常に確認します。
+  zh-CN: 退出应用前先确认。关闭单个标签是否确认，在「设置 › 终端 › 终端交互」里设置。
+  en: Ask before quitting the app. Whether to ask before closing a single tab is set in Settings › Terminal › Interaction.
+  ja: アプリを終了する前に確認します。タブを 1 つ閉じるときに確認するかどうかは「設定 › ターミナル › ターミナルの操作」で設定します。
 settings.network.title:
   zh-CN: 网络
   en: Network
