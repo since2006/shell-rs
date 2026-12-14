@@ -4,6 +4,24 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.24-beta.2]
+
+### Added
+
+- Status, a new tab, shows the Linux hosts you choose side by side, a card for each: CPU, memory and disk in rings, network and load, and on hosts that have them, GPUs and NPUs (`nvidia-smi`, `npu-smi`) and Docker containers; usage of 90% or more and GPUs in trouble show in red. Open it with the icon to the right of “New local terminal” in the title bar, or right-click hosts and choose “Show on Status”; tabs above the cards show one group at a time. Click a card for the host’s details (each core, memory, network, disks, processes, GPUs, containers and failed services), and press ← → for the previous or next host. Each host is read over a connection of its own, and only while Status is showing. ([#220](https://github.com/since2006/shell-rs/issues/220))
+- Send and receive files with XMODEM and YMODEM, for devices without ZMODEM such as U-Boot (`loadx`, `loady`): run the receiving or sending command on the other end first, then right-click the terminal and choose from “Transfer files”. The external CLI’s `exec --terminal` now works on serial hosts too. ([#108](https://github.com/since2006/shell-rs/issues/108))
+- New commands in file lists: “Copy name”; “Open in new terminal” in SFTP tabs, like WinSCP’s “Open in PuTTY”, which opens a terminal in that folder; and in Files in the right sidebar, “Open in terminal” and “Insert path”, which hand a folder or paths to the terminal beside it. ([#198](https://github.com/since2006/shell-rs/issues/198))
+- On the remote side, “New › Symbolic link…”, “Go to link target” and “Move to…”; “Properties” can change the owner and group, of the files and subfolders inside too. ([#198](https://github.com/since2006/shell-rs/issues/198))
+- Remote files in Files in the right sidebar can be opened with the default app or the external editor too, as in SFTP tabs, and each save is uploaded. Settings › SFTP › Opening files › Temporary folder chooses where the copies go. ([#218](https://github.com/since2006/shell-rs/issues/218))
+
+### Improved
+
+- In Settings, the descriptions of “Confirm before quitting” and “Confirm before closing tabs” each tell where to find the other.
+
+### Fixed
+
+- Monitor in the right sidebar no longer lists files mounted under `/etc` (such as `/etc/hosts` on a host that is a container) as disks.
+
 ## [0.1.24-beta.1]
 
 ### Improved
