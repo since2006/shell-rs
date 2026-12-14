@@ -8,7 +8,7 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 
 ### Added
 
-- Status, a new tab, shows the Linux hosts you choose side by side, a card for each: CPU, memory and disk in rings, network and load, and on hosts that have them, GPUs and NPUs (`nvidia-smi`, `npu-smi`) and Docker containers; usage of 90% or more and GPUs in trouble show in red. Open it with the icon to the right of “New local terminal” in the title bar, or right-click hosts and choose “Show on Status”; tabs above the cards show one group at a time. Click a card for the host’s details (each core, memory, network, disks, processes, GPUs, containers and failed services), and press ← → for the previous or next host. Each host is read over a connection of its own, and only while Status is showing. ([#220](https://github.com/since2006/shell-rs/issues/220))
+- Status, a new tab, shows the Linux hosts you choose side by side, a card for each: CPU, memory and disk in rings, network and load, and on hosts that have them, GPUs and NPUs (`nvidia-smi`, `npu-smi`) and Docker containers; usage of 90% or more and GPUs in trouble show in red. Open it with “System status” in the title bar, right of the host, port forwarding and credential icons, or right-click hosts and choose “Show on Status”; tabs above the cards show one group at a time. Click a card for the host’s details (each core, memory, network, disks, processes, GPUs, containers and failed services), and press ← → for the previous or next host. Each host is read over a connection of its own, and only while Status is showing. ([#220](https://github.com/since2006/shell-rs/issues/220))
 - Send and receive files with XMODEM and YMODEM, for devices without ZMODEM such as U-Boot (`loadx`, `loady`): run the receiving or sending command on the other end first, then right-click the terminal and choose from “Transfer files”. The external CLI’s `exec --terminal` now works on serial hosts too. ([#108](https://github.com/since2006/shell-rs/issues/108))
 - New commands in file lists: “Copy name”; “Open in new terminal” in SFTP tabs, like WinSCP’s “Open in PuTTY”, which opens a terminal in that folder; and in Files in the right sidebar, “Open in terminal” and “Insert path”, which hand a folder or paths to the terminal beside it. ([#198](https://github.com/since2006/shell-rs/issues/198))
 - On the remote side, “New › Symbolic link…”, “Go to link target” and “Move to…”; “Properties” can change the owner and group, of the files and subfolders inside too. ([#198](https://github.com/since2006/shell-rs/issues/198))
@@ -16,6 +16,7 @@ One section per version, titled `## [version]`, optionally followed by a date. E
 
 ### Improved
 
+- The “Broadcast input” button at the left end of the tab bar is larger, so it’s easier to find.
 - In Settings, the descriptions of “Confirm before quitting” and “Confirm before closing tabs” each tell where to find the other.
 
 ### Fixed
