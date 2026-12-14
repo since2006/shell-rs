@@ -8494,6 +8494,7 @@ dependencies = [
  "serde_json",
  "shellrs-assistant",
  "shellrs-hosts",
+ "shellrs-monitor",
  "shellrs-ssh",
  "shellrs-sync",
  "tempfile",

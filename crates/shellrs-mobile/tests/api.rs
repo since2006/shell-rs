@@ -11,10 +11,10 @@ use shellrs_mobile::{
     ConnectError, Connection, ConnectionEvent, Core, CoreConfig, CoreError, CredentialDraft,
     CredentialKind, Dependents, EntryKind, FailureLink, GroupDraft, HostAuth, HostDraft,
     HostProblem, HostProtocol, HostRoute, HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem,
-    Keychain, KeychainError, Login, LoginMethod, PromptKind, PromptReply, Route, SavedSecret,
-    SecretChange, SecretProblem, SecretRef, SftpEvent, SshError, StoreError, StoreEvent,
-    StoreFailure, TerminalEvent, TerminalOptions, TransferPhase, TreeDrop, TreeNode, account_for,
-    check_private_key,
+    Keychain, KeychainError, Login, LoginMethod, ProcessState, PromptKind, PromptReply, Route,
+    SavedSecret, SecretChange, SecretProblem, SecretRef, SftpEvent, SshError, StatusOutcome,
+    StatusParts, StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent,
+    TerminalOptions, TransferPhase, TreeDrop, TreeNode, account_for, check_private_key,
 };
 use shellrs_ssh::testing::{TEST_PASSWORD, TEST_USER, TestServer, closed_port, has_sftp_server};
 use shellrs_ssh::{PROBE_COMMAND, WINDOWS_PROBE_COMMAND};
@@ -1144,4 +1144,137 @@ async fn watching_a_saved_host_leaves_the_recent_ones_and_its_mark() {
     assert!(store.recent_hosts().is_empty());
     assert_eq!(server.seen().commands, ["uptime"], "no mark asked for");
     assert!(matches!(core.watch_host(999), Err(StoreError::NotFound)));
+}
+
+/// What a one-core Debian host answers 状态's readings, its CPU counters
+/// and php-fpm's CPU time set by each: `{busy}` and `{idle}` ticks.
+const STATUS: &str = "\
+@@host
+web-01
+@@arch
+x86_64
+@@os
+Debian GNU/Linux 12 (bookworm)
+@@kernel
+6.1.0-18-amd64
+@@cpu
+model name\t: AMD EPYC-Milan Processor
+@@page
+4096
+@@uptime
+5359162.33 5293480.12
+@@loadavg
+0.15 0.10 0.05 2/180 4242
+@@stat
+cpu  {busy} 0 0 {idle} 0 0 0 0 0 0
+cpu0 {busy} 0 0 {idle} 0 0 0 0 0 0
+@@memory
+MemTotal:         996608 kB
+MemFree:          120000 kB
+MemAvailable:     565480 kB
+Buffers:           40000 kB
+Cached:           400000 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+@@net
+    lo: 10 1 0 0 0 0 0 0 10 1 0 0 0 0 0 0
+  eth0: 987654321 1000 0 0 0 0 0 0 123456789 900 0 0 0 0 0 0
+@@route
+Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask
+eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000
+@@diskstats
+@@df
+Filesystem     1024-blocks    Used Available Capacity Mounted on
+/dev/vda1          9656904 3240180   5994708      36% /
+tmpfs                99664     560     99104       1% /run
+@@users
+33 www-data
+@@processes
+33 4242 (php-fpm) R 1 4242 4242 0 -1 4194560 0 0 0 0 {busy} 0 0 0 20 0 3 0 900 1000 5000 0
+";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_reads_a_host_over_its_connection() {
+    let data = tempfile::tempdir().unwrap();
+    let server = TestServer::start(data.path().into()).await.unwrap();
+    let core = core(data.path(), server.port, Some(TEST_PASSWORD));
+    let connection = connected(&core, server.port).await;
+    let reader = StatusReader::new();
+    reader.set_details(true);
+
+    // Runs what the reader asks for, and hands it what that printed.
+    let read = async |now_ms: u64, busy: u64, idle: u64| {
+        let request = reader.request(now_ms);
+        let output = STATUS
+            .replace("{busy}", &busy.to_string())
+            .replace("{idle}", &idle.to_string());
+        server.reply(&request.command, &output);
+        let output = soon(connection.exec(request.command)).await.unwrap();
+        assert_eq!(
+            reader.read(request.parts, output.stdout, now_ms),
+            StatusOutcome::Read
+        );
+        request.parts
+    };
+    let first = read(1_000, 100, 900).await;
+    assert_eq!(
+        first,
+        StatusParts {
+            system: true,
+            disks: true,
+            details: true,
+            services: true,
+        }
+    );
+    let status = reader.status();
+    let system = status.system.expect("asked for");
+    assert_eq!(
+        (system.host_name.as_str(), system.kernel.as_str()),
+        ("web-01", "6.1.0-18-amd64")
+    );
+    let disks = status.disks.expect("asked for");
+    assert_eq!(disks.len(), 1, "tmpfs is no disk");
+    assert!((disks[0].percent - 35.09).abs() < 0.01);
+    // Rates need a reading before; there is none, and no systemd either.
+    assert_eq!(status.snapshot.expect("read").cpu, None);
+    assert_eq!(status.failed_units, None);
+
+    // Three seconds on: the load and the details only.
+    let second = read(4_000, 125, 975).await;
+    assert!(!second.system && !second.disks && second.details);
+    let status = reader.status();
+    let snapshot = status.snapshot.expect("read");
+    assert_eq!(snapshot.cpu.map(|cpu| cpu.total), Some(25.));
+    assert_eq!(snapshot.memory.used, (996608 - 565480) * 1024);
+    assert_eq!(snapshot.main_interface.as_deref(), Some("eth0"));
+    assert_eq!(snapshot.load.map(|load| load.tasks), Some(Some(180)));
+    let process = &snapshot.processes.expect("with the details")[0];
+    assert_eq!(
+        (process.pid, process.user.as_deref(), process.state),
+        (4242, Some("www-data"), ProcessState::Running)
+    );
+    // 25 of the 100 ticks the machine counted, on its one core.
+    assert_eq!(process.cpu, Some(25.));
+    assert_eq!(process.memory, 5000 * 4096);
+    let history: Vec<u64> = status.history.iter().map(|point| point.at_ms).collect();
+    assert_eq!(history, [1_000, 4_000]);
+
+    // A new connection reads the system again; what was read stays.
+    reader.reset();
+    assert!(reader.request(5_000).parts.system);
+    assert!(reader.status().system.is_some());
+    assert!(reader.status().history.is_empty());
+}
+
+#[test]
+fn status_says_when_a_host_is_not_linux() {
+    let reader = StatusReader::new();
+    let request = reader.request(0);
+    assert_eq!(
+        reader.read(request.parts, b"@@unsupported\nDarwin\n".to_vec(), 0),
+        StatusOutcome::Unsupported {
+            system: Some("Darwin".into())
+        }
+    );
+    assert_eq!(reader.status().snapshot, None);
 }

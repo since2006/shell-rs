@@ -1,7 +1,8 @@
 // The Kotlin interface builds and works: a core keeps a host with its
 // password in the app's keychain, makes a key credential, checks sync's
-// forms, keeps a model service of AI 助手 with its key, and connects to a
-// closed port and fails, typed as the network.
+// forms, keeps a model service of AI 助手 with its key, reads 状态's answer
+// from a host that is not Linux, and connects to a closed port and fails,
+// typed as the network.
 // `run.sh` runs it on this computer's JVM.
 import com.shellrs.core.*
 import java.nio.file.Files
@@ -123,6 +124,19 @@ fun main() = runBlocking {
     check(aiPresetService(AiPreset.OPEN_AI)?.protocol == AiProtocol.OPEN_AI_RESPONSES) { "OpenAI is not on Responses" }
     check(assistantCommandKinds("sudo systemctl restart nginx") == listOf("sudo systemctl")) { "not its programs" }
     check(core.assistantConversation("none") == null) { "a conversation out of nowhere" }
+
+    // 状态's readings: what to ask for, and what a host that is not Linux says.
+    val reader = StatusReader()
+    reader.setDetails(true)
+    val request = reader.request(1_000uL)
+    check(request.parts == StatusParts(true, true, true, true)) { "not everything asked for" }
+    check(request.command.startsWith("sh -c '")) { "not one sh -c" }
+    check(
+        reader.read(request.parts, "@@unsupported\nDarwin\n".toByteArray(), 1_000uL) ==
+            StatusOutcome.Unsupported("Darwin")
+    ) { "a Mac read as Linux" }
+    check(reader.status().snapshot == null) { "a snapshot out of nowhere" }
+    check(loadLevel(90.0) == LoadLevel.CRITICAL) { "90% is not critical" }
 
     // Nothing listens on port 1.
     val connection = core.connect(

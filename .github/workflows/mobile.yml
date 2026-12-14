@@ -13,6 +13,7 @@ on:
       - "crates/shellrs-hosts/**"
       - "crates/shellrs-sync/**"
       - "crates/shellrs-assistant/**"
+      - "crates/shellrs-monitor/**"
       - "scripts/build-ios.sh"
       - "scripts/build-android.sh"
       - "Cargo.toml"

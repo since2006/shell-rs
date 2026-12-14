@@ -1,9 +1,11 @@
 # shellrs-mobile
 
 The core of the ShellRS iOS and Android apps: the desktop app's own
-connection and SFTP code (`crates/shellrs-ssh`) and its saved hosts and sync
-(`crates/shellrs-hosts`) behind one interface, which Swift and Kotlin
-bindings are generated from with [UniFFI](https://mozilla.github.io/uniffi-rs/).
+connection and SFTP code (`crates/shellrs-ssh`), its saved hosts and sync
+(`crates/shellrs-hosts`), AI 助手 (`crates/shellrs-assistant`) and the
+reading of a host's load (`crates/shellrs-monitor`) behind one interface,
+which Swift and Kotlin bindings are generated from with
+[UniFFI](https://mozilla.github.io/uniffi-rs/).
 This interface is the one the apps rely on and is kept stable; the cores
 under it change as the desktop needs. MIT licensed.
 
@@ -235,6 +237,38 @@ answers what the model calls for.
   those are, for the button to name them.
 - What the model service said when it failed is in `failed`; the core
   words nothing, as everywhere else.
+
+## 状态
+
+How busy a host is, read as the desktop's 系统监控 reads it: the monitor
+core (`crates/shellrs-monitor`) says what to ask the host and what the
+answers say, the app runs the command and shows them. Linux hosts only;
+any other says what it is.
+
+- **A `StatusReader` per host.** Every few seconds, `request(nowMs)` gives
+  the command to run and the parts it asks for; run the command with
+  `Connection.exec` and hand what it printed to `read(parts, output,
+  nowMs)`, then show `status()`. Times are the app's, in milliseconds since
+  any moment it chose, the same for every call: the time since 1970 will
+  do; a history point's `atMs` is the `nowMs` it was read at. `read`
+  parses some hundreds of KB with the processes: call it off the main
+  thread.
+- **What a reading asks for** is the reader's: the system once per
+  connection, the disks every 30 seconds, and with `setDetails(true)` (a
+  page shows them) TCP, the processes and, every 30 seconds, systemd's
+  failed units. On a new connection call `reset()`: everything is read
+  again and the rates and the history start over, while what was read
+  stays in `status()` until then.
+- **What `status()` says**: the system, the last snapshot (load, CPU,
+  memory, network, disk I/O, TCP, the processes busiest first), the disks,
+  the failed units and the connection's last three minutes for the charts.
+  Rates need two readings: the first of a connection, or one more than 15
+  seconds after the last, has none. `mainInterface` names the interface to
+  show, `moreProcesses` says the host had more than
+  `statusProcessLimit()`. `loadLevel` says what colour a share takes (70%
+  and 90%), the same as the desktop's.
+- `read` returns `unsupported` with `uname -s` for a host that is not
+  Linux: stop reading it.
 
 ## Updates outside the app stores
 

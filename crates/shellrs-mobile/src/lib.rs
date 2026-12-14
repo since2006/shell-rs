@@ -1,12 +1,14 @@
-//! ShellRS for the mobile apps: the SSH core (`shellrs-ssh`) and the hosts
-//! core (`shellrs-hosts`) behind an interface Swift and Kotlin bindings are
+//! ShellRS for the mobile apps: the SSH core (`shellrs-ssh`), the hosts
+//! core (`shellrs-hosts`), AI 助手's (`shellrs-assistant`) and the monitor
+//! core (`shellrs-monitor`) behind an interface Swift and Kotlin bindings are
 //! generated from (UniFFI). This is the one interface the apps rely on,
 //! kept stable; the cores under it change as the desktop app needs.
 //!
 //! A [`Core`] per data folder holds the runtime everything runs on, the
 //! saved hosts ([`HostStore`]) and sync ([`SyncService`]). A [`Connection`]
 //! logs in once and carries any number of terminals ([`Terminal`]) and
-//! SFTP sessions ([`SftpSession`]). Each object says what happens through
+//! SFTP sessions ([`SftpSession`]); a [`StatusReader`] says what to run on
+//! one to read how busy its host is. Each object says what happens through
 //! `next_event()`, which the app awaits in a loop: nothing calls back into
 //! the app but its [`Keychain`]. Nothing here is in words: failures are
 //! typed, and the app words them in its own language.
@@ -23,6 +25,7 @@ mod login;
 mod prompt;
 mod secrets;
 mod sftp;
+mod status;
 mod store;
 mod sync;
 mod task;
@@ -53,6 +56,11 @@ pub use sftp::{
     DirectoryEntry, DirectoryListing, EntryKind, SftpDisconnect, SftpEvent, SftpSession,
     TransferAnswer, TransferChoice, TransferDetail, TransferDirection, TransferOutcome,
     TransferPhase, TransferProgress, TransferQuestion, TransferQuestionKind,
+};
+pub use status::{
+    CpuLoad, DiskRate, DiskUsage, HostSnapshot, HostStatus, HostSystem, InterfaceRate, LoadAverage,
+    LoadLevel, MemoryUsage, ProcessLoad, ProcessState, StatusOutcome, StatusParts, StatusPoint,
+    StatusReader, StatusRequest, TcpCounts, load_level, status_process_limit,
 };
 pub use store::{
     ChangeKind, HostStore, SavedSecret, SecretProblem, StoreError, StoreEvent, StoreFailure,
