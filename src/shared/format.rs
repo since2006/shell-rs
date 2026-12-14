@@ -20,6 +20,14 @@ pub fn format_bytes(bytes: u64) -> String {
     format!("{value:.2} {}", UNITS[unit])
 }
 
+/// 「5.44 KB/s」.
+pub fn format_rate(bytes_per_second: f64) -> String {
+    format!(
+        "{}/s",
+        format_bytes(bytes_per_second.max(0.).round() as u64)
+    )
+}
+
 /// 「43.3%」.
 pub fn format_percent(percent: f64) -> String {
     format!("{percent:.1}%")
@@ -54,6 +62,7 @@ mod tests {
         assert_eq!(format_bytes(441_470_976), "421.02 MB");
         assert_eq!(format_bytes(9_889_644_544), "9.21 GB");
         assert_eq!(format_percent(43.27), "43.3%");
+        assert_eq!(format_rate(5570.), "5.44 KB/s");
     }
 
     #[test]

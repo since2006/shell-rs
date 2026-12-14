@@ -70,6 +70,10 @@ app.shortcut.open_settings:
   zh-CN: 打开设置
   en: Open settings
   ja: 設定を開く
+app.shortcut.open_status:
+  zh-CN: 打开状态页
+  en: Open Status
+  ja: ステータスを開く
 app.shortcut.toggle_sidebar:
   zh-CN: 显示或隐藏侧栏
   en: Show or hide sidebar

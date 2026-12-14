@@ -164,6 +164,8 @@ pub(super) enum PromptOwner {
     Terminal(RemoteTerminalId),
     Sftp(ExplorerId, u64),
     Forward(ForwardId, u64),
+    /// A card of 状态, by its host.
+    Status(HostId, u64),
 }
 
 /// The main window content: title bar above the dock, status bar below.
@@ -211,6 +213,10 @@ pub struct Workspace {
     pub(super) front_saved_terminal: Option<LocalTerminalId>,
     /// The settings tab, while it is open. There is only ever one.
     settings_tab: Option<Entity<SettingsPanel>>,
+    /// 状态, while it is open. There is only ever one.
+    pub(super) status_tab: Option<Entity<crate::status::StatusPanel>>,
+    /// 状态's connections, which outlive its tab a while.
+    pub(super) status_monitors: Entity<crate::status::StatusMonitors>,
     /// What the settings tab edits; the workspace applies it to the window.
     settings: Entity<SettingsStore>,
     /// Where the `shellrs` command and the agent skills go, and whether
@@ -325,6 +331,9 @@ impl Workspace {
             crate::app::data_dir().join("download-resume"),
         ));
         let forward = Arc::new(SshForwardTransportProvider::new(connector.clone()));
+        let status = Arc::new(crate::status::SshStatusTransportProvider::new(
+            connector.clone(),
+        ));
         let mut this = Self::new_with_services(
             store,
             settings,
@@ -342,6 +351,7 @@ impl Workspace {
             cx,
         );
         this.ssh_dir = dirs::home_dir().map(|home| home.join(".ssh"));
+        this.set_status_provider(status, cx);
         this.cli_integration.update(cx, |integration, cx| {
             integration.set_paths(IntegrationPaths::system(), cx);
             integration.update_outdated(cx);
@@ -497,6 +507,9 @@ impl Workspace {
         );
         let host_panel = cx.new(|cx| HostPanel::new(store.clone(), window, cx));
         let forwards = cx.new(|cx| ForwardManager::new(store.clone(), forward_provider, cx));
+        // Reads nothing until a provider is set: production sets one.
+        let status_monitors =
+            cx.new(|cx| crate::status::StatusMonitors::new(store.clone(), None, cx));
         let update_settings = settings.read(cx).settings().update.clone();
         let updater = cx.new(|cx| {
             let mut updater = Updater::new();
@@ -604,6 +617,13 @@ impl Workspace {
                 window,
                 |this, _, event: &ForwardManagerEvent, window, cx| {
                     this.on_forward_event(event, window, cx)
+                },
+            ),
+            cx.subscribe_in(
+                &status_monitors,
+                window,
+                |this, _, event: &crate::status::StatusMonitorsEvent, window, cx| {
+                    this.on_status_monitors_event(event, window, cx)
                 },
             ),
             cx.observe_in(&settings, window, |this, settings, window, cx| {
@@ -760,11 +780,22 @@ impl Workspace {
             local_terminals.insert(id, panel);
             saved_terminals.insert(id, saved.id);
         }
+        // 状态 when the last launch left it open, behind the tabs then in
+        // front.
+        let status_tab = launch_settings.status.open.then(|| {
+            let (store, settings, monitors) =
+                (store.clone(), settings.clone(), status_monitors.clone());
+            cx.new(|cx| crate::status::StatusPanel::new(store, settings, monitors, cx))
+        });
+        if let Some(panel) = &status_tab {
+            center = center.panel_view(panel_handle(panel.clone()), cx);
+        }
         let front_saved_terminal = restore_front.map(|index| LocalTerminalId(index as u64 + 1));
         if let Some(index) = restore_front {
             center = center.active_index(terminals.len() + index);
         }
-        let center_empty = terminals.is_empty() && local_terminals.is_empty();
+        let center_empty =
+            terminals.is_empty() && local_terminals.is_empty() && status_tab.is_none();
         // No tool is shown yet: the right sidebar is sized for AI 助手 as
         // it comes to show it.
         let (left_width, right_width) = opening_widths(launch_settings.sidebar_widths, false);
@@ -823,7 +854,7 @@ impl Workspace {
                 crate::assistant::AssistantPanelEvent::Count(counter) => this.count(*counter),
             },
         ));
-        let this = Self {
+        let mut this = Self {
             store,
             dock_area,
             skin,
@@ -842,6 +873,8 @@ impl Workspace {
             saved_terminals,
             front_saved_terminal,
             settings_tab: None,
+            status_tab: None,
+            status_monitors,
             settings,
             cli_integration: cx.new(|_| CliIntegration::new(None)),
             cli_server: None,
@@ -880,6 +913,9 @@ impl Workspace {
             status_note_task: None,
             _subscriptions: subscriptions,
         };
+        if let Some(panel) = status_tab {
+            this.follow_status_panel(panel, window, cx);
+        }
         if launch_settings.sidebar_collapsed {
             // The hidden host panel cannot provide a keyboard dispatch path.
             let focus = this
@@ -1152,6 +1188,10 @@ impl Workspace {
                 .editors
                 .get(&id)
                 .map(|panel| panel.read(cx).focus_handle(cx)),
+            CenterTab::Status => self
+                .status_tab
+                .as_ref()
+                .map(|panel| panel.read(cx).focus_handle(cx)),
         }
     }
 
@@ -1243,6 +1283,7 @@ impl Workspace {
         self.active_prompt = Some((terminal_id, host_id, request_id));
         let origin = match terminal_id {
             PromptOwner::Forward(id, _) => self.forward_prompt_origin(id, cx),
+            PromptOwner::Status(host, _) => self.status_prompt_origin(host, cx),
             PromptOwner::Terminal(_) | PromptOwner::Sftp(..) => None,
         };
         // What a question says first when it needs saying who is asking.
@@ -1431,7 +1472,9 @@ impl Workspace {
                     self.forwards
                         .update(cx, |forwards, cx| forwards.stop(id, cx));
                 }
-                PromptOwner::Sftp(..) => {}
+                // Declining is told to the card's connection with the
+                // answer, which ends it as declined.
+                PromptOwner::Sftp(..) | PromptOwner::Status(..) => {}
             }
         }
     }
@@ -1446,6 +1489,9 @@ impl Workspace {
             PromptOwner::Forward(id, generation) => {
                 self.forwards.read(cx).generation(id) == Some(generation)
             }
+            PromptOwner::Status(host, generation) => {
+                self.status_prompt_is_live(host, generation, cx)
+            }
         }
     }
 
@@ -1454,7 +1500,7 @@ impl Workspace {
         owner: PromptOwner,
         request_id: u64,
         reply: ConnectionPromptReply,
-        cx: &App,
+        cx: &mut App,
     ) {
         match owner {
             PromptOwner::Terminal(id) => {
@@ -1473,6 +1519,9 @@ impl Workspace {
                 self.forwards
                     .read(cx)
                     .reply_to_prompt(id, generation, request_id, reply);
+            }
+            PromptOwner::Status(host, generation) => {
+                self.reply_to_status_prompt(host, generation, request_id, reply, cx)
             }
         }
     }
@@ -2331,6 +2380,10 @@ impl Workspace {
                 let panel = self.editors.get(&id)?;
                 (panel.read(cx).tab_group(), panel.entity_id())
             }
+            CenterTab::Status => {
+                let panel = self.status_tab.as_ref()?;
+                (panel.read(cx).tab_group(), panel.entity_id())
+            }
         };
         Some((group?.upgrade()?, PanelId::from(entity)))
     }
@@ -2365,6 +2418,12 @@ impl Workspace {
                     .iter()
                     .find(|(_, entity)| is(entity.entity_id()))
                     .map(|(id, _)| CenterTab::Editor(*id))
+            })
+            .or_else(|| {
+                self.status_tab
+                    .as_ref()
+                    .filter(|panel| is(panel.entity_id()))
+                    .map(|_| CenterTab::Status)
             })
     }
 
@@ -2497,7 +2556,10 @@ impl Workspace {
             CenterTab::LocalTerminal(id) => {
                 Some(self.local_terminals.get(&id)?.read(cx).terminal().clone())
             }
-            CenterTab::Explorer(_) | CenterTab::Settings | CenterTab::Editor(_) => None,
+            CenterTab::Explorer(_)
+            | CenterTab::Settings
+            | CenterTab::Editor(_)
+            | CenterTab::Status => None,
         }
     }
 
@@ -3581,6 +3643,19 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_disable_app_lock))
             .on_action(cx.listener(Self::on_lock_app))
             .on_action(cx.listener(Self::on_open_settings))
+            .on_action(cx.listener(Self::on_open_status))
+            .on_action(cx.listener(Self::on_close_status))
+            .on_action(cx.listener(Self::on_choose_status_hosts))
+            .on_action(cx.listener(Self::on_show_hosts_on_status))
+            .on_action(cx.listener(Self::on_remove_hosts_from_status))
+            .on_action(cx.listener(Self::on_show_status_details))
+            .on_action(cx.listener(Self::on_close_status_details))
+            .on_action(cx.listener(Self::on_sort_status_processes))
+            .on_action(cx.listener(Self::on_flip_status_ring))
+            .on_action(cx.listener(Self::on_answer_status_prompt))
+            .on_action(cx.listener(Self::on_reconnect_status_host))
+            .on_action(cx.listener(Self::on_open_terminal_from_status))
+            .on_action(cx.listener(Self::on_open_sftp_from_status))
             .on_action(cx.listener(Self::on_install_cli_command))
             .on_action(cx.listener(Self::on_remove_cli_command))
             .on_action(cx.listener(Self::on_install_agent_skill))

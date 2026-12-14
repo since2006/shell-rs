@@ -21,11 +21,12 @@ use shellrs_monitor::{
 };
 
 use super::MonitorDetail;
-use super::layout::{bars_per_row, format_rate};
+use super::layout::bars_per_row;
 use crate::app::{CatalogIcon, ToggleMonitorDetail};
 use crate::i18n::{t, tn};
 use crate::shared::{
-    amount, card, format_bytes, format_duration, format_percent, gauge, load_color, meter, numeric,
+    amount, card, format_bytes, format_duration, format_percent, format_rate, gauge, load_color,
+    meter, numeric,
 };
 use crate::terminal::{ExecResult, ExecTarget, RemoteTerminalId, exec_answer};
 

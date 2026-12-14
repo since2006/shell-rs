@@ -6,7 +6,7 @@ use gpui_kit::*;
 
 use crate::app::{
     CenterTab, CloseEditor, CloseExplorer, CloseLocalTerminal, CloseScope, CloseSettings,
-    CloseTabs, CloseTerminal,
+    CloseStatus, CloseTabs, CloseTerminal,
 };
 use crate::i18n::t;
 
@@ -60,5 +60,6 @@ fn close_action(tab: CenterTab) -> Box<dyn Action> {
         CenterTab::LocalTerminal(id) => Box::new(CloseLocalTerminal(id)),
         CenterTab::Settings => Box::new(CloseSettings),
         CenterTab::Editor(id) => Box::new(CloseEditor(id)),
+        CenterTab::Status => Box::new(CloseStatus),
     }
 }

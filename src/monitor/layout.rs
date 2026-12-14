@@ -1,15 +1,5 @@
-//! How the panel words rates and lays out the cores. What the host is
-//! asked and what its answers say is the monitor core's (`shellrs-monitor`).
-
-use crate::shared::format_bytes;
-
-/// 「5.44 KB/s」.
-pub fn format_rate(bytes_per_second: f64) -> String {
-    format!(
-        "{}/s",
-        format_bytes(bytes_per_second.max(0.).round() as u64)
-    )
-}
+//! How the panel lays out the cores. What the host is asked and what its
+//! answers say is the monitor core's (`shellrs-monitor`).
 
 /// How many of the per-core bars fit on a row `width` wide, at the
 /// interface's `rem`: bars are 0.375 rem with 0.125 rem between.
@@ -22,11 +12,6 @@ pub fn bars_per_row(width: f32, rem: f32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn rates_read_naturally() {
-        assert_eq!(format_rate(5570.), "5.44 KB/s");
-    }
 
     #[test]
     fn a_row_of_the_usual_width_holds_twenty_three_cores() {

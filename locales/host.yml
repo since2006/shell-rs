@@ -852,6 +852,14 @@ host.menu.open_sftp:
   zh-CN: 打开 SFTP
   en: Open SFTP
   ja: SFTP を開く
+host.menu.show_on_status:
+  zh-CN: 在状态页显示
+  en: Show on Status
+  ja: ステータスに表示
+host.menu.remove_from_status:
+  zh-CN: 从状态页移除
+  en: Remove from Status
+  ja: ステータスから外す
 host.menu.edit_host:
   zh-CN: 编辑主机…
   en: Edit host…
@@ -1228,6 +1236,10 @@ host.store.not_saved.sync_browsing:
   zh-CN: 主机的「同步浏览」开关未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s Sync browsing switch to the local database: %{error}"
   ja: ホストの「同期ブラウズ」のオン/オフをローカルデータベースに保存できませんでした：%{error}
+host.store.not_saved.status_shown:
+  zh-CN: 哪些主机在状态页显示未能保存到本地数据库：%{error}
+  en: "Couldn’t save which hosts Status shows to the local database: %{error}"
+  ja: ステータスに表示するホストをローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.history_file:
   zh-CN: 主机的历史命令文件未能保存到本地数据库：%{error}
   en: "Couldn’t save the host’s history file to the local database: %{error}"

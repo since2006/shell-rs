@@ -1,0 +1,413 @@
+_version: 2
+
+# 状态 (issue #220): a card for each host chosen to be watched. The words
+# follow the phones' 状态 where they say the same thing.
+
+status.tab.title:
+  zh-CN: 状态
+  en: Status
+  ja: ステータス
+status.details.back:
+  zh-CN: 返回全部主机（Esc）
+  en: Back to all hosts (Esc)
+  ja: すべてのホストに戻る（Esc）
+status.section.ungrouped:
+  zh-CN: 未分组
+  en: Ungrouped
+  ja: グループなし
+
+status.empty.title:
+  zh-CN: 还没有要显示的主机
+  en: No hosts to show
+  ja: 表示するホストがありません
+status.empty.body:
+  zh-CN: 选择主机后，这里显示它们的 CPU、内存、网络和磁盘。目前只支持 Linux 主机。
+  en: Choose hosts to see their CPU, memory, network and disks here. Only Linux hosts are supported for now.
+  ja: ホストを選ぶと、ここにその CPU、メモリ、ネットワーク、ディスクが表示されます。現在対応しているのは Linux ホストだけです。
+
+status.choose_hosts.button:
+  zh-CN: 选择主机…
+  en: Choose hosts…
+  ja: ホストを選択…
+status.choose_hosts.title:
+  zh-CN: 选择主机
+  en: Choose hosts
+  ja: ホストを選択
+status.choose_hosts.note:
+  zh-CN: 勾选的主机显示在状态页上，各用一条自己的连接读取。只支持 SSH 主机，不含网络设备 / 受限 Shell。选择只保存在这台电脑上。
+  en: The hosts ticked here show on Status, each read over a connection of its own. SSH hosts only, not network devices or restricted shells. The choice stays on this computer.
+  ja: チェックしたホストがステータスに表示され、それぞれ専用の接続で読み取られます。SSH ホストのみで、ネットワーク機器 / 制限付きシェルは含みません。選択はこのコンピューターにだけ保存されます。
+status.choose_hosts.search:
+  zh-CN: 搜索主机
+  en: Search hosts
+  ja: ホストを検索
+status.choose_hosts.no_ssh_hosts:
+  zh-CN: 先新建一台 SSH 主机。
+  en: Create an SSH host first.
+  ja: 先に SSH ホストを作成してください。
+status.choose_hosts.no_match:
+  zh-CN: 没有匹配的主机
+  en: No matching hosts
+  ja: 一致するホストがありません
+
+status.summary.hosts.one:
+  en: "%{count} host"
+status.summary.hosts.other:
+  zh-CN: "%{count} 台主机"
+  en: "%{count} hosts"
+  ja: "%{count} 台のホスト"
+status.summary.online:
+  zh-CN: 在线 %{count}
+  en: "%{count} online"
+  ja: オンライン %{count}
+status.summary.alerting:
+  zh-CN: 告警 %{count}
+  en: "%{count} alerting"
+  ja: 警告 %{count}
+status.summary.away:
+  zh-CN: 未连接 %{count}
+  en: "%{count} not connected"
+  ja: 未接続 %{count}
+
+status.card.open_terminal:
+  zh-CN: 打开终端
+  en: Open terminal
+  ja: ターミナルを開く
+status.card.reconnect:
+  zh-CN: 重新连接
+  en: Reconnect
+  ja: 再接続
+status.card.reveal_host:
+  zh-CN: 在主机列表中定位
+  en: Reveal in host list
+  ja: ホスト一覧で表示
+status.card.online:
+  zh-CN: 在线
+  en: Online
+  ja: オンライン
+status.card.latency:
+  zh-CN: "%{ms} ms"
+  en: "%{ms} ms"
+  ja: "%{ms} ms"
+status.card.uptime:
+  zh-CN: 运行 %{uptime}
+  en: Up %{uptime}
+  ja: 稼働 %{uptime}
+status.card.joined:
+  zh-CN: "%{list} · %{next}"
+  en: "%{list} · %{next}"
+  ja: "%{list} · %{next}"
+status.card.reading:
+  zh-CN: 正在读取…
+  en: Reading…
+  ja: 読み取り中…
+status.card.read_failed:
+  zh-CN: 读取失败：%{reason}
+  en: "Couldn’t read: %{reason}"
+  ja: 読み取れませんでした：%{reason}
+status.card.idle:
+  zh-CN: 未连接
+  en: Not connected
+  ja: 未接続
+status.card.queued:
+  zh-CN: 等待连接…
+  en: Waiting to connect…
+  ja: 接続待ち…
+status.card.connecting:
+  zh-CN: 正在连接…
+  en: Connecting…
+  ja: 接続中…
+status.card.reconnecting:
+  zh-CN: 连接中断，正在重新连接（第 %{attempt} 次）：%{reason}
+  en: "Connection lost, reconnecting (attempt %{attempt}): %{reason}"
+  ja: 接続が切断されたため再接続中（%{attempt} 回目）：%{reason}
+status.card.asking_unknown_host:
+  zh-CN: 首次连接，点击确认主机密钥
+  en: "First connection: click to check the host key"
+  ja: 初回接続です。クリックしてホスト鍵を確認してください
+status.card.asking_key_changed:
+  zh-CN: 主机密钥已变更，点击查看
+  en: "The host key changed: click to review it"
+  ja: ホスト鍵が変更されました。クリックして確認してください
+status.card.asking_password:
+  zh-CN: 需要登录，点击输入密码
+  en: "Login needed: click to enter the password"
+  ja: ログインが必要です。クリックしてパスワードを入力してください
+status.card.asking_passphrase:
+  zh-CN: 需要私钥口令，点击输入
+  en: "Passphrase needed: click to enter it"
+  ja: 秘密鍵のパスフレーズが必要です。クリックして入力してください
+status.card.unsupported_named:
+  zh-CN: 暂不支持 %{system} 的监控，目前只支持 Linux 主机。
+  en: Monitoring %{system} isn’t supported yet. Only Linux hosts are supported.
+  ja: "%{system} の監視にはまだ対応していません。現在対応しているのは Linux ホストだけです。"
+status.card.unsupported:
+  zh-CN: 暂不支持这台主机的监控，目前只支持 Linux 主机。
+  en: Monitoring this host isn’t supported yet. Only Linux hosts are supported.
+  ja: このホストの監視にはまだ対応していません。現在対応しているのは Linux ホストだけです。
+status.card.shell_only:
+  zh-CN: 网络设备 / 受限 Shell 的主机不读取状态
+  en: Hosts set as a network device or restricted shell aren’t read
+  ja: ネットワーク機器 / 制限付きシェルのホストは読み取りません
+status.card.declined:
+  zh-CN: 已取消登录，点击重新连接
+  en: Login canceled. Click to connect again
+  ja: ログインをキャンセルしました。クリックすると再接続します
+status.card.failed:
+  zh-CN: 连接失败（点击重试）：%{reason}
+  en: "Couldn’t connect (click to try again): %{reason}"
+  ja: 接続できませんでした（クリックで再試行）：%{reason}
+status.card.rates:
+  zh-CN: 接收 %{down}，发送 %{up}
+  en: Received %{down}, sent %{up}
+  ja: 受信 %{down}、送信 %{up}
+status.card.load:
+  zh-CN: 负载 %{load}
+  en: Load %{load}
+  ja: 負荷 %{load}
+
+status.ring.memory:
+  zh-CN: 内存
+  en: Memory
+  ja: メモリ
+status.ring.swap:
+  zh-CN: 交换
+  en: Swap
+  ja: スワップ
+status.ring.load:
+  zh-CN: 负载
+  en: Load
+  ja: 負荷
+status.ring.disk:
+  zh-CN: 磁盘 %{mount}
+  en: Disk %{mount}
+  ja: ディスク %{mount}
+status.ring.hint_load:
+  zh-CN: 点击改为显示负载（所有卡片）
+  en: Click to show the load (every card)
+  ja: クリックすると負荷を表示します（すべてのカード）
+status.ring.hint_cpu:
+  zh-CN: 点击改为显示 CPU（所有卡片）
+  en: Click to show the CPU (every card)
+  ja: クリックすると CPU を表示します（すべてのカード）
+status.ring.hint_swap:
+  zh-CN: 点击改为显示交换空间（所有卡片）
+  en: Click to show swap (every card)
+  ja: クリックするとスワップを表示します（すべてのカード）
+status.ring.hint_memory:
+  zh-CN: 点击改为显示内存（所有卡片）
+  en: Click to show memory (every card)
+  ja: クリックするとメモリを表示します（すべてのカード）
+status.ring.hint_disk_busy:
+  zh-CN: 点击改为显示磁盘繁忙程度（所有卡片）
+  en: Click to show how busy the disks are (every card)
+  ja: クリックするとディスクのビジー率を表示します（すべてのカード）
+status.ring.hint_disk_space:
+  zh-CN: 点击改为显示磁盘空间（所有卡片）
+  en: Click to show disk space (every card)
+  ja: クリックするとディスク容量を表示します（すべてのカード）
+
+status.uptime.minutes:
+  zh-CN: "%{minutes} 分钟"
+  en: "%{minutes} min"
+  ja: "%{minutes} 分"
+status.uptime.hours:
+  zh-CN: "%{hours} 小时"
+  en: "%{hours} h"
+  ja: "%{hours} 時間"
+status.uptime.hours_minutes:
+  zh-CN: "%{hours} 小时 %{minutes} 分钟"
+  en: "%{hours} h %{minutes} min"
+  ja: "%{hours} 時間 %{minutes} 分"
+status.uptime.days:
+  zh-CN: "%{days} 天"
+  en: "%{days} d"
+  ja: "%{days} 日"
+status.uptime.days_hours:
+  zh-CN: "%{days} 天 %{hours} 小时"
+  en: "%{days} d %{hours} h"
+  ja: "%{days} 日 %{hours} 時間"
+
+status.details.cores.one:
+  en: "%{count} core"
+status.details.cores.other:
+  zh-CN: "%{count} 核"
+  en: "%{count} cores"
+  ja: "%{count} コア"
+status.details.user:
+  zh-CN: 用户
+  en: User
+  ja: ユーザー
+status.details.system:
+  zh-CN: 系统
+  en: System
+  ja: システム
+status.details.iowait:
+  zh-CN: I/O 等待
+  en: I/O wait
+  ja: I/O 待ち
+status.details.steal:
+  zh-CN: 虚拟机窃取
+  en: Steal
+  ja: スチール
+status.details.load_values:
+  zh-CN: 1 分钟 %{one}，5 分钟 %{five}，15 分钟 %{fifteen}
+  en: 1 min %{one}, 5 min %{five}, 15 min %{fifteen}
+  ja: 1 分 %{one}、5 分 %{five}、15 分 %{fifteen}
+status.details.load_over_cores:
+  zh-CN: 1 分钟负载已超过核数，有进程在排队等 CPU 或磁盘。
+  en: "The 1-minute load is above the number of cores: processes are waiting for the CPU or the disks."
+  ja: 1 分間の負荷がコア数を超えています。CPU かディスクを待っているプロセスがあります。
+status.details.core:
+  zh-CN: 核 %{index} · %{load}
+  en: Core %{index} · %{load}
+  ja: コア %{index} · %{load}
+status.details.physical:
+  zh-CN: 物理内存
+  en: Physical memory
+  ja: 物理メモリ
+status.details.swap:
+  zh-CN: 交换空间
+  en: Swap
+  ja: スワップ
+status.details.off:
+  zh-CN: 未启用
+  en: "Off"
+  ja: 無効
+status.details.available:
+  zh-CN: 可用 %{amount}
+  en: "%{amount} available"
+  ja: 使用可能 %{amount}
+status.details.cache:
+  zh-CN: 缓存 %{amount}
+  en: "%{amount} cache"
+  ja: キャッシュ %{amount}
+status.details.network:
+  zh-CN: 网络
+  en: Network
+  ja: ネットワーク
+status.details.no_interfaces:
+  zh-CN: 没有在用的网卡
+  en: No interfaces in use
+  ja: 使用中のネットワークインターフェイスがありません
+status.details.tcp_established:
+  zh-CN: TCP 已建立 %{count}
+  en: TCP established %{count}
+  ja: TCP 確立済み %{count}
+status.details.time_wait:
+  zh-CN: TIME_WAIT %{count}
+  en: TIME_WAIT %{count}
+  ja: TIME_WAIT %{count}
+status.details.chart_interface:
+  zh-CN: 图表为主网卡 %{name} 的接收速率，最近 3 分钟
+  en: The chart shows what the main interface, %{name}, received in the last 3 minutes
+  ja: グラフはメインのインターフェイス %{name} の直近 3 分間の受信速度です
+status.details.disks:
+  zh-CN: 磁盘
+  en: Disks
+  ja: ディスク
+status.details.no_disks:
+  zh-CN: 没有读到磁盘
+  en: No disks found
+  ja: ディスクが見つかりません
+status.details.read:
+  zh-CN: 读 %{rate}
+  en: Read %{rate}
+  ja: 読み取り %{rate}
+status.details.write:
+  zh-CN: 写 %{rate}
+  en: Write %{rate}
+  ja: 書き込み %{rate}
+status.details.busy:
+  zh-CN: 繁忙 %{percent}
+  en: "%{percent} busy"
+  ja: ビジー %{percent}
+status.details.processes:
+  zh-CN: 进程
+  en: Processes
+  ja: プロセス
+status.details.running_of:
+  zh-CN: "%{running} 运行 / 共 %{tasks}"
+  en: "%{running} running of %{tasks}"
+  ja: 実行中 %{running} / 全 %{tasks}
+status.details.process_name:
+  zh-CN: 名称
+  en: Name
+  ja: 名前
+status.details.process_user:
+  zh-CN: 用户
+  en: User
+  ja: ユーザー
+status.details.sort_hint:
+  zh-CN: 按此列从大到小排列
+  en: Sort by this column, largest first
+  ja: この列の大きい順に並べ替え
+status.details.no_processes:
+  zh-CN: 读不到进程
+  en: Couldn’t load the processes
+  ja: プロセスを読み込めませんでした
+status.details.processes_note:
+  zh-CN: CPU 按单个核计，多线程的进程可以超过一个核；内存为常驻内存。
+  en: "CPU is counted per core: a process with several threads can take more than one. Memory is resident memory."
+  ja: CPU は 1 コアあたりで数えるため、複数スレッドのプロセスは 1 コア分を超えることがあります。メモリは常駐メモリです。
+status.details.services:
+  zh-CN: 失败的服务
+  en: Failed services
+  ja: 失敗したサービス
+status.details.no_failed_services:
+  zh-CN: 没有失败的服务
+  en: No failed services
+  ja: 失敗したサービスはありません
+status.details.system_info:
+  zh-CN: 系统
+  en: System
+  ja: システム
+status.details.host_name:
+  zh-CN: 主机名
+  en: Host name
+  ja: ホスト名
+status.details.address:
+  zh-CN: 地址
+  en: Address
+  ja: アドレス
+status.details.os:
+  zh-CN: 操作系统
+  en: Operating system
+  ja: OS
+status.details.kernel:
+  zh-CN: 内核
+  en: Kernel
+  ja: カーネル
+status.details.arch:
+  zh-CN: 架构
+  en: Architecture
+  ja: アーキテクチャ
+status.details.uptime:
+  zh-CN: 运行时长
+  en: Uptime
+  ja: 稼働時間
+
+status.error.start_failed:
+  zh-CN: 无法启动读取：%{error}
+  en: "Couldn’t start reading: %{error}"
+  ja: 読み取りを開始できませんでした：%{error}
+status.error.ended:
+  zh-CN: 读取意外结束
+  en: Reading ended unexpectedly
+  ja: 読み取りが予期せず終了しました
+status.error.connection_lost:
+  zh-CN: 连接已断开
+  en: The connection was lost
+  ja: 接続が切断されました
+status.error.needs_password:
+  zh-CN: 需要输入密码
+  en: A password is needed
+  ja: パスワードが必要です
+status.error.needs_passphrase:
+  zh-CN: 需要输入私钥口令
+  en: A passphrase is needed
+  ja: パスフレーズが必要です
+status.error.needs_interactive:
+  zh-CN: 服务器要求回答问题
+  en: The server asks questions
+  ja: サーバーが質問への回答を求めています

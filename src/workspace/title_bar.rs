@@ -7,8 +7,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::app::{
-    CatalogIcon, NewLocalTerminal, NewTemporaryConnection, OpenSettings, QuickConnect, ShowUpdate,
-    ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleHostPanel, ToggleTheme,
+    CatalogIcon, NewLocalTerminal, NewTemporaryConnection, OpenSettings, OpenStatus, QuickConnect,
+    ShowUpdate, ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleHostPanel,
+    ToggleTheme,
 };
 use crate::i18n::t;
 use crate::settings::CompactMode;
@@ -69,6 +70,7 @@ pub fn render_title_bar(
 ) -> impl IntoElement {
     let dark = cx.theme().is_dark();
     let compact = CompactMode::get(cx);
+    let status = target.clone();
     let (lists, new_local, quick, temporary, theme, show_update, settings) = (
         target.clone(),
         target.clone(),
@@ -191,6 +193,22 @@ pub fn render_title_bar(
                                     )
                                     .on_click(move |_, window, cx| {
                                         new_local.dispatch_action(&NewLocalTerminal, window, cx)
+                                    }),
+                            )
+                            .child(
+                                // 状态 (issue #220), a tab like the settings.
+                                Button::new("open-status")
+                                    .when(compact, |button| button.small())
+                                    .ghost()
+                                    .icon(CatalogIcon::LayoutDashboard)
+                                    .accessibility_label(t!("workspace.title_bar.status"))
+                                    .tooltip_with_action(
+                                        t!("workspace.title_bar.status"),
+                                        &OpenStatus,
+                                        None,
+                                    )
+                                    .on_click(move |_, window, cx| {
+                                        status.dispatch_action(&OpenStatus, window, cx)
                                     }),
                             ),
                     ),

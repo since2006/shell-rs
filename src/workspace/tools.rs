@@ -249,7 +249,7 @@ impl Workspace {
             CenterTab::Terminal(id) => self.terminals.get(&id)?.read(cx).host_id(),
             CenterTab::Explorer(id) => self.explorers.get(&id)?.read(cx).host_id(),
             CenterTab::Editor(id) => self.editors.get(&id)?.read(cx).host_id()?,
-            CenterTab::LocalTerminal(_) | CenterTab::Settings => return None,
+            CenterTab::LocalTerminal(_) | CenterTab::Settings | CenterTab::Status => return None,
         };
         self.store.read(cx).saved_host(id).map(|host| host.id)
     }

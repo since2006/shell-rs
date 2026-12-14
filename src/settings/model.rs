@@ -105,6 +105,31 @@ pub struct AppSettings {
     /// AI 助手: this device's own choices; the model services sync, these
     /// do not.
     pub assistant: AssistantSettings,
+    /// 状态: whether its tab was open, and how its cards were turned.
+    pub status: StatusPageSettings,
+}
+
+/// 状态's own: the hosts it shows are kept with them, in the host store.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatusPageSettings {
+    /// The tab was open when the app quit: the next launch opens it again.
+    pub open: bool,
+    /// What the cards' rings show, turned by clicking one, for every card.
+    pub rings: StatusRings,
+}
+
+/// Which side of each ring a card shows: the usual one, or what turning it
+/// gives. The same on every card, as on the phones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatusRings {
+    /// The load average in place of the CPU.
+    pub load: bool,
+    /// The swap space in place of the memory.
+    pub swap: bool,
+    /// How busy the busiest disk is in place of the main disk's space.
+    pub disk_busy: bool,
 }
 
 /// AI 助手's settings.

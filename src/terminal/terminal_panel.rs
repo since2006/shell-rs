@@ -102,6 +102,24 @@ pub(crate) struct TerminalCopy {
 }
 
 impl TerminalCopy {
+    /// A new terminal of the host, with what another connection to it was
+    /// typed: 打开终端 on a card of 状态. `None` once the host is gone.
+    pub(crate) fn with_secrets(
+        store: &HostStore,
+        host_id: HostId,
+        remembered: RememberedSecrets,
+    ) -> Option<Self> {
+        let host = store.host(host_id)?.clone();
+        Some(Self {
+            connection: store.connection_of(&host),
+            external: store.is_external(host_id),
+            host,
+            remembered,
+            title: None,
+            directory: None,
+        })
+    }
+
     /// A new terminal of the host whose shell starts in `folder`, with what
     /// another tab's connection was typed: 在新终端中打开 on an SFTP tab
     /// (issue #198). `None` once the host is gone.

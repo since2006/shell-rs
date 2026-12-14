@@ -38,6 +38,7 @@ pub mod sftp;
 pub mod shared;
 pub mod snippets;
 pub mod ssh;
+pub mod status;
 pub mod sync;
 pub mod telnet;
 pub mod terminal;

@@ -26,8 +26,9 @@ use crate::app::{
     DeleteHost, DeleteHosts, DuplicateHost, EditHost, ExpandAllGroups, ExpandSelectedGroup,
     ExportGroupSshConfig, ExportSshConfig, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportElecterm,
     ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell,
-    MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer, RenameGroup,
-    SelectNextHostRow, SelectPreviousHostRow, ToggleHostDetails,
+    MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer,
+    RemoveHostsFromStatus, RenameGroup, SelectNextHostRow, SelectPreviousHostRow,
+    ShowHostsOnStatus, ToggleHostDetails,
 };
 
 use crate::i18n::{UiLocale, t, tn};
@@ -1245,6 +1246,21 @@ pub fn host_menu(menu: PopupMenu, host: &Host) -> PopupMenu {
             Box::new(OpenExplorer(id)),
         )
     })
+    .when(host.can_show_status(), |menu| {
+        if host.status_shown {
+            menu.menu_with_icon(
+                t!("host.menu.remove_from_status"),
+                Icon::new(CatalogIcon::LayoutDashboard),
+                Box::new(RemoveHostsFromStatus(vec![id])),
+            )
+        } else {
+            menu.menu_with_icon(
+                t!("host.menu.show_on_status"),
+                Icon::new(CatalogIcon::LayoutDashboard),
+                Box::new(ShowHostsOnStatus(vec![id])),
+            )
+        }
+    })
     .separator()
     .menu_with_icon(
         t!("host.menu.edit_host"),
@@ -1285,11 +1301,33 @@ fn hosts_menu(menu: PopupMenu, hosts: Vec<HostId>, store: &HostStore) -> PopupMe
         .iter()
         .filter_map(|id| store.host(*id))
         .any(|host| host.kind().has_address());
+    // 状态 reads SSH hosts that run commands; the others stay as they are.
+    let (shown, not_shown): (Vec<&Host>, Vec<&Host>) = hosts
+        .iter()
+        .filter_map(|id| store.host(*id))
+        .filter(|host| host.can_show_status())
+        .partition(|host| host.status_shown);
+    let to_show: Vec<HostId> = not_shown.iter().map(|host| host.id).collect();
+    let to_remove: Vec<HostId> = shown.iter().map(|host| host.id).collect();
     menu.menu_with_icon(
         tn!("host.menu.connect_hosts", count),
         Icon::new(CatalogIcon::Plug),
         Box::new(ConnectHosts(hosts.clone())),
     )
+    .when(!to_show.is_empty(), |menu| {
+        menu.menu_with_icon(
+            t!("host.menu.show_on_status"),
+            Icon::new(CatalogIcon::LayoutDashboard),
+            Box::new(ShowHostsOnStatus(to_show)),
+        )
+    })
+    .when(!to_remove.is_empty(), |menu| {
+        menu.menu_with_icon(
+            t!("host.menu.remove_from_status"),
+            Icon::new(CatalogIcon::LayoutDashboard),
+            Box::new(RemoveHostsFromStatus(to_remove)),
+        )
+    })
     .separator()
     .when(have_address, |menu| {
         menu.menu_with_icon(

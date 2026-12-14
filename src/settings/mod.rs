@@ -25,8 +25,9 @@ pub use model::{
     AssistantSettings, BackgroundImageSettings, Choice, DEFAULT_BACKGROUND_OPACITY,
     DEFAULT_INTERFACE_FONT_SIZE, ExternalCliSettings, INTERFACE_FONT_SIZE_RANGE, InterfaceLanguage,
     InterfaceSettings, LocalTerminalSettings, NotificationSettings, SidebarTools, SidebarWidths,
-    SyncLocation, SyncSettings, TerminalBackgroundSettings, TerminalFontSettings,
-    TerminalHighlightSettings, TerminalThemeSettings, UpdateSettings, WindowSettings,
+    StatusPageSettings, StatusRings, SyncLocation, SyncSettings, TerminalBackgroundSettings,
+    TerminalFontSettings, TerminalHighlightSettings, TerminalThemeSettings, UpdateSettings,
+    WindowSettings,
 };
 pub use settings_panel::{SettingsPanel, SettingsPanelEvent};
 pub use store::{SettingsProblem, SettingsStore, SettingsStoreEvent};

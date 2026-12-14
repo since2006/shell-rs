@@ -41,6 +41,7 @@ mod settings;
 mod sftp;
 mod shortcuts;
 mod snippets;
+mod status;
 mod sync;
 mod telnet;
 mod terminal;

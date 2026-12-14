@@ -119,6 +119,10 @@ workspace.title_bar.local_terminal:
   zh-CN: 本地终端
   en: Local terminal
   ja: ローカルターミナル
+workspace.title_bar.status:
+  zh-CN: 状态
+  en: Status
+  ja: ステータス
 workspace.title_bar.new_local_terminal:
   zh-CN: 新建本地终端
   en: New local terminal
@@ -476,6 +480,10 @@ workspace.forward.stopped:
   zh-CN: 端口转发“%{title}”已停止
   en: Port forward “%{title}” stopped
   ja: ポートフォワーディング「%{title}」が停止しました
+workspace.status.prompt_origin:
+  zh-CN: 状态页正在连接 %{host}。
+  en: Status is connecting to %{host}.
+  ja: ステータスが %{host} に接続しています。
 workspace.forward.prompt_origin:
   zh-CN: 端口转发“%{title}”正在通过 %{host} 连接。
   en: Port forward “%{title}” is connecting through %{host}.

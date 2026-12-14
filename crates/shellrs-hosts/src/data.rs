@@ -191,6 +191,7 @@ pub enum Change {
     SidebarTool,
     DirectoryFollow,
     SyncBrowsing,
+    StatusShown,
     /// 历史命令 was told which of the host's history files to read.
     HistoryFile,
     /// A temporary connection's server allowed old algorithms.
@@ -821,6 +822,31 @@ impl HostData {
         chain
     }
 
+    /// Every group in the order the host tree lists them: depth first, each
+    /// level's groups by their place, a group before those in it.
+    pub fn groups_in_tree_order(&self) -> Vec<GroupId> {
+        fn under(groups: &[HostGroup], parent: Option<GroupId>, out: &mut Vec<GroupId>) {
+            // A cycle the store never makes cannot nest deeper than this.
+            if out.len() > groups.len() {
+                return;
+            }
+            let mut children: Vec<&HostGroup> = groups
+                .iter()
+                .filter(|group| group.parent == parent)
+                .collect();
+            children.sort_by_key(|group| (group.sort_order, group.id));
+            for group in children {
+                if !out.contains(&group.id) {
+                    out.push(group.id);
+                    under(groups, Some(group.id), out);
+                }
+            }
+        }
+        let mut order = Vec::with_capacity(self.groups.len());
+        under(&self.groups, None, &mut order);
+        order
+    }
+
     /// The group's full path, e.g. `生产 / 数据库`, as the forms list it.
     pub fn group_path(&self, id: GroupId) -> String {
         self.group_names(id).join(" / ")
@@ -1022,6 +1048,7 @@ impl HostData {
         let (os, sidebar_tool) = (host.os, host.sidebar_tool.clone());
         let directory_follow = host.directory_follow;
         let sync_browsing = host.sync_browsing;
+        let status_shown = host.status_shown;
         let history_file = host.history_file.take();
         let sort_order = host.sort_order;
         let old_group = host.group;
@@ -1034,6 +1061,7 @@ impl HostData {
         host.sidebar_tool = sidebar_tool;
         host.directory_follow = directory_follow;
         host.sync_browsing = sync_browsing;
+        host.status_shown = status_shown;
         // Only an SSH host has 历史命令.
         host.history_file = history_file.filter(|_| host.is_ssh());
         host.sort_order = if host.group == old_group {
@@ -2227,6 +2255,62 @@ impl HostData {
         true
     }
 
+    /// Put `hosts` on 状态 or take them off it (在状态页中显示): a host's
+    /// menu does one, or all those picked. Only saved hosts: a temporary
+    /// one has no card. Written in one go.
+    pub fn set_hosts_status_shown(&mut self, hosts: Vec<HostId>, shown: bool) {
+        let changed = self.set_hosts_status_shown_unnotified(&hosts, shown);
+        if changed.is_empty() {
+            return;
+        }
+        self.persist(Change::StatusShown, |db| {
+            db.set_hosts_status_shown(&changed, shown)
+        });
+        self.changed();
+    }
+
+    /// The saved hosts among `hosts` whose place on 状态 changed.
+    pub fn set_hosts_status_shown_unnotified(
+        &mut self,
+        hosts: &[HostId],
+        shown: bool,
+    ) -> Vec<HostId> {
+        let mut changed = Vec::new();
+        for host in &mut self.hosts {
+            if host.status_shown != shown && hosts.contains(&host.id) {
+                host.status_shown = shown;
+                changed.push(host.id);
+            }
+        }
+        changed
+    }
+
+    /// The hosts 状态 shows, in the host tree's order: the SSH hosts put
+    /// there, group by group as the tree lists them, ungrouped ones last.
+    pub fn status_hosts(&self) -> Vec<&Host> {
+        self.hosts_in_tree_order()
+            .into_iter()
+            .filter(|host| host.status_shown && host.is_ssh())
+            .collect()
+    }
+
+    /// Every saved host, group by group as the tree lists them and in each
+    /// group in its order, the ungrouped ones last: lists outside the tree
+    /// that should read like it, as 状态 and its host picker.
+    pub fn hosts_in_tree_order(&self) -> Vec<&Host> {
+        let mut hosts: Vec<&Host> = self.hosts.iter().collect();
+        let groups = self.groups_in_tree_order();
+        let place = |host: &Host| {
+            let group = host
+                .group
+                .and_then(|group| groups.iter().position(|g| *g == group))
+                .unwrap_or(groups.len());
+            (group, host.sort_order)
+        };
+        hosts.sort_by_key(|host| (place(host), host.id));
+        hosts
+    }
+
     /// Where passwords are read from. The host form uses this to pre-fill
     /// its field; the workspace hands it to the SSH provider.
     pub fn secrets(&self) -> SharedSecretStore {
@@ -3371,6 +3455,57 @@ mod tests {
         store.set_host_directory_follow(saved, true);
         let reopened = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
         assert_eq!(follow_of(&reopened, saved), Some(true));
+    }
+
+    /// 状态's hosts: kept for the next launch, out of the host form's way
+    /// and of what syncs, in the host tree's order, SSH ones only.
+    #[test]
+    fn status_shows_the_hosts_put_on_it_in_the_trees_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        let mut store = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
+        let prod = store.insert_group(GroupDraft::new("prod", None));
+        let db_group = store.insert_group(GroupDraft::new("db", Some(prod)));
+        let dev = store.insert_group(GroupDraft::new("dev", None));
+        let loose = store.insert(draft("loose", None));
+        let dev_web = store.insert(draft("dev-web", Some(dev)));
+        let prod_web = store.insert(draft("prod-web", Some(prod)));
+        let mysql = store.insert(draft("mysql", Some(db_group)));
+        let switch = store.insert(HostDraft::telnet("switch", "10.0.0.5", 23, Some(prod)));
+        let temporary = store.insert_temporary(draft("quick", None), None);
+        let names = |store: &HostData| -> Vec<String> {
+            store
+                .status_hosts()
+                .iter()
+                .map(|host| host.name.to_string())
+                .collect()
+        };
+        assert!(names(&store).is_empty());
+        let edited = store.host(prod_web).unwrap().edited_ms;
+        let revision = store.sync_revision;
+        store.set_hosts_status_shown(
+            vec![loose, dev_web, prod_web, mysql, switch, temporary],
+            true,
+        );
+        // Groups as the tree lists them, a group before those in it, the
+        // ungrouped last; a Telnet host has no card, nor a temporary one.
+        assert_eq!(names(&store), ["prod-web", "mysql", "dev-web", "loose"]);
+        assert_eq!(store.groups_in_tree_order(), [prod, db_group, dev]);
+        // Not an edit: nothing to sync.
+        assert_eq!(store.host(prod_web).unwrap().edited_ms, edited);
+        assert_eq!(store.sync_revision, revision);
+        assert!(
+            store
+                .set_hosts_status_shown_unnotified(&[loose, mysql], true)
+                .is_empty()
+        );
+
+        // The form does not own it.
+        store.update(prod_web, draft("prod-web-renamed", Some(prod)));
+        assert!(store.host(prod_web).unwrap().status_shown);
+        store.set_hosts_status_shown(vec![dev_web, loose], false);
+        let reopened = HostData::load(HostDatabase::open(&path).unwrap()).unwrap();
+        assert_eq!(names(&reopened), ["prod-web-renamed", "mysql"]);
     }
 
     #[test]

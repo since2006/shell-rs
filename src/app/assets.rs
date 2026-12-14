@@ -117,7 +117,9 @@ icon_assets!(
         TabletSmartphone,
         Gift,
         Sparkles,
-        Rocket
+        Rocket,
+        // 状态 (issue #220).
+        LayoutDashboard
     ]
 );
 

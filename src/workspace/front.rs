@@ -52,6 +52,7 @@ impl Workspace {
             CenterTab::Explorer(id) => self.explorers.contains_key(&id),
             CenterTab::Editor(id) => self.editors.contains_key(&id),
             CenterTab::LocalTerminal(_) | CenterTab::Settings => true,
+            CenterTab::Status => self.status_tab.is_some(),
         };
         if !open {
             return;

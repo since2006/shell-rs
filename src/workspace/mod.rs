@@ -33,6 +33,7 @@ mod several_hosts;
 mod sidebar;
 mod sidebar_widths;
 mod snippets;
+mod status;
 mod status_bar;
 mod sync;
 mod tabs;

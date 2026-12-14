@@ -435,6 +435,11 @@ pub struct Host {
     /// by the SFTP tab, never by the host form, and not synced: browsing
     /// follows this computer's folders.
     pub sync_browsing: bool,
+    /// Whether the 状态 tab shows the host (在状态页中显示). Off until the
+    /// user puts it there. Written by the tab and the host's menu, never by
+    /// the host form, and not synced: each computer watches its own choice
+    /// of hosts. Only an SSH host is shown, whatever this says.
+    pub status_shown: bool,
     /// The history file 历史命令 reads on an SSH host, as the user picked
     /// it among those the host has (`~/.zhistory`); `None` for the one the
     /// app finds. Only ever one [`shellrs_sync::is_history_file`] takes,
@@ -449,6 +454,12 @@ pub struct Host {
 }
 
 impl Host {
+    /// Whether 状态 can read the host: an SSH host that runs commands, not
+    /// a network device or restricted shell (`shell_only`).
+    pub fn can_show_status(&self) -> bool {
+        self.is_ssh() && !self.shell_only
+    }
+
     /// A host with a fresh [`PublicId`]. The store makes sure it is not
     /// one another host already has.
     pub fn new(id: HostId, draft: HostDraft) -> Self {
@@ -479,6 +490,7 @@ impl Host {
             sidebar_tool: None,
             directory_follow: None,
             sync_browsing: false,
+            status_shown: false,
             history_file: None,
             edited_ms: 0,
         }

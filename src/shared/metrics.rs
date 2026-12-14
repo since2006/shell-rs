@@ -12,7 +12,7 @@ use shellrs_monitor::Level;
 
 /// A card: its icon and title, with `meta` at the end of the title row.
 pub fn card(
-    id: &'static str,
+    id: impl Into<ElementId>,
     icon: impl Into<Icon>,
     title: impl Into<SharedString>,
     meta: Option<AnyElement>,
@@ -50,7 +50,7 @@ pub fn numeric(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-pub fn gauge(id: &'static str, percent: Option<f64>, cx: &App) -> impl IntoElement {
+pub fn gauge(id: impl Into<ElementId>, percent: Option<f64>, cx: &App) -> impl IntoElement {
     let color = percent.map_or(cx.theme().muted_foreground, |percent| {
         load_color(percent, cx)
     });
@@ -76,11 +76,12 @@ pub fn gauge(id: &'static str, percent: Option<f64>, cx: &App) -> impl IntoEleme
 
 /// A labelled bar: the label and the share above it.
 pub fn meter(
-    id: &'static str,
+    id: impl Into<ElementId>,
     label: SharedString,
     percent: Option<f64>,
     cx: &App,
 ) -> impl IntoElement {
+    let id: ElementId = id.into();
     let color = percent.map_or(cx.theme().muted_foreground, |percent| {
         load_color(percent, cx)
     });
@@ -90,7 +91,7 @@ pub fn meter(
         .child(
             h_flex().justify_between().text_sm().child(label).child(
                 numeric(text.clone(), cx)
-                    .id(id)
+                    .id(id.clone())
                     .test_support()
                     .aria_label(text)
                     .text_color(color)
@@ -105,7 +106,7 @@ pub fn meter(
         )
 }
 
-pub fn amount(id: &'static str, used: u64, total: u64, cx: &App) -> impl IntoElement {
+pub fn amount(id: impl Into<ElementId>, used: u64, total: u64, cx: &App) -> impl IntoElement {
     let (used, total) = (format_bytes(used), format_bytes(total));
     h_flex()
         .id(id)
