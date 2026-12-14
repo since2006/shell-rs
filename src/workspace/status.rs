@@ -8,9 +8,10 @@ use super::front::follow_focus;
 use super::workspace_view::{PromptOwner, Workspace};
 use crate::app::{
     AnswerStatusPrompt, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails,
-    FlipStatusRing, OpenSftpFromStatus, OpenStatus, OpenTerminalFromStatus, ReconnectStatusHost,
-    RemoveHostsFromStatus, ShowHostsOnStatus, ShowStatusContainers, ShowStatusDetails,
-    ShowStatusGpu, SortStatusContainers, SortStatusProcesses,
+    FilterStatusHosts, FlipStatusRing, OpenSftpFromStatus, OpenStatus, OpenTerminalFromStatus,
+    ReconnectStatusHost, RemoveHostsFromStatus, ShowHostsOnStatus, ShowNextStatusHost,
+    ShowPreviousStatusHost, ShowStatusContainers, ShowStatusDetails, ShowStatusGpu,
+    SortStatusContainers, SortStatusProcesses,
 };
 use crate::host::{HostId, HostStore};
 use crate::i18n::t;
@@ -225,6 +226,28 @@ impl Workspace {
         }
     }
 
+    pub(super) fn on_show_previous_status_host(
+        &mut self,
+        _: &ShowPreviousStatusHost,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.status_tab.clone() {
+            panel.update(cx, |panel, cx| panel.step_details(false, cx));
+        }
+    }
+
+    pub(super) fn on_show_next_status_host(
+        &mut self,
+        _: &ShowNextStatusHost,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.status_tab.clone() {
+            panel.update(cx, |panel, cx| panel.step_details(true, cx));
+        }
+    }
+
     pub(super) fn on_sort_status_processes(
         &mut self,
         action: &SortStatusProcesses,
@@ -248,6 +271,18 @@ impl Workspace {
     }
 
     /// Turn a ring of every card over, for this launch and the next.
+    pub(super) fn on_filter_status_hosts(
+        &mut self,
+        action: &FilterStatusHosts,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let group = action.0.clone();
+        self.settings().update(cx, |settings, cx| {
+            settings.update(|settings| settings.status.group = group, cx)
+        });
+    }
+
     pub(super) fn on_flip_status_ring(
         &mut self,
         action: &FlipStatusRing,

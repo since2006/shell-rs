@@ -19,20 +19,20 @@ Only SSH hosts can go on Status, and not those set as “Network device / restri
 
 ## Cards
 
-The cards follow the host list’s groups and order, one section for each group, with hosts in no group under “Ungrouped”; a wide window fits several cards in a row. Each card shows:
+The cards follow the host list’s order one after another, several to a row in a wide window, with no new row for each group, so many hosts in small groups still fit on one screen. When the hosts on Status are in more than one group, tabs above the cards list “All”, each top-level group (with its subgroups) and “Ungrouped”, each with how many hosts it has, and in red how many are alerting, so you can see which group is in trouble without switching to it. Click a tab to see only that group; it’s still chosen next time. Under “All”, each card’s group is dimmed after its name; with a group chosen, only the subgroup is. Each card shows:
 
 - **Name and state**: when online, the latency and how long the host has been up (such as “Online · 23 ms · Up 3 d 2 h”); while connecting, waiting for an answer or failing, why.
 - **Three rings**: how much of the CPU, the memory and the disk (`/`, or the largest disk when there is no `/`) is in use. Click a ring to show another reading instead, on every card at once and again next time: the CPU turns into the load (the last minute’s load as a share of the cores), memory into swap, and disk space into how busy the disks are (the busiest one).
-- **Network and load**: what the main interface (the one the default route goes through) receives and sends, and the last minute’s load.
-- **GPUs and containers**: only on hosts that have GPUs or Docker, in a row under the rings; see [GPUs and containers](#gpus-and-containers) below.
+- **Network and load**: what the main interface (the one the default route goes through) receives and sends, and the last minute’s load; on a host with Docker, how many containers are running as well.
+- **GPUs**: only on hosts that have GPUs, in a row under the rings. For GPUs and containers, see [GPUs and containers](#gpus-and-containers) below.
 
-Usage of 70% or more is shown in yellow, and 90% or more in red with a warning icon. The top of the page tells how many hosts there are, how many are online, how many are alerting (the CPU, memory or disk at 90% or more, or a GPU in trouble) and how many aren’t connected.
+Usage of 70% or more is shown in yellow, and 90% or more in red with a warning icon. The top of the page tells, for the tab chosen, how many hosts there are, how many are online, how many are alerting (the CPU, memory or disk at 90% or more, or a GPU in trouble) and how many aren’t connected.
 
 Right-click a card to open a terminal or SFTP, reconnect, reveal the host in the host list, edit it or remove it from Status. A terminal or SFTP opened from a card doesn’t ask again for a password you entered for the card.
 
 ## GPUs and containers
 
-On a host with NVIDIA GPUs (`nvidia-smi`) or Huawei Ascend NPUs (`npu-smi`), the left of the row under the rings tells how many devices there are (such as “GPU ×8”, or “NPU” when all are Ascend), with a small bar for each device, as tall as it is busy, then how full all their memory is and the highest temperature. Temperatures of 80 °C or more are shown in yellow, and 90 °C or more in red; usage and memory don’t change color however high they are, as training and inference run that way. With more than 16 devices there are no bars, only the figures. Hover to see each device’s readings.
+On a host with NVIDIA GPUs (`nvidia-smi`) or Huawei Ascend NPUs (`npu-smi`), the row under the rings tells how many devices there are (such as “GPU ×8”, or “NPU” when all are Ascend), with a small bar for each device, as tall as it is busy, then how full all their memory is and the highest temperature. Temperatures of 80 °C or more are shown in yellow, and 90 °C or more in red; usage and memory don’t change color however high they are, as training and inference run that way. With more than 16 devices there are no bars, only the figures. Hover to see each device’s readings.
 
 These count as alerts: a red warning icon starts the row, the bar of the device in trouble turns red, and the host counts in the alerts at the top of the page.
 
@@ -41,13 +41,13 @@ These count as alerts: a red warning icon starts the row, the bar of the device 
 - Fewer devices than were read earlier on this connection: one may have dropped off.
 - `nvidia-smi` or `npu-smi` failing, or not answering within 3 seconds. When it doesn’t answer, the host’s GPUs are no longer read, so as not to leave more processes stuck in the driver, until it reconnects.
 
-On a host with Docker, the bottom right of the card tells how many containers are running. When any are unhealthy, restarting or exited abnormally (with a code other than 0, 130, 137 or 143), a yellow warning and how many follow; hover to see which. Trouble with containers is a yellow hint only, not an alert for the host. Without Docker, or without permission to use it (not root, not in the docker group, and `sudo -n docker` refused), the card shows no containers.
+On a host with Docker, the Docker icon under the load on the right of the card tells how many containers are running. When any are unhealthy, restarting or exited abnormally (with a code other than 0, 130, 137 or 143), a yellow warning and how many follow; hover to see which. Trouble with containers is a yellow hint only, not an alert for the host. Without Docker, or without permission to use it (not root, not in the docker group, and `sudo -n docker` refused), the card shows no containers.
 
 Click the GPUs or the containers on a card to open the details at that part.
 
 ## Host details
 
-Click a card to open the host’s details; press Esc or click the back button at the top left to return to all hosts. The details show:
+Click a card to open the host’s details; press Esc or click the back button at the top left to return to all hosts. To see another host’s details without going back, click the host name in the title and choose another host under the tab chosen, or click ‹ › at the top right, or press ← →, for the previous or the next host; between them it says which one of how many this is. Hosts that failed to connect, are waiting for an answer or aren’t supported have no details: they’re greyed in the menu and skipped. The details show:
 
 - **CPU**: usage, split into user, system, I/O wait and steal; each core’s load; the 1-, 5- and 15-minute load; and a chart of the last 3 minutes. When the last minute’s load is above the number of cores, it says processes are waiting.
 - **GPU / NPU**: only on hosts that have them, under the CPU. The model, the number of devices and the driver version; what is wrong; a row for each device with its usage, memory, temperature and power, a red dot before a device in trouble, and its bus ID and health on hover; then the 10 processes using the most memory.

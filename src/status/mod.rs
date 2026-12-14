@@ -7,6 +7,7 @@ mod accelerators;
 mod card;
 mod containers;
 mod details;
+mod groups;
 mod monitors;
 mod picker;
 mod status_panel;

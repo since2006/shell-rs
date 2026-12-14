@@ -1036,6 +1036,9 @@ fn fixed_context_bindings() -> Vec<KeyBinding> {
         ),
         // Back from a host's details on 状态 to the cards.
         KeyBinding::new("escape", CloseStatusDetails, Some(STATUS_PANEL_CONTEXT)),
+        // From host to host there, as a viewer steps through its pictures.
+        KeyBinding::new("left", ShowPreviousStatusHost, Some(STATUS_PANEL_CONTEXT)),
+        KeyBinding::new("right", ShowNextStatusHost, Some(STATUS_PANEL_CONTEXT)),
         // The 查找文件 window closes as a dialog would, and as a window does.
         KeyBinding::new("escape", CloseFindFiles, Some(FIND_FILES_CONTEXT)),
         KeyBinding::new(primary!("w"), CloseFindFiles, Some(FIND_FILES_CONTEXT)),

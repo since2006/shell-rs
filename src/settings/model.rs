@@ -110,13 +110,28 @@ pub struct AppSettings {
 }
 
 /// 状态's own: the hosts it shows are kept with them, in the host store.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StatusPageSettings {
     /// The tab was open when the app quit: the next launch opens it again.
     pub open: bool,
     /// What the cards' rings show, turned by clicking one, for every card.
     pub rings: StatusRings,
+    /// Whose cards show: every host's, or one top-level group's.
+    pub group: StatusGroupFilter,
+}
+
+/// The tabs over 状态's cards: all of them, the hosts of one top-level group
+/// (its subgroups' too), or those in no group. A group gone, or with no host
+/// left on the page, shows all.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusGroupFilter {
+    #[default]
+    All,
+    Ungrouped,
+    /// By the group's sync id, which no edit changes.
+    Group(String),
 }
 
 /// Which side of each ring a card shows: the usual one, or what turning it

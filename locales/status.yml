@@ -11,6 +11,14 @@ status.details.back:
   zh-CN: 返回全部主机（Esc）
   en: Back to all hosts (Esc)
   ja: すべてのホストに戻る（Esc）
+status.filter.all:
+  zh-CN: 全部
+  en: All
+  ja: すべて
+status.filter.tab:
+  zh-CN: "%{group}，%{count} 台"
+  en: "%{group}, %{count}"
+  ja: "%{group}、%{count} 台"
 status.section.ungrouped:
   zh-CN: 未分组
   en: Ungrouped
@@ -338,6 +346,22 @@ status.details.process_user:
   zh-CN: 用户
   en: User
   ja: ユーザー
+status.details.switch:
+  zh-CN: 切换到其他主机
+  en: Switch to another host
+  ja: ほかのホストに切り替え
+status.details.previous:
+  zh-CN: 上一台主机
+  en: Previous host
+  ja: 前のホスト
+status.details.next:
+  zh-CN: 下一台主机
+  en: Next host
+  ja: 次のホスト
+status.details.position:
+  zh-CN: "第 %{index} 台，共 %{count} 台"
+  en: "%{index} of %{count}"
+  ja: "%{count} 台中 %{index} 台目"
 status.details.sort_hint:
   zh-CN: 按此列从大到小排列
   en: Sort by this column, largest first

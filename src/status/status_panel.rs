@@ -1,16 +1,18 @@
-//! The 状态 tab: a card for each host it shows, in the host tree's order
-//! and grouped as there; a host's details in place of the cards on a click.
+//! The 状态 tab: a card for each host it shows, in the host tree's order,
+//! under tabs of its top-level groups; a host's details in place of the
+//! cards on a click.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     dock::{BasePanel, Panel, PanelEvent, TabGroup},
     h_flex,
-    menu::{ContextMenuExt as _, PopupMenu},
+    menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu},
     scroll::ScrollableElement as _,
+    tab::{Tab, TabBar},
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -18,16 +20,18 @@ use gpui_kit::*;
 
 use super::card::{CardModel, render_card};
 use super::details::{DetailsView, render_details};
+use super::groups::{GroupTab, Shown, shown};
 use super::{ContainerOrder, Phase, ProcessOrder, StatusMonitors, StatusSection};
 use crate::app::{
     CatalogIcon, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails, EditHost,
-    OpenSftpFromStatus, OpenTerminalFromStatus, ReconnectStatusHost, RemoveHostsFromStatus,
-    RevealHost, STATUS_PANEL_CONTEXT,
+    FilterStatusHosts, OpenSftpFromStatus, OpenTerminalFromStatus, ReconnectStatusHost,
+    RemoveHostsFromStatus, RevealHost, STATUS_PANEL_CONTEXT, ShowNextStatusHost,
+    ShowPreviousStatusHost, ShowStatusDetails,
 };
 use crate::host::{HostId, HostStore};
 use crate::i18n::{t, tn};
-use crate::settings::SettingsStore;
-use crate::shared::{ClosableTabTitle, close_tab_items, tab_bar_suffix};
+use crate::settings::{SettingsStore, StatusGroupFilter};
+use crate::shared::{ClosableTabTitle, close_tab_items, numeric, tab_bar_suffix};
 
 /// How narrow a card may get before the grid has one column fewer.
 const CARD_MIN_WIDTH: f32 = 20.;
@@ -123,6 +127,104 @@ impl StatusPanel {
         cx.notify();
     }
 
+    /// From the host whose details show to the previous or the next whose
+    /// card opens them, as the cards of the tab chosen are ordered.
+    pub fn step_details(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if let Some(host) = self
+            .details
+            .and_then(|host| self.neighbours(host, cx)[usize::from(forward)])
+        {
+            self.show_details(host, cx);
+        }
+    }
+
+    /// Where `host` stands among those of the tab chosen that have details
+    /// to show, from 1, and how many there are; none once it has none.
+    fn position(&self, host: HostId, cx: &App) -> Option<(usize, usize)> {
+        let monitors = self.monitors.read(cx);
+        let steps: Vec<HostId> = self
+            .shown(cx)
+            .hosts
+            .into_iter()
+            .map(|(host, _)| host)
+            .filter(|host| {
+                monitors
+                    .status(*host)
+                    .is_some_and(super::card::opens_details)
+            })
+            .collect();
+        let at = steps.iter().position(|step| *step == host)?;
+        Some((at + 1, steps.len()))
+    }
+
+    /// The host's name in the details' title, a menu of the tab's hosts to
+    /// go straight to another's details; those without are greyed.
+    fn host_switcher(
+        &self,
+        host: HostId,
+        name: &SharedString,
+        shown: Option<&Shown>,
+        cx: &App,
+    ) -> impl IntoElement {
+        let store = self.store.read(cx);
+        let monitors = self.monitors.read(cx);
+        let hosts: Vec<(HostId, SharedString, bool)> = shown
+            .map(|shown| shown.hosts.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|(id, _)| {
+                let opens = monitors.status(*id).is_some_and(super::card::opens_details);
+                Some((*id, store.host(*id)?.name.clone(), opens))
+            })
+            .collect();
+        let dispatch = self.focus_handle.clone();
+        Button::new("status-details-title")
+            .ghost()
+            .small()
+            .min_w_0()
+            .label(name.clone())
+            .dropdown_caret(true)
+            .tooltip(t!("status.details.switch"))
+            .dropdown_menu(move |mut menu, _, _| {
+                menu = menu
+                    .action_context(dispatch.clone())
+                    .max_h(px(420.))
+                    .scrollable(true);
+                for (id, name, opens) in &hosts {
+                    menu = menu.menu_with_check_and_disabled(
+                        name.clone(),
+                        *id == host,
+                        Box::new(ShowStatusDetails(*id)),
+                        !opens,
+                    );
+                }
+                menu
+            })
+    }
+
+    /// The hosts before and after `host` that have details to show.
+    fn neighbours(&self, host: HostId, cx: &App) -> [Option<HostId>; 2] {
+        let monitors = self.monitors.read(cx);
+        let hosts: Vec<HostId> = self
+            .shown(cx)
+            .hosts
+            .into_iter()
+            .map(|(host, _)| host)
+            .collect();
+        let Some(at) = hosts.iter().position(|shown| *shown == host) else {
+            return [None, None];
+        };
+        let opens = |host: &&HostId| {
+            monitors
+                .status(**host)
+                .is_some_and(super::card::opens_details)
+        };
+        [
+            hosts[..at].iter().rev().find(opens).copied(),
+            hosts[at + 1..].iter().find(opens).copied(),
+        ]
+    }
+
     /// A host's details, at its GPUs or its containers.
     pub fn show_section(&mut self, host: HostId, section: StatusSection, cx: &mut Context<Self>) {
         self.show_details(host, cx);
@@ -157,7 +259,22 @@ impl StatusPanel {
         cx.emit(StatusPanelEvent::Activated);
     }
 
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The page's hosts under the tab chosen.
+    fn shown(&self, cx: &App) -> Shown {
+        let monitors = self.monitors.read(cx);
+        shown(
+            self.store.read(cx),
+            monitors.hosts(),
+            &self.settings.read(cx).settings().status.group,
+            |host| {
+                monitors.status(host).is_some_and(|status| {
+                    status.phase == Phase::Connected && super::card::is_alerting(status)
+                })
+            },
+        )
+    }
+
+    fn render_header(&self, shown: Option<&Shown>, cx: &mut Context<Self>) -> impl IntoElement {
         let dispatch = self.focus_handle.clone();
         let store = self.store.read(cx);
         let monitors = self.monitors.read(cx);
@@ -180,15 +297,7 @@ impl StatusPanel {
                         }),
                 )
                 .child(div().text_color(cx.theme().muted_foreground).child("/"))
-                .child(
-                    div()
-                        .id("status-details-title")
-                        .test_support()
-                        .min_w_0()
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(host.name.clone()),
-                )
+                .child(self.host_switcher(host.id, &host.name, shown, cx))
                 .into_any_element(),
             None => h_flex()
                 .gap_3()
@@ -198,23 +307,29 @@ impl StatusPanel {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t!("status.tab.title")),
                 )
-                .when(!monitors.hosts().is_empty(), |row| {
-                    row.child(summary(monitors, cx))
+                .when_some(shown, |row, shown| {
+                    row.child(summary(
+                        shown.hosts.iter().map(|(host, _)| *host),
+                        monitors,
+                        cx,
+                    ))
                 })
                 .into_any_element(),
         };
-        h_flex()
-            .flex_shrink_0()
+        let tabs = shown.filter(|shown| self.details.is_none() && !shown.tabs.is_empty());
+        let steps = self
+            .details
+            .map(|host| (self.neighbours(host, cx), self.position(host, cx)));
+        let bar = h_flex()
             .justify_between()
             .gap_3()
             .px_4()
             .py_2()
-            .border_b_1()
-            .border_color(cx.theme().border)
             .child(title)
             .when(
                 self.details.is_none() && !monitors.hosts().is_empty(),
                 |row| {
+                    let dispatch = dispatch.clone();
                     row.child(
                         Button::new("status-choose-hosts")
                             .outline()
@@ -227,6 +342,17 @@ impl StatusPanel {
                     )
                 },
             )
+            .when_some(steps, |row, ([previous, next], position)| {
+                row.child(stepper(previous, next, position, &dispatch, cx))
+            });
+        v_flex()
+            .flex_shrink_0()
+            .child(bar)
+            // The tabs draw the line under the header themselves.
+            .map(|header| match tabs {
+                Some(shown) => header.child(group_tabs(shown, &dispatch, cx)),
+                None => header.border_b_1().border_color(cx.theme().border),
+            })
     }
 
     fn render_empty(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -269,10 +395,15 @@ impl StatusPanel {
             )
     }
 
-    /// The cards, a section for each group in the tree's order, as many to a
-    /// row as fit at `CARD_MIN_WIDTH`; the cards of a row are as tall as
-    /// its tallest.
-    fn render_cards(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The cards of the tab chosen, in the tree's order, as many to a row as
+    /// fit at `CARD_MIN_WIDTH`; the cards of a row are as tall as its
+    /// tallest.
+    fn render_cards(
+        &self,
+        shown: Shown,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let rem = window.rem_size();
         let columns = self.width.get().map_or(1, |width| {
             let (card, gap) = (rem * CARD_MIN_WIDTH, rem * GAP);
@@ -281,20 +412,17 @@ impl StatusPanel {
         let rings = self.settings.read(cx).settings().status.rings;
         let store = self.store.read(cx);
         let monitors = self.monitors.read(cx);
-        // Runs of hosts in one group, in the page's order.
-        let mut sections: Vec<(Option<String>, Vec<CardModel>)> = Vec::new();
-        for host in monitors.hosts() {
-            let (Some(host), Some(status)) = (store.host(*host), monitors.status(*host)) else {
-                continue;
-            };
-            let group = host.group.map(|group| store.group_path(group));
-            let card = CardModel::new(host, status, monitors.prompt(host.id).map(|(_, p)| p));
-            match sections.last_mut() {
-                Some((last, cards)) if *last == group => cards.push(card),
-                _ => sections.push((group, vec![card])),
-            }
-        }
-        let grouped = sections.iter().any(|(group, _)| group.is_some());
+        let cards: Vec<CardModel> = shown
+            .hosts
+            .into_iter()
+            .filter_map(|(host, group)| {
+                let (Some(host), Some(status)) = (store.host(host), monitors.status(host)) else {
+                    return None;
+                };
+                let prompt = monitors.prompt(host.id).map(|(_, prompt)| prompt);
+                Some(CardModel::new(host, status, prompt, group.map(Into::into)))
+            })
+            .collect();
         let dispatch = self.focus_handle.clone();
         let (width, panel) = (self.width.clone(), cx.entity_id());
         let clicked_blank = self.right_clicked.clone();
@@ -319,43 +447,14 @@ impl StatusPanel {
                         }
                     })
                     .child(
-                        v_flex().p(rems(GAP)).gap_4().children(
-                            sections
-                                .into_iter()
-                                .enumerate()
-                                .map(|(index, (group, cards))| {
-                                    v_flex()
-                                        .gap_2()
-                                        .when(grouped, |section| {
-                                            section.child(
-                                                div()
-                                                    .id(("status-section", index))
-                                                    .test_support()
-                                                    .text_xs()
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(group.unwrap_or_else(|| {
-                                                        t!("status.section.ungrouped").to_string()
-                                                    })),
-                                            )
-                                        })
-                                        .child(
-                                            div()
-                                                .grid()
-                                                .grid_cols(columns as u16)
-                                                .gap(rems(GAP))
-                                                .children(cards.into_iter().map(|card| {
-                                                    render_card(
-                                                        card,
-                                                        rings,
-                                                        &dispatch,
-                                                        &self.right_clicked,
-                                                        cx,
-                                                    )
-                                                })),
-                                        )
-                                }),
-                        ),
+                        div()
+                            .p(rems(GAP))
+                            .grid()
+                            .grid_cols(columns as u16)
+                            .gap(rems(GAP))
+                            .children(cards.into_iter().map(|card| {
+                                render_card(card, rings, &dispatch, &self.right_clicked, cx)
+                            })),
                     )
                     .context_menu(move |menu, _, cx| {
                         let Some(host) = clicked_menu.get() else {
@@ -388,11 +487,128 @@ impl StatusPanel {
     }
 }
 
-/// 「6 台主机 · 在线 4 · 告警 1 · 未连接 1」, the counts that are not 0.
-fn summary(monitors: &StatusMonitors, cx: &App) -> impl IntoElement {
-    let (mut online, mut alerting, mut away) = (0, 0, 0);
-    for host in monitors.hosts() {
-        let Some(status) = monitors.status(*host) else {
+/// ‹ 3 / 12 ›: to the previous and the next host's details, as ← and → do.
+fn stepper(
+    previous: Option<HostId>,
+    next: Option<HostId>,
+    position: Option<(usize, usize)>,
+    dispatch: &FocusHandle,
+    cx: &App,
+) -> impl IntoElement {
+    let step = |id: &'static str,
+                icon: IconName,
+                tooltip: SharedString,
+                action: Box<dyn Action>,
+                to: Option<HostId>| {
+        let dispatch = dispatch.clone();
+        Button::new(id)
+            .ghost()
+            .small()
+            .icon(icon)
+            .accessibility_label(tooltip.clone())
+            .tooltip_with_action(tooltip, action.as_ref(), Some(STATUS_PANEL_CONTEXT))
+            .disabled(to.is_none())
+            .on_click(move |_, window, cx| {
+                dispatch.dispatch_action(action.boxed_clone().as_ref(), window, cx)
+            })
+    };
+    h_flex()
+        .flex_shrink_0()
+        .gap_1()
+        .child(step(
+            "status-previous-host",
+            IconName::ChevronLeft,
+            t!("status.details.previous"),
+            Box::new(ShowPreviousStatusHost),
+            previous,
+        ))
+        .when_some(position, |row, (at, count)| {
+            row.child(
+                div()
+                    .id("status-details-position")
+                    .test_support()
+                    .aria_label(t!("status.details.position", index = at, count = count))
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(numeric(format!("{at} / {count}"), cx)),
+            )
+        })
+        .child(step(
+            "status-next-host",
+            IconName::ChevronRight,
+            t!("status.details.next"),
+            Box::new(ShowNextStatusHost),
+            next,
+        ))
+}
+
+/// The tabs of the page's top-level groups, each with its count, and how
+/// many of its hosts are alerting.
+fn group_tabs(shown: &Shown, dispatch: &FocusHandle, cx: &App) -> impl IntoElement {
+    let filters: Vec<_> = shown.tabs.iter().map(|tab| tab.filter.clone()).collect();
+    let dispatch = dispatch.clone();
+    div().id("status-group-tabs").test_support().child(
+        TabBar::new("status-group-tab-bar")
+            .underline()
+            .small()
+            .px_4()
+            .selected_index(shown.selected)
+            .on_click(move |index: &usize, window, cx| {
+                if let Some(filter) = filters.get(*index) {
+                    dispatch.dispatch_action(&FilterStatusHosts(filter.clone()), window, cx)
+                }
+            })
+            .children(shown.tabs.iter().map(|tab| group_tab(tab, cx))),
+    )
+}
+
+fn group_tab(tab: &GroupTab, cx: &App) -> Tab {
+    let name: SharedString = match (&tab.filter, &tab.name) {
+        (StatusGroupFilter::All, _) => t!("status.filter.all"),
+        (_, Some(name)) => name.clone().into(),
+        (_, None) => t!("status.section.ungrouped"),
+    };
+    let mut aria = t!("status.filter.tab", group = name, count = tab.hosts);
+    if tab.alerting > 0 {
+        aria = t!(
+            "status.card.joined",
+            list = aria,
+            next = t!("status.summary.alerting", count = tab.alerting)
+        );
+    }
+    Tab::new()
+        .label(name)
+        .aria_label(aria)
+        // Beside the label, as 容器 12 in Docker's tabs.
+        .child(
+            div()
+                .ml_1()
+                .text_color(cx.theme().muted_foreground)
+                .child(tab.hosts.to_string()),
+        )
+        .when(tab.alerting > 0, |tab_| {
+            tab_.child(
+                h_flex()
+                    .ml_1p5()
+                    .gap_0p5()
+                    .text_color(cx.theme().danger)
+                    .child(Icon::new(IconName::TriangleAlert).xsmall())
+                    .child(tab.alerting.to_string()),
+            )
+        })
+}
+
+/// 「6 台主机 · 在线 4 · 告警 1 · 未连接 1」 of the hosts shown, the counts
+/// that are not 0.
+fn summary(
+    hosts: impl Iterator<Item = HostId>,
+    monitors: &StatusMonitors,
+    cx: &App,
+) -> impl IntoElement {
+    let (mut total, mut online, mut alerting, mut away) = (0, 0, 0, 0);
+    for host in hosts {
+        total += 1;
+        let Some(status) = monitors.status(host) else {
             continue;
         };
         match status.phase {
@@ -425,7 +641,7 @@ fn summary(monitors: &StatusMonitors, cx: &App) -> impl IntoElement {
         .gap_3()
         .text_sm()
         .text_color(cx.theme().muted_foreground)
-        .child(tn!("status.summary.hosts", monitors.hosts().len()))
+        .child(tn!("status.summary.hosts", total))
         .child(part(
             "status-summary-online",
             cx.theme().success,
@@ -587,6 +803,8 @@ fn tab_menu(
 impl Render for StatusPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let empty = self.monitors.read(cx).hosts().is_empty();
+        let shown = (!empty).then(|| self.shown(cx));
+        let header = self.render_header(shown.as_ref(), cx).into_any_element();
         let body = match self.details {
             _ if empty => self.render_empty(cx).into_any_element(),
             Some(host) => {
@@ -609,7 +827,9 @@ impl Render for StatusPanel {
                     _ => div().into_any_element(),
                 }
             }
-            None => self.render_cards(window, cx).into_any_element(),
+            None => self
+                .render_cards(shown.unwrap_or_else(|| self.shown(cx)), window, cx)
+                .into_any_element(),
         };
         v_flex()
             .id("status")
@@ -619,7 +839,7 @@ impl Render for StatusPanel {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(self.render_header(cx))
+            .child(header)
             .child(body)
     }
 }

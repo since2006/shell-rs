@@ -7,9 +7,11 @@ use std::collections::HashMap;
 
 use crate::support::*;
 use shellrs::app::{
-    AnswerStatusPrompt, ChooseStatusHosts, CloseStatus, FlipStatusRing, OpenStatus,
-    OpenTerminalFromStatus, RemoveHostsFromStatus, ShowHostsOnStatus, SortStatusContainers,
+    AnswerStatusPrompt, ChooseStatusHosts, CloseStatus, FilterStatusHosts, FlipStatusRing,
+    OpenStatus, OpenTerminalFromStatus, RemoveHostsFromStatus, ShowHostsOnStatus,
+    ShowStatusDetails, SortStatusContainers,
 };
+use shellrs::settings::StatusGroupFilter;
 use shellrs::status::{
     ContainerOrder, HostReading, Phase, StatusCommand, StatusEvent, StatusRing, StatusTransport,
     StatusTransportProvider,
@@ -36,6 +38,8 @@ enum Script {
     /// Reads, with two GPUs, one in trouble, and Docker containers; its
     /// disk is not full, so only the GPU is an alert.
     Accelerated,
+    /// Reads, with Docker containers and no GPU; its disk is not full.
+    Docker,
 }
 
 /// Stands in for the SSH reader: connects nowhere, logs each run, and
@@ -142,7 +146,7 @@ impl StatusTransport for FakeStatusTransport {
                         return;
                     }
                     let mut reading = reading(&self.address);
-                    if self.script == Script::Accelerated {
+                    if matches!(self.script, Script::Accelerated | Script::Docker) {
                         let gib = 1 << 30;
                         reading.disks = Some(vec![DiskUsage {
                             mount: "/".into(),
@@ -154,6 +158,8 @@ impl StatusTransport for FakeStatusTransport {
                     let _ = events.send_blocking(StatusEvent::Reading(Arc::new(reading)));
                     if self.script == Script::Accelerated {
                         let _ = events.send_blocking(StatusEvent::Gpu(Some(Arc::new(gpu()))));
+                    }
+                    if matches!(self.script, Script::Accelerated | Script::Docker) {
                         let _ = events.send_blocking(StatusEvent::Containers(Some(Arc::new(
                             containers(details),
                         ))));
@@ -826,4 +832,183 @@ async fn a_hosts_gpus_and_containers_show_on_its_card_and_open_its_details_there
         let order = ["shop-db-1", "migrate", "cache", "shop-web-1"].map(|name| top(window, name));
         assert!(order.is_sorted(), "{order:?}");
     });
+}
+
+#[gpui_kit::test]
+async fn a_hosts_containers_take_no_room_of_their_own_on_its_card(cx: &mut TestAppContext) {
+    let provider = FakeStatusProvider::with(&[("10.0.1.12", Script::Docker)]);
+    let (handle, _) = open_status_workspace(cx, settings_store(), provider);
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![HostId(WEB_01), HostId(WEB_02)]),
+    );
+    wait_for_line(cx, handle, WEB_01, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, WEB_02, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        // Under the load, beside the rings, and no taller than they are:
+        // the card is as tall as a card without containers.
+        let chip = window.find(("status-card-containers", WEB_01)).bounds();
+        let ring = window.find(("status-ring-cpu", WEB_01)).bounds();
+        let network = window.find(("status-card-network", WEB_01)).bounds();
+        assert!(chip.top() >= network.top() && chip.bottom() <= network.bottom());
+        assert!(
+            network.size.height <= ring.size.height,
+            "{network:?} against {ring:?}"
+        );
+        assert_eq!(
+            window.find(("status-card", WEB_01)).bounds().size.height,
+            window.find(("status-card", WEB_02)).bounds().size.height
+        );
+        assert!(window.try_find(("status-card-gpu-row", WEB_01)).is_none());
+    });
+}
+
+#[gpui_kit::test]
+async fn the_cards_run_on_under_tabs_of_their_groups(cx: &mut TestAppContext) {
+    // web-01 in 生产, its disk full; staging-api in 测试, fine.
+    let provider = FakeStatusProvider::with(&[("10.0.9.20", Script::Docker)]);
+    let (handle, workspace) = open_status_workspace(cx, settings_store(), provider);
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![HostId(WEB_01), HostId(STAGING_API)]),
+    );
+    wait_for_line(cx, handle, WEB_01, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, STAGING_API, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    let tab = |window: &mut gpui_kit::Window, index: usize| {
+        window
+            .within("status-group-tabs")
+            .find(index)
+            .label()
+            .map(str::to_string)
+    };
+    in_frame(cx, handle, |window, _| {
+        // 全部 first; a group's alerts told on its tab.
+        assert_eq!(tab(window, 0).as_deref(), Some("全部，2 台 · 告警 1"));
+        assert_eq!(tab(window, 1).as_deref(), Some("生产，1 台 · 告警 1"));
+        assert_eq!(tab(window, 2).as_deref(), Some("测试，1 台"));
+        // One grid, each card saying its group.
+        assert_eq!(
+            window.find(("status-card-group", WEB_01)).label(),
+            Some("生产")
+        );
+        assert_eq!(
+            window.find(("status-card-group", STAGING_API)).label(),
+            Some("测试")
+        );
+        let (web, staging) = (
+            window.find(("status-card", WEB_01)).bounds(),
+            window.find(("status-card", STAGING_API)).bounds(),
+        );
+        assert_eq!(web.top(), staging.top(), "side by side, not a row a group");
+    });
+
+    // 测试 alone: its card, and the summary of it.
+    in_frame(cx, handle, |window, cx| {
+        window.within("status-group-tabs").click(2usize, cx)
+    });
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(("status-card", WEB_01)).is_none());
+        assert!(window.try_find(("status-card", STAGING_API)).is_some());
+        assert!(
+            window
+                .try_find(("status-card-group", STAGING_API))
+                .is_none()
+        );
+        assert_eq!(window.find("status-summary-online").label(), Some("在线 1"));
+        assert!(window.try_find("status-summary-alerting").is_none());
+    });
+    let chosen = workspace.read_with(cx, |workspace, cx| {
+        workspace
+            .settings()
+            .read(cx)
+            .settings()
+            .status
+            .group
+            .clone()
+    });
+    assert!(matches!(chosen, StatusGroupFilter::Group(_)));
+
+    // Taken off the page, the group's tab goes, and all show again.
+    dispatch_from_workspace(cx, handle, RemoveHostsFromStatus(vec![HostId(STAGING_API)]));
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-group-tabs").is_none());
+        assert!(window.try_find(("status-card", WEB_01)).is_some());
+        assert!(window.try_find(("status-card-group", WEB_01)).is_none());
+    });
+    dispatch_from_workspace(cx, handle, FilterStatusHosts(StatusGroupFilter::All));
+}
+
+#[gpui_kit::test]
+async fn the_details_step_from_host_to_host_of_the_tab_chosen(cx: &mut TestAppContext) {
+    // 生产: web-01, web-02, and db-01, which is not Linux; 测试: staging-api.
+    let provider = FakeStatusProvider::with(&[("10.0.2.5", Script::NotLinux)]);
+    let (handle, workspace) = open_status_workspace(cx, settings_store(), provider);
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![
+            HostId(WEB_01),
+            HostId(WEB_02),
+            HostId(DB_01),
+            HostId(STAGING_API),
+        ]),
+    );
+    wait_for_line(cx, handle, WEB_02, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, STAGING_API, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(
+        cx,
+        handle,
+        DB_01,
+        "暂不支持 FreeBSD 的监控，目前只支持 Linux 主机。",
+    )
+    .await;
+    // 生产 chosen, then web-01's details.
+    in_frame(cx, handle, |window, cx| {
+        window.within("status-group-tabs").click(1usize, cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click(("status-card", WEB_01), cx)
+    });
+    settle(cx);
+    let details = |cx: &mut TestAppContext| {
+        workspace.read_with(cx, |workspace, cx| {
+            workspace.status_tab().unwrap().read(cx).details()
+        })
+    };
+    let position = |cx: &mut TestAppContext| {
+        in_frame(cx, handle, |window, _| {
+            window
+                .find("status-details-position")
+                .label()
+                .map(str::to_string)
+        })
+    };
+    assert_eq!(details(cx), Some(HostId(WEB_01)));
+    assert_eq!(position(cx).as_deref(), Some("第 1 台，共 2 台"));
+
+    // → to web-02; past it, db-01 has no details and staging-api is
+    // under another tab, so → stays.
+    cx.simulate_keystrokes(handle.into(), "right");
+    settle(cx);
+    assert_eq!(details(cx), Some(HostId(WEB_02)));
+    assert_eq!(position(cx).as_deref(), Some("第 2 台，共 2 台"));
+    cx.simulate_keystrokes(handle.into(), "right");
+    settle(cx);
+    assert_eq!(details(cx), Some(HostId(WEB_02)));
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("status-details-title").label(), Some("web-02"));
+    });
+
+    // ← back; the title's menu goes straight to a host.
+    cx.simulate_keystrokes(handle.into(), "left");
+    settle(cx);
+    assert_eq!(details(cx), Some(HostId(WEB_01)));
+    dispatch_from_workspace(cx, handle, ShowStatusDetails(HostId(WEB_02)));
+    settle(cx);
+    assert_eq!(details(cx), Some(HostId(WEB_02)));
 }

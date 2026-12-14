@@ -66,14 +66,16 @@ pub(super) fn card_part(
         .reduce(|list, next| format!("{list}\n{next}").into())
         .unwrap_or_default();
     let dispatch = dispatch.clone();
+    // A line under the load, its icon where the rates' arrows are: the
+    // count alone, what it counts in the tooltip.
     h_flex()
         .id(("status-card-containers", host.0))
         .test_support()
         .aria_label(aria)
         .flex_shrink_0()
-        .gap_1p5()
+        .gap_1()
         .px_1()
-        .py_0p5()
+        .mr(rems(-0.25))
         .rounded(cx.theme().radius)
         .text_xs()
         .cursor_pointer()
@@ -84,7 +86,7 @@ pub(super) fn card_part(
                 .xsmall()
                 .text_color(cx.theme().muted_foreground),
         )
-        .child(numeric(running, cx).text_color(cx.theme().foreground))
+        .child(numeric(containers.running().to_string(), cx))
         .when(!troubled.is_empty(), |row| {
             row.child(
                 h_flex()

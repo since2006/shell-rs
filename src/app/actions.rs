@@ -24,7 +24,7 @@ use crate::{
     network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
-    settings::{AssistantApproval, AssistantRunIn},
+    settings::{AssistantApproval, AssistantRunIn, StatusGroupFilter},
     status::{ContainerOrder, ProcessOrder, StatusRing},
     terminal::{LocalTerminalId, RemoteTerminalId},
 };
@@ -270,6 +270,11 @@ gpui_kit::actions!(
         ChooseStatusHosts,
         /// 状态: back from a host's details to the cards.
         CloseStatusDetails,
+        /// 状态: from a host's details to the previous host's, as the cards
+        /// are ordered under the tab chosen.
+        ShowPreviousStatusHost,
+        /// 状态: from a host's details to the next host's.
+        ShowNextStatusHost,
         /// Set the application password.
         EnableAppLock,
         /// Change the application password after verifying the current one.
@@ -466,6 +471,8 @@ id_actions! {
     SortStatusProcesses(ProcessOrder);
     /// 状态: sort a host's containers by their CPU or their memory.
     SortStatusContainers(ContainerOrder);
+    /// 状态: show every host's cards, or one top-level group's.
+    FilterStatusHosts(StatusGroupFilter);
 
     /// Open a terminal connection for every host in this group's subtree.
     ConnectGroup(GroupId);

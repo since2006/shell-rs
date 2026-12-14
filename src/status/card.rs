@@ -16,6 +16,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use shellrs_monitor::containers::Containers;
 use shellrs_monitor::{DiskUsage, Level, Snapshot};
 
 use super::{HostStatus, Phase, StatusRing, accelerators, containers};
@@ -36,20 +37,44 @@ pub(super) struct CardModel {
     name: SharedString,
     address: SharedString,
     os: Option<HostOs>,
+    /// The part of its group's path the page's tab does not say.
+    group: Option<SharedString>,
     status: HostStatus,
     prompt: Option<ConnectionPrompt>,
 }
 
 impl CardModel {
-    pub fn new(host: &Host, status: &HostStatus, prompt: Option<ConnectionPrompt>) -> Self {
+    pub fn new(
+        host: &Host,
+        status: &HostStatus,
+        prompt: Option<ConnectionPrompt>,
+        group: Option<SharedString>,
+    ) -> Self {
         Self {
             host: host.id,
             name: host.name.clone(),
             address: host.address.clone(),
             os: host.os,
+            group,
             status: status.clone(),
             prompt,
         }
+    }
+}
+
+/// Whether a click on the host's card opens its details, rather than ask,
+/// reconnect, or nothing: what the details step through from host to host.
+pub(super) fn opens_details(status: &HostStatus) -> bool {
+    match status.phase {
+        Phase::Asking
+        | Phase::Failed(_)
+        | Phase::Declined
+        | Phase::Unsupported(_)
+        | Phase::ShellOnly => false,
+        _ => status
+            .reading
+            .as_deref()
+            .is_some_and(|reading| reading.snapshot.is_some()),
     }
 }
 
@@ -123,8 +148,7 @@ pub(super) fn render_card(
     let click: Option<Box<dyn Action>> = match phase {
         Phase::Asking => Some(Box::new(AnswerStatusPrompt(host))),
         Phase::Failed(_) | Phase::Declined => Some(Box::new(ReconnectStatusHost(host))),
-        Phase::Unsupported(_) | Phase::ShellOnly => None,
-        _ if snapshot.is_some() => Some(Box::new(ShowStatusDetails(host))),
+        _ if opens_details(&card.status) => Some(Box::new(ShowStatusDetails(host))),
         _ => None,
     };
     let figures = !matches!(phase, Phase::Unsupported(_) | Phase::ShellOnly);
@@ -172,10 +196,32 @@ pub(super) fn render_card(
                         .min_w_0()
                         .gap_0p5()
                         .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::MEDIUM)
-                                .child(card.name.clone()),
+                            // The name first; its group in what room is left.
+                            h_flex()
+                                .gap_1p5()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .max_w(relative(0.75))
+                                        .truncate()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(card.name.clone()),
+                                )
+                                .when_some(card.group.clone(), |row, group| {
+                                    row.child(
+                                        div()
+                                            .id(("status-card-group", host.0))
+                                            .test_support()
+                                            .aria_label(group.clone())
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(group),
+                                    )
+                                }),
                         )
                         .child(status_line(&card, cx)),
                 )
@@ -214,43 +260,34 @@ pub(super) fn render_card(
                                 ))
                             }),
                     )
-                    .child(network_and_load(host, snapshot, cx)),
+                    .child(network_and_load(
+                        host,
+                        snapshot,
+                        card.status.containers.as_deref(),
+                        dispatch,
+                        cx,
+                    )),
             )
         })
         .when(figures, |column| {
-            column.children(extras(&card, dispatch, cx))
+            column.children(gpu_row(&card, dispatch, cx))
         })
         .into_any_element()
 }
 
-/// The GPUs on the left and the containers on the right, under a line;
-/// nothing on a host with neither.
-fn extras(card: &CardModel, dispatch: &FocusHandle, cx: &App) -> Option<AnyElement> {
-    let (gpu, containers) = (
-        card.status.gpu.as_deref(),
-        card.status.containers.as_deref(),
-    );
-    if gpu.is_none() && containers.is_none() {
-        return None;
-    }
+/// The GPUs, under a line: a row of their own, as a bar a device takes the
+/// card's width; nothing on a host without.
+fn gpu_row(card: &CardModel, dispatch: &FocusHandle, cx: &App) -> Option<AnyElement> {
+    let gpu = card.status.gpu.as_deref()?;
     Some(
-        h_flex()
-            .id(("status-card-extras", card.host.0))
-            .justify_between()
-            .gap_2()
+        div()
+            .id(("status-card-gpu-row", card.host.0))
+            .min_w_0()
             .pt_2()
             .border_t_1()
             .border_color(cx.theme().border)
             .when(!card.status.phase.is_live(), |row| row.opacity(0.5))
-            .child(
-                div()
-                    .min_w_0()
-                    .children(gpu.map(|gpu| accelerators::card_part(card.host, gpu, dispatch, cx))),
-            )
-            .children(
-                containers
-                    .map(|containers| containers::card_part(card.host, containers, dispatch, cx)),
-            )
+            .child(accelerators::card_part(card.host, gpu, dispatch, cx))
             .into_any_element(),
     )
 }
@@ -565,8 +602,16 @@ fn ring(
         .into_any_element()
 }
 
-/// The main interface's rates, down over up, and the last minute's load.
-fn network_and_load(host: HostId, snapshot: &Snapshot, cx: &App) -> impl IntoElement {
+/// The main interface's rates, down over up, the last minute's load, and
+/// how many containers run: as tall as the rings, so a host with Docker
+/// takes no more room than one without.
+fn network_and_load(
+    host: HostId,
+    snapshot: &Snapshot,
+    containers: Option<&Containers>,
+    dispatch: &FocusHandle,
+    cx: &App,
+) -> impl IntoElement {
     let rate = |rate: Option<f64>| rate.map_or("—".into(), format_rate);
     let interface = snapshot.main_interface();
     v_flex()
@@ -576,6 +621,8 @@ fn network_and_load(host: HostId, snapshot: &Snapshot, cx: &App) -> impl IntoEle
         .items_end()
         .gap_1()
         .text_xs()
+        // Four lines in a ring's height.
+        .line_height(rems(1.))
         .when_some(interface, |column, interface| {
             let (down, up) = (rate(interface.received), rate(interface.transmitted));
             column
@@ -588,6 +635,9 @@ fn network_and_load(host: HostId, snapshot: &Snapshot, cx: &App) -> impl IntoEle
                 numeric(t!("status.card.load", load = format_load(load.one)), cx)
                     .text_color(cx.theme().muted_foreground),
             )
+        })
+        .when_some(containers, |column, containers| {
+            column.child(containers::card_part(host, containers, dispatch, cx))
         })
 }
 
