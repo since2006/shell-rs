@@ -1,5 +1,6 @@
 //! A host's card on 状态: how its connection stands, and three rings (CPU,
-//! memory, disk) beside its network, as on the phones.
+//! memory, disk) beside its network, as on the phones. Under them, on a
+//! host that has them, its GPUs and its Docker containers.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,7 +18,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use shellrs_monitor::{DiskUsage, Level, Snapshot};
 
-use super::{HostStatus, Phase, StatusRing};
+use super::{HostStatus, Phase, StatusRing, accelerators, containers};
 use crate::app::{
     AnswerStatusPrompt, CatalogIcon, FlipStatusRing, OpenTerminalFromStatus, ReconnectStatusHost,
     ShowStatusDetails,
@@ -52,9 +53,13 @@ impl CardModel {
     }
 }
 
-/// Whether a host that is up has something at 90% or more: the CPU, the
-/// memory or its main disk, which the page's summary counts.
+/// Whether a host that is up has something at 90% or more, the CPU, the
+/// memory or its main disk, or its GPUs are in trouble: what the page's
+/// summary counts. Its containers' trouble is theirs, not the host's.
 pub(super) fn is_alerting(status: &HostStatus) -> bool {
+    if status.gpu.as_ref().is_some_and(|gpu| gpu.alerting()) {
+        return true;
+    }
     let Some(reading) = status.reading.as_deref() else {
         return false;
     };
@@ -212,7 +217,42 @@ pub(super) fn render_card(
                     .child(network_and_load(host, snapshot, cx)),
             )
         })
+        .when(figures, |column| {
+            column.children(extras(&card, dispatch, cx))
+        })
         .into_any_element()
+}
+
+/// The GPUs on the left and the containers on the right, under a line;
+/// nothing on a host with neither.
+fn extras(card: &CardModel, dispatch: &FocusHandle, cx: &App) -> Option<AnyElement> {
+    let (gpu, containers) = (
+        card.status.gpu.as_deref(),
+        card.status.containers.as_deref(),
+    );
+    if gpu.is_none() && containers.is_none() {
+        return None;
+    }
+    Some(
+        h_flex()
+            .id(("status-card-extras", card.host.0))
+            .justify_between()
+            .gap_2()
+            .pt_2()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .when(!card.status.phase.is_live(), |row| row.opacity(0.5))
+            .child(
+                div()
+                    .min_w_0()
+                    .children(gpu.map(|gpu| accelerators::card_part(card.host, gpu, dispatch, cx))),
+            )
+            .children(
+                containers
+                    .map(|containers| containers::card_part(card.host, containers, dispatch, cx)),
+            )
+            .into_any_element(),
+    )
 }
 
 /// The dot and what it means: 「在线 · 23 ms · 运行 12 天」 while up, else

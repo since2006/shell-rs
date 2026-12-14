@@ -2,7 +2,9 @@
 //! apps: what a Linux host is asked about how busy it is, and what its
 //! answers say. The desktop's 状态 and 系统监控 and the mobile apps' 状态
 //! read hosts with [`StatusReader`]; the desktop's 进程管理 with
-//! [`processes`].
+//! [`processes`]; its GPU/NPU with [`gpu`], and its 状态 the accelerators
+//! and the Docker containers with [`gpu::GpuReader`] and
+//! [`containers::ContainerReader`] beside the load.
 //!
 //! A reading is one command, `sh -c '…'`, run on a channel of a connection
 //! the app already has; the app runs it and hands the output back. The
@@ -14,6 +16,8 @@
 //! reading was taken, as time since a moment of its own choosing, and words
 //! what is shown. Linux hosts only; any other says what it is.
 
+pub mod containers;
+pub mod gpu;
 mod level;
 mod process;
 pub mod processes;

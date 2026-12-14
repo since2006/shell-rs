@@ -1,16 +1,15 @@
-//! Reading a Linux host's accelerators: the command, and the parsers for
+//! One reading of a host's accelerators: the command, and the parsers for
 //! what `nvidia-smi` and `npu-smi` print.
 
 use std::collections::HashMap;
 use std::time::Duration;
 
-use super::model::{Device, GpuProcess, Health, Reading, Vendor};
-use crate::i18n::t;
+use super::{Device, GpuError, GpuProcess, GpuReading, GpuTool, Health, Vendor};
 
-/// The most seconds each tool gets before it is stopped. A GPU fallen off
-/// the bus can leave `nvidia-smi` waiting on the driver; three runs of it
-/// still end inside an exec's ten seconds.
-const TIMEOUT: u32 = 3;
+/// How long each tool gets before it is stopped. A GPU fallen off the bus
+/// can leave `nvidia-smi` waiting on the driver; three runs of it still end
+/// inside ten seconds.
+pub const TOOL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// What `nvidia-smi` is asked of each GPU, in the order the CSV has it.
 const NVIDIA_FIELDS: &str = "index,uuid,name,pci.bus_id,driver_version,pstate,\
@@ -19,54 +18,64 @@ const NVIDIA_FIELDS: &str = "index,uuid,name,pci.bus_id,driver_version,pstate,\
                              ecc.errors.uncorrected.volatile.total";
 const NVIDIA_COLUMNS: usize = 14;
 
-/// What GPU/NPU runs on the host for a reading: `nvidia-smi` for the GPUs
-/// and the processes computing on them, `npu-smi info` for Ascend NPUs,
-/// each part under an `@@` line with how it exited after it, and once for
-/// every process they named, `ps` for its owner and command line: the tools
-/// give a program's path at best, and someone looking after a shared host
-/// wants to know whose job it is.
+/// What runs on the host for a reading: `nvidia-smi` for the GPUs,
+/// `npu-smi info` for Ascend NPUs, each part under an `@@` line with how it
+/// exited after it. With `processes`, also the processes computing on the
+/// GPUs, and once for every process the tools named, `ps` for its owner
+/// and command line: the tools give a program's path at best, and someone
+/// looking after a shared host wants to know whose job it is.
 ///
 /// First, how long the host has been up, which `read` takes from
 /// `/proc/uptime` without starting anything. A tool missing is no part at
-/// all; neither there, the output has nothing between that and `@@end`. `/usr/local/sbin` and `/sbin` go on the end of the `PATH`, where
+/// all; neither there, the output has nothing between that and `@@end`.
+/// `/usr/local/sbin` and `/sbin` go on the end of the `PATH`, where
 /// Ascend's driver puts `npu-smi` and a command's shell does not look. Each
 /// tool runs under `timeout` where the host has it.
 ///
 /// One line, in single quotes for `sh -c`, so that whatever the login shell
 /// is (bash, zsh, fish, csh) it hands the script to `sh` untouched: the
 /// script has no single quote, and no `!` for csh to expand.
-pub fn command() -> String {
-    format!(
-        "sh -c 'export LC_ALL=C; PATH=\"$PATH:/usr/local/sbin:/usr/sbin:/sbin\"; \
+pub fn command(processes: bool) -> String {
+    let seconds = TOOL_TIMEOUT.as_secs();
+    let mut script = format!(
+        "export LC_ALL=C; PATH=\"$PATH:/usr/local/sbin:/usr/sbin:/sbin\"; \
          if test -r /proc/uptime; then read -r up rest < /proc/uptime; echo @@uptime; echo \"$up\"; fi; \
-         t=; if command -v timeout >/dev/null 2>&1; then t=\"timeout -s KILL {TIMEOUT}\"; fi; \
+         t=; if command -v timeout >/dev/null 2>&1; then t=\"timeout -s KILL {seconds}\"; fi; \
          pids=; \
          if command -v nvidia-smi >/dev/null 2>&1; then \
          out=$($t nvidia-smi --query-gpu={NVIDIA_FIELDS} --format=csv,noheader,nounits 2>&1); s=$?; \
-         echo @@nvidia; printf \"%s\\n\" \"$out\"; echo \"@@status $s\"; \
-         if test $s = 0; then \
-         out=$($t nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory,process_name --format=csv,noheader,nounits 2>&1); s=$?; \
-         echo @@nvidia-apps; printf \"%s\\n\" \"$out\"; echo \"@@status $s\"; \
-         for p in $(printf \"%s\\n\" \"$out\" | cut -s -d, -f2); do \
-         if test \"$p\" -gt 0 2>/dev/null; then pids=\"$pids,$p\"; fi; done; \
-         fi; fi; \
+         echo @@nvidia; printf \"%s\\n\" \"$out\"; echo \"@@status $s\"; "
+    );
+    if processes {
+        script.push_str(
+            "if test $s = 0; then \
+             out=$($t nvidia-smi --query-compute-apps=gpu_uuid,pid,used_memory,process_name --format=csv,noheader,nounits 2>&1); s=$?; \
+             echo @@nvidia-apps; printf \"%s\\n\" \"$out\"; echo \"@@status $s\"; \
+             for p in $(printf \"%s\\n\" \"$out\" | cut -s -d, -f2); do \
+             if test \"$p\" -gt 0 2>/dev/null; then pids=\"$pids,$p\"; fi; done; \
+             fi; ",
+        );
+    }
+    script.push_str(
+        "fi; \
          if command -v npu-smi >/dev/null 2>&1; then \
          out=$($t npu-smi info 2>&1); s=$?; \
-         echo @@npu; printf \"%s\\n\" \"$out\"; echo \"@@status $s\"; \
-         for p in $(printf \"%s\\n\" \"$out\" | cut -s -d\"|\" -f3); do \
-         if test \"$p\" -gt 0 2>/dev/null; then pids=\"$pids,$p\"; fi; done; \
-         fi; \
-         if test -n \"$pids\"; then echo @@ps; ps -o pid=,user:32=,args= -p \"${{pids#,}}\" 2>/dev/null; fi; \
-         echo @@end'"
-    )
-}
-
-/// What the command's output said.
-#[derive(Debug, PartialEq)]
-pub enum Parsed {
-    Reading(Box<Reading>),
-    /// Neither `nvidia-smi` nor `npu-smi` is on the host.
-    NoTools,
+         echo @@npu; printf \"%s\\n\" \"$out\"; echo \"@@status $s\"; ",
+    );
+    if processes {
+        script.push_str(
+            "for p in $(printf \"%s\\n\" \"$out\" | cut -s -d\"|\" -f3); do \
+             if test \"$p\" -gt 0 2>/dev/null; then pids=\"$pids,$p\"; fi; done; ",
+        );
+    }
+    script.push_str("fi; ");
+    if processes {
+        script.push_str(
+            "if test -n \"$pids\"; then echo @@ps; ps -o pid=,user:32=,args= -p \"${pids#,}\" 2>/dev/null; fi; ",
+        );
+    }
+    script.push_str("echo @@end");
+    format!("sh -c '{script}'")
 }
 
 /// One tool's part of the output: its lines, and how it exited.
@@ -87,7 +96,9 @@ impl Part<'_> {
     }
 }
 
-pub fn parse(output: &str) -> Parsed {
+/// What the command printed; `None` when neither `nvidia-smi` nor
+/// `npu-smi` is on the host.
+pub fn parse(output: &str) -> Option<GpuReading> {
     let mut parts: HashMap<&str, Part> = HashMap::new();
     let mut current = None;
     for line in output.lines() {
@@ -105,10 +116,10 @@ pub fn parse(output: &str) -> Parsed {
     }
     let (nvidia, npu) = (parts.get("nvidia"), parts.get("npu"));
     if nvidia.is_none() && npu.is_none() {
-        return Parsed::NoTools;
+        return None;
     }
 
-    let mut reading = Reading::default();
+    let mut reading = GpuReading::default();
     let mut processes = Vec::new();
     if let Some(part) = nvidia {
         parse_nvidia(part, &mut reading);
@@ -150,7 +161,7 @@ pub fn parse(output: &str) -> Parsed {
             .then(a.pid.cmp(&b.pid))
     });
     reading.processes = processes;
-    Parsed::Reading(Box::new(reading))
+    Some(reading)
 }
 
 /// A number the tool printed, or `None` for its 「[N/A]」, 「[Not
@@ -174,29 +185,23 @@ fn present(text: &str) -> Option<String> {
 
 /// What a tool printed besides its answer, when it failed: why. When it
 /// said nothing, how it exited.
-fn errors(tool: &str, part: &Part, lines: Vec<&str>, reading: &mut Reading) {
+fn errors(tool: GpuTool, part: &Part, lines: Vec<&str>, reading: &mut GpuReading) {
     if !part.failed() {
         return;
     }
-    let lines: Vec<String> = lines
+    let lines: Vec<GpuError> = lines
         .into_iter()
         .map(str::trim)
         .filter(|line| !line.is_empty())
-        .map(str::to_owned)
+        .map(|line| GpuError::Said(line.to_owned()))
         .collect();
     if part.timed_out() {
-        reading
-            .errors
-            .push(t!("gpu.error.timed_out", tool = tool, seconds = TIMEOUT).into());
+        reading.errors.push(GpuError::TimedOut { tool });
     } else if lines.is_empty() {
-        reading.errors.push(
-            t!(
-                "gpu.error.status",
-                tool = tool,
-                status = part.status.unwrap_or_default()
-            )
-            .into(),
-        );
+        reading.errors.push(GpuError::Exited {
+            tool,
+            status: part.status.unwrap_or_default(),
+        });
     } else {
         reading.errors.extend(lines);
     }
@@ -205,7 +210,7 @@ fn errors(tool: &str, part: &Part, lines: Vec<&str>, reading: &mut Reading) {
 /// `nvidia-smi --query-gpu`'s CSV: a line of `NVIDIA_COLUMNS` per GPU.
 /// Anything else is the tool explaining itself (「Unable to determine the
 /// device handle for GPU0000:1B:00.0: Unknown Error」).
-fn parse_nvidia(part: &Part, reading: &mut Reading) {
+fn parse_nvidia(part: &Part, reading: &mut GpuReading) {
     let mut other = Vec::new();
     for line in &part.lines {
         let fields: Vec<&str> = line.split(',').map(str::trim).collect();
@@ -247,11 +252,11 @@ fn parse_nvidia(part: &Part, reading: &mut Reading) {
             reading.drivers.push(driver);
         }
     }
-    errors("nvidia-smi", part, other, reading);
+    errors(GpuTool::NvidiaSmi, part, other, reading);
 }
 
 /// `nvidia-smi --query-compute-apps`: GPU UUID, PID, MiB, program.
-fn parse_nvidia_apps(part: &Part, reading: &mut Reading, processes: &mut Vec<GpuProcess>) {
+fn parse_nvidia_apps(part: &Part, reading: &mut GpuReading, processes: &mut Vec<GpuProcess>) {
     let mut other = Vec::new();
     for line in &part.lines {
         let mut fields = line.splitn(4, ',').map(str::trim);
@@ -276,7 +281,7 @@ fn parse_nvidia_apps(part: &Part, reading: &mut Reading, processes: &mut Vec<Gpu
             memory: mebibytes(memory),
         });
     }
-    errors("nvidia-smi", part, other, reading);
+    errors(GpuTool::NvidiaSmi, part, other, reading);
 }
 
 /// A card of `npu-smi info`'s table, as its first row says, with the chips
@@ -313,7 +318,7 @@ struct Chip<'a> {
 /// A row whose second cell is a bus id is a chip of the card above it; a
 /// card holds one chip (910B) or more (310P, 910 A3), each its own device.
 /// The memory is the HBM where a chip has some, else its DDR (310P).
-fn parse_npu(part: &Part, reading: &mut Reading, processes: &mut Vec<GpuProcess>) {
+fn parse_npu(part: &Part, reading: &mut GpuReading, processes: &mut Vec<GpuProcess>) {
     let mut cards: Vec<Card> = Vec::new();
     let mut found: Vec<(u32, u32, u32, &str, Option<u64>)> = Vec::new();
     let mut other = Vec::new();
@@ -434,10 +439,10 @@ fn parse_npu(part: &Part, reading: &mut Reading, processes: &mut Vec<GpuProcess>
         // It ran, but what it printed is no table: say what it said.
         reading
             .errors
-            .extend(other.iter().map(|line| (*line).to_owned()));
+            .extend(other.iter().map(|line| GpuError::Said((*line).to_owned())));
         return;
     }
-    errors("npu-smi", part, other, reading);
+    errors(GpuTool::NpuSmi, part, other, reading);
 }
 
 /// 「  12345 alice    python train.py --epochs 3」.
@@ -449,12 +454,12 @@ fn parse_ps(line: &str) -> Option<(u32, (&str, &str))> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Two of eight H100s, the second with its fan and ECC unsaid, and two
     /// ranks of a job on them.
-    const NVIDIA: &str = "\
+    pub(crate) const NVIDIA: &str = "\
 @@nvidia
 0, GPU-2cce7924-7ee9-7245-7e6a-11c2a73bd842, NVIDIA H100 80GB HBM3, 00000000:18:00.0, 550.54.15, P0, 97, 62668, 81559, 71, 512.34, 700.00, [N/A], 0
 1, GPU-5b2f0c1e-0000-1111-2222-333344445555, NVIDIA H100 80GB HBM3, 00000000:2A:00.0, 550.54.15, P8, 0, 1, 81559, 32, 69.10, 700.00, [N/A], [N/A]
@@ -522,11 +527,8 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
 @@end
 ";
 
-    fn reading(output: &str) -> Reading {
-        match parse(output) {
-            Parsed::Reading(reading) => *reading,
-            Parsed::NoTools => panic!("no tools in {output}"),
-        }
+    fn reading(output: &str) -> GpuReading {
+        parse(output).unwrap_or_else(|| panic!("no tools in {output}"))
     }
 
     const MIB: u64 = 1 << 20;
@@ -582,7 +584,7 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
     }
 
     #[test]
-    fn what_nvidia_smi_says_instead_of_answering_shows_as_it_said_it() {
+    fn what_nvidia_smi_says_instead_of_answering_comes_as_it_said_it() {
         let reading = reading(
             "@@nvidia\n\
              Unable to determine the device handle for GPU0000:1B:00.0: Unknown Error\n\
@@ -591,7 +593,9 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
         assert!(reading.devices.is_empty());
         assert_eq!(
             reading.errors,
-            ["Unable to determine the device handle for GPU0000:1B:00.0: Unknown Error"]
+            [GpuError::Said(
+                "Unable to determine the device handle for GPU0000:1B:00.0: Unknown Error".into()
+            )]
         );
         assert!(!reading.timed_out);
 
@@ -604,7 +608,10 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
         let silent = self::reading("@@nvidia\n\n@@status 6\n@@end\n");
         assert_eq!(
             silent.errors,
-            [t!("gpu.error.status", tool = "nvidia-smi", status = 6).to_string()]
+            [GpuError::Exited {
+                tool: GpuTool::NvidiaSmi,
+                status: 6
+            }]
         );
     }
 
@@ -614,12 +621,9 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
         assert!(reading.timed_out);
         assert_eq!(
             reading.errors,
-            [t!(
-                "gpu.error.timed_out",
-                tool = "nvidia-smi",
-                seconds = TIMEOUT
-            )
-            .to_string()]
+            [GpuError::TimedOut {
+                tool: GpuTool::NvidiaSmi
+            }]
         );
     }
 
@@ -628,6 +632,7 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
         let reading = reading(ASCEND);
         assert_eq!(reading.drivers, ["24.1.0.3"]);
         assert!(reading.errors.is_empty(), "{:?}", reading.errors);
+        assert!(reading.all_npus());
         let [first, second] = reading.devices.as_slice() else {
             panic!("two NPUs: {:?}", reading.devices);
         };
@@ -672,12 +677,22 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
     }
 
     #[test]
-    fn what_npu_smi_says_instead_of_a_table_shows() {
+    fn what_npu_smi_says_instead_of_a_table_comes_as_it_said_it() {
         let denied = reading("@@npu\nPermission denied, please run as root.\n@@status 1\n@@end\n");
-        assert_eq!(denied.errors, ["Permission denied, please run as root."]);
+        assert_eq!(
+            denied.errors,
+            [GpuError::Said(
+                "Permission denied, please run as root.".into()
+            )]
+        );
         let odd =
             reading("@@npu\ndcmi module initialize failed. ret is -8005\n@@status 0\n@@end\n");
-        assert_eq!(odd.errors, ["dcmi module initialize failed. ret is -8005"]);
+        assert_eq!(
+            odd.errors,
+            [GpuError::Said(
+                "dcmi module initialize failed. ret is -8005".into()
+            )]
+        );
     }
 
     #[test]
@@ -691,13 +706,14 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
         assert_eq!(labels, ["GPU 0", "GPU 1", "NPU 0", "NPU 1"]);
         assert_eq!(both.drivers, ["550.54.15", "24.1.0.3"]);
         assert_eq!(both.processes.last().unwrap().device, Some(3));
+        assert!(!both.all_npus());
     }
 
     #[test]
     fn neither_tool_is_nothing_to_read() {
-        assert_eq!(parse("@@uptime\n120.5\n@@end\n"), Parsed::NoTools);
-        assert_eq!(parse("@@end\n"), Parsed::NoTools);
-        assert_eq!(parse(""), Parsed::NoTools);
+        assert_eq!(parse("@@uptime\n120.5\n@@end\n"), None);
+        assert_eq!(parse("@@end\n"), None);
+        assert_eq!(parse(""), None);
     }
 
     #[test]
@@ -709,39 +725,37 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
     }
 
     #[test]
-    fn the_command_is_one_line_sh_reads_whatever_the_login_shell() {
-        let command = command();
-        assert!(!command.contains('\n'));
-        assert_eq!(command.matches('\'').count(), 2, "{command}");
-        assert!(!command.contains('!'));
+    fn the_commands_survive_any_login_shell() {
+        for processes in [false, true] {
+            let command = command(processes);
+            let script = crate::testing::script(&command);
+            assert!(!script.contains('\''), "{command}");
+            assert!(!script.contains('!'), "{command}");
+            assert!(!script.contains('\n'), "{command}");
+            assert!(!script.contains("\\\\"), "{command}");
+        }
     }
 
-    #[cfg(unix)]
-    fn script(command: &str) -> &str {
-        command
-            .strip_prefix("sh -c '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap()
-    }
-
-    /// The real `cut` and `sh`: the tools the script uses that the test
-    /// does not stand in for.
-    #[cfg(unix)]
-    fn real_tool(name: &str) -> std::path::PathBuf {
-        std::env::var_os("PATH")
-            .as_deref()
-            .map(std::env::split_paths)
-            .into_iter()
-            .flatten()
-            .map(|dir| dir.join(name))
-            .find(|path| path.is_file())
-            .unwrap_or_else(|| std::path::PathBuf::from("/bin").join(name))
+    #[test]
+    fn without_the_processes_only_the_devices_are_asked_for() {
+        let light = command(false);
+        for asked in ["--query-compute-apps", "ps -o", "cut "] {
+            assert!(!light.contains(asked), "{asked} in {light}");
+        }
+        let full = command(true);
+        for asked in ["--query-compute-apps", "ps -o", "cut "] {
+            assert!(full.contains(asked), "{asked} not in {full}");
+        }
     }
 
     #[cfg(unix)]
     #[test]
-    fn the_command_is_valid_sh() {
-        assert!(crate::testing::sh_accepts(script(&command())));
+    fn the_commands_are_valid_sh() {
+        for processes in [false, true] {
+            assert!(crate::testing::sh_accepts(crate::testing::script(
+                &command(processes)
+            )));
+        }
     }
 
     /// The script, run by this machine's `sh` with the tools stood in for,
@@ -750,33 +764,22 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
     #[cfg(unix)]
     #[test]
     fn the_script_asks_the_tools_and_ps() {
-        use std::os::unix::fs::PermissionsExt;
-
-        let root = tempfile::tempdir().expect("temp dir");
-        let bin = root.path().join("bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        let tool = |name: &str, body: &str| {
-            let path = bin.join(name);
-            std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let bin = crate::testing::Tools::new();
+        let section = |output: &str, name: &str| -> String {
+            output
+                .split(&format!("@@{name}\n"))
+                .nth(1)
+                .and_then(|rest| rest.split("@@status").next())
+                .unwrap()
+                .to_owned()
         };
-        let nvidia_gpus = NVIDIA
-            .split("@@nvidia\n")
-            .nth(1)
-            .and_then(|rest| rest.split("@@status").next())
-            .unwrap();
-        let nvidia_apps = NVIDIA
-            .split("@@nvidia-apps\n")
-            .nth(1)
-            .and_then(|rest| rest.split("@@status").next())
-            .unwrap();
-        let npu_table = ASCEND
-            .split("@@npu\n")
-            .nth(1)
-            .and_then(|rest| rest.split("@@status").next())
-            .unwrap();
+        let (nvidia_gpus, nvidia_apps, npu_table) = (
+            section(NVIDIA, "nvidia"),
+            section(NVIDIA, "nvidia-apps"),
+            section(ASCEND, "npu"),
+        );
         let fields = format!("--query-gpu={NVIDIA_FIELDS}");
-        tool(
+        bin.tool(
             "nvidia-smi",
             &format!(
                 "test \"$2\" = --format=csv,noheader,nounits || exit 2\n\
@@ -787,61 +790,50 @@ GPU-5b2f0c1e-0000-1111-2222-333344445555, 4243, 1000, /usr/bin/python3
                  esac\n"
             ),
         );
-        tool(
+        bin.tool(
             "npu-smi",
             &format!("test \"$1\" = info || exit 2\nprintf '%s' '{npu_table}'\n"),
         );
         // Says what it was asked, for the test to read.
-        tool("ps", "echo \"   1 asked $*\"\n");
-        tool(
+        bin.tool("ps", "echo \"   1 asked $*\"\n");
+        bin.tool(
             "timeout",
             "test \"$1 $2 $3\" = \"-s KILL 3\" || exit 2\nshift 3\nexec \"$@\"\n",
         );
-        let uptime = root.path().join("uptime");
-        std::fs::write(&uptime, "5359162.33 1.00\n").unwrap();
-        // The PATH is the test's own: the machine's tools must not answer
-        // for themselves, or a machine with an NVIDIA card of its own
-        // would say the tool is there when the test means it is not. The
-        // tools the test does not stand in for are `cut`, which the
-        // script uses to read the processes' numbers out of the table,
-        // and the `sh` that runs it.
-        let tools = root.path().join("tools");
-        std::fs::create_dir_all(&tools).unwrap();
-        for name in ["cut", "sh"] {
-            std::os::unix::fs::symlink(real_tool(name), tools.join(name)).unwrap();
-        }
-        let command = command()
-            .replace("/proc/uptime", &uptime.display().to_string())
-            .replace(
-                "/usr/local/sbin:/usr/sbin:/sbin",
-                &tools.display().to_string(),
-            );
-        let path = format!("{}:{}", bin.display(), tools.display());
-        let output = crate::testing::sh(script(&command), Some(&path));
-        let output = String::from_utf8(output.stdout).unwrap();
+        bin.borrow(&["cut", "sh"]);
+        let uptime = bin.file("uptime", "5359162.33 1.00\n");
+        let script = |processes: bool| {
+            crate::testing::script(&command(processes))
+                .replace("/proc/uptime", &uptime)
+                .replace("/usr/local/sbin:/usr/sbin:/sbin", &bin.path())
+        };
 
-        let reading = reading(&output);
+        let output = bin.sh(&script(true));
+        let full = reading(&output);
         assert_eq!(
-            reading.uptime,
+            full.uptime,
             Some(Duration::from_secs_f64(5359162.33)),
             "{output}"
         );
-        assert_eq!(reading.devices.len(), 4, "{output}");
-        assert!(reading.errors.is_empty(), "{output}");
-        assert_eq!(reading.processes.len(), 4);
+        assert_eq!(full.devices.len(), 4, "{output}");
+        assert!(full.errors.is_empty(), "{output}");
+        assert_eq!(full.processes.len(), 4);
         assert!(
             output.contains("   1 asked -o pid=,user:32=,args= -p 4242,4300,4243,31337\n"),
             "{output}"
         );
         assert!(output.ends_with("@@end\n"));
 
+        // For a card: the devices, and no one asked who runs what.
+        let output = bin.sh(&script(false));
+        let light = reading(&output);
+        assert_eq!(light.devices.len(), 4, "{output}");
+        assert!(!output.contains("asked"), "{output}");
+        assert!(!output.contains("@@nvidia-apps"), "{output}");
+
         // Neither tool: the uptime, then the end.
-        std::fs::remove_file(bin.join("nvidia-smi")).unwrap();
-        std::fs::remove_file(bin.join("npu-smi")).unwrap();
-        let output = crate::testing::sh(script(&command), Some(&path));
-        assert_eq!(
-            String::from_utf8(output.stdout).unwrap(),
-            "@@uptime\n5359162.33\n@@end\n"
-        );
+        bin.remove("nvidia-smi");
+        bin.remove("npu-smi");
+        assert_eq!(bin.sh(&script(true)), "@@uptime\n5359162.33\n@@end\n");
     }
 }

@@ -13,6 +13,8 @@ use std::{
 
 use async_channel::{Receiver, Sender, TryRecvError};
 use gpui_kit::{Context, Entity, EventEmitter, SharedString, Subscription, Task};
+use shellrs_monitor::containers::Containers;
+use shellrs_monitor::gpu::GpuStatus;
 
 use super::{HostReading, SharedStatusTransportProvider, StatusCommand, StatusEvent};
 use crate::{
@@ -82,6 +84,10 @@ pub struct HostStatus {
     pub reading: Option<Arc<HostReading>>,
     /// The last reading failed, and why; the next may not.
     pub problem: Option<SharedString>,
+    /// The accelerators and the Docker containers, as last read: `None` on
+    /// a host without them, or until read.
+    pub gpu: Option<Arc<GpuStatus>>,
+    pub containers: Option<Arc<Containers>>,
 }
 
 /// What the monitors tell the workspace, beyond plain change notification.
@@ -126,6 +132,8 @@ impl Monitor {
                 phase: Phase::Idle,
                 reading: None,
                 problem: None,
+                gpu: None,
+                containers: None,
             },
             login,
             remembered: RememberedSecrets::default(),
@@ -591,6 +599,16 @@ impl StatusMonitors {
             StatusEvent::ReadFailed(reason) => {
                 monitor.waiting = false;
                 monitor.status.problem = Some(reason.into());
+                cx.notify();
+                return;
+            }
+            StatusEvent::Gpu(gpu) => {
+                monitor.status.gpu = gpu;
+                cx.notify();
+                return;
+            }
+            StatusEvent::Containers(containers) => {
+                monitor.status.containers = containers;
                 cx.notify();
                 return;
             }

@@ -1,16 +1,23 @@
 //! 状态 (issue #220): the hosts put on it show as cards, read over
 //! connections of the page's own; a host's question waits on its card; a
-//! card opens the host's details.
+//! card opens the host's details; a host's GPUs and containers show under
+//! its rings, and in its details.
+
+use std::collections::HashMap;
 
 use crate::support::*;
 use shellrs::app::{
     AnswerStatusPrompt, ChooseStatusHosts, CloseStatus, FlipStatusRing, OpenStatus,
-    OpenTerminalFromStatus, RemoveHostsFromStatus, ShowHostsOnStatus,
+    OpenTerminalFromStatus, RemoveHostsFromStatus, ShowHostsOnStatus, SortStatusContainers,
 };
 use shellrs::status::{
-    HostReading, Phase, StatusCommand, StatusEvent, StatusRing, StatusTransport,
+    ContainerOrder, HostReading, Phase, StatusCommand, StatusEvent, StatusRing, StatusTransport,
     StatusTransportProvider,
 };
+use shellrs_monitor::containers::{
+    Container, ContainerHealth, ContainerState, ContainerStats, Containers,
+};
+use shellrs_monitor::gpu::{GpuStatus, parse as parse_gpu};
 use shellrs_monitor::{
     CpuLoad, DiskRate, DiskUsage, InterfaceRate, LoadAverage, Memory, ProcessLoad, ProcessState,
     Snapshot, SystemInfo, TcpCounts,
@@ -26,6 +33,9 @@ enum Script {
     AsksTrust,
     /// Logs in, and turns out not to be Linux.
     NotLinux,
+    /// Reads, with two GPUs, one in trouble, and Docker containers; its
+    /// disk is not full, so only the GPU is an alert.
+    Accelerated,
 }
 
 /// Stands in for the SSH reader: connects nowhere, logs each run, and
@@ -131,8 +141,23 @@ impl StatusTransport for FakeStatusTransport {
                             events.send_blocking(StatusEvent::Unsupported(Some("FreeBSD".into())));
                         return;
                     }
-                    let _ = events
-                        .send_blocking(StatusEvent::Reading(Arc::new(reading(&self.address))));
+                    let mut reading = reading(&self.address);
+                    if self.script == Script::Accelerated {
+                        let gib = 1 << 30;
+                        reading.disks = Some(vec![DiskUsage {
+                            mount: "/".into(),
+                            total: 100 * gib,
+                            used: 40 * gib,
+                            available: 60 * gib,
+                        }]);
+                    }
+                    let _ = events.send_blocking(StatusEvent::Reading(Arc::new(reading)));
+                    if self.script == Script::Accelerated {
+                        let _ = events.send_blocking(StatusEvent::Gpu(Some(Arc::new(gpu()))));
+                        let _ = events.send_blocking(StatusEvent::Containers(Some(Arc::new(
+                            containers(details),
+                        ))));
+                    }
                 }
                 StatusCommand::PromptReply { .. } => {}
                 StatusCommand::Stop => break,
@@ -232,6 +257,66 @@ fn reading(host_name: &str) -> HostReading {
         failed_units: Some(vec!["backup.service".into()]),
         history: Vec::new(),
         latency: Some(Duration::from_millis(23)),
+    }
+}
+
+/// Two GPUs, the second with uncorrectable ECC errors.
+fn gpu() -> GpuStatus {
+    let output = "\
+@@nvidia
+0, GPU-2cce7924, NVIDIA H100 80GB HBM3, 00000000:18:00.0, 550.54.15, P0, 97, 62668, 81559, 71, 512.34, 700.00, [N/A], 0
+1, GPU-5b2f0c1e, NVIDIA H100 80GB HBM3, 00000000:2A:00.0, 550.54.15, P8, 0, 1, 81559, 32, 69.10, 700.00, [N/A], 3
+@@status 0
+@@end
+";
+    GpuStatus {
+        reading: parse_gpu(output),
+        stopped: false,
+        missing: 0,
+    }
+}
+
+/// A Compose project's web and database, the database unhealthy; a cache;
+/// a migration that crashed; an old container stopped as asked. What the
+/// running ones take, while the details show.
+fn containers(details: bool) -> Containers {
+    let container = |id: &str, name: &str, state: ContainerState| Container {
+        id: id.into(),
+        name: name.into(),
+        state,
+        project: name.starts_with("shop").then(|| "shop".into()),
+    };
+    let mib = 1 << 20;
+    let taken = |cpu: f64, memory: u64| ContainerStats {
+        cpu: Some(cpu),
+        memory: Some(memory),
+        memory_limit: None,
+        received: Some(1_200_000),
+        sent: Some(64_000),
+    };
+    Containers {
+        list: vec![
+            container(
+                "aaaaaaaaaaaa",
+                "shop-web-1",
+                ContainerState::Running(Some(ContainerHealth::Healthy)),
+            ),
+            container(
+                "bbbbbbbbbbbb",
+                "shop-db-1",
+                ContainerState::Running(Some(ContainerHealth::Unhealthy)),
+            ),
+            container("cccccccccccc", "cache", ContainerState::Running(None)),
+            container("dddddddddddd", "migrate", ContainerState::Exited(1)),
+            container("eeeeeeeeeeee", "old", ContainerState::Exited(0)),
+        ],
+        stats: details.then(|| {
+            HashMap::from([
+                ("aaaaaaaaaaaa".to_owned(), taken(150., 512 * mib)),
+                ("bbbbbbbbbbbb".to_owned(), taken(0.5, 1536 * mib)),
+                ("cccccccccccc".to_owned(), taken(1., 2048 * mib)),
+            ])
+        }),
     }
 }
 
@@ -633,5 +718,112 @@ async fn hosts_are_chosen_for_status_in_its_picker(cx: &mut TestAppContext) {
             workspace.active_tab(),
             Some(CenterTab::Terminal(_))
         ));
+    });
+}
+
+#[gpui_kit::test]
+async fn a_hosts_gpus_and_containers_show_on_its_card_and_open_its_details_there(
+    cx: &mut TestAppContext,
+) {
+    let provider = FakeStatusProvider::with(&[("10.0.1.12", Script::Accelerated)]);
+    let (handle, _) = open_status_workspace(cx, settings_store(), provider.clone());
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![HostId(WEB_01), HostId(WEB_02)]),
+    );
+    wait_for_line(cx, handle, WEB_01, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, WEB_02, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        // A bar a GPU, the memory over both, the hottest; and what is wrong.
+        assert_eq!(
+            window.find(("status-card-gpu", WEB_01)).label(),
+            Some("GPU ×2 · 显存 38% · 71 °C · GPU 1：3 个 ECC 不可纠正错误")
+        );
+        assert!(window.try_find(("status-card-gpu-bars", WEB_01)).is_some());
+        // How many run, how many more are stopped, which are in trouble.
+        assert_eq!(
+            window.find(("status-card-containers", WEB_01)).label(),
+            Some("容器 3 · 另有 1 个已停止 · shop-db-1：不健康 · migrate：退出码 1")
+        );
+        // A host without either has no such row.
+        assert!(window.try_find(("status-card-gpu", WEB_02)).is_none());
+        assert!(
+            window
+                .try_find(("status-card-containers", WEB_02))
+                .is_none()
+        );
+        // The GPU in trouble is an alert; the containers' trouble is not,
+        // nor is web-02's full disk counted twice.
+        assert_eq!(
+            window.find("status-summary-alerting").label(),
+            Some("告警 2")
+        );
+    });
+
+    // The GPUs part opens the details at the GPUs, scrolled there once
+    // they are laid out.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("status-card-gpu", WEB_01), cx)
+    });
+    settle(cx);
+    in_frame(cx, handle, |_, _| {});
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-details").is_some());
+        assert_eq!(
+            window.find("status-gpu-about").label(),
+            Some("NVIDIA H100 80GB HBM3 · 驱动 550.54.15")
+        );
+        assert_eq!(
+            window.find(("status-gpu-device", 0u64)).label(),
+            Some("GPU 0 · 97% · 61.2 / 80 GB · 71 °C")
+        );
+        assert_eq!(
+            window.find(("status-gpu-problem", 0u64)).label(),
+            Some("GPU 1：3 个 ECC 不可纠正错误")
+        );
+        let top = window.find("status-details").bounds().top();
+        let section = window.find("status-gpu-section").bounds().top();
+        assert!(
+            (section - top).abs() < px(1.),
+            "scrolled to the GPUs: {section:?} against {top:?}"
+        );
+    });
+
+    // Back, and the containers part opens them, with what each takes.
+    cx.simulate_keystrokes(handle.into(), "escape");
+    settle(cx);
+    in_frame(cx, handle, |window, cx| {
+        window.click(("status-card-containers", WEB_01), cx)
+    });
+    settle(cx);
+    let top = |window: &mut gpui_kit::Window, name: &str| {
+        window
+            .find(gpui_kit::SharedString::from(format!(
+                "status-container:{name}"
+            )))
+            .bounds()
+            .top()
+    };
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(
+            window.find("status-containers-meta").label(),
+            Some("运行 3 个 · 另有 1 个已停止")
+        );
+        // Stopped as asked: counted, not listed.
+        assert!(window.try_find("status-container:old").is_none());
+        assert_eq!(
+            window.find("status-container:migrate").label(),
+            Some("migrate：退出码 1")
+        );
+        // In trouble first, then the busiest.
+        let order = ["shop-db-1", "migrate", "shop-web-1", "cache"].map(|name| top(window, name));
+        assert!(order.is_sorted(), "{order:?}");
+    });
+    dispatch_from_workspace(cx, handle, SortStatusContainers(ContainerOrder::Memory));
+    in_frame(cx, handle, |window, _| {
+        let order = ["shop-db-1", "migrate", "cache", "shop-web-1"].map(|name| top(window, name));
+        assert!(order.is_sorted(), "{order:?}");
     });
 }

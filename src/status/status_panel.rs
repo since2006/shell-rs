@@ -17,8 +17,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::card::{CardModel, render_card};
-use super::details::render_details;
-use super::{Phase, ProcessOrder, StatusMonitors};
+use super::details::{DetailsView, render_details};
+use super::{ContainerOrder, Phase, ProcessOrder, StatusMonitors, StatusSection};
 use crate::app::{
     CatalogIcon, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails, EditHost,
     OpenSftpFromStatus, OpenTerminalFromStatus, ReconnectStatusHost, RemoveHostsFromStatus,
@@ -51,8 +51,12 @@ pub struct StatusPanel {
     /// The host whose details show in place of the cards.
     details: Option<HostId>,
     process_order: ProcessOrder,
+    container_order: ContainerOrder,
     cards_scroll: ScrollHandle,
     details_scroll: ScrollHandle,
+    /// The section of the details to bring into view once laid out, after
+    /// a click on a card's GPUs or containers.
+    scroll_to: Rc<Cell<Option<StatusSection>>>,
     /// How wide the page was last frame: how many cards make a row.
     width: Rc<Cell<Option<Pixels>>>,
     /// The card right-clicked last, for the menu the grid opens.
@@ -88,8 +92,10 @@ impl StatusPanel {
             tab_group: None,
             details: None,
             process_order: ProcessOrder::Cpu,
+            container_order: ContainerOrder::Cpu,
             cards_scroll: ScrollHandle::new(),
             details_scroll: ScrollHandle::new(),
+            scroll_to: Rc::new(Cell::new(None)),
             width: Rc::new(Cell::new(None)),
             right_clicked: Rc::new(Cell::new(None)),
             _subscriptions: subscriptions,
@@ -110,10 +116,19 @@ impl StatusPanel {
             return;
         }
         self.details = Some(host);
+        self.scroll_to.set(None);
         self.details_scroll.set_offset(point(px(0.), px(0.)));
         self.monitors
             .update(cx, |monitors, cx| monitors.set_details(Some(host), cx));
         cx.notify();
+    }
+
+    /// A host's details, at its GPUs or its containers.
+    pub fn show_section(&mut self, host: HostId, section: StatusSection, cx: &mut Context<Self>) {
+        self.show_details(host, cx);
+        if self.details == Some(host) {
+            self.scroll_to.set(Some(section));
+        }
     }
 
     pub fn close_details(&mut self, cx: &mut Context<Self>) {
@@ -126,6 +141,11 @@ impl StatusPanel {
 
     pub fn set_process_order(&mut self, order: ProcessOrder, cx: &mut Context<Self>) {
         self.process_order = order;
+        cx.notify();
+    }
+
+    pub fn set_container_order(&mut self, order: ContainerOrder, cx: &mut Context<Self>) {
+        self.container_order = order;
         cx.notify();
     }
 
@@ -576,10 +596,13 @@ impl Render for StatusPanel {
                     (Some(host), Some(status)) => render_details(
                         host,
                         status,
-                        self.process_order,
-                        &self.details_scroll,
-                        &self.focus_handle,
-                        window,
+                        DetailsView {
+                            process_order: self.process_order,
+                            container_order: self.container_order,
+                            scroll: &self.details_scroll,
+                            scroll_to: &self.scroll_to,
+                            dispatch: &self.focus_handle,
+                        },
                         cx,
                     )
                     .into_any_element(),

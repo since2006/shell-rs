@@ -9,14 +9,15 @@ use super::workspace_view::{PromptOwner, Workspace};
 use crate::app::{
     AnswerStatusPrompt, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails,
     FlipStatusRing, OpenSftpFromStatus, OpenStatus, OpenTerminalFromStatus, ReconnectStatusHost,
-    RemoveHostsFromStatus, ShowHostsOnStatus, ShowStatusDetails, SortStatusProcesses,
+    RemoveHostsFromStatus, ShowHostsOnStatus, ShowStatusContainers, ShowStatusDetails,
+    ShowStatusGpu, SortStatusContainers, SortStatusProcesses,
 };
 use crate::host::{HostId, HostStore};
 use crate::i18n::t;
 use crate::settings::SettingsStore;
 use crate::status::{
     SharedStatusTransportProvider, StatusMonitors, StatusMonitorsEvent, StatusPanel,
-    StatusPanelEvent, StatusRing, open_status_host_picker,
+    StatusPanelEvent, StatusRing, StatusSection, open_status_host_picker,
 };
 use crate::terminal::TerminalCopy;
 
@@ -187,6 +188,32 @@ impl Workspace {
         }
     }
 
+    pub(super) fn on_show_status_gpu(
+        &mut self,
+        action: &ShowStatusGpu,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.status_tab.clone() {
+            panel.update(cx, |panel, cx| {
+                panel.show_section(action.0, StatusSection::Gpu, cx)
+            });
+        }
+    }
+
+    pub(super) fn on_show_status_containers(
+        &mut self,
+        action: &ShowStatusContainers,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.status_tab.clone() {
+            panel.update(cx, |panel, cx| {
+                panel.show_section(action.0, StatusSection::Containers, cx)
+            });
+        }
+    }
+
     pub(super) fn on_close_status_details(
         &mut self,
         _: &CloseStatusDetails,
@@ -206,6 +233,17 @@ impl Workspace {
     ) {
         if let Some(panel) = self.status_tab.clone() {
             panel.update(cx, |panel, cx| panel.set_process_order(action.0, cx));
+        }
+    }
+
+    pub(super) fn on_sort_status_containers(
+        &mut self,
+        action: &SortStatusContainers,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(panel) = self.status_tab.clone() {
+            panel.update(cx, |panel, cx| panel.set_container_order(action.0, cx));
         }
     }
 

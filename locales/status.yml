@@ -411,3 +411,143 @@ status.error.needs_interactive:
   zh-CN: 服务器要求回答问题
   en: The server asks questions
   ja: サーバーが質問への回答を求めています
+
+status.gpu.stopped:
+  zh-CN: GPU 工具没有及时回答，已停止读取，重新连接后再读。
+  en: "The GPU tool didn’t answer in time, so it’s no longer read. It will be read again after reconnecting."
+  ja: GPU ツールが時間内に応答しなかったため、読み取りを停止しました。再接続後に再び読み取ります。
+status.gpu.stopped_short:
+  zh-CN: 没有回答，已停止读取
+  en: Not answering, stopped reading
+  ja: 応答がないため読み取りを停止
+status.gpu.missing.one:
+  en: "%{count} device fewer than before: one may have dropped off."
+status.gpu.missing.other:
+  zh-CN: "比之前少了 %{count} 个设备，可能已经掉卡。"
+  en: "%{count} devices fewer than before: some may have dropped off."
+  ja: "以前より %{count} 台のデバイスが減っています。認識されなくなった可能性があります。"
+status.gpu.device_problem:
+  zh-CN: "%{device}：%{problem}"
+  en: "%{device}: %{problem}"
+  ja: "%{device}：%{problem}"
+status.gpu.too_hot:
+  zh-CN: "温度过高（%{temperature}）"
+  en: "Too hot (%{temperature})"
+  ja: "温度が高すぎます（%{temperature}）"
+status.gpu.memory_share:
+  zh-CN: "显存 %{percent}"
+  en: "Memory %{percent}"
+  ja: "メモリ %{percent}"
+status.gpu.devices.one:
+  en: "%{count} device"
+status.gpu.devices.other:
+  zh-CN: "%{count} 个设备"
+  en: "%{count} devices"
+  ja: "%{count} 台のデバイス"
+status.gpu.driver:
+  zh-CN: "驱动 %{version}"
+  en: "Driver %{version}"
+  ja: "ドライバー %{version}"
+status.gpu.usage:
+  zh-CN: 利用率
+  en: Usage
+  ja: 使用率
+status.gpu.memory:
+  zh-CN: 显存
+  en: Memory
+  ja: メモリ
+status.gpu.temperature:
+  zh-CN: 温度
+  en: Temp.
+  ja: 温度
+status.gpu.power:
+  zh-CN: 功耗
+  en: Power
+  ja: 消費電力
+status.gpu.health:
+  zh-CN: "健康状态：%{health}"
+  en: "Health: %{health}"
+  ja: "正常性：%{health}"
+status.gpu.process:
+  zh-CN: 进程
+  en: Process
+  ja: プロセス
+status.gpu.device:
+  zh-CN: 设备
+  en: Device
+  ja: デバイス
+status.gpu.more_processes.one:
+  en: "%{count} more process uses less memory."
+status.gpu.more_processes.other:
+  zh-CN: "另有 %{count} 个进程占用的显存更少。"
+  en: "%{count} more processes use less memory."
+  ja: "ほかに %{count} 個のプロセスがあり、使用メモリはより少なめです。"
+
+status.containers.title:
+  zh-CN: 容器
+  en: Containers
+  ja: コンテナー
+status.containers.card.one:
+  en: "%{count} container"
+status.containers.card.other:
+  zh-CN: "容器 %{count}"
+  en: "%{count} containers"
+  ja: "コンテナー %{count}"
+status.containers.running.one:
+  en: "%{count} running"
+status.containers.running.other:
+  zh-CN: "运行 %{count} 个"
+  en: "%{count} running"
+  ja: "%{count} 個が実行中"
+status.containers.stopped.one:
+  en: "%{count} more stopped"
+status.containers.stopped.other:
+  zh-CN: "另有 %{count} 个已停止"
+  en: "%{count} more stopped"
+  ja: "ほかに %{count} 個が停止中"
+status.containers.unhealthy:
+  zh-CN: 不健康
+  en: Unhealthy
+  ja: ヘルスチェック失敗
+status.containers.restarting:
+  zh-CN: 正在重启
+  en: Restarting
+  ja: 再起動中
+status.containers.exited:
+  zh-CN: "退出码 %{code}"
+  en: "Exited with code %{code}"
+  ja: "終了コード %{code}"
+status.containers.dead:
+  zh-CN: 异常
+  en: Dead
+  ja: 異常
+status.containers.paused:
+  zh-CN: 已暂停
+  en: Paused
+  ja: 一時停止中
+status.containers.trouble_line:
+  zh-CN: "%{name}：%{trouble}"
+  en: "%{name}: %{trouble}"
+  ja: "%{name}：%{trouble}"
+status.containers.name:
+  zh-CN: 名称
+  en: Name
+  ja: 名前
+status.containers.network:
+  zh-CN: 网络 ↓ / ↑
+  en: Network ↓ / ↑
+  ja: ネットワーク ↓ / ↑
+status.containers.none_running:
+  zh-CN: 没有运行中的容器
+  en: No containers running
+  ja: 実行中のコンテナーはありません
+status.containers.more.one:
+  en: "%{count} more container takes less."
+status.containers.more.other:
+  zh-CN: "另有 %{count} 个容器占用更少。"
+  en: "%{count} more containers take less."
+  ja: "ほかに %{count} 個のコンテナーがあり、使用量はより少なめです。"
+status.containers.note:
+  zh-CN: CPU 同 docker stats，按单个核计，可以超过 100%；网络是容器启动以来收发的总量。
+  en: "CPU is as docker stats counts it, per core, so it can exceed 100%. Network is what the container has received and sent since it started."
+  ja: CPU は docker stats と同じく 1 コアあたりで数えるため、100% を超えることがあります。ネットワークはコンテナーの起動以降に送受信した合計です。

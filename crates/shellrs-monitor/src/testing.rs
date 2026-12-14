@@ -63,3 +63,73 @@ impl FakeRoot {
             .replace("/etc/", &format!("{root}/etc/"))
     }
 }
+
+/// A folder of programs standing in for the host's, and the only one on the
+/// `PATH` a script runs with: the machine's own must not answer for
+/// themselves, or a machine with an NVIDIA card or Docker of its own would
+/// say the tool is there when the test means it is not.
+#[cfg(unix)]
+pub(crate) struct Tools {
+    folder: tempfile::TempDir,
+}
+
+#[cfg(unix)]
+impl Tools {
+    pub(crate) fn new() -> Self {
+        Self {
+            folder: tempfile::tempdir().expect("temporary folder"),
+        }
+    }
+
+    /// A program `name` that runs `body` with `sh`.
+    pub(crate) fn tool(&self, name: &str, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+
+        let path = self.folder.path().join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("written");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("executable");
+    }
+
+    /// This machine's own `names`, which the script uses as they are.
+    pub(crate) fn borrow(&self, names: &[&str]) {
+        for name in names {
+            let real = std::env::var_os("PATH")
+                .as_deref()
+                .map(std::env::split_paths)
+                .into_iter()
+                .flatten()
+                .map(|folder| folder.join(name))
+                .find(|path| path.is_file())
+                .unwrap_or_else(|| std::path::PathBuf::from("/bin").join(name));
+            std::os::unix::fs::symlink(real, self.folder.path().join(name)).expect("linked");
+        }
+    }
+
+    pub(crate) fn remove(&self, name: &str) {
+        std::fs::remove_file(self.folder.path().join(name)).expect("removed");
+    }
+
+    /// A file of the test's own beside the programs, by its path.
+    pub(crate) fn file(&self, name: &str, text: &str) -> String {
+        let path = self.folder.path().join(name);
+        std::fs::write(&path, text).expect("written");
+        path.display().to_string()
+    }
+
+    /// The folder, for a `PATH`.
+    pub(crate) fn path(&self) -> String {
+        self.folder.path().display().to_string()
+    }
+
+    /// What `script` prints run by this machine's `sh` with only the
+    /// folder on the `PATH`.
+    pub(crate) fn sh(&self, script: &str) -> String {
+        let output = std::process::Command::new("/bin/sh")
+            .args(["-c", script])
+            .env("PATH", self.path())
+            .output()
+            .expect("sh runs");
+        String::from_utf8(output.stdout).expect("text")
+    }
+}

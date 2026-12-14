@@ -1,6 +1,11 @@
-//! A host's details on 状态, in place of the cards: its CPU, memory,
-//! network and disks on the left; its processes, failed services and system
-//! on the right, the columns one above the other where the tab is narrow.
+//! A host's details on 状态, in place of the cards: its CPU, GPUs, memory,
+//! network and disks on the left; its containers, processes, failed
+//! services and system on the right, the columns one above the other where
+//! the tab is narrow. The GPUs and the containers only on a host that has
+//! them.
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, chart::AreaChart, h_flex,
@@ -10,8 +15,10 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use shellrs_monitor::{Point, ProcessLoad, Snapshot, SystemInfo};
 
+use super::accelerators::render_gpu;
 use super::card::{format_load, format_uptime, load_share};
-use super::{HostReading, HostStatus, ProcessOrder};
+use super::containers::render_containers;
+use super::{ContainerOrder, HostReading, HostStatus, ProcessOrder, StatusSection};
 use crate::app::{CatalogIcon, SortStatusProcesses};
 use crate::host::Host;
 use crate::i18n::{t, tn};
@@ -24,31 +31,79 @@ const PROCESSES_SHOWN: usize = 30;
 /// How wide a column is before the two go one above the other.
 const COLUMN_WIDTH: f32 = 24.;
 
+/// How the details are shown, which the page keeps between readings.
+pub(super) struct DetailsView<'a> {
+    pub process_order: ProcessOrder,
+    pub container_order: ContainerOrder,
+    pub scroll: &'a ScrollHandle,
+    /// The section to bring into view once laid out.
+    pub scroll_to: &'a Rc<Cell<Option<StatusSection>>>,
+    pub dispatch: &'a FocusHandle,
+}
+
+/// A section a card can open the details at: once laid out, it scrolls
+/// itself to the top of the view, which the next frame draws. Not with a
+/// next-frame callback, which would run before the section is laid out.
+fn section(
+    id: &'static str,
+    which: StatusSection,
+    view: &DetailsView,
+    content: impl IntoElement,
+) -> impl IntoElement {
+    let (scroll, pending) = (view.scroll.clone(), view.scroll_to.clone());
+    div().id(id).test_support().relative().child(content).child(
+        canvas(
+            move |bounds, window, _| {
+                if pending.get() != Some(which) {
+                    return;
+                }
+                pending.set(None);
+                let (offset, view) = (scroll.offset(), scroll.bounds());
+                scroll.set_offset(point(offset.x, offset.y - (bounds.top() - view.top())));
+                window.on_next_frame(|window, _| window.refresh());
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full(),
+    )
+}
+
 pub(super) fn render_details(
     host: &Host,
     status: &HostStatus,
-    order: ProcessOrder,
-    scroll: &ScrollHandle,
-    dispatch: &FocusHandle,
-    _: &Window,
+    view: DetailsView,
     cx: &App,
 ) -> impl IntoElement {
     let reading = status.reading.clone().unwrap_or_default();
     let snapshot = reading.snapshot.as_ref();
     let live = status.phase.is_live();
+    let scroll = view.scroll;
     let left = v_flex()
         .flex_grow(1.)
         .flex_basis(rems(COLUMN_WIDTH))
         .min_w_0()
         .gap_3()
         .when_some(snapshot, |column, snapshot| {
+            column.child(render_cpu(
+                reading.system.as_ref(),
+                snapshot,
+                &reading.history,
+                cx,
+            ))
+        })
+        .when_some(status.gpu.as_deref(), |column, gpu| {
+            column.child(section(
+                "status-gpu-section",
+                StatusSection::Gpu,
+                &view,
+                render_gpu(gpu, cx),
+            ))
+        })
+        .when_some(snapshot, |column, snapshot| {
             column
-                .child(render_cpu(
-                    reading.system.as_ref(),
-                    snapshot,
-                    &reading.history,
-                    cx,
-                ))
                 .child(render_memory(snapshot, cx))
                 .child(render_network(snapshot, &reading.history, cx))
         })
@@ -58,8 +113,21 @@ pub(super) fn render_details(
         .flex_basis(rems(COLUMN_WIDTH))
         .min_w_0()
         .gap_3()
+        .when_some(status.containers.as_deref(), |column, containers| {
+            column.child(section(
+                "status-containers-section",
+                StatusSection::Containers,
+                &view,
+                render_containers(containers, view.container_order, view.dispatch, cx),
+            ))
+        })
         .when_some(snapshot, |column, snapshot| {
-            column.child(render_processes(snapshot, order, dispatch, cx))
+            column.child(render_processes(
+                snapshot,
+                view.process_order,
+                view.dispatch,
+                cx,
+            ))
         })
         .when_some(reading.failed_units.as_ref(), |column, units| {
             column.child(render_services(units, cx))
@@ -407,6 +475,32 @@ fn direction(icon: IconName, color: Hsla, rate: String, cx: &App) -> impl IntoEl
         .child(numeric(rate, cx))
 }
 
+/// A list's heading that sorts it by its column, with an arrow while it
+/// does.
+pub(super) fn sort_header(
+    id: &'static str,
+    label: SharedString,
+    sorted: bool,
+    action: Box<dyn Action>,
+    dispatch: &FocusHandle,
+    cx: &App,
+) -> impl IntoElement {
+    let dispatch = dispatch.clone();
+    h_flex()
+        .id(id)
+        .test_support()
+        .gap_0p5()
+        .justify_end()
+        .cursor_pointer()
+        .when(sorted, |cell| cell.text_color(cx.theme().foreground))
+        .child(label)
+        .when(sorted, |cell| {
+            cell.child(Icon::new(IconName::ArrowDown).xsmall())
+        })
+        .tooltip(|window, cx| Tooltip::new(t!("status.details.sort_hint")).build(window, cx))
+        .on_click(move |_, window, cx| dispatch.dispatch_action(action.as_ref(), window, cx))
+}
+
 fn render_disks(reading: &HostReading, cx: &App) -> impl IntoElement {
     let io = reading
         .snapshot
@@ -501,28 +595,15 @@ fn render_processes(
         ProcessOrder::Memory => processes.sort_by_key(|process| std::cmp::Reverse(process.memory)),
     }
     processes.truncate(PROCESSES_SHOWN);
-    let header = |id: &'static str, label: SharedString, column: Option<ProcessOrder>| {
-        let sorted = column == Some(order);
-        let dispatch = dispatch.clone();
-        h_flex()
-            .id(id)
-            .test_support()
-            .gap_0p5()
-            .justify_end()
-            .when(sorted, |cell| cell.text_color(cx.theme().foreground))
-            .child(label)
-            .when(sorted, |cell| {
-                cell.child(Icon::new(IconName::ArrowDown).xsmall())
-            })
-            .when_some(column, |cell, column| {
-                cell.cursor_pointer()
-                    .tooltip(|window, cx| {
-                        Tooltip::new(t!("status.details.sort_hint")).build(window, cx)
-                    })
-                    .on_click(move |_, window, cx| {
-                        dispatch.dispatch_action(&SortStatusProcesses(column), window, cx)
-                    })
-            })
+    let header = |id: &'static str, label: SharedString, column: ProcessOrder| {
+        sort_header(
+            id,
+            label,
+            column == order,
+            Box::new(SortStatusProcesses(column)),
+            dispatch,
+            cx,
+        )
     };
     card(
         "status-processes",
@@ -552,12 +633,12 @@ fn render_processes(
                     .child(div().w(rems(4.)).child(header(
                         "status-sort-cpu",
                         "CPU".into(),
-                        Some(ProcessOrder::Cpu),
+                        ProcessOrder::Cpu,
                     )))
                     .child(div().w(rems(5.5)).child(header(
                         "status-sort-memory",
                         t!("status.ring.memory"),
-                        Some(ProcessOrder::Memory),
+                        ProcessOrder::Memory,
                     ))),
             )
             .when(processes.is_empty(), |list| {
@@ -756,7 +837,7 @@ fn chart(
 }
 
 /// A quiet line under a card's figures.
-fn note(text: SharedString, cx: &App) -> impl IntoElement {
+pub(super) fn note(text: SharedString, cx: &App) -> impl IntoElement {
     div()
         .text_xs()
         .text_color(cx.theme().muted_foreground)

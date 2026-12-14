@@ -19,10 +19,14 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::linux::{self, Parsed};
+use shellrs_monitor::Level;
+use shellrs_monitor::gpu::{
+    Device, GpuProcess, GpuReading as Reading, Health, Vendor, command, heat, parse,
+};
+
 use super::model::{
-    Concern, Device, GpuProcess, Health, Reading, Vendor, format_memory, format_power,
-    format_power_limit, format_process_memory, format_share, format_temperature, heat,
+    describe_error, describe_health, format_memory, format_power, format_power_limit,
+    format_process_memory, format_share, format_temperature,
 };
 use crate::app::{CatalogIcon, EndProcess, RefreshGpu, ToggleAllGpuDevices, ToggleGpuDevice};
 use crate::i18n::{t, tn};
@@ -41,7 +45,7 @@ const RETRY: Duration = Duration::from_secs(2);
 /// unfolding to its details, then the processes computing on them, which a
 /// right click ends.
 ///
-/// Each reading runs `linux::command` beside the shell, on the terminal's
+/// Each reading runs the core's `gpu::command` beside the shell, on the terminal's
 /// own connection: no second login, nothing asked again. Nothing runs on
 /// the host while the panel is hidden. What each terminal's host showed
 /// last is kept, so coming back to a terminal shows its devices at once.
@@ -186,7 +190,7 @@ impl GpuPanel {
             }
             loop {
                 let request = this.update(cx, |_, cx| {
-                    target.view.upgrade()?.read(cx).exec(linux::command(), cx)
+                    target.view.upgrade()?.read(cx).exec(command(true), cx)
                 });
                 let Ok(request) = request else { break };
                 let answer = match request {
@@ -226,16 +230,16 @@ impl GpuPanel {
             }
             Some(Ok(output)) => output,
         };
-        match linux::parse(&output) {
-            Parsed::Reading(reading) => {
+        match parse(&output) {
+            Some(reading) => {
                 host.paused = reading.timed_out;
-                host.reading = Some(Rc::new(*reading));
+                host.reading = Some(Rc::new(reading));
                 host.problem = None;
                 (!host.paused).then_some(INTERVAL)
             }
             // No tool turns up by itself: showing the panel again looks
             // again.
-            Parsed::NoTools => {
+            None => {
                 host.reading = None;
                 host.problem = Some(Problem::NoTools);
                 None
@@ -329,7 +333,12 @@ impl GpuPanel {
                 panel.child(render_problem(problem, cx))
             })
             .when(!reading.errors.is_empty(), |panel| {
-                let text = reading.errors.join("\n");
+                let text = reading
+                    .errors
+                    .iter()
+                    .map(describe_error)
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 panel.child(
                     div()
                         .id("gpu-errors")
@@ -568,11 +577,11 @@ fn numeric(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-fn concern_color(concern: Concern, cx: &App) -> Option<Hsla> {
-    match concern {
-        Concern::None => None,
-        Concern::Warning => Some(cx.theme().warning),
-        Concern::Critical => Some(cx.theme().danger),
+fn level_color(level: Level, cx: &App) -> Option<Hsla> {
+    match level {
+        Level::Normal => None,
+        Level::High => Some(cx.theme().warning),
+        Level::Critical => Some(cx.theme().danger),
     }
 }
 
@@ -645,7 +654,7 @@ fn render_overview(reading: &Reading, cx: &App) -> impl IntoElement {
                 format_temperature(summary.temperature),
                 summary
                     .temperature
-                    .and_then(|celsius| concern_color(heat(celsius), cx)),
+                    .and_then(|celsius| level_color(heat(celsius), cx)),
                 None,
             ))
             .child(field(
@@ -722,11 +731,11 @@ fn render_device(
         temperature = temperature,
         power = power
     );
-    let health = health_text(&device.health);
-    let health_color = concern_color(device.health.concern(), cx);
+    let health = describe_health(&device.health);
+    let health_color = level_color(device.health.level(), cx);
     let heat_color = device
         .temperature
-        .and_then(|celsius| concern_color(heat(celsius), cx));
+        .and_then(|celsius| level_color(heat(celsius), cx));
     let key = device.key.clone();
     let dispatch = dispatch.clone();
     let muted = cx.theme().muted_foreground;
@@ -835,15 +844,6 @@ fn render_device(
         .when(unfolded, |row| {
             row.child(render_details(index, device, health, cx))
         })
-}
-
-fn health_text(health: &Health) -> SharedString {
-    match health {
-        Health::Ok => t!("gpu.health.ok"),
-        Health::EccErrors(count) => tn!("gpu.health.ecc", *count as usize),
-        Health::Reported(word) => word.clone().into(),
-        Health::Unknown => "—".into(),
-    }
 }
 
 /// What a device's row unfolds to: what it is and how it is.

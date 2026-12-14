@@ -4,6 +4,8 @@
 use std::{sync::Arc, time::Duration};
 
 use async_channel::{Receiver, Sender};
+use shellrs_monitor::containers::Containers;
+use shellrs_monitor::gpu::GpuStatus;
 use shellrs_monitor::{DiskUsage, Point, Snapshot, SystemInfo};
 
 use crate::{
@@ -42,6 +44,12 @@ pub enum StatusEvent {
     Reading(Arc<HostReading>),
     /// One reading failed, and why; the connection is still up.
     ReadFailed(String),
+    /// What the accelerators came to after a reading of them: `None` for a
+    /// host without `nvidia-smi` or `npu-smi`.
+    Gpu(Option<Arc<GpuStatus>>),
+    /// What the Docker containers came to after a reading of them: `None`
+    /// for a host without Docker, or one that turns the user away.
+    Containers(Option<Arc<Containers>>),
     /// The connection dropped, or logging in again found no network, and
     /// why: attempt `attempt` to log in again starts after `delay`.
     Reconnecting {

@@ -6,13 +6,21 @@
 //! reads the host only when told to, which 状态 does every few seconds
 //! while it shows. Parsing the answers, some hundreds of KB with the
 //! processes, happens here too, off the UI thread.
+//!
+//! The accelerators and the Docker containers are read beside the load, a
+//! command each when it is due, on channels of their own: their tools take
+//! a second or more, and the load's rates are worked out from when its own
+//! reading came back.
 
 use std::{
+    cell::Cell,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use async_channel::{Receiver, Sender};
+use shellrs_monitor::containers::ContainerReader;
+use shellrs_monitor::gpu::GpuReader;
 use shellrs_monitor::{Outcome, StatusReader};
 use tokio::sync::{mpsc, watch};
 
@@ -22,8 +30,9 @@ use crate::{
     host::HostLogin,
     i18n::t,
     ssh::{
-        Latency, MissingCredential, SshConnectionConfig, SshConnector, SshHandle, SshPrompts,
-        describe_error, describe_login_error, hang_up, is_network_error, round_trip, run_exec,
+        ChannelError, Latency, MissingCredential, SshConnectionConfig, SshConnector, SshHandle,
+        SshPrompts, describe_error, describe_login_error, hang_up, is_network_error, round_trip,
+        run_exec,
     },
 };
 
@@ -46,6 +55,14 @@ const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const OUTPUT_LIMIT: usize = 4 << 20;
 /// How long logging out may take when the connection ends.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+/// How often the accelerators and the containers look whether a reading of
+/// theirs is due: what is due is the monitor core's to say.
+const EXTRAS_TICK: Duration = Duration::from_millis(500);
+/// They are read only while the load is: while the page shows, which asks
+/// every few seconds. A slow reading of the load can hold the next ask up.
+const ASKED_LATELY: Duration = Duration::from_secs(10);
+/// How long they wait after a command of theirs could not be run at all.
+const EXTRAS_PAUSE: Duration = Duration::from_secs(15);
 
 /// Reads hosts through the connector terminals and SFTP log in with, so
 /// host trust and saved passwords are the same everywhere.
@@ -224,16 +241,53 @@ impl SshStatusTransport {
     }
 }
 
-/// Read the host each time asked, until stopped or the connection drops.
+/// What the page last asked of a connection, for the readings beside the
+/// load: when, and whether the host's details show.
+#[derive(Default)]
+struct Asked {
+    last: Cell<Option<(Instant, bool)>>,
+    /// The host read as Linux: the others have something to read.
+    linux: Cell<bool>,
+}
+
+impl Asked {
+    /// Whether the details show, while the page asks for readings; `None`
+    /// once it stopped.
+    fn details(&self) -> Option<bool> {
+        let (at, details) = self.last.get()?;
+        (self.linux.get() && at.elapsed() < ASKED_LATELY).then_some(details)
+    }
+}
+
+/// Read the host each time asked, until stopped or the connection drops;
+/// the accelerators and the containers beside it, while it is asked.
 async fn read_until_lost(
     handle: &SshHandle,
     events: &Sender<StatusEvent>,
     shutdown: &mut watch::Receiver<bool>,
     reads: &mut mpsc::UnboundedReceiver<bool>,
 ) -> ReadEnd {
-    // Its rates are this connection's: a new one starts over.
-    let mut reader = StatusReader::new();
+    // Their rates and what they found are this connection's: a new one
+    // starts over.
     let origin = Instant::now();
+    let asked = Asked::default();
+    tokio::select! {
+        end = read_load(handle, events, shutdown, reads, origin, &asked) => end,
+        never = read_gpu(handle, events, origin, &asked) => never,
+        never = read_containers(handle, events, origin, &asked) => never,
+    }
+}
+
+/// The load, each time asked.
+async fn read_load(
+    handle: &SshHandle,
+    events: &Sender<StatusEvent>,
+    shutdown: &mut watch::Receiver<bool>,
+    reads: &mut mpsc::UnboundedReceiver<bool>,
+    origin: Instant,
+    asked: &Asked,
+) -> ReadEnd {
+    let mut reader = StatusReader::new();
     loop {
         let details = tokio::select! {
             details = reads.recv() => match details {
@@ -251,6 +305,7 @@ async fn read_until_lost(
         if handle.is_closed() {
             return ReadEnd::Lost(t!("status.error.connection_lost").to_string());
         }
+        asked.last.set(Some((Instant::now(), details)));
         reader.set_details(details);
         let request = reader.request(origin.elapsed());
         let output = tokio::select! {
@@ -271,7 +326,7 @@ async fn read_until_lost(
         };
         let text = String::from_utf8_lossy(&output);
         match reader.read(request.parts, &text, origin.elapsed()) {
-            Outcome::Read => {}
+            Outcome::Read => asked.linux.set(true),
             Outcome::Unsupported(system) => return ReadEnd::Unsupported(system),
         }
         let latency = match round_trip(handle).await {
@@ -288,6 +343,86 @@ async fn read_until_lost(
         };
         let _ = events.send(StatusEvent::Reading(Arc::new(reading))).await;
     }
+}
+
+/// The accelerators, when due while the page asks. Never ends by itself:
+/// the load's reading notices a connection gone.
+async fn read_gpu(
+    handle: &SshHandle,
+    events: &Sender<StatusEvent>,
+    origin: Instant,
+    asked: &Asked,
+) -> ReadEnd {
+    let mut reader = GpuReader::new();
+    loop {
+        tokio::time::sleep(EXTRAS_TICK).await;
+        let Some(details) = asked.details() else {
+            continue;
+        };
+        reader.set_details(details);
+        let Some(request) = reader.request(origin.elapsed()) else {
+            continue;
+        };
+        match run_exec(handle, &request.command, OUTPUT_LIMIT, READ_TIMEOUT).await {
+            Ok(output) => reader.read(
+                request.processes,
+                &String::from_utf8_lossy(&output),
+                origin.elapsed(),
+            ),
+            Err(error) if is_exec_timeout(&error) => reader.no_answer(origin.elapsed()),
+            // The connection's trouble, which the load's reading tells, or
+            // a channel refused: try again later, not every tick.
+            Err(_) => {
+                tokio::time::sleep(EXTRAS_PAUSE).await;
+                continue;
+            }
+        }
+        let status = reader.status().cloned().map(Arc::new);
+        let _ = events.send(StatusEvent::Gpu(status)).await;
+    }
+}
+
+/// The Docker containers, when due while the page asks, as the
+/// accelerators.
+async fn read_containers(
+    handle: &SshHandle,
+    events: &Sender<StatusEvent>,
+    origin: Instant,
+    asked: &Asked,
+) -> ReadEnd {
+    let mut reader = ContainerReader::new();
+    loop {
+        tokio::time::sleep(EXTRAS_TICK).await;
+        let Some(details) = asked.details() else {
+            continue;
+        };
+        reader.set_details(details);
+        let Some(request) = reader.request(origin.elapsed()) else {
+            continue;
+        };
+        match run_exec(handle, &request.command, OUTPUT_LIMIT, READ_TIMEOUT).await {
+            Ok(output) => reader.read(
+                request.stats,
+                &String::from_utf8_lossy(&output),
+                origin.elapsed(),
+            ),
+            Err(error) if is_exec_timeout(&error) => reader.no_answer(),
+            Err(_) => {
+                tokio::time::sleep(EXTRAS_PAUSE).await;
+                continue;
+            }
+        }
+        let containers = reader.containers().cloned().map(Arc::new);
+        let _ = events.send(StatusEvent::Containers(containers)).await;
+    }
+}
+
+/// The command did not finish in time: the connection is up, the host's
+/// tool is stuck.
+fn is_exec_timeout(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .any(|cause| matches!(cause.downcast_ref(), Some(ChannelError::ExecTimeout)))
 }
 
 /// Resolves once told to stop; at once if it already was.

@@ -25,7 +25,7 @@ use crate::{
     processes::ProcessSort,
     services::ServiceCommand,
     settings::{AssistantApproval, AssistantRunIn},
-    status::{ProcessOrder, StatusRing},
+    status::{ContainerOrder, ProcessOrder, StatusRing},
     terminal::{LocalTerminalId, RemoteTerminalId},
 };
 
@@ -444,6 +444,10 @@ id_actions! {
 
     /// 状态: show a host's details in place of the cards.
     ShowStatusDetails(HostId);
+    /// 状态: show a host's details at its GPUs or NPUs.
+    ShowStatusGpu(HostId);
+    /// 状态: show a host's details at its Docker containers.
+    ShowStatusContainers(HostId);
     /// 状态: open the question logging in to a host asks, a host key to
     /// trust or a password, which its card only tells of.
     AnswerStatusPrompt(HostId);
@@ -460,6 +464,8 @@ id_actions! {
     FlipStatusRing(StatusRing);
     /// 状态: sort a host's processes by their CPU or their memory.
     SortStatusProcesses(ProcessOrder);
+    /// 状态: sort a host's containers by their CPU or their memory.
+    SortStatusContainers(ContainerOrder);
 
     /// Open a terminal connection for every host in this group's subtree.
     ConnectGroup(GroupId);
