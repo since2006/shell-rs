@@ -212,6 +212,7 @@ cargo test
 - [alacritty_terminal](https://crates.io/crates/alacritty_terminal) 和 [portable-pty](https://crates.io/crates/portable-pty)：终端模拟与本地 PTY
 - [ConPTY](https://github.com/microsoft/terminal)（Windows Terminal）：Windows 上本地终端用的控制台主机，即 `shellrs.exe` 旁边的 `conpty.dll` 和 `OpenConsole.exe`（MIT）
 - [keyring](https://crates.io/crates/keyring)：系统钥匙串
+- [Lucide](https://lucide.dev)：界面图标（ISC）
 - [Simple Icons](https://simpleicons.org)：系统徽章和右侧栏 Docker 工具使用的 logo（CC0）
 - [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)：SFTP 文件列表的彩色图标（MIT）
 - [Termark](https://www.termark.app/)、[WinSCP](https://winscp.net) 和 Xshell：交互设计的参照

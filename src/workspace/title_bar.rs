@@ -1,5 +1,5 @@
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Selectable as _, Sizable as _, TitleBar,
+    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
     button::{Button, ButtonGroup, ButtonVariants as _},
     h_flex,
 };
@@ -8,8 +8,8 @@ use gpui_kit::*;
 
 use crate::app::{
     CatalogIcon, NewLocalTerminal, NewTemporaryConnection, OpenSettings, OpenStatus, QuickConnect,
-    ShowUpdate, ToggleCredentialList, ToggleForwardList, ToggleHostList, ToggleHostPanel,
-    ToggleTheme,
+    STATUS_ICON, ShowUpdate, ToggleCredentialList, ToggleForwardList, ToggleHostList,
+    ToggleHostPanel, ToggleTheme,
 };
 use crate::i18n::t;
 use crate::settings::CompactMode;
@@ -179,8 +179,25 @@ pub fn render_title_bar(
                                     }),
                             )
                             .child(
-                                // A command beside the lists, not one of them:
-                                // outside their group, so it is never marked.
+                                // Commands beside the lists, not among them:
+                                // outside their group, so never marked. 状态
+                                // (issue #220), a tab like the settings, then
+                                // the new local terminal, last (user's call).
+                                Button::new("open-status")
+                                    .when(compact, |button| button.small())
+                                    .ghost()
+                                    .icon(Icon::default().path(STATUS_ICON))
+                                    .accessibility_label(t!("workspace.title_bar.status"))
+                                    .tooltip_with_action(
+                                        t!("workspace.title_bar.status"),
+                                        &OpenStatus,
+                                        None,
+                                    )
+                                    .on_click(move |_, window, cx| {
+                                        status.dispatch_action(&OpenStatus, window, cx)
+                                    }),
+                            )
+                            .child(
                                 Button::new("new-local-terminal")
                                     .when(compact, |button| button.small())
                                     .ghost()
@@ -193,22 +210,6 @@ pub fn render_title_bar(
                                     )
                                     .on_click(move |_, window, cx| {
                                         new_local.dispatch_action(&NewLocalTerminal, window, cx)
-                                    }),
-                            )
-                            .child(
-                                // 状态 (issue #220), a tab like the settings.
-                                Button::new("open-status")
-                                    .when(compact, |button| button.small())
-                                    .ghost()
-                                    .icon(CatalogIcon::LayoutDashboard)
-                                    .accessibility_label(t!("workspace.title_bar.status"))
-                                    .tooltip_with_action(
-                                        t!("workspace.title_bar.status"),
-                                        &OpenStatus,
-                                        None,
-                                    )
-                                    .on_click(move |_, window, cx| {
-                                        status.dispatch_action(&OpenStatus, window, cx)
                                     }),
                             ),
                     ),

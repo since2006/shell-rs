@@ -27,7 +27,7 @@ use crate::app::{
     ExportGroupSshConfig, ExportSshConfig, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportElecterm,
     ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell,
     MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer,
-    RemoveHostsFromStatus, RenameGroup, SelectNextHostRow, SelectPreviousHostRow,
+    RemoveHostsFromStatus, RenameGroup, STATUS_ICON, SelectNextHostRow, SelectPreviousHostRow,
     ShowHostsOnStatus, ToggleHostDetails,
 };
 
@@ -1250,13 +1250,13 @@ pub fn host_menu(menu: PopupMenu, host: &Host) -> PopupMenu {
         if host.status_shown {
             menu.menu_with_icon(
                 t!("host.menu.remove_from_status"),
-                Icon::new(CatalogIcon::LayoutDashboard),
+                Icon::default().path(STATUS_ICON),
                 Box::new(RemoveHostsFromStatus(vec![id])),
             )
         } else {
             menu.menu_with_icon(
                 t!("host.menu.show_on_status"),
-                Icon::new(CatalogIcon::LayoutDashboard),
+                Icon::default().path(STATUS_ICON),
                 Box::new(ShowHostsOnStatus(vec![id])),
             )
         }
@@ -1317,14 +1317,14 @@ fn hosts_menu(menu: PopupMenu, hosts: Vec<HostId>, store: &HostStore) -> PopupMe
     .when(!to_show.is_empty(), |menu| {
         menu.menu_with_icon(
             t!("host.menu.show_on_status"),
-            Icon::new(CatalogIcon::LayoutDashboard),
+            Icon::default().path(STATUS_ICON),
             Box::new(ShowHostsOnStatus(to_show)),
         )
     })
     .when(!to_remove.is_empty(), |menu| {
         menu.menu_with_icon(
             t!("host.menu.remove_from_status"),
-            Icon::new(CatalogIcon::LayoutDashboard),
+            Icon::default().path(STATUS_ICON),
             Box::new(RemoveHostsFromStatus(to_remove)),
         )
     })

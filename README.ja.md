@@ -216,6 +216,7 @@ ShellRS が役に立ったら、[GitHub Sponsors で開発を支援](https://git
 - [alacritty_terminal](https://crates.io/crates/alacritty_terminal) と [portable-pty](https://crates.io/crates/portable-pty)：ターミナルエミュレーションとローカル PTY
 - [ConPTY](https://github.com/microsoft/terminal)（Windows Terminal）：Windows でローカルターミナルが使うコンソールホスト。`shellrs.exe` の隣の `conpty.dll` と `OpenConsole.exe`（MIT）
 - [keyring](https://crates.io/crates/keyring)：システムのキーチェーン
+- [Lucide](https://lucide.dev)：UI のアイコン（ISC）
 - [Simple Icons](https://simpleicons.org)：OS バッジと右サイドバーの Docker ツールのロゴ（CC0）
 - [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)：SFTP ファイル一覧のカラーアイコン（MIT）
 - [Termark](https://www.termark.app/)、[WinSCP](https://winscp.net)、Xshell：操作設計の手本

@@ -25,7 +25,7 @@ use super::{ContainerOrder, Phase, ProcessOrder, StatusMonitors, StatusSection};
 use crate::app::{
     CatalogIcon, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails, EditHost,
     FilterStatusHosts, OpenSftpFromStatus, OpenTerminalFromStatus, ReconnectStatusHost,
-    RemoveHostsFromStatus, RevealHost, STATUS_PANEL_CONTEXT, ShowNextStatusHost,
+    RemoveHostsFromStatus, RevealHost, STATUS_ICON, STATUS_PANEL_CONTEXT, ShowNextStatusHost,
     ShowPreviousStatusHost, ShowStatusDetails,
 };
 use crate::host::{HostId, HostStore};
@@ -366,7 +366,8 @@ impl StatusPanel {
             .gap_2()
             .p_6()
             .child(
-                Icon::new(CatalogIcon::LayoutDashboard)
+                Icon::default()
+                    .path(STATUS_ICON)
                     .large()
                     .text_color(cx.theme().muted_foreground),
             )
@@ -764,7 +765,7 @@ impl Panel for StatusPanel {
         let (group, panel) = (self.tab_group.clone(), cx.entity_id());
         ClosableTabTitle::new(
             "status-tab",
-            Icon::new(CatalogIcon::LayoutDashboard).small(),
+            Icon::default().path(STATUS_ICON).small(),
             t!("status.tab.title"),
         )
         .closable("close-status", Box::new(CloseStatus))

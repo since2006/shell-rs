@@ -120,9 +120,9 @@ workspace.title_bar.local_terminal:
   en: Local terminal
   ja: ローカルターミナル
 workspace.title_bar.status:
-  zh-CN: 状态
-  en: Status
-  ja: ステータス
+  zh-CN: 系统状态
+  en: System status
+  ja: システムの状態
 workspace.title_bar.new_local_terminal:
   zh-CN: 新建本地终端
   en: New local terminal

@@ -20,7 +20,7 @@ mod window_hiding;
 
 pub use actions::*;
 pub use app_icon::show_logo_when_unbundled;
-pub use assets::{AppAssets, CatalogIcon, DOCKER_ICON};
+pub use assets::{AppAssets, CatalogIcon, DOCKER_ICON, STATUS_ICON};
 pub use computer::computer_name;
 pub use keystrokes::{parse_keys, unparse_keys};
 #[cfg(target_os = "macos")]

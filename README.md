@@ -214,6 +214,7 @@ If ShellRS is useful to you, consider [sponsoring its development on GitHub](htt
 - [alacritty_terminal](https://crates.io/crates/alacritty_terminal) and [portable-pty](https://crates.io/crates/portable-pty): terminal emulation and local PTYs
 - [ConPTY](https://github.com/microsoft/terminal) (Windows Terminal): the console host local terminals run on in Windows, `conpty.dll` and `OpenConsole.exe` beside `shellrs.exe` (MIT)
 - [keyring](https://crates.io/crates/keyring): the system keychain
+- [Lucide](https://lucide.dev): the interface icons (ISC)
 - [Simple Icons](https://simpleicons.org): the OS logos on host badges and the Docker logo in the right sidebar (CC0)
 - [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme): the SFTP lists' color icons (MIT)
 - [Termark](https://www.termark.app/), [WinSCP](https://winscp.net) and Xshell: the interaction designs ShellRS follows

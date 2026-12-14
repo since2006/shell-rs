@@ -9,7 +9,7 @@ Status puts the Linux hosts you choose side by side, a card for each, so you can
 
 ## Opening Status
 
-The dashboard icon to the right of “New local terminal” in the title bar opens Status. It’s a tab in the middle of the window, and there is only one: when it’s already open, the icon switches to it. You can also give “Open Status” a shortcut in Settings › Keyboard shortcuts (it has none by default). If Status is open when you quit ShellRS, it’s there again the next time.
+The icon right of the host, port forwarding and credential icons in the title bar, a monitor with a pulse line (“System status”), opens Status. It’s a tab in the middle of the window, and there is only one: when it’s already open, the icon switches to it. You can also give “Open Status” a shortcut in Settings › Keyboard shortcuts (it has none by default). If Status is open when you quit ShellRS, it’s there again the next time.
 
 ## Choosing hosts
 

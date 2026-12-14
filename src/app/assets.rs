@@ -117,9 +117,7 @@ icon_assets!(
         TabletSmartphone,
         Gift,
         Sparkles,
-        Rocket,
-        // 状态 (issue #220).
-        LayoutDashboard
+        Rocket
     ]
 );
 
@@ -176,6 +174,18 @@ const BRAND_ICONS: &[(&str, &[u8])] = &[(
 /// Docker's whale, for `Icon::path`.
 pub const DOCKER_ICON: &str = "icons/brand/docker.svg";
 
+/// Lucide icons newer than the catalog `gpui-kit-assets` ships (Lucide
+/// 1.43.0), copied from Lucide (ISC, `assets/icons/lucide/LICENSE`) in the
+/// same form. Once gpui-kit's catalog has one, use it through `ExtraIcons`
+/// and delete the copy.
+const LUCIDE_ICONS: &[(&str, &[u8])] = &[(
+    STATUS_ICON,
+    include_bytes!("../../assets/icons/lucide/monitor-activity.svg"),
+)];
+
+/// 状态's icon (issue #220), Lucide's `monitor-activity`, for `Icon::path`.
+pub const STATUS_ICON: &str = "icons/lucide/monitor-activity.svg";
+
 /// Asset source for the application: the default component bundle plus the
 /// extra icons, the marks above and the SFTP lists' color icons.
 pub struct AppAssets;
@@ -185,6 +195,7 @@ impl AssetSource for AppAssets {
         if let Some((_, bytes)) = OS_ICONS
             .iter()
             .chain(BRAND_ICONS)
+            .chain(LUCIDE_ICONS)
             .chain(FILE_ICON_ASSETS)
             .find(|(name, _)| *name == path)
         {
@@ -203,6 +214,7 @@ impl AssetSource for AppAssets {
             OS_ICONS
                 .iter()
                 .chain(BRAND_ICONS)
+                .chain(LUCIDE_ICONS)
                 .chain(FILE_ICON_ASSETS)
                 .map(|(name, _)| *name)
                 .filter(|name| name.starts_with(path))
@@ -240,6 +252,16 @@ mod tests {
             .expect("in the bundle");
         assert!(bytes.starts_with(b"<svg"));
         assert!(String::from_utf8_lossy(&bytes).contains("<title>Docker</title>"));
+    }
+
+    #[test]
+    fn status_has_lucides_monitor_activity() {
+        let bytes = AppAssets
+            .load(super::STATUS_ICON)
+            .unwrap()
+            .expect("in the bundle");
+        assert!(bytes.starts_with(b"<svg"));
+        assert!(String::from_utf8_lossy(&bytes).contains("stroke=\"currentColor\""));
     }
 
     #[test]

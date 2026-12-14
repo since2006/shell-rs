@@ -43,6 +43,10 @@ impl TabBarControls {
         // Bordered like the tab bar's own prefix: the bar's bottom line runs
         // under it, and the first tab, drawn without a left border, is set
         // off from it.
+        //
+        // The button is the ⌄ tab list's size (`shared::tab_list`): a 24px
+        // button with the title bar's 16px icon. The bar's own 12px was too
+        // small for many to find 命令广播 at all.
         h_flex()
             .id("tab-bar-controls")
             .test_support()
@@ -56,8 +60,12 @@ impl TabBarControls {
             .child(
                 Button::new("toggle-terminal-broadcast")
                     .ghost()
-                    .xsmall()
-                    .icon(Icon::new(CatalogIcon::Megaphone))
+                    .small()
+                    // A child rather than `icon`, which the button sizes to
+                    // its own size.
+                    .child(Icon::new(CatalogIcon::Megaphone).size_4())
+                    .size_6()
+                    .px_0()
                     .selected(self.enabled)
                     .accessibility_label(label)
                     .tooltip(t!("workspace.broadcast.title"))
