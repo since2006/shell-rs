@@ -354,7 +354,11 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
         cx.run_until_parked();
     };
     let card = |theme: &TerminalTheme| {
-        gpui_kit::SharedString::from(format!("terminal-theme-{}", theme.key()))
+        gpui_kit::SharedString::from(format!(
+            "terminal-theme-{}-{}",
+            theme.mode().name(),
+            theme.key()
+        ))
     };
     let light = TerminalTheme::for_mode(ThemeMode::Light).nth(1).unwrap();
     let dark = TerminalTheme::for_mode(ThemeMode::Dark).nth(1).unwrap();
@@ -368,11 +372,11 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
     });
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
-            window.find("terminal-theme-shellrs-light").checked(),
+            window.find("terminal-theme-light-shellrs-light").checked(),
             Some(true)
         );
         assert_eq!(
-            window.find("terminal-theme-shellrs-dark").checked(),
+            window.find("terminal-theme-dark-shellrs-dark").checked(),
             Some(true)
         );
         assert_eq!(window.find(card(light)).checked(), Some(false));
@@ -412,7 +416,7 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
     in_frame(cx, handle, |window, cx| {
         assert_eq!(window.find(card(light)).checked(), Some(true));
         assert_eq!(
-            window.find("terminal-theme-shellrs-light").checked(),
+            window.find("terminal-theme-light-shellrs-light").checked(),
             Some(false)
         );
         window.click(card(dark), cx);
@@ -462,10 +466,97 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
 
     // Back on the default, the app is gpui-kit's own light theme again.
     in_frame(cx, handle, |window, cx| {
-        window.click("terminal-theme-shellrs-light", cx)
+        window.click("terminal-theme-light-shellrs-light", cx)
     });
     assert_eq!(in_effect(cx), "shellrs-light");
     cx.update(|cx| assert_eq!(cx.theme().theme_name().as_ref(), "Default Light"));
+}
+
+/// Issue #223: the light column lists the dark themes too, under their
+/// name, and one chosen there is the terminals' while the app is light. The
+/// app keeps its light colors, even following the theme.
+#[gpui_kit::test]
+fn a_dark_theme_can_be_chosen_for_the_light_appearance(cx: &mut TestAppContext) {
+    use shellrs::terminal::TerminalColors;
+
+    let (handle, workspace) = open_workspace(cx);
+    let settings = cx.update(|cx| workspace.read(cx).settings().clone());
+    let in_effect = |cx: &mut TestAppContext| cx.update(|cx| TerminalColors::current(cx).key());
+    cx.update(|cx| {
+        settings.update(cx, |settings, cx| {
+            settings.update(|settings| settings.appearance = Appearance::Light, cx)
+        })
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-0", cx)
+    });
+    let scroll = |window: &mut gpui_kit::Window,
+                  at: gpui_kit::Point<gpui_kit::Pixels>,
+                  by: f32,
+                  cx: &mut App| {
+        window.dispatch_event(
+            gpui_kit::ScrollEvent {
+                position: at,
+                delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(by))),
+                modifiers: gpui_kit::Modifiers::default(),
+                touch_phase: gpui_kit::TouchPhase::Moved,
+                source: gpui_kit::ScrollSource::Pointer,
+            }
+            .to_platform_input(),
+            cx,
+        );
+    };
+    // The cards below the fold, then the light column to its end, where
+    // the dark themes are.
+    in_frame(cx, handle, |window, cx| {
+        let page = window.find("settings").bounds();
+        scroll(
+            window,
+            point(page.right() - px(6.), page.top() + px(60.)),
+            -200.,
+            cx,
+        );
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(
+            window.find("terminal-theme-light-shellrs-light").checked(),
+            Some(true)
+        );
+        // Over the column's first card, so the column scrolls.
+        let first = window.find("terminal-theme-light-shellrs-light").bounds();
+        scroll(window, first.center(), -4000., cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click("terminal-theme-light-nord", cx)
+    });
+    cx.update(|cx| assert_eq!(settings.read(cx).settings().terminal_theme.light, "nord"));
+    assert_eq!(in_effect(cx), "nord");
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(
+            window.find("terminal-theme-light-nord").checked(),
+            Some(true)
+        );
+        // The dark column's Nord is its own card, not chosen.
+        assert_eq!(
+            window.find("terminal-theme-dark-nord").checked(),
+            Some(false)
+        );
+    });
+
+    // Following the theme, the app stays light: Nord is the terminals'.
+    cx.update(|cx| {
+        settings.update(cx, |settings, cx| {
+            settings.update(|settings| settings.terminal_theme.app_follows = true, cx)
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(in_effect(cx), "nord");
+    cx.update(|cx| {
+        assert!(!cx.theme().is_dark());
+        assert_eq!(cx.theme().theme_name().as_ref(), "Default Light");
+    });
 }
 
 /// 外观 › 深色背景图: a picture chosen with the system's picker is the dark

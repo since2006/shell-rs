@@ -560,7 +560,8 @@ impl Default for WindowSettings {
 
 /// 外观 → 主题: by key, the theme used while the app is light and the one
 /// while it is dark, and whether the app takes its colors or only the
-/// terminals do.
+/// terminals do. Either may be a theme made for the other appearance
+/// (issue #223): a light interface with a dark terminal, as in Xshell.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TerminalThemeSettings {
@@ -582,11 +583,15 @@ impl Default for TerminalThemeSettings {
 }
 
 impl TerminalThemeSettings {
-    /// The theme the app's colors come from for `mode`: the chosen one, or
-    /// the default, ShellRS Light or Dark, when the app does not follow.
+    /// The theme the app's colors come from for `mode`: the chosen one when
+    /// the app follows it and it is made for `mode`, otherwise the default,
+    /// ShellRS Light or Dark. A dark theme chosen for light colors only the
+    /// terminals: the interface following it would be dark while the app is
+    /// light.
     pub fn app_theme(&self, mode: ThemeMode) -> &'static TerminalTheme {
-        if self.app_follows {
-            self.theme(mode)
+        let chosen = self.theme(mode);
+        if self.app_follows && chosen.mode() == mode {
+            chosen
         } else {
             TerminalTheme::default_for(mode)
         }
@@ -605,23 +610,21 @@ impl TerminalThemeSettings {
         self.dark = default.dark;
     }
 
-    /// The theme for `mode`. A key this version does not know (from a newer
-    /// one, or a typo), or one of a theme for the other appearance, gives
-    /// way to the default rather than failing the file.
+    /// The theme for `mode`, made for either appearance. A key this version
+    /// does not know (from a newer one, or a typo) gives way to the default
+    /// rather than failing the file.
     pub fn theme(&self, mode: ThemeMode) -> &'static TerminalTheme {
         let key = match mode {
             ThemeMode::Light => &self.light,
             ThemeMode::Dark => &self.dark,
         };
-        TerminalTheme::find(key)
-            .filter(|theme| theme.mode() == mode)
-            .unwrap_or_else(|| TerminalTheme::default_for(mode))
+        TerminalTheme::find(key).unwrap_or_else(|| TerminalTheme::default_for(mode))
     }
 
-    /// Use `theme` for the appearance it is made for.
-    pub fn choose(&mut self, theme: &TerminalTheme) {
+    /// Use `theme`, made for either appearance, while the app is `mode`.
+    pub fn choose(&mut self, mode: ThemeMode, theme: &TerminalTheme) {
         let key = theme.key().to_string();
-        match theme.mode() {
+        match mode {
             ThemeMode::Light => self.light = key,
             ThemeMode::Dark => self.dark = key,
         }
@@ -1604,8 +1607,8 @@ mod tests {
             assert_eq!(themes.theme(mode), TerminalTheme::default_for(mode));
         }
 
-        // A key from a newer version, and a dark theme where a light one
-        // belongs, each give way on their own side only.
+        // A key from a newer version gives way on its own side only; a
+        // dark theme for light is kept (issue #223).
         let settings: AppSettings = serde_json::from_str(
             r#"{"appearance":"dark","terminal_theme":{"light":"shellrs-dark","dark":"sepia"}}"#,
         )
@@ -1614,17 +1617,17 @@ mod tests {
         let themes = &settings.terminal_theme;
         assert_eq!(
             themes.theme(ThemeMode::Light),
-            TerminalTheme::default_for(ThemeMode::Light)
+            TerminalTheme::default_for(ThemeMode::Dark)
         );
         assert_eq!(
             themes.theme(ThemeMode::Dark),
             TerminalTheme::default_for(ThemeMode::Dark)
         );
 
-        // Choosing a theme sets the side it is made for, by key.
+        // Choosing a theme sets the side it is chosen for, by key.
         let mut themes = TerminalThemeSettings::default();
         let dark = TerminalTheme::for_mode(ThemeMode::Dark).last().unwrap();
-        themes.choose(dark);
+        themes.choose(ThemeMode::Dark, dark);
         assert_eq!(themes.theme(ThemeMode::Dark), dark);
         assert_eq!(
             themes.theme(ThemeMode::Light),
@@ -1648,6 +1651,18 @@ mod tests {
         assert_eq!(themes.theme(ThemeMode::Dark).key(), "nord");
         assert_eq!(themes.app_theme(ThemeMode::Dark).key(), "nord");
         assert!(!themes.is_default_choice());
+
+        // A theme for the other appearance colors the terminals only, even
+        // with the app following: Nord while light keeps the app light.
+        let mut themes = themes.clone();
+        let nord = TerminalTheme::find("nord").unwrap();
+        themes.choose(ThemeMode::Light, nord);
+        assert_eq!(themes.light, "nord");
+        assert_eq!(themes.theme(ThemeMode::Light), nord);
+        assert_eq!(
+            themes.app_theme(ThemeMode::Light),
+            TerminalTheme::default_for(ThemeMode::Light)
+        );
     }
 
     #[test]

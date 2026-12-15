@@ -1,8 +1,11 @@
-//! 外观 → 主题: the light themes and the dark ones side by side, a card
-//! each showing a few lines of a shell in its colors, the one in use marked.
-//! Choosing a card writes the settings at once; which column is in effect
-//! follows the app's appearance, and the app and its terminals both take
-//! its colors.
+//! 外观 → 主题: a column for the light appearance and one for the dark,
+//! side by side, a card each showing a few lines of a shell in its colors,
+//! the one in use marked. Each column lists its appearance's themes, then
+//! the other's under their name (issue #223: a light interface with a dark
+//! terminal, as in Xshell). Choosing a card writes the settings at once;
+//! which column is in effect follows the app's appearance, and the
+//! terminals take its colors, the app too when it follows a theme made for
+//! its appearance.
 
 use gpui_kit::base::{Radio, RadioGroup};
 use gpui_kit::component::{
@@ -89,7 +92,8 @@ pub(super) fn app_follows_item(store: &Entity<SettingsStore>) -> SettingItem {
     .description(t!("settings.theme.app_follows_description"))
 }
 
-/// One appearance's themes under its name, scrolling on their own.
+/// One appearance's choice under its name, scrolling on its own: the
+/// themes made for it, then those made for the other one.
 fn column(
     mode: ThemeMode,
     chosen: &TerminalThemeSettings,
@@ -101,8 +105,16 @@ fn column(
         ThemeMode::Dark => t!("settings.appearance.dark"),
     };
     let chosen = chosen.theme(mode);
-    let themes: Vec<_> = TerminalTheme::for_mode(mode).collect();
-    let total = themes.len();
+    let (other, other_title) = match mode {
+        ThemeMode::Light => (ThemeMode::Dark, t!("settings.theme.dark_themes")),
+        ThemeMode::Dark => (ThemeMode::Light, t!("settings.theme.light_themes")),
+    };
+    let own: Vec<_> = TerminalTheme::for_mode(mode).collect();
+    let others: Vec<_> = TerminalTheme::for_mode(other).collect();
+    let total = own.len() + others.len();
+    let entry = |(ix, theme): (usize, &'static TerminalTheme)| {
+        card(mode, theme, theme == chosen, (ix + 1, total), store, cx)
+    };
     v_flex()
         .flex_1()
         .min_w_0()
@@ -122,9 +134,21 @@ fn column(
                         // The scrollbar's lane, so it never covers a card's
                         // check mark.
                         .pr_3()
-                        .children(themes.into_iter().enumerate().map(|(ix, theme)| {
-                            card(theme, theme == chosen, (ix + 1, total), store, cx)
-                        })),
+                        .children(own.iter().copied().enumerate().map(entry))
+                        .child(
+                            div()
+                                .pt_2()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(other_title),
+                        )
+                        .children(
+                            others
+                                .iter()
+                                .copied()
+                                .enumerate()
+                                .map(|(ix, theme)| entry((own.len() + ix, theme))),
+                        ),
                 )
                 .overflow_y_scrollbar()
                 .id(column_id("terminal-themes-scroll", mode)),
@@ -136,9 +160,10 @@ pub(super) fn column_id(prefix: &str, mode: ThemeMode) -> ElementId {
     SharedString::from(format!("{prefix}-{}", mode.name())).into()
 }
 
-/// A theme's name over its sample. The chosen one stands out like a chosen
-/// segment and carries the check mark.
+/// A theme's name over its sample, in `mode`'s column. The chosen one
+/// stands out like a chosen segment and carries the check mark.
 fn card(
+    mode: ThemeMode,
     theme: &'static TerminalTheme,
     checked: bool,
     (position, total): (usize, usize),
@@ -147,8 +172,10 @@ fn card(
 ) -> impl IntoElement {
     let colors = cx.theme();
     let store = store.clone();
+    // Each theme is in both columns: the id says which.
     Radio::new(SharedString::from(format!(
-        "terminal-theme-{}",
+        "terminal-theme-{}-{}",
+        mode.name(),
         theme.key()
     )))
     .checked(checked)
@@ -174,7 +201,7 @@ fn card(
     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
     .on_change(move |_, _, _, cx| {
         store.update(cx, |store, cx| {
-            store.update(|settings| settings.terminal_theme.choose(theme), cx)
+            store.update(|settings| settings.terminal_theme.choose(mode, theme), cx)
         });
     })
     .child(

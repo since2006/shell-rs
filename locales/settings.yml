@@ -1035,9 +1035,17 @@ settings.theme.app_follows:
   en: Match interface to theme
   ja: 画面全体をテーマに合わせる
 settings.theme.app_follows_description:
-  zh-CN: 关闭时界面用中性的黑白灰，只有终端按所选主题配色。
-  en: When off, the interface stays neutral black, white and gray, and only terminals take the theme’s colors.
-  ja: オフのときは、画面はニュートラルな白・黒・グレーのままで、ターミナルだけが選んだテーマの配色になります。
+  zh-CN: 关闭时界面用中性的黑白灰，只有终端按所选主题配色。浅色选了深色主题（或反过来）时，打开也只有终端用它。
+  en: When off, the interface stays neutral black, white and gray, and only terminals take the theme’s colors. A dark theme chosen for light, or a light one for dark, colors only terminals even when on.
+  ja: オフのときは、画面はニュートラルな白・黒・グレーのままで、ターミナルだけが選んだテーマの配色になります。ライトにダークテーマを選んだとき（またはその逆）は、オンでもターミナルだけに使われます。
+settings.theme.light_themes:
+  zh-CN: 浅色主题
+  en: Light themes
+  ja: ライトテーマ
+settings.theme.dark_themes:
+  zh-CN: 深色主题
+  en: Dark themes
+  ja: ダークテーマ
 
 # 同步.
 settings.sync.description:
