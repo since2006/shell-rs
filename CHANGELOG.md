@@ -4,6 +4,30 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.24]
+
+### Added
+
+- Status, a new tab, shows the Linux hosts you choose side by side, a card for each: CPU, memory and disk in rings, network and load, and on hosts that have them, GPUs and NPUs (`nvidia-smi`, `npu-smi`) and Docker containers; usage of 90% or more and GPUs in trouble show in red. Open it with “System status” in the title bar, right of the host, port forwarding and credential icons, or right-click hosts and choose “Show on Status”; tabs above the cards show one group at a time. Click a card for the host’s details (each core, memory, network, disks, processes, GPUs, containers and failed services), and press ← → for the previous or next host. Each host is read over a connection of its own, and only while Status is showing. ([#220](https://github.com/since2006/shell-rs/issues/220))
+- Send and receive files with XMODEM and YMODEM, for devices without ZMODEM such as U-Boot (`loadx`, `loady`): run the receiving or sending command on the other end first, then right-click the terminal and choose from “Transfer files”. The external CLI’s `exec --terminal` now works on serial hosts too. ([#108](https://github.com/since2006/shell-rs/issues/108))
+- New commands in file lists: “Copy name”; “Open in new terminal” in SFTP tabs, like WinSCP’s “Open in PuTTY”, which opens a terminal in that folder; and in Files in the right sidebar, “Open in terminal” and “Insert path”, which hand a folder or paths to the terminal beside it. ([#198](https://github.com/since2006/shell-rs/issues/198))
+- On the remote side, “New › Symbolic link…”, “Go to link target” and “Move to…”; “Properties” can change the owner and group, of the files and subfolders inside too. ([#198](https://github.com/since2006/shell-rs/issues/198))
+- Remote files in Files in the right sidebar can be opened with the default app or the external editor too, as in SFTP tabs, and each save is uploaded. Settings › SFTP › Opening files › Temporary folder chooses where the copies go. ([#218](https://github.com/since2006/shell-rs/issues/218))
+
+### Improved
+
+- On Linux, ShellRS draws its own window frame: the title bar follows the theme, and the window has rounded corners and a shadow and resizes from its edges. Before, desktops such as KDE and Kylin put their own title bar above ShellRS’s. If the window looks or moves wrong on your desktop, turn on “Use system title bar” in Appearance › Interface. ([#196](https://github.com/since2006/shell-rs/issues/196))
+- In the transfer queue, each file being transferred at the same time has its own progress bar (a batch transfers up to 3 at once by default), in SFTP tabs and in Files in the right sidebar. The narrow queue in Files is laid out again, with what’s transferring and its status, where it goes, and the total progress with speed and time left on lines of their own. The queue keeps the height you drag it to, one for SFTP tabs and one for Files, and keeps it when the window is resized. ([#209](https://github.com/since2006/shell-rs/issues/209))
+- A light interface can have a dark terminal, and a dark one a light terminal: both columns in Settings › Appearance › Theme now offer every theme, their own first and the other appearance’s below. A theme chosen this way colors only terminals, even with “Match interface to theme” on. ([#223](https://github.com/since2006/shell-rs/issues/223))
+- The “Broadcast input” button at the left end of the tab bar is larger, so it’s easier to find.
+- In Settings, the descriptions of “Confirm before quitting” and “Confirm before closing tabs” each tell where to find the other.
+
+### Fixed
+
+- Transfers in Files in the right sidebar no longer stop when the server ends the shell (an idle logout set by `TMOUT`, or `exit`): the connection stays until they finish, and the queue says so. ([#209](https://github.com/since2006/shell-rs/issues/209))
+- On Linux with X11, typing Chinese with fcitx 4 (the input method framework of Kylin V10, UOS and similar systems) no longer crashes ShellRS. ([#207](https://github.com/since2006/shell-rs/issues/207))
+- Monitor in the right sidebar no longer lists files mounted under `/etc` (such as `/etc/hosts` on a host that is a container) as disks.
+
 ## [0.1.24-beta.2]
 
 ### Added
