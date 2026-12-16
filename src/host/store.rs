@@ -16,10 +16,10 @@ use crate::secrets::{SecretRef, SharedSecretStore};
 use super::{
     AiProviderDraft, AiProviderId, ApplyError, BookmarkSide, CredentialDraft, CredentialId,
     ErrorMessage as _, ForwardDraft, ForwardId, GroupDraft, GroupId, GroupPlan, HostData,
-    HostDatabase, HostDraft, HostEvent, HostId, HostNode, HostOs, NodeDrop, SavedTerminalId,
-    SavedTerminalTab, SecretJob, SecretWork, SecretsWritten, SnippetCategoryDraft,
-    SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId, SnippetNode, SshLink, SyncExport,
-    TerminalDrop, TerminalGroupId, TerminalNode,
+    HostDatabase, HostDraft, HostEvent, HostId, HostNode, HostOs, JumpServerServerDraft,
+    JumpServerServerId, NodeDrop, SavedTerminalId, SavedTerminalTab, SecretJob, SecretWork,
+    SecretsWritten, SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetDrop, SnippetId,
+    SnippetNode, SshLink, SyncExport, TerminalDrop, TerminalGroupId, TerminalNode,
 };
 
 /// The single source of truth for hosts and everything kept with them (see
@@ -171,6 +171,7 @@ impl HostStore {
         fn set_host_history_file(id: HostId, file: Option<SharedString>) -> bool;
         fn allow_legacy_algorithms(id: HostId) -> bool;
         fn save_secret(secret: SecretRef, value: Option<String>);
+        fn copy_secret(original: SecretRef, secret: SecretRef);
         fn insert_terminal_group(name: SharedString) -> TerminalGroupId;
         fn rename_terminal_group(id: TerminalGroupId, name: SharedString) -> bool;
         fn set_terminal_group_expanded(id: TerminalGroupId, expanded: bool) -> bool;
@@ -191,6 +192,9 @@ impl HostStore {
         fn update_ai_provider(id: AiProviderId, draft: AiProviderDraft) -> bool;
         fn remove_ai_provider(id: AiProviderId) -> bool;
         fn move_ai_provider(id: AiProviderId, to: usize) -> bool;
+        fn insert_jumpserver_server(draft: JumpServerServerDraft) -> JumpServerServerId;
+        fn update_jumpserver_server(id: JumpServerServerId, draft: JumpServerServerDraft) -> bool;
+        fn remove_jumpserver_server(id: JumpServerServerId) -> bool;
         fn apply_sync(
             changes: &[shellrs_sync::Change],
             state: &[u8],

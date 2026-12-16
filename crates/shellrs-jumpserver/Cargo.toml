@@ -1,0 +1,26 @@
+[package]
+name = "shellrs-jumpserver"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "ShellRS JumpServer core: the bastion host's REST API, for importing assets and minting connection tokens"
+license = "MIT"
+repository = "https://github.com/since2006/shell-rs"
+
+[dependencies]
+# AccessKey 的请求签名，同 S3 的做法。
+base64 = "0.22"
+hmac = "0.13"
+# 签名必须带的 Date 头，RFC 7231 的格式。
+httpdate = "1"
+# 与根包和 shellrs-sync 相同：默认特性即 rustls 加系统证书库和系统代理；
+# json 是请求和应答的 JSON 体。
+reqwest = { version = "0.13", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+zeroize = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

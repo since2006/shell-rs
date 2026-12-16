@@ -471,6 +471,10 @@ pub enum AuthError {
     KeyboardFailed,
     /// The server accepted none of the methods tried.
     Failed,
+    /// The bastion host did not take the connection token as the user
+    /// name. A phone never connects through a bastion; the desktop says
+    /// this.
+    TokenRejected,
 }
 
 impl From<&ssh::AuthError> for AuthError {
@@ -496,6 +500,7 @@ impl From<&ssh::AuthError> for AuthError {
             ssh::AuthError::KeyboardCancelled => Self::KeyboardCancelled,
             ssh::AuthError::KeyboardFailed => Self::KeyboardFailed,
             ssh::AuthError::Failed => Self::Failed,
+            ssh::AuthError::TokenRejected => Self::TokenRejected,
         }
     }
 }
@@ -690,6 +695,9 @@ pub enum RouteFailure {
     /// A phone runs no proxy commands: a host that connects through one
     /// connects from a computer only.
     ProxyCommandUnsupported,
+    /// The host is entered through a JumpServer bastion, which a phone does
+    /// not connect through: it connects from a computer only.
+    JumpServer,
 }
 
 impl From<&ssh::RouteFailure> for RouteFailure {
@@ -724,6 +732,11 @@ impl From<&ssh::RouteFailure> for RouteFailure {
                 token: token.to_string(),
             },
             ssh::RouteFailure::ProxyCommandUnsupported => Self::ProxyCommandUnsupported,
+            // A phone never connects through a bastion: the desktop's
+            // problems there all come down to the one way it has no.
+            ssh::RouteFailure::JumpServer { .. }
+            | ssh::RouteFailure::JumpServerSourceGone
+            | ssh::RouteFailure::JumpServerAsHop => Self::JumpServer,
         }
     }
 }
@@ -860,6 +873,10 @@ pub enum SftpError {
     NotAFolder {
         path: String,
     },
+    JumpServerSftpOutsideRoot {
+        root: String,
+        path: String,
+    },
     SyncToRoot,
     /// A dropped batch waits `seconds` before try `attempt` of 3.
     ReconnectIn {
@@ -899,6 +916,12 @@ impl From<&ssh::sftp::SftpError> for SftpError {
                 Self::RemoteFolderMissing { path: path.clone() }
             }
             ssh::sftp::SftpError::NotAFolder { path } => Self::NotAFolder { path: path.clone() },
+            ssh::sftp::SftpError::JumpServerSftpOutsideRoot { root, path } => {
+                Self::JumpServerSftpOutsideRoot {
+                    root: root.clone(),
+                    path: path.clone(),
+                }
+            }
             ssh::sftp::SftpError::SyncToRoot => Self::SyncToRoot,
             ssh::sftp::SftpError::ReconnectIn { seconds, attempt } => Self::ReconnectIn {
                 seconds: *seconds,

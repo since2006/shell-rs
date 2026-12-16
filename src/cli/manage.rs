@@ -146,6 +146,7 @@ pub fn host_details(host: &Host, store: &HostStore) -> HostDetails {
         Route::ProxyCommand(proxy) => RouteDetails::ProxyCommand {
             command: proxy.command.to_string(),
         },
+        Route::JumpServer(_) => RouteDetails::JumpServer,
     };
     let prompt = |prompt: &SharedString| (!prompt.is_empty()).then(|| prompt.to_string());
     HostDetails {

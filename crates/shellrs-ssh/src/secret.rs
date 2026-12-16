@@ -47,6 +47,10 @@ pub enum SecretRef {
     /// The API key of a model service of the AI assistant, by the
     /// service's public id.
     AiKey { provider: String },
+    /// A JumpServer source's secret (its login password, or an AccessKey
+    /// secret), by the source's random `keychain_id` that is never reused.
+    /// The hosts behind one source share it.
+    JumpServer { keychain_id: String },
     /// The password of a connection that is not saved (an external or quick
     /// connection), by that temporary host's id. Only ever held in memory,
     /// never in a keychain.
@@ -106,6 +110,12 @@ impl SecretRef {
         }
     }
 
+    pub fn jumpserver(keychain_id: impl Into<String>) -> Self {
+        Self::JumpServer {
+            keychain_id: keychain_id.into(),
+        }
+    }
+
     pub fn temporary(host: u64) -> Self {
         Self::Temporary { host }
     }
@@ -122,6 +132,7 @@ impl SecretRef {
             Self::Totp { host } => format!("totp:{host}"),
             Self::LoginRule { host, rule } => format!("login_rule:{host}:{rule}"),
             Self::AiKey { provider } => format!("ai_key:{provider}"),
+            Self::JumpServer { keychain_id } => format!("jumpserver:{keychain_id}"),
             Self::Temporary { host } => format!("temporary:{host}"),
             Self::SyncKeyring => "sync:keyring".into(),
             Self::SyncLogin => "sync:login".into(),
@@ -346,6 +357,12 @@ mod tests {
     }
 
     #[test]
+    fn jumpserver_accounts_name_the_source() {
+        let secret = SecretRef::jumpserver("Jwg5rHvXCxw89paM");
+        assert_eq!(secret.account(), "jumpserver:Jwg5rHvXCxw89paM");
+    }
+
+    #[test]
     fn other_accounts_are_fixed() {
         assert_eq!(SecretRef::temporary(7).account(), "temporary:7");
         assert_eq!(SecretRef::SyncKeyring.account(), "sync:keyring");
@@ -362,6 +379,7 @@ mod tests {
             SecretRef::totp("root@10.0.1.12:22"),
             SecretRef::login_rule("root@10.0.1.12", "22"),
             SecretRef::ai_key("root@10.0.1.12:22"),
+            SecretRef::jumpserver("root@10.0.1.12:22"),
             SecretRef::temporary(22),
             SecretRef::SyncKeyring,
             SecretRef::SyncLogin,

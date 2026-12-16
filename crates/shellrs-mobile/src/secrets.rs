@@ -46,6 +46,10 @@ pub enum SecretRef {
     /// gave it. The core keeps it in memory only: the keychain never sees
     /// it.
     Temporary { host: u64 },
+    /// A JumpServer source's secret, by the source's random `keychain_id`.
+    /// The desktop's; a phone never connects through a bastion, but the
+    /// name is here so a synced secret is known for what it is.
+    JumpServer { keychain_id: String },
     /// Sync's keys.
     SyncKeyring,
     /// The password of the WebDAV server, or the secret key of the S3
@@ -81,6 +85,9 @@ impl From<&ssh::SecretRef> for SecretRef {
                 provider: provider.clone(),
             },
             ssh::SecretRef::Temporary { host } => Self::Temporary { host: *host },
+            ssh::SecretRef::JumpServer { keychain_id } => Self::JumpServer {
+                keychain_id: keychain_id.clone(),
+            },
             ssh::SecretRef::SyncKeyring => Self::SyncKeyring,
             ssh::SecretRef::SyncLogin => Self::SyncLogin,
         }
@@ -98,6 +105,7 @@ impl From<SecretRef> for ssh::SecretRef {
             SecretRef::LoginRule { host, rule } => Self::login_rule(host, rule),
             SecretRef::AiKey { provider } => Self::ai_key(provider),
             SecretRef::Temporary { host } => Self::temporary(host),
+            SecretRef::JumpServer { keychain_id } => Self::jumpserver(keychain_id),
             SecretRef::SyncKeyring => Self::SyncKeyring,
             SecretRef::SyncLogin => Self::SyncLogin,
         }

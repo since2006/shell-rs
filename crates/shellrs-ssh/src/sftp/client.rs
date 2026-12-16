@@ -75,6 +75,10 @@ pub(crate) struct SftpClient {
     /// Turns true once the server side of the SFTP stream has ended.
     closed: watch::Receiver<bool>,
     fingerprint: String,
+    /// The directory a JumpServer bastion's SFTP server is rooted at on the
+    /// asset, when the route goes through one: koko maps its `/` to the
+    /// platform's `sftp_home` (typically `/tmp`).
+    sftp_root: Option<String>,
 }
 impl SftpClient {
     pub async fn connect(
@@ -82,11 +86,11 @@ impl SftpClient {
         config: &SshConnectionConfig,
         prompts: Arc<SshPrompts>,
     ) -> Result<Self> {
-        let (ssh, fingerprint) = connector.connect(config, prompts).await?;
+        let (ssh, fingerprint, sftp_root) = connector.connect_for_sftp(config, prompts).await?;
         tokio::time::timeout(std::time::Duration::from_secs(15), async {
             let channel = ssh.channel_open_session().await?;
             channel.request_subsystem(true, "sftp").await?;
-            Self::initialize(channel.into_stream(), Some(ssh), fingerprint).await
+            Self::initialize(channel.into_stream(), Some(ssh), fingerprint, sftp_root).await
         })
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
@@ -98,12 +102,17 @@ impl SftpClient {
         let channel = opener.open().await?;
         tokio::time::timeout(
             std::time::Duration::from_secs(15),
-            Self::initialize(channel.stream, None, channel.fingerprint),
+            Self::initialize(channel.stream, None, channel.fingerprint, None),
         )
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
     }
-    async fn initialize<S>(stream: S, ssh: Option<SshHandle>, fingerprint: String) -> Result<Self>
+    async fn initialize<S>(
+        stream: S,
+        ssh: Option<SshHandle>,
+        fingerprint: String,
+        sftp_root: Option<String>,
+    ) -> Result<Self>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
@@ -124,7 +133,12 @@ impl SftpClient {
             ssh,
             closed,
             fingerprint,
+            sftp_root,
         })
+    }
+    /// The asset-side root of a JumpServer SFTP session, when there is one.
+    pub fn sftp_root(&self) -> Option<&str> {
+        self.sftp_root.as_deref()
     }
     /// Only the Unix tests have a local `sftp-server` to talk to.
     #[cfg(all(test, unix))]
@@ -143,7 +157,7 @@ impl SftpClient {
             .kill_on_drop(true)
             .spawn()?;
         let stream = tokio::io::join(child.stdout.take().unwrap(), child.stdin.take().unwrap());
-        let client = Self::initialize(stream, None, "local-test-key".into()).await?;
+        let client = Self::initialize(stream, None, "local-test-key".into(), None).await?;
         Ok((client, child))
     }
     pub fn fingerprint(&self) -> &str {
@@ -718,7 +732,7 @@ mod lossy_name_tests {
     async fn client(names: Vec<&'static [u8]>) -> SftpClient {
         let (ours, theirs) = tokio::io::duplex(64 * 1024);
         tokio::spawn(serve(theirs, names));
-        SftpClient::initialize(ours, None, "test".into())
+        SftpClient::initialize(ours, None, "test".into(), None)
             .await
             .unwrap()
     }

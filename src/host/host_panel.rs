@@ -25,10 +25,10 @@ use crate::app::{
     ConnectSelected, CopyHostAddress, CopyHostAddresses, CopyHostId, CopyHostIds, DeleteGroup,
     DeleteHost, DeleteHosts, DuplicateHost, EditHost, ExpandAllGroups, ExpandSelectedGroup,
     ExportGroupSshConfig, ExportSshConfig, HOST_PANEL_CONTEXT, HOST_TREE_CONTEXT, ImportElecterm,
-    ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig, ImportTabby, ImportXshell,
-    MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup, OpenExplorer,
-    RemoveHostsFromStatus, RenameGroup, STATUS_ICON, SelectNextHostRow, SelectPreviousHostRow,
-    ShowHostsOnStatus, ToggleHostDetails,
+    ImportJumpServer, ImportKnownHosts, ImportMobaXterm, ImportSecureCrt, ImportSshConfig,
+    ImportTabby, ImportXshell, MoveHostNode, NewChildGroup, NewGroup, NewHost, NewHostInGroup,
+    OpenExplorer, RemoveHostsFromStatus, RenameGroup, STATUS_ICON, SelectNextHostRow,
+    SelectPreviousHostRow, ShowHostsOnStatus, SyncJumpServer, ToggleHostDetails,
 };
 
 use crate::i18n::{UiLocale, t, tn};
@@ -1460,6 +1460,18 @@ pub fn import_export_menu_items(menu: PopupMenu) -> PopupMenu {
         t!("host.menu.import_securecrt"),
         import,
         Box::new(ImportSecureCrt),
+    );
+    let menu = item(
+        menu,
+        t!("host.menu.import_jumpserver"),
+        import,
+        Box::new(ImportJumpServer),
+    );
+    let menu = item(
+        menu,
+        t!("host.menu.sync_jumpserver"),
+        import,
+        Box::new(SyncJumpServer),
     );
     let menu = item(
         menu,

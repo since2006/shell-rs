@@ -24,6 +24,11 @@ pub enum LoginMethod {
     Key,
     /// Only the SSH agent's keys.
     Agent,
+    /// Nothing but the server's own `none` method, which alone decides. A
+    /// JumpServer connection token that named no value is tried this way,
+    /// with the token in the user name; if the server wants anything else
+    /// the login is refused, never answered with a key or a password.
+    None,
 }
 
 /// Everything a login needs. Two equal values log in the same way, which is
@@ -45,11 +50,14 @@ pub struct HostLogin {
     /// How the connection reaches the host.
     pub route: LoginRoute,
     /// The connection carries the terminal and nothing beside it: no
-    /// channel of its own for the system probe or the commands run beside
-    /// the shell. A bastion host that opened ShellRS with a link serves one
-    /// session per connection and ends it when another channel comes and
-    /// goes, as Xshell and OpenSSH never make it do; and a host set to it
-    /// (a switch or firewall that hangs or hangs up on another channel).
+    /// channel of its own for the commands run beside the shell. A bastion
+    /// host that opened ShellRS with a link serves one session per
+    /// connection and ends it when another channel comes and goes, as
+    /// Xshell and OpenSSH never make it do; and a host set to it (a switch
+    /// or firewall that hangs or hangs up on another channel). A JumpServer
+    /// route is the exception: koko serves an exec channel beside the shell
+    /// (v3.10 and v5 alike), which is what
+    /// [`Self::exec_beside_the_shell`] answers.
     pub shell_only: bool,
     /// The one-time codes the host fills in when the server asks for one.
     /// Boxed: few hosts have them, and logins are copied about.
@@ -108,6 +116,35 @@ impl HostLogin {
     pub fn endpoint(&self) -> String {
         format!("{}@{}:{}", self.user, self.host, self.port)
     }
+
+    /// Whether the way there goes through a JumpServer bastion host.
+    pub fn behind_jumpserver(&self) -> bool {
+        matches!(self.route, LoginRoute::JumpServer(_))
+    }
+
+    /// Whether an exec channel may be opened beside the shell even when
+    /// the terminal is shell-only. A JumpServer route may: koko serves one
+    /// (v3.10 and v5 alike), both for the system probe and for the
+    /// sidebar's tools (系统监控, 网络连接). Everywhere else a shell-only
+    /// host may hang up on another channel, so it is given none.
+    pub fn exec_beside_the_shell(&self) -> bool {
+        !self.shell_only
+            || matches!(
+                self.route,
+                LoginRoute::JumpServer(JumpServerAccess::Bastion(_))
+            )
+    }
+
+    /// The same login, as an SFTP client's: its bastion route mints an
+    /// `sftp` token rather than an `ssh` one. Every other login is itself,
+    /// for an SFTP client asks for the same things a terminal does.
+    pub fn as_sftp(&self) -> Self {
+        let mut login = self.clone();
+        if let LoginRoute::JumpServer(JumpServerAccess::Bastion(jump)) = &mut login.route {
+            jump.as_mut().sftp = true;
+        }
+        login
+    }
 }
 
 /// How a connection reaches a host, with every jump host's login looked up.
@@ -123,6 +160,65 @@ pub enum LoginRoute {
     /// Through a `ProxyCommand`: an external process whose stdin and stdout
     /// carry the connection's bytes.
     ProxyCommand(ProxyCommandLogin),
+    /// Through a JumpServer bastion host: the connection mints a
+    /// short-lived connection token from the bastion's API, then logs in at
+    /// the bastion's terminal port with it. The asset's own credentials
+    /// never leave the bastion.
+    JumpServer(JumpServerAccess),
+}
+
+/// The way through a JumpServer bastion: the bastion to mint tokens at, or
+/// the news that the source naming it is gone, so the host fails to
+/// connect saying so rather than quietly going direct to the asset.
+/// Boxed: the login is large, and most routes are not one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JumpServerAccess {
+    Bastion(Box<JumpServerLogin>),
+    /// The source the host names has been deleted.
+    SourceGone,
+}
+
+/// The JumpServer bastion host a connection mints its token at: the
+/// server, the organization, and what to authenticate the API with. The
+/// asset and account name the session the token opens; `host` and
+/// [`Self::terminal_port`] are where the SSH client dials.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JumpServerLogin {
+    /// The bastion's API address, as the source saved it, such as
+    /// `https://jms.example.com`.
+    pub base_url: String,
+    /// The host the SSH connection dials: the base URL's own host name.
+    pub host: String,
+    /// The bastion's terminal port (koko), 2222 as JumpServer sets it up.
+    pub terminal_port: u16,
+    /// The organization the asset and account live in, or `None` for the
+    /// account's own default.
+    pub org: Option<String>,
+    /// The asset to enter, by its id at the bastion, a UUID.
+    pub asset: String,
+    /// The account to enter with, by the name a connection token takes:
+    /// its id on JumpServer 5, its username on 3; the bastion's `@USER`
+    /// uses the user's own credential.
+    pub account: String,
+    /// Whether the session is an SFTP client's (a `sftp` protocol token),
+    /// rather than a terminal's `ssh` one.
+    pub sftp: bool,
+    /// How the client authenticates to the bastion's API.
+    pub auth: JumpServerAuth,
+    /// Where the bastion's secret is kept: the password's, or the AccessKey
+    /// secret's.
+    pub secret: SecretRef,
+}
+
+/// How a JumpServer source authenticates its API calls. The secret itself
+/// stays in the keychain, named by [`JumpServerLogin::secret`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JumpServerAuth {
+    /// The user's password, exchanged for a Bearer token. An account that
+    /// wants a one-time code cannot work this way.
+    Password { username: String },
+    /// An AccessKey from the user's profile page; every request is signed.
+    AccessKey { id: String },
 }
 
 impl LoginRoute {
@@ -234,6 +330,40 @@ mod tests {
         assert_eq!(login.endpoint(), "root@10.0.0.1:22");
         assert_eq!(login.route, LoginRoute::Direct);
         assert!(!login.shell_only);
+    }
+
+    #[test]
+    fn a_shell_only_bastion_route_still_opens_an_exec_channel() {
+        let bastion = JumpServerLogin {
+            base_url: "https://jms.example.com".into(),
+            host: "jms.example.com".into(),
+            terminal_port: 2222,
+            org: None,
+            asset: "asset-1".into(),
+            account: "root".into(),
+            sftp: false,
+            auth: JumpServerAuth::Password {
+                username: "ops".into(),
+            },
+            secret: SecretRef::jumpserver("source-1"),
+        };
+        let mut login = HostLogin::new("10.0.0.9", 22, "root", LoginMethod::NoPassword).with_route(
+            LoginRoute::JumpServer(JumpServerAccess::Bastion(Box::new(bastion))),
+        );
+        assert!(
+            login.exec_beside_the_shell(),
+            "a bastion route opens a channel beside its shell"
+        );
+        login.shell_only = true;
+        assert!(
+            login.exec_beside_the_shell(),
+            "koko serves an exec channel beside the shell"
+        );
+        // Every other shell-only host hangs up on another channel.
+        login.route = LoginRoute::Direct;
+        assert!(!login.exec_beside_the_shell());
+        login.shell_only = false;
+        assert!(login.exec_beside_the_shell());
     }
 
     #[test]

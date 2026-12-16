@@ -85,6 +85,10 @@ pub enum HostRoute {
     ProxyCommand {
         command: String,
     },
+    /// Through a JumpServer bastion. A phone does not connect through one
+    /// (the desktop's import never syncs such a host), but the route is
+    /// here so a host kept by a newer desktop is known for what it is.
+    JumpServer,
 }
 
 /// An HTTP or SOCKS5 proxy. One with a user has its password saved, as
@@ -310,6 +314,12 @@ pub enum HostProblem {
     ProxyCommand,
     /// It has a proxy command but is no SSH host.
     ProxyCommandNeedsSsh,
+    /// It is entered through a JumpServer bastion but is no SSH host.
+    JumpServerNeedsSsh,
+    /// It is entered through a JumpServer bastion but names no asset.
+    JumpServerAsset,
+    /// It is entered through a JumpServer bastion but names no account.
+    JumpServerAccount,
 }
 
 /// What is wrong with a credential as typed.
@@ -367,6 +377,9 @@ impl From<hosts::HostDraftError> for HostProblem {
             hosts::HostDraftError::ProxyPort => Self::ProxyPort,
             hosts::HostDraftError::ProxyCommand => Self::ProxyCommand,
             hosts::HostDraftError::ProxyCommandNeedsSsh => Self::ProxyCommandNeedsSsh,
+            hosts::HostDraftError::JumpServerNeedsSsh => Self::JumpServerNeedsSsh,
+            hosts::HostDraftError::JumpServerAsset => Self::JumpServerAsset,
+            hosts::HostDraftError::JumpServerAccount => Self::JumpServerAccount,
         }
     }
 }
@@ -417,6 +430,7 @@ impl Host {
                 hosts::Route::ProxyCommand(proxy) => HostRoute::ProxyCommand {
                     command: proxy.command.to_string(),
                 },
+                hosts::Route::JumpServer(_) => HostRoute::JumpServer,
             },
             group: host.group.map(|id| id.0),
             notes: host.notes.to_string(),
@@ -466,6 +480,16 @@ impl HostDraft {
             HostRoute::ProxyCommand { command } => {
                 hosts::Route::ProxyCommand(hosts::ProxyCommandSettings::new(command))
             }
+            // A phone never holds a host entered through a bastion: the
+            // desktop's import does not sync them, and nothing here
+            // connects through one. A draft that names the route anyway is
+            // left naming no asset, which `validated()` refuses rather
+            // than saving a host that would connect some other way.
+            HostRoute::JumpServer => hosts::Route::JumpServer(hosts::JumpServerRoute::new(
+                hosts::JumpServerServerId(0),
+                "",
+                "",
+            )),
         };
         draft.with_route(route).with_notes(self.notes)
     }

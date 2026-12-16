@@ -164,6 +164,11 @@ fn sftp(error: &SftpError, rest: &[Cause<'_>]) -> String {
             t!("sftp.worker.remote_folder_missing", path = path)
         }
         SftpError::NotAFolder { path } => t!("sftp.worker.not_a_folder", path = path),
+        SftpError::JumpServerSftpOutsideRoot { root, path } => t!(
+            "sftp.worker.jumpserver_outside_root",
+            root = root,
+            path = path
+        ),
         SftpError::SyncToRoot => t!("sftp.worker.sync_to_root"),
         SftpError::ReconnectIn { seconds, attempt } => {
             tn!("sftp.worker.reconnect_in", *seconds, attempt = attempt)

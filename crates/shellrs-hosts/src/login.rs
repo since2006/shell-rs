@@ -7,8 +7,8 @@ use std::path::PathBuf;
 
 use crate::secrets::SecretRef;
 pub use shellrs_ssh::{
-    DEFAULT_KEY_FILES, HostLogin, JumpLogin, LoginMethod, LoginRoute, ProxyCommandLogin,
-    ProxyLogin, TotpLogin,
+    DEFAULT_KEY_FILES, HostLogin, JumpLogin, JumpServerAccess, JumpServerLogin, LoginMethod,
+    LoginRoute, ProxyCommandLogin, ProxyLogin, TotpLogin,
 };
 
 use super::{

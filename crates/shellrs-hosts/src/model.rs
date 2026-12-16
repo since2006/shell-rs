@@ -70,6 +70,11 @@ impl std::fmt::Display for PublicId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GroupId(pub u64);
 
+/// Stable identity of a JumpServer source (a bastion host at one
+/// organization). Never reused within a process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct JumpServerServerId(pub u64);
+
 /// How a host logs in on its own, without a credential. A key, or a
 /// password shared by several hosts, is a credential.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -126,6 +131,12 @@ pub enum Route {
     /// connection's bytes, OpenSSH's `ProxyCommand` (`ncat`, `cloudflared
     /// access ssh`, `tailcat ssh`, …).
     ProxyCommand(ProxyCommandSettings),
+    /// Through a JumpServer bastion host (堡垒机): the connection mints a
+    /// short-lived connection token from the bastion's API and logs in at
+    /// its terminal port as the token, so the asset's own credentials never
+    /// leave the bastion and every session is audited there. The bastion
+    /// itself is reached directly.
+    JumpServer(JumpServerRoute),
 }
 
 impl Route {
@@ -193,6 +204,48 @@ impl ProxyCommandSettings {
         Self {
             command: command.into(),
         }
+    }
+}
+
+/// A host entered through a JumpServer bastion host: which saved JumpServer
+/// source mint its tokens at, and which asset and account of it this host
+/// is. The asset's address and port stay on the host, for show and for the
+/// host tree; the connection itself goes to the bastion.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct JumpServerRoute {
+    /// The JumpServer source (a bastion host and its login) that mints the
+    /// connection tokens, by its id.
+    pub server: JumpServerServerId,
+    /// The organization the asset and account live in, by its id at the
+    /// bastion; `None` for the session's own. One source serves every
+    /// organization of a bastion, so each host carries its own.
+    pub org: Option<SharedString>,
+    /// The asset's id at the bastion, a UUID.
+    pub asset: SharedString,
+    /// The account to enter the asset with, by its id at the bastion; or
+    /// the bastion's `@USER` to use the user's own credential.
+    pub account: SharedString,
+}
+
+impl JumpServerRoute {
+    pub fn new(
+        server: JumpServerServerId,
+        asset: impl Into<SharedString>,
+        account: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            server,
+            org: None,
+            asset: asset.into(),
+            account: account.into(),
+        }
+    }
+
+    /// The same route, in the organization `org` of the bastion.
+    pub fn with_org(mut self, org: impl Into<SharedString>) -> Self {
+        self.org = Some(org.into());
+        self
     }
 }
 
@@ -517,6 +570,13 @@ impl Host {
 
     pub fn is_serial(&self) -> bool {
         self.protocol.is_serial()
+    }
+
+    /// Whether the host is entered through a JumpServer bastion: its
+    /// connection mints a token there, and the way is this computer's
+    /// source, so it does not sync.
+    pub fn behind_jumpserver(&self) -> bool {
+        matches!(&self.route, Route::JumpServer(_))
     }
 
     /// Whether the address is a literal IP address rather than a name, so a
@@ -1056,6 +1116,20 @@ impl HostDraft {
                     return Err(HostDraftError::ProxyCommand);
                 }
             }
+            // A bastion host's asset is entered over SSH alone.
+            Route::JumpServer(_) if !self.protocol.is_ssh() => {
+                return Err(HostDraftError::JumpServerNeedsSsh);
+            }
+            Route::JumpServer(jump) => {
+                jump.asset = jump.asset.trim().to_string().into();
+                jump.account = jump.account.trim().to_string().into();
+                if jump.asset.is_empty() {
+                    return Err(HostDraftError::JumpServerAsset);
+                }
+                if jump.account.is_empty() {
+                    return Err(HostDraftError::JumpServerAccount);
+                }
+            }
         }
         self.notes = self.notes.trim().to_string().into();
         self.login_commands = tidy_commands(&self.login_commands).into();
@@ -1148,6 +1222,12 @@ pub enum HostDraftError {
     ProxyCommand,
     /// A proxy command is an SSH host's way only.
     ProxyCommandNeedsSsh,
+    /// A bastion host's asset is entered over SSH alone.
+    JumpServerNeedsSsh,
+    /// The host names no asset at the bastion.
+    JumpServerAsset,
+    /// The host names no account to enter with.
+    JumpServerAccount,
 }
 
 #[cfg(test)]

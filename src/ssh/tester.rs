@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     connection::{ConnectionTester, LoginTest, TelnetTest, TrustCallback},
-    host::{JumpLogin, LoginMethod, LoginRoute},
+    host::{JumpLogin, JumpServerAccess, LoginMethod, LoginRoute},
     i18n::t,
     secrets::{SecretRef, SecretSource, SharedSecretSource},
 };
@@ -164,10 +164,20 @@ async fn resolve_first_leg(route: &LoginRoute, host: &str, port: u16) -> Result<
         LoginRoute::Proxy(proxy) => Some((proxy.host.as_str(), proxy.port)),
         // The command itself resolves the host; nothing to look up here.
         LoginRoute::ProxyCommand(_) => None,
+        // The bastion's address is what resolves; the token is minted
+        // after.
+        LoginRoute::JumpServer(JumpServerAccess::Bastion(jump)) => {
+            Some((jump.host.as_str(), jump.terminal_port))
+        }
+        LoginRoute::JumpServer(JumpServerAccess::SourceGone) => None,
         LoginRoute::Jump(hops) => match hops.first() {
             Some(JumpLogin::Host { login, .. }) => match &login.route {
                 LoginRoute::Proxy(proxy) => Some((proxy.host.as_str(), proxy.port)),
                 LoginRoute::ProxyCommand(_) => None,
+                LoginRoute::JumpServer(JumpServerAccess::Bastion(jump)) => {
+                    Some((jump.host.as_str(), jump.terminal_port))
+                }
+                LoginRoute::JumpServer(JumpServerAccess::SourceGone) => None,
                 LoginRoute::Direct | LoginRoute::Jump(_) => Some((login.host.as_str(), login.port)),
             },
             _ => None,

@@ -13,7 +13,7 @@ use super::{
     engine::SftpRoute,
     journal::{DownloadJournal, Journal},
     meter::TransferMeter,
-    model::{scp_local_target, scp_remote_target},
+    model::{cli_remote_path, scp_local_target, scp_remote_target},
     operations, sync,
     upload::UploadBatch,
 };
@@ -508,6 +508,17 @@ impl SftpWorker {
                         .send(EngineEvent::Progress(TransferProgress::default()))
                         .await?;
                     let mut pruned = sync::Pruned::default();
+                    // A JumpServer bastion roots its SFTP session at the
+                    // asset platform's sftp_home; the CLI names the asset's
+                    // own paths, so translate them to that rooted view.
+                    let request = if request.is_scp() || request.sync_deletes().is_some() {
+                        request.clone().with_destination(cli_remote_path(
+                            request.destination(),
+                            connected.sftp_root(),
+                        )?)
+                    } else {
+                        request.clone()
+                    };
                     let request = if let Some(delete) = request.sync_deletes() {
                         // The local folder itself, through any link to it:
                         // what it holds is what is copied.
@@ -581,6 +592,16 @@ impl SftpWorker {
                 }
                 if let SftpCommand::Download(request) = &operation {
                     batch = None;
+                    let request = if request.is_scp() {
+                        let sources = request
+                            .sources()
+                            .iter()
+                            .map(|source| cli_remote_path(source, connected.sftp_root()))
+                            .collect::<Result<Vec<_>>>()?;
+                        request.clone().with_sources(sources)
+                    } else {
+                        request.clone()
+                    };
                     let request = &if request.is_scp() {
                         let destination = request.destination();
                         let is_directory = tokio::fs::metadata(destination)

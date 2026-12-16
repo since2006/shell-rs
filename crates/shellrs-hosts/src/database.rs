@@ -17,7 +17,8 @@ use super::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
     Charset, Credential, CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl,
     ForwardDraft, ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host,
-    HostDraft, HostGroup, HostId, HostOs, LoginRule, Parity, Protocol, ProxyCommandSettings,
+    HostDraft, HostGroup, HostId, HostOs, JumpServerAuth, JumpServerRoute, JumpServerServer,
+    JumpServerServerDraft, JumpServerServerId, LoginRule, Parity, Protocol, ProxyCommandSettings,
     ProxyKind, ProxySettings, PublicId, Route, SavedTerminal, SavedTerminalId, SavedTerminalTab,
     SendDelay, SerialSettings, Snippet, SnippetCategory, SnippetCategoryId, SnippetDraft,
     SnippetId, SnippetScope, StopBits, TelnetSettings, TerminalGroup, TerminalGroupId,
@@ -50,8 +51,11 @@ fn from_sql(id: i64) -> u64 {
 /// host, 30 a model service's context size, 31 whether an SSH host offers
 /// the old algorithms too, 32 login rules and what Backspace sends, 33
 /// 网络设备 / 受限 Shell, 34 行延迟 and 字符延迟, 35 历史命令's file, 36 a
-/// host's 编码格式, 37 whether 状态 shows the host.
-const SCHEMA_VERSION: i64 = 37;
+/// host's 编码格式, 37 the JumpServer sources and the hosts entered
+/// through one, 38 whether 状态 shows the host, 39 the organization each
+/// JumpServer host is entered in (a source is one bastion and login, not
+/// one organization).
+const SCHEMA_VERSION: i64 = 39;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -73,7 +77,18 @@ const SCHEMA_VERSION: i64 = 37;
 ///     hosts a login of their own.
 ///   - `route` is `direct`, `jump` (the hops are in `host_jumps`) or
 ///     `proxy`, whose four columns are set exactly for a proxy route, or
-///     `proxy-command`, whose command is in `proxy_command`.
+///     `proxy-command`, whose command is in `proxy_command`, or
+///     `jumpserver`, whose source, asset and account are in the three
+///     `jumpserver_*` columns exactly.
+/// - **jumpserver_servers** are the bastion hosts hosts are entered
+///   through, one per bastion; each host carries the organization it is
+///   entered in (`hosts.jumpserver_org_id`). Secrets
+///   are never here: the login password or AccessKey secret is in the
+///   keychain under `keychain_id`. A source a host still goes through
+///   cannot be deleted: its `id` is referenced by
+///   `hosts.jumpserver_server_id`. (`org_id` and `org_name` are left from
+///   version 37, when a source was one organization; nothing writes them
+///   now.)
 ///   - `public_id` may be missing, which a row added by hand is until the
 ///     next open (see `fill_missing_public_ids`); the ones there are unique.
 ///   - `os` and `last_connected_at` are written by connections, and
@@ -192,6 +207,22 @@ CREATE TABLE credentials (
     edited_ms   INTEGER NOT NULL DEFAULT 0,
     CHECK (kind = 'key' OR key_path IS NULL)
 ) STRICT;
+CREATE TABLE jumpserver_servers (
+    id            INTEGER PRIMARY KEY,
+    keychain_id   TEXT NOT NULL UNIQUE,
+    name          TEXT NOT NULL CHECK (name <> ''),
+    base_url      TEXT NOT NULL CHECK (base_url <> ''),
+    org_id        TEXT CHECK (org_id <> ''),
+    org_name      TEXT CHECK (org_name <> ''),
+    auth_kind     TEXT NOT NULL CHECK (auth_kind IN ('password', 'access-key')),
+    username      TEXT CHECK (username <> ''),
+    access_key_id TEXT CHECK (access_key_id <> ''),
+    ssh_port      INTEGER NOT NULL DEFAULT 2222 CHECK (ssh_port BETWEEN 1 AND 65535),
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    edited_ms     INTEGER NOT NULL DEFAULT 0,
+    CHECK ((auth_kind = 'password') = (username IS NOT NULL)),
+    CHECK ((auth_kind = 'access-key') = (access_key_id IS NOT NULL))
+) STRICT;
 CREATE TABLE hosts (
     id                INTEGER PRIMARY KEY,
     public_id         TEXT UNIQUE,
@@ -203,7 +234,7 @@ CREATE TABLE hosts (
     auth              TEXT NOT NULL CHECK (auth IN ('password', 'no-password', 'credential')),
     username          TEXT,
     credential_id     INTEGER REFERENCES credentials(id),
-    route             TEXT NOT NULL DEFAULT 'direct' CHECK (route IN ('direct', 'jump', 'proxy', 'proxy-command')),
+    route             TEXT NOT NULL DEFAULT 'direct' CHECK (route IN ('direct', 'jump', 'proxy', 'proxy-command', 'jumpserver')),
     proxy_kind        TEXT CHECK (proxy_kind IN ('http', 'socks5')),
     proxy_host        TEXT,
     proxy_port        INTEGER CHECK (proxy_port BETWEEN 1 AND 65535),
@@ -249,14 +280,21 @@ CREATE TABLE hosts (
         CHECK (protocol = 'ssh' OR history_file IS NULL),
     charset           TEXT NOT NULL DEFAULT 'utf-8'
         CHECK (charset IN ('utf-8', 'gbk', 'big5', 'shift_jis', 'euc-jp')),
+    jumpserver_server_id INTEGER REFERENCES jumpserver_servers(id),
+    jumpserver_asset_id  TEXT CHECK (jumpserver_asset_id <> ''),
+    jumpserver_account_id TEXT CHECK (jumpserver_account_id <> ''),
     status_shown      INTEGER NOT NULL DEFAULT 0 CHECK (status_shown IN (0, 1)),
+    jumpserver_org_id TEXT CHECK (jumpserver_org_id <> ''),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
     CHECK ((proxy_kind IS NULL) = (proxy_host IS NULL)
         AND (proxy_kind IS NULL) = (proxy_port IS NULL)),
     CHECK (proxy_kind IS NOT NULL OR proxy_username IS NULL),
-    CHECK ((route = 'proxy-command') = (proxy_command IS NOT NULL))
+    CHECK ((route = 'proxy-command') = (proxy_command IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_server_id IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_asset_id IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_account_id IS NOT NULL))
 ) STRICT;
 CREATE INDEX hosts_group_id ON hosts(group_id);
 CREATE INDEX hosts_credential_id ON hosts(credential_id);
@@ -401,7 +439,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 24] = [
+const STEPS: [(i64, Step); 26] = [
     (
     13,
     // The command snippets.
@@ -717,17 +755,261 @@ PRAGMA user_version = 36;
 COMMIT;",
         ),
     ),
+    // The JumpServer bastion hosts: the sources (a bastion at one
+    // organization) and, on hosts, the route `jumpserver` with the source,
+    // asset and account it is entered with. The CHECK on `route` cannot
+    // be changed with ALTER, so `hosts` is made again as `add_telnet`
+    // makes it.
+    (36, Step::Code(add_jumpserver)),
     (
-        36,
-        // 状态 (issue #220): no host is on it yet.
-        Step::Sql(
-            "BEGIN;
-ALTER TABLE hosts ADD COLUMN status_shown      INTEGER NOT NULL DEFAULT 0 CHECK (status_shown IN (0, 1));
-PRAGMA user_version = 37;
-COMMIT;",
-        ),
+        37,
+        // 状态 (issue #220): no host is on it yet. In this fork the
+        // JumpServer source took version 37, so it follows as version 38.
+        Step::Code(add_status_shown),
+    ),
+    (
+        38,
+        // A JumpServer host's organization, which the source used to hold.
+        Step::Code(add_jumpserver_orgs),
     ),
 ];
+
+/// Version 37, the JumpServer bastion hosts: the `jumpserver_servers`
+/// table and, on `hosts`, the route `jumpserver` with its three columns.
+/// SQLite cannot change the CHECK on `route`, so `hosts` is made again as
+/// `add_telnet` makes it.
+fn add_jumpserver(connection: &Connection) -> rusqlite::Result<()> {
+    // Version 37 took the branch, and 38 is merged onto it: the rebuilt
+    // hosts carry `status_shown` too, keeping what a file already had.
+    let has_status = column_exists(connection, "hosts", "status_shown")?;
+    let sql = JUMPSERVER_HOSTS
+        .replace(
+            "    /* status_shown */",
+            "    status_shown      INTEGER NOT NULL DEFAULT 0 CHECK (status_shown IN (0, 1)),\n",
+        )
+        .replace(
+            "charset, /* status_select */",
+            if has_status {
+                "charset, status_shown"
+            } else {
+                "charset, 0"
+            },
+        );
+    connection.pragma_update(None, "foreign_keys", false)?;
+    let result = connection.execute_batch(&sql);
+    if result.is_err() {
+        let _ = connection.execute_batch("ROLLBACK");
+    }
+    connection.pragma_update(None, "foreign_keys", true)?;
+    result
+}
+
+/// Version 38: `status_shown` on hosts, for a file that does not have it
+/// yet. A file from the JumpServer 37 has no such column; a rebuild by
+/// [`add_jumpserver`] gives it one, and a file from upstream's 0.1.24-beta.2
+/// already has it.
+fn add_status_shown(connection: &Connection) -> rusqlite::Result<()> {
+    let tx = connection.unchecked_transaction()?;
+    if !column_exists(&tx, "hosts", "status_shown")? {
+        tx.execute_batch(
+            "ALTER TABLE hosts ADD COLUMN status_shown      INTEGER NOT NULL DEFAULT 0 CHECK (status_shown IN (0, 1));",
+        )?;
+    }
+    tx.execute_batch("PRAGMA user_version = 38;")?;
+    tx.commit()
+}
+
+fn column_exists(connection: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+    let mut statement = connection.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names = statement.query_map([], |row| row.get::<_, String>(1))?;
+    for name in names {
+        if name? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn table_exists(connection: &Connection, table: &str) -> rusqlite::Result<bool> {
+    connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+}
+
+/// Version 39: a JumpServer source is one bastion, not one per
+/// organization; each host carries the organization it is entered in.
+/// Sources of the same bastion (they differed only by organization) become
+/// one, the first, and the hosts of the rest point at it; each host's
+/// organization moves from its source onto the host.
+fn add_jumpserver_orgs(connection: &Connection) -> rusqlite::Result<()> {
+    if !table_exists(connection, "jumpserver_servers")? {
+        // A file from upstream's 0.1.24-beta.2, whose 37 is 状态's hosts:
+        // it gets the JumpServer tables here, keeping its status marks.
+        add_jumpserver(connection)?;
+    }
+    let tx = connection.unchecked_transaction()?;
+    if !column_exists(&tx, "hosts", "jumpserver_org_id")? {
+        tx.execute_batch(
+            "ALTER TABLE hosts ADD COLUMN jumpserver_org_id TEXT CHECK (jumpserver_org_id <> '');",
+        )?;
+    }
+    tx.execute_batch(
+        "UPDATE hosts SET jumpserver_org_id = (
+    SELECT org_id FROM jumpserver_servers WHERE id = hosts.jumpserver_server_id
+) WHERE route = 'jumpserver';",
+    )?;
+    let servers: Vec<(i64, String)> = tx
+        .prepare("SELECT id, base_url FROM jumpserver_servers ORDER BY sort_order, id")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut kept: HashMap<String, i64> = HashMap::new();
+    let mut renamed: Vec<(i64, String)> = Vec::new();
+    for (id, base_url) in servers {
+        let key = crate::jumpserver::normalize_url(&base_url);
+        match kept.get(&key) {
+            Some(&keep) => {
+                tx.execute(
+                    "UPDATE hosts SET jumpserver_server_id = ?2 WHERE jumpserver_server_id = ?1",
+                    params![id, keep],
+                )?;
+                tx.execute("DELETE FROM jumpserver_servers WHERE id = ?1", params![id])?;
+            }
+            None => {
+                let name = url::Url::parse(base_url.trim())
+                    .ok()
+                    .and_then(|url| url.host_str().map(str::to_string))
+                    .unwrap_or_else(|| base_url.trim().to_string());
+                renamed.push((id, name));
+                kept.insert(key, id);
+            }
+        }
+    }
+    for (id, name) in renamed {
+        tx.execute(
+            "UPDATE jumpserver_servers SET name = ?2, org_id = NULL, org_name = NULL \
+             WHERE id = ?1",
+            params![id, name],
+        )?;
+    }
+    tx.execute_batch("PRAGMA user_version = 39;")?;
+    tx.commit()
+}
+
+const JUMPSERVER_HOSTS: &str = "BEGIN;
+CREATE TABLE jumpserver_servers (
+    id            INTEGER PRIMARY KEY,
+    keychain_id   TEXT NOT NULL UNIQUE,
+    name          TEXT NOT NULL CHECK (name <> ''),
+    base_url      TEXT NOT NULL CHECK (base_url <> ''),
+    org_id        TEXT CHECK (org_id <> ''),
+    org_name      TEXT CHECK (org_name <> ''),
+    auth_kind     TEXT NOT NULL CHECK (auth_kind IN ('password', 'access-key')),
+    username      TEXT CHECK (username <> ''),
+    access_key_id TEXT CHECK (access_key_id <> ''),
+    ssh_port      INTEGER NOT NULL DEFAULT 2222 CHECK (ssh_port BETWEEN 1 AND 65535),
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    edited_ms     INTEGER NOT NULL DEFAULT 0,
+    CHECK ((auth_kind = 'password') = (username IS NOT NULL)),
+    CHECK ((auth_kind = 'access-key') = (access_key_id IS NOT NULL))
+) STRICT;
+CREATE TEMP TABLE hosts_36 AS SELECT * FROM main.hosts;
+DROP TABLE main.hosts;
+CREATE TABLE hosts (
+    id                INTEGER PRIMARY KEY,
+    public_id         TEXT UNIQUE,
+    group_id          INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+    sort_order        INTEGER NOT NULL DEFAULT 0,
+    name              TEXT NOT NULL CHECK (name <> ''),
+    address           TEXT NOT NULL CHECK (address <> ''),
+    port              INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    auth              TEXT NOT NULL CHECK (auth IN ('password', 'no-password', 'credential')),
+    username          TEXT,
+    credential_id     INTEGER REFERENCES credentials(id),
+    route             TEXT NOT NULL DEFAULT 'direct' CHECK (route IN ('direct', 'jump', 'proxy', 'proxy-command', 'jumpserver')),
+    proxy_kind        TEXT CHECK (proxy_kind IN ('http', 'socks5')),
+    proxy_host        TEXT,
+    proxy_port        INTEGER CHECK (proxy_port BETWEEN 1 AND 65535),
+    proxy_username    TEXT,
+    notes             TEXT NOT NULL DEFAULT '',
+    os                TEXT,
+    last_connected_at INTEGER,
+    protocol          TEXT NOT NULL DEFAULT 'ssh' CHECK (protocol IN ('ssh', 'serial', 'telnet')),
+    serial_baud       INTEGER CHECK (serial_baud > 0)
+        CHECK ((protocol = 'serial') = (serial_baud IS NOT NULL)),
+    serial_data_bits  INTEGER CHECK (serial_data_bits BETWEEN 5 AND 8)
+        CHECK ((protocol = 'serial') = (serial_data_bits IS NOT NULL)),
+    serial_parity     TEXT CHECK (serial_parity IN ('none', 'odd', 'even'))
+        CHECK ((protocol = 'serial') = (serial_parity IS NOT NULL)),
+    serial_stop_bits  INTEGER CHECK (serial_stop_bits IN (1, 2))
+        CHECK ((protocol = 'serial') = (serial_stop_bits IS NOT NULL)),
+    serial_flow       TEXT CHECK (serial_flow IN ('none', 'rts-cts', 'xon-xoff'))
+        CHECK ((protocol = 'serial') = (serial_flow IS NOT NULL)),
+    telnet_user_prompt TEXT CHECK (telnet_user_prompt <> '')
+        CHECK (protocol = 'telnet' OR telnet_user_prompt IS NULL),
+    telnet_pass_prompt TEXT CHECK (telnet_pass_prompt <> '')
+        CHECK (protocol = 'telnet' OR telnet_pass_prompt IS NULL),
+    sidebar_tool      TEXT,
+    edited_ms         INTEGER NOT NULL DEFAULT 0,
+    directory_follow  INTEGER CHECK (directory_follow IN (0, 1)),
+    credential_username TEXT CHECK (credential_username <> '')
+        CHECK (auth = 'credential' OR credential_username IS NULL),
+    one_time_code     INTEGER NOT NULL DEFAULT 0 CHECK (one_time_code IN (0, 1))
+        CHECK (protocol = 'ssh' OR one_time_code = 0),
+    one_time_code_prompt TEXT CHECK (one_time_code_prompt <> '')
+        CHECK (one_time_code = 1 OR one_time_code_prompt IS NULL),
+    login_commands    TEXT NOT NULL DEFAULT '',
+    proxy_command     TEXT CHECK (proxy_command <> ''),
+    sync_browsing     INTEGER NOT NULL DEFAULT 0 CHECK (sync_browsing IN (0, 1)),
+    legacy_algorithms INTEGER NOT NULL DEFAULT 0 CHECK (legacy_algorithms IN (0, 1))
+        CHECK (protocol = 'ssh' OR legacy_algorithms = 0),
+    backspace         TEXT NOT NULL DEFAULT 'delete' CHECK (backspace IN ('delete', 'control-h')),
+    shell_only        INTEGER NOT NULL DEFAULT 0 CHECK (shell_only IN (0, 1))
+        CHECK (protocol = 'ssh' OR shell_only = 0),
+    line_delay_ms     INTEGER NOT NULL DEFAULT 0 CHECK (line_delay_ms BETWEEN 0 AND 10000),
+    character_delay_ms INTEGER NOT NULL DEFAULT 0 CHECK (character_delay_ms BETWEEN 0 AND 1000),
+    history_file      TEXT CHECK (history_file <> '')
+        CHECK (protocol = 'ssh' OR history_file IS NULL),
+    charset           TEXT NOT NULL DEFAULT 'utf-8'
+        CHECK (charset IN ('utf-8', 'gbk', 'big5', 'shift_jis', 'euc-jp')),
+    jumpserver_server_id INTEGER REFERENCES jumpserver_servers(id),
+    jumpserver_asset_id  TEXT CHECK (jumpserver_asset_id <> ''),
+    jumpserver_account_id TEXT CHECK (jumpserver_account_id <> ''),
+    /* status_shown */
+    CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
+    CHECK ((auth = 'credential') = (username IS NULL)),
+    CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
+    CHECK ((proxy_kind IS NULL) = (proxy_host IS NULL)
+        AND (proxy_kind IS NULL) = (proxy_port IS NULL)),
+    CHECK (proxy_kind IS NOT NULL OR proxy_username IS NULL),
+    CHECK ((route = 'proxy-command') = (proxy_command IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_server_id IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_asset_id IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_account_id IS NOT NULL))
+) STRICT;
+INSERT INTO hosts (id, public_id, group_id, sort_order, name, address, port, auth, username,
+    credential_id, route, proxy_kind, proxy_host, proxy_port, proxy_username, notes, os,
+    last_connected_at, protocol, serial_baud, serial_data_bits, serial_parity, serial_stop_bits,
+    serial_flow, telnet_user_prompt, telnet_pass_prompt, sidebar_tool, edited_ms,
+    directory_follow, credential_username, one_time_code, one_time_code_prompt, login_commands,
+    proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms,
+    character_delay_ms, history_file, charset, status_shown)
+SELECT id, public_id, group_id, sort_order, name, address, port, auth, username,
+    credential_id, route, proxy_kind, proxy_host, proxy_port, proxy_username, notes, os,
+    last_connected_at, protocol, serial_baud, serial_data_bits, serial_parity, serial_stop_bits,
+    serial_flow, telnet_user_prompt, telnet_pass_prompt, sidebar_tool, edited_ms,
+    directory_follow, credential_username, one_time_code, one_time_code_prompt, login_commands,
+    proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms,
+    character_delay_ms, history_file, charset, /* status_select */
+FROM hosts_36;
+DROP TABLE hosts_36;
+CREATE INDEX hosts_group_id ON hosts(group_id);
+CREATE INDEX hosts_credential_id ON hosts(credential_id);
+PRAGMA user_version = 37;
+COMMIT;";
 
 /// Version 16, the Telnet hosts: `protocol` takes `telnet`, and the two
 /// `telnet_*` columns come after the serial ones. SQLite cannot change the
@@ -1043,6 +1325,8 @@ pub struct StoredData {
     pub sync_pending: Vec<(String, String)>,
     /// The AI assistant's model services in the order the list shows them.
     pub ai_providers: Vec<AiProvider>,
+    /// The JumpServer sources, in the order the import wizard offers them.
+    pub jumpserver_servers: Vec<JumpServerServer>,
     /// The `address:port`s temporary connections offer the old algorithms.
     pub legacy_servers: Vec<(String, u16)>,
 }
@@ -1198,7 +1482,8 @@ impl HostDatabase {
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
                  sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms, \
-                 character_delay_ms, history_file, charset, status_shown \
+                 character_delay_ms, history_file, charset, jumpserver_server_id, \
+                 jumpserver_asset_id, jumpserver_account_id, status_shown, jumpserver_org_id \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1232,6 +1517,10 @@ impl HostDatabase {
                 };
                 let sidebar_tool: Option<String> = row.get(25)?;
                 let proxy_command: Option<String> = row.get(32)?;
+                let jumpserver_server: Option<i64> = row.get(41)?;
+                let jumpserver_asset: Option<String> = row.get(42)?;
+                let jumpserver_account: Option<String> = row.get(43)?;
+                let jumpserver_org: Option<String> = row.get(45)?;
                 // Empty for a host using a credential as its user.
                 let credential_user: Option<String> = row.get(28)?;
                 let mut host = Host::new(
@@ -1249,27 +1538,36 @@ impl HostDatabase {
                 host.public_id = PublicId::from_stored(public_id.unwrap_or_default());
                 host.sort_order = row.get(3)?;
                 host.credential = credential.map(|id| CredentialId(from_sql(id)));
-                // The table's CHECKs keep the proxy's columns whole.
-                host.route = match (
-                    route.as_str(),
-                    proxy_kind,
-                    proxy_host,
-                    proxy_port,
-                    proxy_command,
-                ) {
-                    ("proxy", Some(kind), Some(proxy_host), Some(port), _) => {
-                        ProxyKind::from_stored(&kind)
+                // The table's CHECKs keep each route's columns whole.
+                host.route = match route.as_str() {
+                    "proxy" => match (proxy_kind, proxy_host, proxy_port) {
+                        (Some(kind), Some(proxy_host), Some(port)) => ProxyKind::from_stored(&kind)
                             .map(|kind| {
                                 Route::Proxy(
                                     ProxySettings::new(kind, proxy_host, port)
                                         .with_user(proxy_user.unwrap_or_default()),
                                 )
                             })
-                            .unwrap_or_default()
-                    }
-                    ("jump", ..) => Route::Jump(Vec::new()),
-                    ("proxy-command", .., Some(command)) => {
+                            .unwrap_or_default(),
+                        _ => Route::Direct,
+                    },
+                    "jump" => Route::Jump(Vec::new()),
+                    "proxy-command" => proxy_command.map_or(Route::Direct, |command| {
                         Route::ProxyCommand(ProxyCommandSettings::new(command))
+                    }),
+                    "jumpserver" => {
+                        match (jumpserver_server, jumpserver_asset, jumpserver_account) {
+                            (Some(server), Some(asset), Some(account)) => {
+                                let mut jump = JumpServerRoute::new(
+                                    JumpServerServerId(from_sql(server)),
+                                    asset,
+                                    account,
+                                );
+                                jump.org = jumpserver_org.map(Into::into);
+                                Route::JumpServer(jump)
+                            }
+                            _ => Route::Direct,
+                        }
                     }
                     _ => Route::Direct,
                 };
@@ -1296,7 +1594,7 @@ impl HostDatabase {
                     .filter(|file| shellrs_sync::is_history_file(file))
                     .map(Into::into);
                 host.charset = Charset::from_stored(&row.get::<_, String>(40)?).unwrap_or_default();
-                host.status_shown = row.get(41)?;
+                host.status_shown = row.get(44)?;
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1570,6 +1868,51 @@ impl HostDatabase {
             .filter_map(Result::transpose)
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
+        let jumpserver_servers = self
+            .connection
+            .prepare(
+                "SELECT id, keychain_id, name, base_url, auth_kind, username, \
+                 access_key_id, ssh_port, sort_order, edited_ms \
+                 FROM jumpserver_servers ORDER BY sort_order, id",
+            )?
+            .query_map([], |row| {
+                let id: i64 = row.get(0)?;
+                let keychain_id: String = row.get(1)?;
+                let name: String = row.get(2)?;
+                let base_url: String = row.get(3)?;
+                let auth_kind: String = row.get(4)?;
+                let username: Option<String> = row.get(5)?;
+                let access_key_id: Option<String> = row.get(6)?;
+                let ssh_port: u16 = row.get(7)?;
+                let sort_order: i64 = row.get(8)?;
+                let edited_ms: i64 = row.get(9)?;
+                // The table's CHECKs admit only the kinds this build knows,
+                // with the field of each filled.
+                let auth = match auth_kind.as_str() {
+                    "access-key" => {
+                        access_key_id.map(|id| JumpServerAuth::AccessKey { id: id.into() })
+                    }
+                    _ => username.map(|user| JumpServerAuth::Password {
+                        username: user.into(),
+                    }),
+                };
+                Ok(auth.map(|auth| {
+                    let draft = JumpServerServerDraft {
+                        name: name.into(),
+                        base_url: base_url.into(),
+                        auth,
+                        ssh_port,
+                    };
+                    let mut server = JumpServerServer::new(JumpServerServerId(from_sql(id)), draft);
+                    server.keychain_id = PublicId::from_stored(keychain_id);
+                    server.sort_order = sort_order;
+                    server.edited_ms = from_sql(edited_ms);
+                    server
+                }))
+            })?
+            .filter_map(Result::transpose)
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+
         Ok(StoredData {
             groups,
             hosts,
@@ -1585,6 +1928,7 @@ impl HostDatabase {
             secret_edits,
             sync_pending,
             ai_providers,
+            jumpserver_servers,
             legacy_servers,
         })
     }
@@ -1639,6 +1983,60 @@ impl HostDatabase {
     pub fn remove_ai_provider(&self, id: AiProviderId) -> rusqlite::Result<()> {
         self.connection.execute(
             "DELETE FROM ai_providers WHERE id = ?1",
+            params![to_sql(id.0)],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_jumpserver_server(&self, server: &JumpServerServer) -> rusqlite::Result<()> {
+        let (auth_kind, username, access_key_id) = jumpserver_auth_columns(&server.auth);
+        self.connection.execute(
+            "INSERT INTO jumpserver_servers (id, keychain_id, name, base_url, \
+             auth_kind, username, access_key_id, ssh_port, sort_order, edited_ms) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                to_sql(server.id.0),
+                server.keychain_id.as_str(),
+                server.name.as_ref(),
+                server.base_url.as_ref(),
+                auth_kind,
+                username,
+                access_key_id,
+                server.ssh_port,
+                server.sort_order,
+                to_sql(server.edited_ms),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_jumpserver_server(&self, server: &JumpServerServer) -> rusqlite::Result<()> {
+        let (auth_kind, username, access_key_id) = jumpserver_auth_columns(&server.auth);
+        self.connection.execute(
+            "UPDATE jumpserver_servers SET name = ?2, base_url = ?3, \
+             auth_kind = ?4, username = ?5, access_key_id = ?6, ssh_port = ?7, \
+             edited_ms = ?8 WHERE id = ?1",
+            params![
+                to_sql(server.id.0),
+                server.name.as_ref(),
+                server.base_url.as_ref(),
+                auth_kind,
+                username,
+                access_key_id,
+                server.ssh_port,
+                to_sql(server.edited_ms),
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Delete a source. A host still entered through it refuses the
+    /// delete: the foreign key on `hosts.jumpserver_server_id` has no
+    /// `ON DELETE` action, so the store deletes only a source nothing
+    /// uses.
+    pub fn remove_jumpserver_server(&self, id: JumpServerServerId) -> rusqlite::Result<()> {
+        self.connection.execute(
+            "DELETE FROM jumpserver_servers WHERE id = ?1",
             params![to_sql(id.0)],
         )?;
         Ok(())
@@ -1844,10 +2242,12 @@ impl HostDatabase {
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
              proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, \
-             line_delay_ms, character_delay_ms, history_file, charset, status_shown) \
+             line_delay_ms, character_delay_ms, history_file, charset, \
+             jumpserver_server_id, jumpserver_asset_id, jumpserver_account_id, status_shown, \
+             jumpserver_org_id) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42)",
+             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1890,7 +2290,11 @@ impl HostDatabase {
                 host.send_delay.character_ms,
                 history_file(host),
                 host.charset.as_str(),
+                row.jumpserver_server,
+                row.jumpserver_asset,
+                row.jumpserver_account,
                 host.status_shown,
+                row.jumpserver_org,
             ],
         )?;
             write_jumps(connection, host)?;
@@ -1920,7 +2324,9 @@ impl HostDatabase {
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
              login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30, \
              backspace = ?31, shell_only = ?32, line_delay_ms = ?33, \
-             character_delay_ms = ?34, history_file = ?35, charset = ?36 WHERE id = ?1",
+             character_delay_ms = ?34, history_file = ?35, charset = ?36, \
+             jumpserver_server_id = ?37, jumpserver_asset_id = ?38, \
+             jumpserver_account_id = ?39, jumpserver_org_id = ?40 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1958,6 +2364,10 @@ impl HostDatabase {
                     host.send_delay.character_ms,
                     history_file(host),
                     host.charset.as_str(),
+                    row.jumpserver_server,
+                    row.jumpserver_asset,
+                    row.jumpserver_account,
+                    row.jumpserver_org,
                 ],
             )?;
             write_jumps(connection, host)?;
@@ -2530,6 +2940,15 @@ fn history_file(host: &Host) -> Option<&str> {
         .filter(|file| host.is_ssh() && shellrs_sync::is_history_file(file))
 }
 
+/// A source's authentication as its three columns: the kind's spelling and
+/// the one field of the kind.
+fn jumpserver_auth_columns(auth: &JumpServerAuth) -> (&'static str, Option<&str>, Option<&str>) {
+    match auth {
+        JumpServerAuth::Password { username } => ("password", Some(username.as_ref()), None),
+        JumpServerAuth::AccessKey { id } => ("access-key", None, Some(id.as_ref())),
+    }
+}
+
 /// The columns of a host's row that are spelled differently from the
 /// model: its login, its route, its serial line and its Telnet prompts.
 struct HostRow<'a> {
@@ -2557,6 +2976,10 @@ struct HostRow<'a> {
     proxy_port: Option<u16>,
     proxy_username: Option<&'a str>,
     proxy_command: Option<&'a str>,
+    jumpserver_server: Option<i64>,
+    jumpserver_asset: Option<&'a str>,
+    jumpserver_account: Option<&'a str>,
+    jumpserver_org: Option<&'a str>,
 }
 
 impl<'a> HostRow<'a> {
@@ -2602,6 +3025,7 @@ impl<'a> HostRow<'a> {
                 Route::Jump(_) => "jump",
                 Route::Proxy(_) => "proxy",
                 Route::ProxyCommand(_) => "proxy-command",
+                Route::JumpServer(_) => "jumpserver",
             },
             proxy_kind: proxy.map(|proxy| proxy.kind.as_str()),
             proxy_host: proxy.map(|proxy| proxy.host.as_ref()),
@@ -2609,6 +3033,22 @@ impl<'a> HostRow<'a> {
             proxy_username: proxy.and_then(|proxy| proxy.user.as_deref()),
             proxy_command: match &host.route {
                 Route::ProxyCommand(proxy) => Some(proxy.command.as_ref()),
+                _ => None,
+            },
+            jumpserver_server: match &host.route {
+                Route::JumpServer(jump) => Some(to_sql(jump.server.0)),
+                _ => None,
+            },
+            jumpserver_asset: match &host.route {
+                Route::JumpServer(jump) => Some(jump.asset.as_ref()),
+                _ => None,
+            },
+            jumpserver_account: match &host.route {
+                Route::JumpServer(jump) => Some(jump.account.as_ref()),
+                _ => None,
+            },
+            jumpserver_org: match &host.route {
+                Route::JumpServer(jump) => jump.org.as_deref(),
                 _ => None,
             },
         }
@@ -3857,17 +4297,83 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(db.load().unwrap().hosts[3].totp, None);
     }
 
-    /// The schema of version 36, as files of that version have it: today's
-    /// without 状态's hosts.
-    fn schema_36() -> String {
-        let column = "    status_shown      INTEGER NOT NULL DEFAULT 0 \
-                      CHECK (status_shown IN (0, 1)),\n";
+    /// The schema of version 38, as files of that version have it:
+    /// today's without the host's JumpServer organization.
+    fn schema_38() -> String {
+        let column = "    jumpserver_org_id TEXT CHECK (jumpserver_org_id <> ''),\n";
         assert!(SCHEMA.contains(column));
         SCHEMA.replace(column, "")
     }
 
+    /// The schema of upstream's version 37 (0.1.24-beta.2): 38's without
+    /// the JumpServer tables and columns.
+    fn schema_37_upstream() -> String {
+        without_jumpserver(schema_38())
+    }
+
+    /// The schema of version 37, as this fork's files of that version have
+    /// it: 38's without 状态's hosts.
+    fn schema_37() -> String {
+        let column = "    status_shown      INTEGER NOT NULL DEFAULT 0 \
+                      CHECK (status_shown IN (0, 1)),\n";
+        let schema = schema_38();
+        assert!(schema.contains(column));
+        schema.replace(column, "")
+    }
+
+    /// The schema of version 36, as files of that version have it: 37's
+    /// without the JumpServer sources and the hosts entered through one.
+    fn schema_36() -> String {
+        without_jumpserver(schema_37())
+    }
+
+    /// Version 37's additions taken away: the sources' table and, on
+    /// `hosts`, the route `jumpserver` with its three columns.
+    fn without_jumpserver(schema: String) -> String {
+        let table = r#"CREATE TABLE jumpserver_servers (
+    id            INTEGER PRIMARY KEY,
+    keychain_id   TEXT NOT NULL UNIQUE,
+    name          TEXT NOT NULL CHECK (name <> ''),
+    base_url      TEXT NOT NULL CHECK (base_url <> ''),
+    org_id        TEXT CHECK (org_id <> ''),
+    org_name      TEXT CHECK (org_name <> ''),
+    auth_kind     TEXT NOT NULL CHECK (auth_kind IN ('password', 'access-key')),
+    username      TEXT CHECK (username <> ''),
+    access_key_id TEXT CHECK (access_key_id <> ''),
+    ssh_port      INTEGER NOT NULL DEFAULT 2222 CHECK (ssh_port BETWEEN 1 AND 65535),
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    edited_ms     INTEGER NOT NULL DEFAULT 0,
+    CHECK ((auth_kind = 'password') = (username IS NOT NULL)),
+    CHECK ((auth_kind = 'access-key') = (access_key_id IS NOT NULL))
+) STRICT;
+"#;
+        let columns = r#"    jumpserver_server_id INTEGER REFERENCES jumpserver_servers(id),
+    jumpserver_asset_id  TEXT CHECK (jumpserver_asset_id <> ''),
+    jumpserver_account_id TEXT CHECK (jumpserver_account_id <> ''),
+"#;
+        let checks = r#"    CHECK ((route = 'jumpserver') = (jumpserver_server_id IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_asset_id IS NOT NULL)),
+    CHECK ((route = 'jumpserver') = (jumpserver_account_id IS NOT NULL))
+"#;
+        let route = "CHECK (route IN ('direct', 'jump', 'proxy', 'proxy-command', 'jumpserver'))";
+        let older_route = "CHECK (route IN ('direct', 'jump', 'proxy', 'proxy-command'))";
+        for text in [table, columns, checks, route] {
+            assert!(schema.contains(text), "{text:?}");
+        }
+        let schema = schema
+            .replace(table, "")
+            .replace(columns, "")
+            .replace(checks, "")
+            .replace(route, older_route);
+        // The CHECK before the new ones kept its trailing comma for them.
+        let comma = "CHECK ((route = 'proxy-command') = (proxy_command IS NOT NULL)),\n) STRICT;";
+        let no_comma = "CHECK ((route = 'proxy-command') = (proxy_command IS NOT NULL))\n) STRICT;";
+        assert!(schema.contains(comma));
+        schema.replace(comma, no_comma)
+    }
+
     #[test]
-    fn a_version_36_file_gets_the_status_column_and_keeps_its_hosts() {
+    fn a_version_36_file_gets_the_bastion_tables_and_the_status_column() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shellrs.db");
         {
@@ -3942,6 +4448,154 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         );
     }
 
+    #[test]
+    fn a_version_37_file_gets_the_status_column_and_keeps_its_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 37;\nCOMMIT;",
+                schema_37()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO jumpserver_servers (id, keychain_id, name, base_url, org_id, \
+                 org_name, auth_kind, username) VALUES (1, 'Jwg5rHvXCxw89paM', 'jms · 生产', \
+                 'https://jms.example.com', 'org-1', '生产', 'password', 'ops')",
+                [],
+            )
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, route, \
+                 jumpserver_server_id, jumpserver_asset_id, jumpserver_account_id) \
+                 VALUES (1, 'web', '10.0.0.9', 22, 'no-password', 'root', 'jumpserver', \
+                 1, 'asset-1', 'acc-1')",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v37.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        let data = db.load().unwrap();
+        assert_eq!(data.jumpserver_servers.len(), 1);
+        assert_eq!(data.jumpserver_servers[0].id, JumpServerServerId(1));
+        assert_eq!(data.jumpserver_servers[0].name.as_ref(), "jms.example.com");
+        let web = &data.hosts[0];
+        assert!(!web.status_shown);
+        assert!(matches!(
+            &web.route,
+            Route::JumpServer(jump)
+                if jump.server == JumpServerServerId(1)
+                    && jump.org.as_deref() == Some("org-1")
+                    && jump.asset.as_ref() == "asset-1"
+                    && jump.account.as_ref() == "acc-1"
+        ));
+    }
+
+    #[test]
+    fn an_upstream_version_37_file_gets_the_bastion_tables_and_keeps_its_marks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 37;\nCOMMIT;",
+                schema_37_upstream()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, charset, \
+                 status_shown, edited_ms) VALUES (1, 'web', '10.0.0.1', 22, 'password', \
+                 'root', 'gbk', 1, 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v37.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        let data = db.load().unwrap();
+        assert!(data.jumpserver_servers.is_empty());
+        let web = &data.hosts[0];
+        assert_eq!(
+            (web.status_shown, web.charset, web.edited_ms),
+            (true, Charset::Gbk, 5)
+        );
+        assert_eq!(web.route, Route::Direct);
+    }
+
+    #[test]
+    fn a_version_37_file_merges_its_organizations_into_one_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 37;\nCOMMIT;",
+                schema_37()
+            ))
+            .unwrap();
+            for (id, keychain, org, org_name, sort) in [
+                (1, "oneKeychainId000", "org-1", "默认组织", 0),
+                (2, "twoKeychainId000", "org-2", "生产", 1),
+            ] {
+                old.execute(
+                    "INSERT INTO jumpserver_servers (id, keychain_id, name, base_url, org_id, \
+                     org_name, auth_kind, username, sort_order) VALUES (?1, ?2, ?3, \
+                     'https://jms.example.com', ?4, ?5, 'password', 'ops', ?6)",
+                    params![
+                        id,
+                        keychain,
+                        format!("jms.example.com · {org_name}"),
+                        org,
+                        org_name,
+                        sort
+                    ],
+                )
+                .unwrap();
+            }
+            for (id, name, server, org) in [(1, "web-01", 1, "org-1"), (2, "api-01", 2, "org-2")] {
+                old.execute(
+                    "INSERT INTO hosts (id, name, address, port, auth, username, route, \
+                     jumpserver_server_id, jumpserver_asset_id, jumpserver_account_id) \
+                     VALUES (?1, ?2, '10.0.0.9', 22, 'no-password', 'root', 'jumpserver', ?3, \
+                     'asset-1', 'acc-1')",
+                    params![id, name, server],
+                )
+                .unwrap();
+                let _ = org;
+            }
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        let data = db.load().unwrap();
+        assert_eq!(data.jumpserver_servers.len(), 1);
+        let source = &data.jumpserver_servers[0];
+        assert_eq!(source.id, JumpServerServerId(1));
+        assert_eq!(source.keychain_id.as_str(), "oneKeychainId000");
+        assert_eq!(source.name.as_ref(), "jms.example.com");
+        let orgs: Vec<Option<&str>> = data
+            .hosts
+            .iter()
+            .map(|host| match &host.route {
+                Route::JumpServer(jump) => {
+                    assert_eq!(jump.server, JumpServerServerId(1));
+                    jump.org.as_deref()
+                }
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(orgs, [Some("org-1"), Some("org-2")]);
+    }
+
     /// The schema of version 35: 36's without 编码格式.
     fn schema_35() -> String {
         let column = "    charset           TEXT NOT NULL DEFAULT 'utf-8'\n        \
@@ -3949,6 +4603,43 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         let schema = schema_36();
         assert!(schema.contains(column));
         schema.replace(column, "")
+    }
+
+    #[test]
+    fn a_jumpserver_route_round_trips_its_organization() {
+        let db = HostDatabase::in_memory().unwrap();
+        let server = JumpServerServer::new(
+            JumpServerServerId(1),
+            JumpServerServerDraft {
+                name: "jms.example.com".into(),
+                base_url: "https://jms.example.com".into(),
+                auth: JumpServerAuth::Password {
+                    username: "ops".into(),
+                },
+                ssh_port: 2222,
+            },
+        );
+        db.insert_jumpserver_server(&server).unwrap();
+        let route = Route::JumpServer(
+            JumpServerRoute::new(JumpServerServerId(1), "asset-1", "acc-1").with_org("org-1"),
+        );
+        let mut web = host(1, "web", None);
+        web.route = route.clone();
+        db.insert_host(&web).unwrap();
+        let loaded = db.load().unwrap();
+        assert_eq!(loaded.hosts[0].route, route);
+        assert_eq!(loaded.jumpserver_servers.len(), 1);
+
+        let direct = Route::JumpServer(JumpServerRoute::new(
+            JumpServerServerId(1),
+            "asset-2",
+            "acc-2",
+        ));
+        let mut updated = web.clone();
+        updated.route = direct.clone();
+        db.update_host(&updated).unwrap();
+        let loaded = db.load().unwrap();
+        assert_eq!(loaded.hosts[0].route, direct);
     }
 
     #[test]

@@ -38,15 +38,15 @@ pub use connection::{
 pub use ending::{hang_up, why_lost};
 pub use error::{
     AgentProblem, AgentUnreachable, AuthError, ChannelError, ConnectError, ForwardProblem,
-    KnownHostsError, MissingCredential, PasswordWanted, ProxyError, RouteFailure, WrapErr, Wrapped,
-    find_cause, link_as, wrap, wrap_shared,
+    JumpServerProblem, KnownHostsError, MissingCredential, PasswordWanted, ProxyError,
+    RouteFailure, WrapErr, Wrapped, find_cause, link_as, wrap, wrap_shared,
 };
 pub use exec::{ExecError, ExecErrorKind, ExecExit, ExecFailure, ExecStream, run_command};
 pub use latency::{LATENCY_INTERVAL, Latency, LatencyLevel, round_trip};
 pub use log::{AuthAnswer, AuthAttempt, HostKeyTrust, LogEntry, LogEvent, LogSink, safe_banner};
 pub use login::{
-    DEFAULT_KEY_FILES, HostLogin, JumpLogin, LoginMethod, LoginRoute, ProxyCommandLogin, ProxyKind,
-    ProxyLogin, TotpLogin,
+    DEFAULT_KEY_FILES, HostLogin, JumpLogin, JumpServerAccess, JumpServerAuth, JumpServerLogin,
+    LoginMethod, LoginRoute, ProxyCommandLogin, ProxyKind, ProxyLogin, TotpLogin,
 };
 pub use probe::{HOST_OS_KEYS, HostOsProbe, PROBE_COMMAND, ProbeOutcome, WINDOWS_PROBE_COMMAND};
 pub use prompt::{
