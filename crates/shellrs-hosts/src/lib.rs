@@ -15,6 +15,7 @@ mod credential;
 mod data;
 mod database;
 mod forward;
+mod jumpserver;
 mod login;
 mod mark;
 mod model;
@@ -37,10 +38,13 @@ pub use data::{
 pub use database::{HostDatabase, OpenError, StoredData};
 pub use forward::*;
 pub use gpui_shared_string::SharedString;
+pub use jumpserver::{
+    JumpServerAuth, JumpServerServer, JumpServerServerDraft, host_os_of_platform,
+};
 pub use login::{
-    DEFAULT_KEY_FILES, HostConnection, HostLogin, HostLoginExt, JumpLogin, LoginMethod, LoginRoute,
-    ProxyCommandLogin, ProxyLogin, RuleSend, SerialLine, TelnetAutoLogin, TelnetLogin, TelnetRule,
-    TotpLogin,
+    DEFAULT_KEY_FILES, HostConnection, HostLogin, HostLoginExt, JumpLogin, JumpServerAccess,
+    JumpServerLogin, LoginMethod, LoginRoute, ProxyCommandLogin, ProxyLogin, RuleSend, SerialLine,
+    TelnetAutoLogin, TelnetLogin, TelnetRule, TotpLogin,
 };
 pub use mark::mark_color;
 pub use model::*;

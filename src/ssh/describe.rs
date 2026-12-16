@@ -10,10 +10,11 @@ use std::error::Error;
 use super::{
     AgentProblem, AgentUnreachable, AuthError, AuthenticationPrompt, AuthenticationRequest,
     ChannelError, ConnectError, ConnectionPromptField, ExecError, ExecErrorKind, ExecFailure,
-    ForwardProblem, KnownHostsError, Latency, MissingCredential, PasswordWanted, ProxyError,
-    RouteFailure, UnknownHostPrompt, link_as,
+    ForwardProblem, JumpServerProblem, KnownHostsError, Latency, MissingCredential, PasswordWanted,
+    ProxyError, RouteFailure, UnknownHostPrompt, link_as,
 };
 use crate::i18n::t;
+use gpui_kit::SharedString;
 
 type Cause<'a> = &'a (dyn Error + 'static);
 
@@ -380,8 +381,41 @@ fn route(failure: &RouteFailure, rest: &[Cause<'_>]) -> String {
             t!("ssh.proxy_command.unsafe", token = format!("%{token}"))
         }
         RouteFailure::ProxyCommandUnsupported => t!("ssh.proxy_command.unsupported"),
+        RouteFailure::JumpServer { problem } => jumpserver_problem(problem),
+        RouteFailure::JumpServerSourceGone => t!("ssh.jumpserver.source_gone"),
+        RouteFailure::JumpServerAsHop => t!("ssh.jumpserver.as_hop"),
     }
     .into()
+}
+
+/// Why minting the connection token failed, in the words the bastion's
+/// answer deserves. The bastion's own words come along when it gave any.
+fn jumpserver_problem(problem: &JumpServerProblem) -> SharedString {
+    match problem {
+        JumpServerProblem::NoSecret => t!("ssh.jumpserver.no_secret"),
+        JumpServerProblem::Mfa => t!("ssh.jumpserver.mfa"),
+        JumpServerProblem::Auth { message } => {
+            describe_reason(message, t!("ssh.jumpserver.auth_failed"))
+        }
+        JumpServerProblem::Permission { message } => {
+            describe_reason(message, t!("ssh.jumpserver.permission"))
+        }
+        JumpServerProblem::Unreachable { message } => {
+            describe_reason(message, t!("ssh.jumpserver.unreachable"))
+        }
+    }
+}
+
+/// `what` the bastion refused, with its own words after it when it gave
+/// any.
+fn describe_reason(message: &str, what: SharedString) -> SharedString {
+    match message.is_empty() {
+        true => what,
+        false => {
+            let what: String = what.to_string();
+            t!("ssh.jumpserver.reason", what = what, reason = message)
+        }
+    }
 }
 
 fn known_hosts(error: &KnownHostsError) -> String {
@@ -421,6 +455,7 @@ fn auth(error: &AuthError) -> String {
         AuthError::KeyboardCancelled => t!("ssh.auth.keyboard_cancelled"),
         AuthError::KeyboardFailed => t!("ssh.auth.keyboard_failed"),
         AuthError::Failed => t!("ssh.auth.failed"),
+        AuthError::TokenRejected => t!("ssh.jumpserver.token_rejected"),
     }
     .into()
 }

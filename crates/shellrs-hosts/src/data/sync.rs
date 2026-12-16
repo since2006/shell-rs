@@ -417,7 +417,14 @@ impl HostData {
                 edited_ms: credential.edited_ms,
             });
         }
-        for host in self.hosts.iter().filter(|host| !host.is_serial()) {
+        // A host behind a JumpServer bastion is not synced: the way to it
+        // goes through a source of this computer's, which no other device
+        // has (see FORMAT.md).
+        for host in self
+            .hosts
+            .iter()
+            .filter(|host| !host.is_serial() && !host.behind_jumpserver())
+        {
             let protocol = match &host.protocol {
                 Protocol::Telnet(telnet) => sync::Protocol::Telnet(sync::TelnetData {
                     user_prompt: some_text(&telnet.user_prompt),
@@ -458,6 +465,9 @@ impl HostData {
                     username: proxy.user.as_ref().map(ToString::to_string),
                 }),
                 Route::ProxyCommand(proxy) => sync::Route::ProxyCommand(proxy.command.to_string()),
+                // Filtered out of the export above: a hand edit past that
+                // filter is not synced either.
+                Route::JumpServer(_) => unreachable!("a JumpServer host is not synced"),
             };
             records.push(LocalRecord {
                 id: host.public_id.to_string(),
@@ -665,7 +675,11 @@ impl HostData {
                 place,
             });
         };
-        for host in self.hosts.iter().filter(|host| !host.is_serial()) {
+        for host in self
+            .hosts
+            .iter()
+            .filter(|host| !host.is_serial() && !host.behind_jumpserver())
+        {
             for secret in self.connection_of(host).password_entries() {
                 let (kind, endpoint) = match &secret {
                     SecretRef::Password { user, host, port } => {
@@ -766,9 +780,10 @@ impl HostData {
                 .filter(|credential| credential.key_path.as_deref() == Some(key_path.as_str()))
                 .map(|credential| (Kind::SecretPassphrase, credential.keychain_id.to_string()))
                 .collect(),
-            SecretRef::Temporary { .. } | SecretRef::SyncKeyring | SecretRef::SyncLogin => {
-                Vec::new()
-            }
+            SecretRef::Temporary { .. }
+            | SecretRef::JumpServer { .. }
+            | SecretRef::SyncKeyring
+            | SecretRef::SyncLogin => Vec::new(),
         };
         for (kind, id) in keys {
             self.stamp_secret(kind, id);

@@ -62,6 +62,12 @@ pub fn hosts_to_export(store: &HostStore, group: Option<GroupId>) -> Vec<HostId>
         .collect()
 }
 
+/// Whether OpenSSH can name this host the way ShellRS reaches it: SSH, and
+/// not through a JumpServer bastion, whose way is a connection token.
+fn expressible(host: &Host) -> bool {
+    host.protocol.kind() == ProtocolKind::Ssh && !host.behind_jumpserver()
+}
+
 /// Whether `group` is `ancestor` or inside it.
 fn is_within(store: &HostStore, group: GroupId, ancestor: GroupId) -> bool {
     let mut next = Some(group);
@@ -92,13 +98,10 @@ fn group_path(store: &HostStore, group: GroupId) -> String {
 /// The config file for `ids`, with the jump hosts they go through.
 pub fn ssh_config(store: &HostStore, ids: &[HostId], words: &ExportWords) -> SshConfigExport {
     let wanted: Vec<&Host> = ids.iter().filter_map(|id| store.saved_host(*id)).collect();
-    let left_out = wanted
-        .iter()
-        .filter(|host| host.protocol.kind() != ProtocolKind::Ssh)
-        .count();
+    let left_out = wanted.iter().filter(|host| !expressible(host)).count();
     let mut hosts: Vec<&Host> = wanted
         .into_iter()
-        .filter(|host| host.protocol.kind() == ProtocolKind::Ssh)
+        .filter(|host| expressible(host))
         .collect();
     // The jump hosts they go through, and theirs, so that every alias a
     // `ProxyJump` names is in the file.
@@ -107,7 +110,8 @@ pub fn ssh_config(store: &HostStore, ids: &[HostId], words: &ExportWords) -> Ssh
     while next < hosts.len() {
         if let Route::Jump(hops) = &hosts[next].route {
             for hop in hops.iter().flatten() {
-                if let Some(host) = store.saved_host(*hop).filter(|host| host.is_ssh())
+                // A hop behind a bastion cannot be named in a `ProxyJump`.
+                if let Some(host) = store.saved_host(*hop).filter(|host| expressible(host))
                     && taken.insert(host.id)
                 {
                     hosts.push(host);
@@ -177,6 +181,9 @@ pub fn ssh_config(store: &HostStore, ids: &[HostId], words: &ExportWords) -> Ssh
                 let said = (words.proxy)(proxy.kind, proxy.host.trim(), proxy.port);
                 text.push_str(&format!("  # {said}\n"));
             }
+            // Left out above: a host behind a bastion has no OpenSSH
+            // spelling.
+            Route::JumpServer(_) => {}
         }
     }
     SshConfigExport {

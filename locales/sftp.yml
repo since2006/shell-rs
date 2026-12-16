@@ -363,6 +363,10 @@ sftp.worker.sync_to_root:
   zh-CN: 不能同步到根目录 /
   en: Can’t sync to the root folder /
   ja: ルートフォルダー / には同期できません
+sftp.worker.jumpserver_outside_root:
+  zh-CN: JumpServer 的 SFTP 根目录是 %{root}，无法访问 %{path}
+  en: JumpServer’s SFTP root is %{root}, so %{path} isn’t reachable
+  ja: JumpServer の SFTP ルートは %{root} のため、%{path} にはアクセスできません
 sftp.worker.dropped:
   zh-CN: SFTP 连接中断，请重新连接
   en: The SFTP connection dropped. Reconnect to continue

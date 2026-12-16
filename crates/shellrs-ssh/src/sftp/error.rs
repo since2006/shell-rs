@@ -100,6 +100,12 @@ pub enum SftpError {
     NotAFolder {
         path: String,
     },
+    /// A path the CLI named on a JumpServer host that the bastion's SFTP
+    /// root does not contain.
+    JumpServerSftpOutsideRoot {
+        root: String,
+        path: String,
+    },
     SyncToRoot,
     /// A dropped batch waits `seconds` before try `attempt` of 3.
     ReconnectIn {
@@ -135,6 +141,12 @@ impl fmt::Display for SftpError {
             }
             Self::RemoteFolderMissing { path } => write!(f, "remote folder {path} doesn't exist"),
             Self::NotAFolder { path } => write!(f, "remote path {path} isn't a folder"),
+            Self::JumpServerSftpOutsideRoot { root, path } => {
+                write!(
+                    f,
+                    "JumpServer's SFTP root is {root}, so {path} is outside it"
+                )
+            }
             Self::SyncToRoot => f.write_str("can't sync to the root folder"),
             Self::ReconnectIn { seconds, attempt } => {
                 write!(f, "reconnecting in {seconds} s ({attempt}/3)")

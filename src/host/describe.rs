@@ -101,6 +101,9 @@ impl ErrorMessage for HostDraftError {
             HostDraftError::ProxyPort => t!("host.draft.proxy_port"),
             HostDraftError::ProxyCommand => t!("host.draft.proxy_command"),
             HostDraftError::ProxyCommandNeedsSsh => t!("host.draft.proxy_command_needs_ssh"),
+            HostDraftError::JumpServerNeedsSsh => t!("host.draft.jumpserver_needs_ssh"),
+            HostDraftError::JumpServerAsset => t!("host.draft.jumpserver_asset"),
+            HostDraftError::JumpServerAccount => t!("host.draft.jumpserver_account"),
         }
     }
 }
@@ -245,6 +248,18 @@ fn not_saved(change: Change, error: &str) -> SharedString {
         Change::NewAiProvider => t!("host.store.not_saved.new_ai_provider", error = error),
         Change::SaveAiProvider => t!("host.store.not_saved.save_ai_provider", error = error),
         Change::DeleteAiProvider => t!("host.store.not_saved.delete_ai_provider", error = error),
+        Change::NewJumpServerServer => {
+            t!("host.store.not_saved.new_jumpserver_server", error = error)
+        }
+        Change::SaveJumpServerServer => {
+            t!("host.store.not_saved.save_jumpserver_server", error = error)
+        }
+        Change::DeleteJumpServerServer => {
+            t!(
+                "host.store.not_saved.delete_jumpserver_server",
+                error = error
+            )
+        }
         Change::NewTerminalGroup => {
             t!("host.store.not_saved.new_terminal_group", error = error)
         }
@@ -316,6 +331,12 @@ fn secret_failure(secret: &SecretRef, writing: bool) -> fn(&str) -> SharedString
         }
         (SecretRef::AiKey { .. }, false) => {
             |error| t!("host.store.secret.ai_key_delete", error = error)
+        }
+        (SecretRef::JumpServer { .. }, true) => {
+            |error| t!("host.store.secret.jumpserver_write", error = error)
+        }
+        (SecretRef::JumpServer { .. }, false) => {
+            |error| t!("host.store.secret.jumpserver_delete", error = error)
         }
         // Kept in memory, which does not fail.
         (SecretRef::Temporary { .. }, _) => {

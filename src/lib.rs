@@ -23,6 +23,7 @@ pub mod gpu;
 pub mod history;
 pub mod host;
 pub mod i18n;
+pub mod jumpserver;
 pub mod kubernetes;
 pub mod monitor;
 pub mod netstat;

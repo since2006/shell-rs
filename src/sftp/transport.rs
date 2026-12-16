@@ -122,8 +122,18 @@ impl SftpTransportProvider for SshSftpTransportProvider {
     fn create(&self, login: &HostLogin, route: SftpRoute) -> Box<dyn SftpTransport> {
         let (route, connector) = match route {
             SftpRoute::Login(remembered) => (
-                engine::SftpRoute::Login(login.clone()),
+                // A bastion host's token is minted for the `sftp`
+                // protocol; any other host logs in the same either way.
+                engine::SftpRoute::Login(login.as_sftp()),
                 self.connector.remembering(&remembered),
+            ),
+            // A bastion host serves one channel per connection, and ends
+            // the session when another opens: 文件 opens a connection of
+            // its own and mints an `sftp` token there, instead of riding
+            // the terminal's.
+            SftpRoute::Terminal(_channels) if login.behind_jumpserver() => (
+                engine::SftpRoute::Login(login.as_sftp()),
+                self.connector.remembering(&RememberedSecrets::default()),
             ),
             SftpRoute::Terminal(channels) => (
                 engine::SftpRoute::Channel {

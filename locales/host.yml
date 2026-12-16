@@ -56,6 +56,18 @@ host.draft.proxy_command_needs_ssh:
   zh-CN: 只有 SSH 主机能经代理命令连接
   en: Only SSH hosts can connect through a proxy command
   ja: プロキシコマンドで接続できるのは SSH ホストだけです
+host.draft.jumpserver_needs_ssh:
+  zh-CN: 只有 SSH 主机能经 JumpServer 连接
+  en: Only SSH hosts can connect through JumpServer
+  ja: JumpServer 経由で接続できるのは SSH ホストだけです
+host.draft.jumpserver_asset:
+  zh-CN: 请选择要连接的资产
+  en: Choose the asset to connect to
+  ja: 接続する資産を選択してください
+host.draft.jumpserver_account:
+  zh-CN: 请选择要使用的账号
+  en: Choose the account to enter with
+  ja: 使用するアカウントを選択してください
 host.draft.device:
   zh-CN: 请输入串口设备
   en: Enter a serial port
@@ -211,6 +223,10 @@ host.route.proxy_command:
   zh-CN: 代理命令
   en: Proxy command
   ja: プロキシコマンド
+host.route.jumpserver:
+  zh-CN: 经 JumpServer
+  en: Through JumpServer
+  ja: JumpServer 経由
 
 host.dialog.title_new:
   zh-CN: 新建主机
@@ -933,6 +949,14 @@ host.menu.import_securecrt:
   zh-CN: 从 SecureCRT 导入…
   en: Import from SecureCRT…
   ja: SecureCRT からインポート…
+host.menu.import_jumpserver:
+  zh-CN: 从 JumpServer 导入…
+  en: Import from JumpServer…
+  ja: JumpServer からインポート…
+host.menu.sync_jumpserver:
+  zh-CN: 从 JumpServer 同步…
+  en: Sync from JumpServer…
+  ja: JumpServer と同期…
 host.menu.import_electerm:
   zh-CN: 从 electerm 导入…
   en: Import from electerm…
@@ -1284,6 +1308,18 @@ host.store.not_saved.delete_ai_provider:
   zh-CN: 删除模型服务未能保存到本地数据库：%{error}
   en: "Couldn’t delete the model service from the local database: %{error}"
   ja: モデルプロバイダーの削除をローカルデータベースに保存できませんでした：%{error}
+host.store.not_saved.new_jumpserver_server:
+  zh-CN: JumpServer 未能保存到本地数据库：%{error}
+  en: "Couldn't save JumpServer to the local database: %{error}"
+  ja: JumpServer をローカルデータベースに保存できませんでした：%{error}
+host.store.not_saved.save_jumpserver_server:
+  zh-CN: JumpServer 的修改未能保存到本地数据库：%{error}
+  en: "Couldn't save the change to JumpServer in the local database: %{error}"
+  ja: JumpServer の変更をローカルデータベースに保存できませんでした：%{error}
+host.store.not_saved.delete_jumpserver_server:
+  zh-CN: 删除 JumpServer 未能保存到本地数据库：%{error}
+  en: "Couldn't delete JumpServer from the local database: %{error}"
+  ja: JumpServer の削除をローカルデータベースに保存できませんでした：%{error}
 host.store.not_saved.move_snippet_node:
   zh-CN: 调整片段顺序未能保存到本地数据库：%{error}
   en: "Couldn’t save the rearranged snippet list to the local database: %{error}"
@@ -1417,6 +1453,14 @@ host.store.secret.ai_key_delete:
   zh-CN: 模型服务的 API Key 未能从系统钥匙串删除：%{error}
   en: "Couldn’t delete the model service’s API key from the system keychain: %{error}"
   ja: モデルプロバイダーの API キーをシステムのキーチェーンから削除できませんでした：%{error}
+host.store.secret.jumpserver_write:
+  zh-CN: JumpServer 的密码或 API Key 未能写入系统钥匙串：%{error}
+  en: "Couldn't write JumpServer's password or API key to the system keychain: %{error}"
+  ja: JumpServer のパスワードまたは API キーをシステムのキーチェーンに書き込めませんでした：%{error}
+host.store.secret.jumpserver_delete:
+  zh-CN: JumpServer 的密码或 API Key 未能从系统钥匙串删除：%{error}
+  en: "Couldn't delete JumpServer's password or API key from the system keychain: %{error}"
+  ja: JumpServer のパスワードまたは API キーをシステムのキーチェーンから削除できませんでした：%{error}
 host.store.secret.temporary:
   zh-CN: 这次连接的密码未能记下：%{error}
   en: "Couldn’t keep the password for this connection: %{error}"

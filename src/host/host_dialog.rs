@@ -35,10 +35,10 @@ use super::secret_fields::SecretFields;
 use super::{
     AuthKind, Backspace, COMMON_BAUD_RATES, Charset, Credential, CredentialId, CredentialKind,
     DEFAULT_USER, DataBits, ErrorMessage as _, FlowControl, GroupId, Host, HostDraft,
-    HostDraftError, HostId, HostLogin, HostLoginExt, HostStore, KindLabel as _, LoginRule, Parity,
-    Protocol, ProtocolKind, ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT,
-    SendDelay, SerialLine, SerialSettings, StopBits, TELNET_PORT, TelnetSettings, TotpLogin,
-    TotpSettings, credential_summary, group_options,
+    HostDraftError, HostId, HostLogin, HostLoginExt, HostStore, JumpServerRoute, KindLabel as _,
+    LoginRule, Parity, Protocol, ProtocolKind, ProxyCommandSettings, ProxyKind, ProxySettings,
+    Route, SSH_PORT, SendDelay, SerialLine, SerialSettings, StopBits, TELNET_PORT, TelnetSettings,
+    TotpLogin, TotpSettings, credential_summary, group_options,
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
@@ -151,10 +151,14 @@ enum RouteChoice {
     Jump,
     Proxy,
     ProxyCommand,
+    /// 经 JumpServer: not offered here, since only the import wizard names
+    /// a bastion's asset and account. An imported host shows it, and keeps
+    /// its way through the bastion when saved.
+    JumpServer,
 }
 
 impl RouteChoice {
-    /// Every way, in the order the form lists them.
+    /// Every way the form offers, in the order it lists them.
     const ALL: [RouteChoice; 4] = [
         RouteChoice::Direct,
         RouteChoice::Jump,
@@ -176,6 +180,7 @@ impl RouteChoice {
             RouteChoice::Jump => t!("host.route.jump"),
             RouteChoice::Proxy => t!("host.route.proxy"),
             RouteChoice::ProxyCommand => t!("host.route.proxy_command"),
+            RouteChoice::JumpServer => t!("host.route.jumpserver"),
         }
     }
 
@@ -185,6 +190,7 @@ impl RouteChoice {
             Route::Jump(_) => RouteChoice::Jump,
             Route::Proxy(_) => RouteChoice::Proxy,
             Route::ProxyCommand(_) => RouteChoice::ProxyCommand,
+            Route::JumpServer(_) => RouteChoice::JumpServer,
         }
     }
 }
@@ -323,6 +329,10 @@ pub struct HostForm {
     /// Parallel to the group select's rows; `None` is the root of the tree.
     group_ids: Vec<Option<GroupId>>,
     route: RouteChoice,
+    /// 经 JumpServer: how an imported host is entered, kept through the
+    /// edit. Only the import wizard names it; the form shows it and does
+    /// not offer it.
+    jumpserver: Option<JumpServerRoute>,
     /// The jump hosts, in order; `None` is one that has been deleted.
     hops: Vec<Option<HostId>>,
     /// Every other host, as it was when the form opened: what can be a
@@ -938,6 +948,10 @@ impl HostForm {
             group,
             group_ids,
             route: RouteChoice::of(&draft.route),
+            jumpserver: match &draft.route {
+                Route::JumpServer(jump) => Some(jump.clone()),
+                _ => None,
+            },
             hops,
             jump_hosts,
             jump_picker,
@@ -1219,6 +1233,13 @@ impl HostForm {
                     return Err(HostDraftError::ProxyCommand.message());
                 }
                 Ok(Route::ProxyCommand(ProxyCommandSettings::new(command)))
+            }
+            // The host's way through its bastion, as the import left it:
+            // the form names no other, so it keeps it.
+            RouteChoice::JumpServer => {
+                Ok(Route::JumpServer(self.jumpserver.clone().ok_or_else(
+                    || HostDraftError::JumpServerAsset.message(),
+                )?))
             }
         }
     }
@@ -2322,6 +2343,20 @@ impl HostForm {
     /// 「连接方式」: the choice, and below it what the choice needs.
     fn route_field(&self, cx: &mut Context<Self>) -> Field {
         let route = self.route;
+        // A host imported from a bastion shows its way as a word: the
+        // form offers no way to name a bastion's asset, and importing one
+        // again is how its way changes.
+        if route == RouteChoice::JumpServer {
+            return Field::new()
+                .label(t!("host.dialog.route"))
+                .col_span(4)
+                .child(
+                    div()
+                        .id("host-route-jumpserver")
+                        .test_support()
+                        .child(route.label()),
+                );
+        }
         let offered = RouteChoice::offered(self.protocol);
         let choice = SegmentedControl::new("host-route")
             .selected_index(offered.iter().position(|each| *each == route))
@@ -2332,7 +2367,7 @@ impl HostForm {
             }))
             .segments(offered.iter().map(|each| Segment::new(each.label())));
         let details = match route {
-            RouteChoice::Direct => None,
+            RouteChoice::Direct | RouteChoice::JumpServer => None,
             RouteChoice::Jump => Some(self.jump_box(cx).into_any_element()),
             RouteChoice::Proxy => Some(self.proxy_box(cx).into_any_element()),
             RouteChoice::ProxyCommand => Some(self.proxy_command_box(cx).into_any_element()),

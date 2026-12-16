@@ -1,0 +1,315 @@
+_version: 2
+
+# JumpServer: the import wizard and what the bastion host says when it
+# refuses something.
+
+jumpserver.title:
+  zh-CN: 从 JumpServer 导入
+  en: Import from JumpServer
+  ja: JumpServer からインポート
+jumpserver.note:
+  zh-CN: 导入的资产从堡垒机连接：登录时由堡垒机发放连接令牌，资产的账号密码不出堡垒机，操作在堡垒机留审计。
+  en: "Imported assets connect through the bastion host: it hands out a connection token at each login, the assets' own credentials never leave it, and every session is audited there."
+  ja: インポートした資産は JumpServer 経由で接続します。ログインのたびに接続トークンが発行され、資産の認証情報は JumpServer から外に出ず、操作は監査されます。
+
+jumpserver.form.source:
+  zh-CN: 已保存的 JumpServer
+  en: Saved JumpServer
+  ja: 保存済みの JumpServer
+jumpserver.form.source_new:
+  zh-CN: 新建连接
+  en: New connection
+  ja: 新規接続
+jumpserver.form.url:
+  zh-CN: 堡垒机地址
+  en: Bastion host address
+  ja: JumpServer のアドレス
+jumpserver.form.auth:
+  zh-CN: 认证方式
+  en: Authentication
+  ja: 認証方式
+jumpserver.form.auth_password:
+  zh-CN: 账号密码
+  en: Username and password
+  ja: ユーザー名とパスワード
+jumpserver.form.auth_key:
+  zh-CN: API Key（AccessKey）
+  en: API key (AccessKey)
+  ja: API キー（AccessKey）
+jumpserver.form.user:
+  zh-CN: 用户名
+  en: Username
+  ja: ユーザー名
+jumpserver.form.key_id:
+  zh-CN: AccessKey ID
+  en: AccessKey ID
+  ja: AccessKey ID
+jumpserver.form.secret:
+  zh-CN: 密码 / AccessKey Secret
+  en: Password / AccessKey secret
+  ja: パスワード / AccessKey シークレット
+jumpserver.form.secret_saved:
+  zh-CN: 已保存，留空则使用已保存的
+  en: Saved; leave empty to use what's saved
+  ja: 保存済み。空欄なら保存済みのものを使います
+jumpserver.form.note_password:
+  zh-CN: 用堡垒机上该用户的登录密码调用 API。开了 MFA 的账号请改用 API Key。
+  en: Calls the API with that user's login password on the bastion host. An account with MFA should use an API key instead.
+  ja: JumpServer 上のそのユーザーのログインパスワードで API を呼びます。MFA を有効にしたアカウントは API キーを使ってください。
+jumpserver.form.note_key:
+  zh-CN: 在堡垒机个人资料页的「访问密钥」里生成，Secret 只显示一次。
+  en: Make one under Access Keys on the bastion host's profile page; the secret is shown once.
+  ja: JumpServer のプロフィールページの「アクセスキー」で作成します。シークレットは一度だけ表示されます。
+jumpserver.form.connect:
+  zh-CN: 连接
+  en: Connect
+  ja: 接続
+jumpserver.form.no_url:
+  zh-CN: 请输入堡垒机地址，如 https://jms.example.com
+  en: Enter the bastion host's address, such as https://jms.example.com
+  ja: JumpServer のアドレス（https://jms.example.com など）を入力してください
+jumpserver.form.no_user:
+  zh-CN: 请输入用户名
+  en: Enter the username
+  ja: ユーザー名を入力してください
+jumpserver.form.no_key_id:
+  zh-CN: 请输入 AccessKey ID
+  en: Enter the AccessKey ID
+  ja: AccessKey ID を入力してください
+jumpserver.form.no_secret:
+  zh-CN: 请输入密码或 AccessKey Secret
+  en: Enter the password or AccessKey secret
+  ja: パスワードまたは AccessKey シークレットを入力してください
+
+jumpserver.org.label:
+  zh-CN: 组织
+  en: Organizations
+  ja: 組織
+jumpserver.org.multi_hint:
+  zh-CN: 可以多选；同时读取多个组织时，分组的默认路径会以组织名开头。
+  en: "Pick as many as you like; when several are read together, the default group path starts with the organization's name."
+  ja: 複数選択できます。複数の組織を同時に読み込む場合、グループの既定パスは組織名から始まります。
+jumpserver.org.none:
+  zh-CN: 请至少选择一个组织
+  en: Pick at least one organization
+  ja: 組織を 1 つ以上選択してください
+jumpserver.org.failed:
+  zh-CN: 读取组织「%{name}」失败：%{reason}
+  en: "Could not read the organization “%{name}”: %{reason}"
+  ja: 「%{name}」組織を読み込めませんでした：%{reason}
+jumpserver.org.next:
+  zh-CN: 读取资产
+  en: Read assets
+  ja: 資産を読み込む
+
+jumpserver.preview.loading:
+  zh-CN: 正在读取有权限的资产…
+  en: Reading the permitted assets…
+  ja: 権限のある資産を読み込み中…
+jumpserver.preview.reading_accounts:
+  zh-CN: 正在读取账号 %{done} / %{total} · 已用时 %{elapsed}
+  en: "Reading accounts %{done} / %{total} · %{elapsed} elapsed"
+  ja: アカウントを読み込み中 %{done} / %{total} · 経過 %{elapsed}
+jumpserver.preview.elapsed_seconds:
+  zh-CN: "%{count} 秒"
+  en: "%{count} s"
+  ja: "%{count} 秒"
+jumpserver.preview.elapsed_minutes:
+  zh-CN: "%{minutes} 分 %{seconds} 秒"
+  en: "%{minutes} min %{seconds} s"
+  ja: "%{minutes} 分 %{seconds} 秒"
+jumpserver.preview.seconds:
+  zh-CN: "%{seconds} 秒"
+  en: "%{seconds} s"
+  ja: "%{seconds} 秒"
+jumpserver.preview.pending:
+  zh-CN: 读取中…
+  en: Reading…
+  ja: 読み込み中…
+jumpserver.preview.failed:
+  zh-CN: 读取失败
+  en: Could not be read
+  ja: 読み取り失敗
+jumpserver.preview.empty.title:
+  zh-CN: 没有读到可连接的资产
+  en: No assets to connect to were read
+  ja: 接続できる資産がありませんでした
+jumpserver.preview.empty.hint:
+  zh-CN: 这个账号在选中的组织下没有资产的连接权限，或者资产在别的组织里。可以在堡垒机网页版「我的资产」里核对；有别的组织时，选另一个再读一次。
+  en: The account may have no asset permission in the chosen organizations, or the assets are in another one. Check the assets it may use on the bastion's web UI; when there are other organizations, pick another and read again.
+  ja: 選択した組織では資産の接続権限がないか、資産が別の組織にあります。JumpServer のウェブ版「マイ資産」で確認してください。別の組織がある場合は、選び直して読み込んでください。
+jumpserver.preview.pick_org:
+  zh-CN: 选择组织
+  en: Choose organization
+  ja: 組織を選択
+jumpserver.preview.partial:
+  zh-CN: 有 %{count} 个资产的账号没能读取，标为「读取失败」，这些资产没有导入；可以稍后重新导入。
+  en: "The accounts of %{count} assets could not be read, marked “Could not be read”; those assets were not imported. Import again later."
+  ja: "%{count} 件の資産のアカウントを読み取れず「読み取り失敗」と表示しました。これらの資産はインポートされていません。後でもう一度インポートしてください。"
+jumpserver.preview.no_ssh:
+  zh-CN: 另有 %{count} 个资产没有 SSH 协议（数据库、RDP 等），未列出。
+  en: "Another %{count} assets serve no SSH protocol (databases, RDP and the like) and are not listed."
+  ja: "ほかに %{count} 件の資産には SSH プロトコルがないため（データベース、RDP など）、一覧に出していません。"
+jumpserver.preview.disabled:
+  zh-CN: 另有 %{count} 个资产在堡垒机上已禁用，无法连接，未列出。
+  en: "Another %{count} assets are disabled on the bastion host and cannot be entered, so they are not listed."
+  ja: "ほかに %{count} 件の資産は JumpServer 上で無効になっており接続できないため、一覧に出していません。"
+jumpserver.preview.missing:
+  zh-CN: 另有 %{count} 台已导入的主机在堡垒机上已不存在或已不可用，本次导入不会改动它们。
+  en: "Another %{count} imported hosts are no longer on the bastion host or cannot be entered; this import leaves them as they are."
+  ja: ほかに %{count} 件のインポート済みホストが JumpServer 上に存在しないか接続できない状態です。このインポートでは変更しません。
+jumpserver.preview.no_response:
+  zh-CN: 无响应
+  en: No response
+  ja: 応答なし
+jumpserver.preview.requests.show:
+  zh-CN: 请求明细
+  en: Requests
+  ja: リクエスト詳細
+jumpserver.preview.requests.hide:
+  zh-CN: 收起请求明细
+  en: Hide requests
+  ja: リクエスト詳細を閉じる
+jumpserver.preview.requests.copy:
+  zh-CN: 复制
+  en: Copy
+  ja: コピー
+jumpserver.preview.group_placeholder:
+  zh-CN: 分组路径，如 生产/华东
+  en: Group path, such as Production/East
+  ja: グループパス（例：本番/東日本）
+jumpserver.preview.select_all:
+  zh-CN: 全选
+  en: Select all
+  ja: すべて選択
+jumpserver.preview.column.name:
+  zh-CN: 名称
+  en: Name
+  ja: 名前
+jumpserver.preview.column.group:
+  zh-CN: 分组
+  en: Group
+  ja: グループ
+jumpserver.preview.column.address:
+  zh-CN: 地址
+  en: Address
+  ja: アドレス
+jumpserver.preview.column.port:
+  zh-CN: 端口
+  en: Port
+  ja: ポート
+jumpserver.preview.column.account:
+  zh-CN: 账号
+  en: Account
+  ja: アカウント
+jumpserver.preview.column.status:
+  zh-CN: 状态
+  en: Status
+  ja: ステータス
+jumpserver.preview.name_with_account:
+  zh-CN: "%{name}（%{account}）"
+  en: "%{name} (%{account})"
+  ja: "%{name}（%{account}）"
+jumpserver.preview.existing:
+  zh-CN: 已导入
+  en: Imported already
+  ja: インポート済み
+jumpserver.preview.new:
+  zh-CN: 新主机
+  en: New host
+  ja: 新規ホスト
+
+jumpserver.import.commit.one:
+  en: Import %{count} host
+jumpserver.import.commit.other:
+  zh-CN: 导入 %{count} 台主机
+  en: Import %{count} hosts
+  ja: "%{count} 台のホストをインポート"
+jumpserver.import.done.one:
+  en: Imported %{count} host from JumpServer
+jumpserver.import.done.other:
+  zh-CN: 已从 JumpServer 导入 %{count} 台主机
+  en: Imported %{count} hosts from JumpServer
+  ja: JumpServer から %{count} 台のホストをインポートしました
+
+jumpserver.sync.title:
+  zh-CN: 从 JumpServer 同步
+  en: Sync from JumpServer
+  ja: JumpServer と同期
+jumpserver.sync.choose:
+  zh-CN: 选择要同步的 JumpServer：
+  en: "Choose the JumpServer to sync:"
+  ja: 同期する JumpServer を選んでください：
+jumpserver.sync.no_sources:
+  zh-CN: 还没有保存的 JumpServer 源，请先从 JumpServer 导入。
+  en: No saved JumpServer source yet; import from JumpServer first.
+  ja: 保存済みの JumpServer ソースがありません。先に JumpServer からインポートしてください。
+jumpserver.sync.reading:
+  zh-CN: 正在读取 %{name} 的组织和资产…
+  en: "Reading the organizations and assets of %{name}…"
+  ja: "%{name} の組織と資産を読み込み中…"
+jumpserver.sync.reading_hint:
+  zh-CN: 会读取这个账号能看到的全部组织；读取完成后先列出变更，确认后才会改动。
+  en: "Every organization the account can see is read; the changes are listed for you to confirm before anything is changed."
+  ja: このアカウントが見られるすべての組織を読み込みます。読み込み後に変更内容を表示し、確認してから適用します。
+jumpserver.sync.source:
+  zh-CN: "堡垒机：%{name}"
+  en: "Bastion host: %{name}"
+  ja: "堡垒机：%{name}"
+jumpserver.sync.summary:
+  zh-CN: 将新增 %{added} 台、更新 %{updated} 台、移除 %{removed} 台主机。
+  en: "%{added} hosts will be added, %{updated} updated and %{removed} removed."
+  ja: "%{added} 台を追加、%{updated} 台を更新、%{removed} 台を削除します。"
+jumpserver.sync.up_to_date:
+  zh-CN: 与堡垒机一致，没有需要变更的主机。
+  en: Everything matches the bastion; nothing to change.
+  ja: 堡垒机と一致しており、変更するホストはありません。
+jumpserver.sync.unread:
+  zh-CN: 另有 %{count} 台主机所在的组织或资产未能读取，保持不变。
+  en: "Another %{count} hosts were left as they are: their organization or asset could not be read."
+  ja: ほかに %{count} 台のホストは組織または資産を読み込めなかったため、そのままにしています。
+jumpserver.sync.commit:
+  zh-CN: 同步
+  en: Sync
+  ja: 同期
+jumpserver.sync.retry:
+  zh-CN: 重试
+  en: Retry
+  ja: 再試行
+jumpserver.sync.done:
+  zh-CN: "已从 JumpServer 同步：新增 %{added} 台、更新 %{updated} 台、移除 %{removed} 台主机。"
+  en: "Synced from JumpServer: %{added} hosts added, %{updated} updated, %{removed} removed."
+  ja: "JumpServer と同期しました：%{added} 台を追加、%{updated} 台を更新、%{removed} 台を削除。"
+jumpserver.sync.no_secret:
+  zh-CN: 这台堡垒机保存的密码或 API Key 不可用，请重新从 JumpServer 导入并保存。
+  en: "The password or API key saved for this bastion is not available; import from JumpServer again and save it."
+  ja: この堡垒机に保存されたパスワードまたは API キーが使えません。JumpServer からもう一度インポートして保存してください。
+jumpserver.sync.source_missing:
+  zh-CN: 这个 JumpServer 源已不存在。
+  en: This JumpServer source no longer exists.
+  ja: この JumpServer ソースはもう存在しません。
+
+jumpserver.fetch.bad_address:
+  zh-CN: "请输入堡垒机的地址：https://jms.example.com 这样的形式"
+  en: "Enter the bastion host's address as a URL, such as https://jms.example.com"
+  ja: "JumpServer のアドレスを https://jms.example.com のような URL で入力してください"
+jumpserver.fetch.mfa:
+  zh-CN: 该账号开启了 MFA，保存的密码无法应答；请在堡垒机个人资料页生成 API Key（AccessKey），改用它导入
+  en: The account wants a one-time code, which a saved password can't answer. Make an API key (AccessKey) on the bastion host's profile page and import with it
+  ja: このアカウントは MFA を有効にしているため、保存したパスワードでは応答できません。JumpServer のプロフィールページで API キー（AccessKey）を作成し、それでインポートしてください
+jumpserver.fetch.auth_failed:
+  zh-CN: 堡垒机拒绝了登录
+  en: The bastion host refused the credentials
+  ja: JumpServer がログインを拒否しました
+jumpserver.fetch.permission:
+  zh-CN: 堡垒机拒绝了这次读取
+  en: The bastion host refused this read
+  ja: JumpServer がこの読み込みを拒否しました
+jumpserver.fetch.unreachable:
+  zh-CN: 无法连接堡垒机
+  en: The bastion host couldn't be reached
+  ja: JumpServer に接続できませんでした
+jumpserver.fetch.reason:
+  zh-CN: "%{what}：%{reason}"
+  en: "%{what}: %{reason}"
+  ja: "%{what}：%{reason}"

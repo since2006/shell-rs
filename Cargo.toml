@@ -30,6 +30,7 @@ members = [
     "crates/shellrs-sync",
     "crates/shellrs-ssh",
     "crates/shellrs-hosts",
+    "crates/shellrs-jumpserver",
     "crates/shellrs-assistant",
     "crates/shellrs-monitor",
     "crates/shellrs-mobile",
@@ -39,6 +40,7 @@ default-members = [
     "crates/shellrs-sync",
     "crates/shellrs-ssh",
     "crates/shellrs-hosts",
+    "crates/shellrs-jumpserver",
     "crates/shellrs-assistant",
     "crates/shellrs-monitor",
 ]
@@ -132,6 +134,9 @@ shellrs-sync = { path = "crates/shellrs-sync" }
 # Logins, channels and the SFTP engine; its own crate, under MIT, so the
 # mobile apps can link it too.
 shellrs-ssh = { path = "crates/shellrs-ssh" }
+# JumpServer 堡垒机: the API client the import wizard reads a bastion's
+# assets through.
+shellrs-jumpserver = { path = "crates/shellrs-jumpserver" }
 # The hosts, their database and the sync rounds; its own crate, under MIT,
 # so the mobile apps can link it too.
 shellrs-hosts = { path = "crates/shellrs-hosts" }

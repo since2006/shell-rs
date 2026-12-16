@@ -94,6 +94,8 @@ impl Workspace {
                 Route::Jump(_) => counters.push(Counter::SshJump),
                 Route::Proxy(_) => counters.push(Counter::SshProxy),
                 Route::ProxyCommand(_) => counters.push(Counter::SshProxyCommand),
+                // One of SSH's, with no counter of its own.
+                Route::JumpServer(_) => {}
             }
             if saved.credential.is_some() {
                 counters.push(Counter::SshCredential);

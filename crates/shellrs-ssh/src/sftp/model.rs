@@ -57,6 +57,34 @@ impl std::fmt::Display for RemotePath {
     }
 }
 
+/// A remote path typed to the external CLI, on a JumpServer SFTP session
+/// rooted at `root` (koko's `sftp_home`): an absolute path under that root
+/// is translated to the server's own `/` (which koko maps back under
+/// `root`), and one outside is refused since the bastion cannot reach it.
+/// Relative paths stay relative to the SFTP root, as koko resolves them.
+pub(crate) fn cli_remote_path(path: &RemotePath, root: Option<&str>) -> Result<RemotePath> {
+    let Some(root) = root else {
+        return Ok(path.clone());
+    };
+    if root == "/" || !path.as_str().starts_with('/') {
+        return Ok(path.clone());
+    }
+    let text = path.as_str();
+    if text == root {
+        return RemotePath::new("/");
+    }
+    if let Some(rest) = text
+        .strip_prefix(root)
+        .and_then(|rest| rest.strip_prefix('/'))
+    {
+        return RemotePath::new(format!("/{rest}"));
+    }
+    bail!(SftpError::JumpServerSftpOutsideRoot {
+        root: root.to_string(),
+        path: text.to_string(),
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EntryKind {
     File,
@@ -270,6 +298,12 @@ impl UploadRequest {
     pub fn target_name(&self) -> Option<&str> {
         self.target_name.as_deref()
     }
+    /// The same request to another destination, as a JumpServer path is
+    /// translated before the batch is prepared.
+    pub(crate) fn with_destination(mut self, destination: RemotePath) -> Self {
+        self.destination = destination;
+        self
+    }
     /// Copy into `directory`, under `name` or the source's own name.
     pub(crate) fn resolved(mut self, directory: RemotePath, name: Option<String>) -> Self {
         self.destination = directory;
@@ -358,6 +392,12 @@ impl DownloadRequest {
     /// See [`UploadRequest::target_name`].
     pub fn target_name(&self) -> Option<&str> {
         self.target_name.as_deref()
+    }
+    /// The same request for other sources, as JumpServer paths are
+    /// translated before the batch is prepared.
+    pub(crate) fn with_sources(mut self, sources: Vec<RemotePath>) -> Self {
+        self.sources = sources;
+        self
     }
     pub(crate) fn resolved(mut self, directory: PathBuf, name: Option<String>) -> Self {
         self.destination = directory;
@@ -867,7 +907,42 @@ pub fn local_metadata(metadata: &std::fs::Metadata) -> FileMetadata {
 mod tests {
     use std::time::Duration;
 
-    use super::{TransferPhase, TransferProgress};
+    use super::{RemotePath, SftpError, TransferPhase, TransferProgress, cli_remote_path};
+
+    fn translated(path: &str, root: Option<&str>) -> String {
+        let path = RemotePath::new(path).unwrap();
+        cli_remote_path(&path, root).unwrap().to_string()
+    }
+
+    #[test]
+    fn a_jumpserver_cli_path_is_translated_under_the_sftp_root() {
+        // The bastion's SFTP server maps its `/` to the asset platform's
+        // sftp_home, so an asset path under it loses the prefix.
+        assert_eq!(translated("/tmp", Some("/tmp")), "/");
+        assert_eq!(translated("/tmp/", Some("/tmp")), "/");
+        assert_eq!(translated("/tmp/app.tar.gz", Some("/tmp")), "/app.tar.gz");
+        assert_eq!(translated("/tmp/dir/file", Some("/tmp")), "/dir/file");
+        assert_eq!(translated("/srv/uploads/a", Some("/srv/uploads")), "/a");
+        // Relative paths are already relative to the SFTP root.
+        assert_eq!(translated("./app.tar.gz", Some("/tmp")), "./app.tar.gz");
+        assert_eq!(translated(".", Some("/tmp")), ".");
+        // A root of `/` needs no translation, and an unknown root is left
+        // alone rather than guessed.
+        assert_eq!(translated("/tmp/app.tar.gz", Some("/")), "/tmp/app.tar.gz");
+        assert_eq!(translated("/tmp/app.tar.gz", None), "/tmp/app.tar.gz");
+        // A path outside the root cannot be reached through the bastion.
+        let path = RemotePath::new("/opt/app").unwrap();
+        let error = cli_remote_path(&path, Some("/tmp")).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<SftpError>(),
+            Some(&SftpError::JumpServerSftpOutsideRoot {
+                root: "/tmp".into(),
+                path: "/opt/app".into(),
+            })
+        );
+        let similar = RemotePath::new("/tmp-old/a").unwrap();
+        assert!(cli_remote_path(&similar, Some("/tmp")).is_err());
+    }
 
     #[test]
     fn skipped_and_failed_files_count_as_dealt_with() {

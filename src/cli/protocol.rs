@@ -607,6 +607,10 @@ pub enum RouteDetails {
     ProxyCommand {
         command: String,
     },
+    /// A host entered through a JumpServer bastion: the way is a
+    /// connection token minted at the bastion. Read only: `hosts create`
+    /// and `hosts update` have no way to name it (import it in ShellRS).
+    JumpServer,
 }
 
 /// What `hosts create` sets and `hosts update` changes: every field may be

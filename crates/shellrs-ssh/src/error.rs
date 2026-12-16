@@ -197,6 +197,10 @@ pub enum AuthError {
     KeyboardFailed,
     /// The server accepted none of the methods tried.
     Failed,
+    /// The bastion host did not take the connection token: it expired
+    /// before it was used, or the bastion no longer allows what it named
+    /// (an asset, an account, a way of connecting).
+    TokenRejected,
 }
 
 impl fmt::Display for AuthError {
@@ -222,6 +226,9 @@ impl fmt::Display for AuthError {
             Self::KeyboardCancelled => f.write_str("keyboard-interactive login cancelled"),
             Self::KeyboardFailed => f.write_str("keyboard-interactive login failed"),
             Self::Failed => f.write_str("the server accepted none of the login methods"),
+            Self::TokenRejected => {
+                f.write_str("the bastion host didn't accept the connection token")
+            }
         }
     }
 }
@@ -404,7 +411,87 @@ pub enum RouteFailure {
     /// This platform runs no proxy commands (phones), or this connection
     /// does not take one (Telnet).
     ProxyCommandUnsupported,
+    /// The JumpServer bastion on the way could not mint the connection
+    /// token. What the bastion said stays underneath in the chain.
+    JumpServer { problem: JumpServerProblem },
+    /// The host names a JumpServer source that has been deleted: there is
+    /// no way to it any more.
+    JumpServerSourceGone,
+    /// A leg of a way that itself goes through a JumpServer bastion, which
+    /// opens the shell it mints a token for and no channel onward.
+    JumpServerAsHop,
 }
+
+/// Why minting a JumpServer connection token failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JumpServerProblem {
+    /// The bastion's secret is not saved: the source was imported without
+    /// one, or the keychain lost it.
+    NoSecret,
+    /// The bastion refused the credentials (a wrong password, or an
+    /// AccessKey that was removed there).
+    Auth { message: String },
+    /// The account wants a one-time code: a saved password cannot answer,
+    /// an AccessKey is the way.
+    Mfa,
+    /// The account may call the API but not this: the asset, the account,
+    /// or tokens themselves it may not use.
+    Permission { message: String },
+    /// The bastion could not be reached, or answered strangely.
+    Unreachable { message: String },
+}
+
+impl JumpServerProblem {
+    /// The client error's type, with the bastion's own words in it.
+    pub fn of(error: shellrs_jumpserver::Error) -> Self {
+        use shellrs_jumpserver::Error as Api;
+        match error {
+            Api::AuthFailed { message } | Api::BadUrl(message) => {
+                JumpServerProblem::Auth { message }
+            }
+            Api::MfaRequired => JumpServerProblem::Mfa,
+            // An account the bastion will not take a token for: the source
+            // is reachable and the credentials work, the permission is not
+            // there (or the account is gone from the asset).
+            Api::PermissionDenied { message } | Api::AccountInvalid { message } => {
+                JumpServerProblem::Permission { message }
+            }
+            Api::Network(message) | Api::BadResponse { message } => {
+                JumpServerProblem::Unreachable { message }
+            }
+            Api::NotFound => JumpServerProblem::Permission {
+                message: "not found".into(),
+            },
+            Api::RateLimited => JumpServerProblem::Unreachable {
+                message: "rate limited".into(),
+            },
+        }
+    }
+}
+
+impl fmt::Display for JumpServerProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NoSecret => "the bastion host's credentials are not saved",
+            Self::Auth { message } => {
+                return write!(f, "the bastion host refused the credentials: {message}");
+            }
+            Self::Mfa => {
+                return f.write_str(
+                    "the account wants a one-time code; make an AccessKey on the bastion host",
+                );
+            }
+            Self::Permission { message } => {
+                return write!(f, "the bastion host refused: {message}");
+            }
+            Self::Unreachable { message } => {
+                return write!(f, "the bastion host could not be reached: {message}");
+            }
+        })
+    }
+}
+
+impl Error for JumpServerProblem {}
 
 /// Why a jump host could not open the way onward.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -456,6 +543,13 @@ impl fmt::Display for RouteFailure {
                 write!(f, "%{token} in the proxy command isn't a plain name")
             }
             Self::ProxyCommandUnsupported => f.write_str("proxy commands aren't supported here"),
+            Self::JumpServer { problem } => write!(f, "the JumpServer bastion host: {problem}"),
+            Self::JumpServerSourceGone => {
+                f.write_str("the JumpServer source this host names is gone")
+            }
+            Self::JumpServerAsHop => {
+                f.write_str("a JumpServer bastion cannot carry the way onward to another host")
+            }
         }
     }
 }

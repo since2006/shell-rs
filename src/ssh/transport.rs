@@ -136,9 +136,13 @@ impl SshTerminalTransport {
         // #102) must not keep the shell from showing. A host that refuses or
         // ignores the probe simply keeps whatever mark the host already had.
         // Not on a terminal that carries only its shell: another channel
-        // ends a bastion host's session, and a network device's may hang
-        // (see `HostLogin::shell_only`).
+        // ends an external bastion's session, and a network device's may
+        // hang (see `HostLogin::shell_only`). A JumpServer route is the
+        // exception: koko serves an exec channel beside the shell, which
+        // the probe and the sidebar's tools (系统监控, 网络连接) use. No
+        // SFTP channel is served that way.
         let shell_only = self.config.shell_only();
+        let exec_beside_the_shell = self.config.exec_beside_the_shell();
         let mut probe = HostOsProbe::new();
         type Opening<'a> = Pin<Box<dyn Future<Output = Option<Channel<client::Msg>>> + Send + 'a>>;
         let connection = &handle;
@@ -150,10 +154,10 @@ impl SshTerminalTransport {
                     .flatten()
             })
         };
-        let mut probe_opening = if shell_only {
-            None
-        } else {
+        let mut probe_opening = if self.config.exec_beside_the_shell() {
             Some(open(probe.command()))
+        } else {
+            None
         };
         let mut probe_channel: Option<Channel<client::Msg>> = None;
 
@@ -204,7 +208,9 @@ impl SshTerminalTransport {
                         }
                     }
                     Some(TerminalTransportCommand::Shutdown) | None => break Ending::Closed,
-                    Some(TerminalTransportCommand::Exec(request)) if shell_only => {
+                    Some(TerminalTransportCommand::Exec(request))
+                        if shell_only && !exec_beside_the_shell =>
+                    {
                         // The answer for a terminal that carries nothing
                         // beside the shell.
                         let _ = request.reply.send(Err(describe_channel_error(&ChannelError::ShellOnly)));
@@ -223,7 +229,9 @@ impl SshTerminalTransport {
                             request,
                         )));
                     }
-                    Some(TerminalTransportCommand::OpenExec(request)) if shell_only => {
+                    Some(TerminalTransportCommand::OpenExec(request))
+                        if shell_only && !exec_beside_the_shell =>
+                    {
                         let _ = request.reply.send(Err(describe_channel_error(&ChannelError::ShellOnly)));
                     }
                     Some(TerminalTransportCommand::OpenExec(request)) => {

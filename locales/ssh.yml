@@ -275,6 +275,42 @@ ssh.auth.failed:
   zh-CN: 认证失败：服务器未接受可用的认证方式
   en: "Authentication failed: the server accepted none of the available methods"
   ja: 認証に失敗しました：サーバーは使用可能な認証方式をいずれも受け付けませんでした
+ssh.jumpserver.token_rejected:
+  zh-CN: 堡垒机未接受连接令牌，它可能已过期，请重新连接。反复出现时，请确认堡垒机允许用 SSH 客户端连接这台资产
+  en: The bastion host didn't accept the connection token; it may have expired. Connect again. If it keeps happening, check that the bastion allows this asset to be opened with an SSH client
+  ja: JumpServer が接続トークンを受け付けませんでした。期限が切れた可能性があります。再接続してください。繰り返す場合は、SSH クライアントでの接続がこの資産に許可されているか確認してください
+ssh.jumpserver.source_gone:
+  zh-CN: 这台主机所属的 JumpServer 已被删除，请重新从堡垒机导入
+  en: "The JumpServer source this host came from is gone. Import from the bastion host again"
+  ja: このホストの JumpServer ソースは削除されています。JumpServer からもう一度インポートしてください
+ssh.jumpserver.as_hop:
+  zh-CN: 经 JumpServer 连接的主机不能作为跳板再往里连
+  en: A host behind a JumpServer bastion can't carry the way onward to another host
+  ja: JumpServer 経由のホストは、さらに奥のホストへの踏み台にできません
+ssh.jumpserver.no_secret:
+  zh-CN: JumpServer 的密码或 API Key 没有保存，请重新从堡垒机导入并保存
+  en: "The JumpServer password or API key isn't saved. Import from the bastion host again and save it"
+  ja: JumpServer のパスワードまたは API キーが保存されていません。もう一度インポートして保存してください
+ssh.jumpserver.mfa:
+  zh-CN: 该账号开启了 MFA，保存的密码无法应答；请在堡垒机的个人资料页生成 API Key（AccessKey），重新导入时改用它
+  en: "The account wants a one-time code, which a saved password can't answer. Make an API key (AccessKey) on the bastion host's profile page and import again with it"
+  ja: このアカウントは MFA を有効にしているため、保存したパスワードでは応答できません。JumpServer のプロフィールページで API キー（AccessKey）を作成し、それを使って再度インポートしてください
+ssh.jumpserver.auth_failed:
+  zh-CN: 堡垒机拒绝了登录
+  en: The bastion host refused the credentials
+  ja: JumpServer がログインを拒否しました
+ssh.jumpserver.permission:
+  zh-CN: 堡垒机拒绝了这次连接
+  en: The bastion host refused this connection
+  ja: JumpServer がこの接続を拒否しました
+ssh.jumpserver.unreachable:
+  zh-CN: 无法连接堡垒机
+  en: The bastion host couldn't be reached
+  ja: JumpServer に接続できませんでした
+ssh.jumpserver.reason:
+  zh-CN: "%{what}：%{reason}"
+  en: "%{what}: %{reason}"
+  ja: "%{what}：%{reason}"
 ssh.auth.cancelled:
   zh-CN: 认证已取消
   en: Authentication cancelled

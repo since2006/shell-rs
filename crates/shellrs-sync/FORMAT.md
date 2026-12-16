@@ -202,7 +202,11 @@ a host's detected system, last connection and sidebar tool; a group's expanded
 state; a key credential's file path; a forward's automatic start; local SFTP
 bookmarks; 项目 (local terminals); the AI assistant's conversations and
 which model each device uses by default; the app's settings; known
-hosts; the servers temporary connections were allowed old algorithms for.
+hosts; the servers temporary connections were allowed old algorithms for;
+and hosts entered through a JumpServer bastion (added after ShellRS
+0.1.23-beta.1): their way is a source of this computer's, and the `route`
+field never carries `jumpserver`. A device that imports such a host records
+it under its own source only.
 
 ### After a merge
 

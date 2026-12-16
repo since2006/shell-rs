@@ -567,6 +567,7 @@ fn route_text(host: &HostDetails) -> String {
         Some(RouteDetails::ProxyCommand { command }) => {
             t!("cli.route.proxy_command", command = command).to_string()
         }
+        Some(RouteDetails::JumpServer) => t!("cli.route.jumpserver").to_string(),
     }
 }
 

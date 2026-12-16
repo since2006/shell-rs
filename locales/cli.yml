@@ -243,6 +243,10 @@ cli.route.proxy_command:
   zh-CN: 代理命令 %{command}
   en: Proxy command %{command}
   ja: プロキシコマンド %{command}
+cli.route.jumpserver:
+  zh-CN: 经 JumpServer
+  en: Through JumpServer
+  ja: JumpServer 経由
 cli.route.password_saved:
   zh-CN: "%{proxy}（密码已保存）"
   en: "%{proxy} (password saved)"

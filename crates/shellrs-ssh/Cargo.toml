@@ -24,6 +24,9 @@ encoding_rs = "0.8"
 futures = "0.3"
 # One-time codes (RFC 6238) are HMAC-SHA1; russh builds both already.
 hmac = "0.13"
+# JumpServer 堡垒机: the API client whose connection tokens a route of
+# ours logs in with; its own crate, under MIT.
+shellrs-jumpserver = { path = "../shellrs-jumpserver" }
 russh = "0.65"
 russh-sftp = "=3.0.0"
 serde = { version = "1", features = ["derive"] }

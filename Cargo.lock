@@ -4260,6 +4260,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "httpdate"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7393,6 +7399,8 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
+ "serde",
+ "serde_json",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
@@ -8413,6 +8421,7 @@ dependencies = [
  "sha2 0.10.9",
  "shellrs-assistant",
  "shellrs-hosts",
+ "shellrs-jumpserver",
  "shellrs-monitor",
  "shellrs-ssh",
  "shellrs-sync",
@@ -8476,6 +8485,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "shellrs-jumpserver"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "hmac 0.13.0",
+ "httpdate",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror 2.0.20",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "shellrs-mobile"
 version = "0.1.0"
 dependencies = [
@@ -8530,6 +8555,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "shellrs-jumpserver",
  "tempfile",
  "tokio",
  "uuid",
