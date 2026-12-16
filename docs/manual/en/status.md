@@ -1,30 +1,45 @@
 ---
 title: "Status"
-description: "Watch the CPU, memory, disks, network, GPUs and Docker containers of several Linux hosts at once, a card for each, with processes, containers and failed services a click away."
+description: "Monitor several Linux hosts, check GPU, container and service problems, respond to login prompts and troubleshoot interruptions."
 sidebar:
   order: 115
 ---
 
-Status puts the Linux hosts you choose side by side, a card for each, so you can tell at a glance which one is busy, which one is full and which one can’t be reached. The [Monitor](right-sidebar.md) in the right sidebar watches only the current terminal’s host; Status needs no terminal open, and reads each host over a connection of its own.
+Status gives each selected Linux host a card and a separate connection. You don’t need an open terminal. To watch just the current terminal’s host, use [Monitor in the right sidebar](right-sidebar.md).
 
 ## Opening Status
 
-The icon right of the host, port forwarding and credential icons in the title bar, a monitor with a pulse line (“System status”), opens Status. It’s a tab in the middle of the window, and there is only one: when it’s already open, the icon switches to it. You can also give “Open Status” a shortcut in Settings › Keyboard shortcuts (it has none by default). If Status is open when you quit ShellRS, it’s there again the next time.
+Click the monitor icon with a pulse line (“System status”) next to credentials in the title bar. It opens a single tab in the center or switches to the existing one. If Status is open when you quit ShellRS, it’s there again the next time.
+
+You can also give “Open Status” a shortcut in Settings › Keyboard shortcuts (it has none by default).
 
 ## Choosing hosts
 
-The first time, the page is empty. Click “Choose hosts…” at the top right, tick the hosts to show and click “Save”. You can also right-click a host in the host list and choose “Show on Status”, or right-click any of several selected hosts for the same item (see [Selecting several hosts](hosts.md#selecting-several-hosts)); Status opens with them. To take a host off, right-click its card or the host and choose “Remove from Status”, or untick it in “Choose hosts”.
+Status accepts SSH hosts except those marked [“Network device / restricted shell”](hosts.md#network-devices). Telnet and serial hosts are excluded. Selections stay on this computer and don’t sync.
 
-Only SSH hosts can go on Status, and not those set as “Network device / restricted shell” (see [Network devices](hosts.md#network-devices)); Telnet and serial hosts can’t. Which hosts are on Status is kept on this computer only, not synced.
+The page starts empty. Add hosts from either location.
+
+- Click “Choose hosts…” at the top right, tick the hosts to show and click “Save”.
+- In the host list, select [one or more hosts](hosts.md#selecting-several-hosts), right-click and choose “Show on Status”. Status opens immediately.
+
+To take a host off, right-click its card or the host and choose “Remove from Status”, or untick it in “Choose hosts”.
 
 ## Cards
 
-The cards follow the host list’s order one after another, several to a row in a wide window, with no new row for each group, so many hosts in small groups still fit on one screen. When the hosts on Status are in more than one group, tabs above the cards list “All”, each top-level group (with its subgroups) and “Ungrouped”, each with how many hosts it has, and in red how many are alerting, so you can see which group is in trouble without switching to it. Click a tab to see only that group; it’s still chosen next time. Under “All”, each card’s group is dimmed after its name; with a group chosen, only the subgroup is. Each card shows:
+Cards follow host list order and wrap to fit the window regardless of group. With multiple groups, select “All”, a top-level group including its subgroups, or “Ungrouped”. ShellRS remembers this choice.
 
-- **Name and state**: when online, the latency and how long the host has been up (such as “Online · 23 ms · Up 3 d 2 h”); while connecting, waiting for an answer or failing, why.
-- **Three rings**: how much of the CPU, the memory and the disk (`/`, or the largest disk when there is no `/`) is in use. Click a ring to show another reading instead, on every card at once and again next time: the CPU turns into the load (the last minute’s load as a share of the cores), memory into swap, and disk space into how busy the disks are (the busiest one).
-- **Network and load**: what the main interface (the one the default route goes through) receives and sends, and the last minute’s load; on a host with Docker, how many containers are running as well.
-- **GPUs**: only on hosts that have GPUs, in a row under the rings. For GPUs and containers, see [GPUs and containers](#gpus-and-containers) below.
+Each tab shows its host count and any alerts in red. “All” shows each card’s group beside its name. Within a group you see only subgroups.
+
+| Area | Readings |
+| --- | --- |
+| Name and state | Latency and uptime when online, for example “Online · 23 ms · Up 3 d 2 h”. Otherwise, the connection state or reason for failure. |
+| CPU ring | Usage. Click to see one-minute load as a share of the core count. |
+| Memory ring | Memory usage. Click for swap usage. |
+| Disk ring | Space used on `/` or the largest disk if there’s no `/`. Click for the busiest disk’s utilization. |
+| Network and load | Receive and send rates on the default route’s interface, one-minute load and running container count if Docker is installed. |
+| GPU | [Device readings](#gpus-and-containers) below the rings on supported hosts. |
+
+Clicking a ring switches that metric on all cards. ShellRS remembers your selection.
 
 Usage of 70% or more is shown in yellow, and 90% or more in red with a warning icon. The top of the page tells, for the tab chosen, how many hosts there are, how many are online, how many are alerting (the CPU, memory or disk at 90% or more, or a GPU in trouble) and how many aren’t connected.
 
@@ -32,43 +47,58 @@ Right-click a card to open a terminal or SFTP, reconnect, reveal the host in the
 
 ## GPUs and containers
 
-On a host with NVIDIA GPUs (`nvidia-smi`) or Huawei Ascend NPUs (`npu-smi`), the row under the rings tells how many devices there are (such as “GPU ×8”, or “NPU” when all are Ascend), with a small bar for each device, as tall as it is busy, then how full all their memory is and the highest temperature. Temperatures of 80 °C or more are shown in yellow, and 90 °C or more in red; usage and memory don’t change color however high they are, as training and inference run that way. With more than 16 devices there are no bars, only the figures. Hover to see each device’s readings.
+For NVIDIA GPUs (`nvidia-smi`) and Huawei Ascend NPUs (`npu-smi`), the device row shows the count (“GPU ×8”, or “NPU” for Ascend only), utilization bars, total memory use and peak temperature. With more than 16 devices there are no bars, only the figures. Hover to see each device’s readings.
 
-These count as alerts: a red warning icon starts the row, the bar of the device in trouble turns red, and the host counts in the alerts at the top of the page.
+Temperature turns yellow at 80 °C and red at 90 °C. High usage or memory consumption alone doesn’t change color, as both are common in training and inference.
+
+The following conditions turn the affected bar red, add a red warning icon and count toward the host alerts at the top.
 
 - A temperature of 90 °C or more.
-- A device reporting trouble: uncorrectable ECC errors on an NVIDIA GPU, or an Ascend NPU’s Health other than OK.
-- Fewer devices than were read earlier on this connection: one may have dropped off.
+- An NVIDIA GPU reports uncorrectable ECC errors or Ascend Health is other than OK.
+- The device count falls below an earlier reading on this connection. A device may have dropped out.
 - `nvidia-smi` or `npu-smi` failing, or not answering within 3 seconds. When it doesn’t answer, the host’s GPUs are no longer read, so as not to leave more processes stuck in the driver, until it reconnects.
 
-On a host with Docker, the Docker icon under the load on the right of the card tells how many containers are running. When any are unhealthy, restarting or exited abnormally (with a code other than 0, 130, 137 or 143), a yellow warning and how many follow; hover to see which. Trouble with containers is a yellow hint only, not an alert for the host. Without Docker, or without permission to use it (not root, not in the docker group, and `sudo -n docker` refused), the card shows no containers.
+On a host with Docker, the Docker icon under the load on the right of the card tells how many containers are running. Without Docker, or without permission to use it (not root, not in the docker group, and `sudo -n docker` refused), the card shows no containers.
+
+A yellow warning counts unhealthy, restarting or abnormally exited containers (exit codes other than 0, 130, 137 and 143). Hover to identify them. Container warnings don’t count as host alerts.
 
 Click the GPUs or the containers on a card to open the details at that part.
 
 ## Host details
 
-Click a card to open the host’s details; press Esc or click the back button at the top left to return to all hosts. To see another host’s details without going back, click the host name in the title and choose another host under the tab chosen, or click ‹ › at the top right, or press ← →, for the previous or the next host; between them it says which one of how many this is. Hosts that failed to connect, are waiting for an answer or aren’t supported have no details: they’re greyed in the menu and skipped. The details show:
+Click a card for details. Pick a host in the title to switch within the current tab. Use ‹ › or ← → for the previous or next host. The number between the arrows shows your position. Press Esc or click the top-left back button to return.
 
-- **CPU**: usage, split into user, system, I/O wait and steal; each core’s load; the 1-, 5- and 15-minute load; and a chart of the last 3 minutes. When the last minute’s load is above the number of cores, it says processes are waiting.
-- **GPU / NPU**: only on hosts that have them, under the CPU. The model, the number of devices and the driver version; what is wrong; a row for each device with its usage, memory, temperature and power, a red dot before a device in trouble, and its bus ID and health on hover; then the 10 processes using the most memory.
-- **Memory**: how much physical memory and swap are in use, and how much is available and cached.
-- **Network**: the interfaces in use and their rates, the number of established and TIME_WAIT TCP connections, and a chart of what the main interface received in the last 3 minutes.
-- **Disks**: how full each local mount point is, and each disk’s read and write rates and how busy it is.
-- **Containers**: only on hosts with Docker, at the top on the right. The running and paused containers and those in trouble: the ones in trouble first with why (unhealthy, restarting, an exit code), the rest by CPU, or by memory when you click the “Memory” column header; a Compose project is dimmed after the name. Containers stopped normally aren’t listed; the title says how many more are stopped. CPU is as `docker stats` counts it, per core; network is what the container has received and sent since it started.
-- **Processes**: the 30 using the most; click the “CPU” or “Memory” column header to sort by it. CPU is counted per core, so a process with several threads can go over 100%.
-- **Failed services**: the systemd services in a failed state.
-- **System**: the host name, address, distribution, kernel, architecture and uptime.
+Unavailable hosts, failed connections and hosts awaiting input are dimmed and skipped because details aren’t available.
+
+| Area | Details and actions |
+| --- | --- |
+| CPU | CPU usage by category (user, system, I/O wait and steal), per-core load, 1-, 5- and 15-minute load averages and a chart of the last 3 minutes. A 1-minute load above the core count indicates waiting processes. |
+| GPU / NPU | Below CPU when present. Model, device count, driver, problems, usage, memory, temperature and power per device, plus the 10 processes using the most GPU memory. Red dots flag problems. Hover for bus ID and health. |
+| Memory | How much physical memory and swap are in use, and how much is available and cached. |
+| Network | The interfaces in use and their rates, the number of established and TIME_WAIT TCP connections, and a chart of what the main interface received in the last 3 minutes. |
+| Disks | How full each local mount point is, and each disk’s read and write rates and how busy it is. |
+| Containers | Top right for Docker hosts. Unhealthy, restarting or abnormally exited containers come first with reasons. Running and paused containers follow by CPU. Click “Memory” to sort by memory. Compose project names follow container names. Normally stopped containers count only in the heading. |
+| Processes | Top 30 processes. Click “CPU” or “Memory” to sort. |
+| Failed services | The systemd services in a failed state. |
+| System | The host name, address, distribution, kernel, architecture and uptime. |
+
+Process and container CPU values are per core, as in `docker stats`. Multithreaded processes can exceed 100%. Container traffic is cumulative since startup.
 
 ## Connections and readings
 
-Each host has an SSH connection of Status’s own, going through jump hosts and proxies as the host is set up to, apart from any terminal open on it. At most 6 hosts log in at once; the rest wait their turn.
+Status opens a separate SSH connection for each host using its configured jump hosts and proxies. Up to 6 hosts can log in at once. The others wait their turn. Only Linux hosts are supported. Cards for other systems show a notice.
 
-When a host’s key needs checking the first time, or a host has no saved password and needs a password or a passphrase, no dialog pops up by itself: the card says so, as in “First connection: click to check the host key” or “Login needed: click to enter the password”, and you answer once you click the card. A password you enter is kept for that card until you quit ShellRS, never in the keychain. Click “Cancel” when asked and the host stops connecting; click the card to try again.
+**Click the card to confirm a host key or enter a password or passphrase.** ShellRS shows “First connection: click to check the host key” or “Login needed: click to enter the password” on the card without opening a dialog. A password you enter is kept for that card until you quit ShellRS, never in the keychain. Canceling stops the attempt. Click the card to retry.
 
-While Status shows, each host is read every 3 seconds (disks every 30 seconds); processes, TCP and failed services only while its details are open. Each reading reads a few system files and starts no process on the server apart from the shell that runs it; only failed services run `systemctl`.
+| Data | Status visible | Details open |
+| --- | --- | --- |
+| System metrics | Every 3 seconds | Same, plus processes, TCP and failed services |
+| Disks | Every 30 seconds | Every 30 seconds |
+| GPU / NPU | Every 10 seconds | 3 seconds after the previous read. Each tool has a 3-second timeout. |
+| Docker | `docker ps` every 30 seconds | Also `docker stats` every 10 seconds. Each call takes 1–2 seconds. |
 
-GPUs and containers are each read on a channel of their own on the same connection, so they don’t slow the readings above. GPUs are read every 10 seconds, every 3 seconds while the details are open (counted from the end of the last reading), waiting at most 3 seconds for each tool. Containers are read with `docker ps` every 30 seconds, and while the details are open with `docker stats` every 10 seconds as well (which takes a second or two itself); when `docker` doesn’t answer within 10 seconds, containers are no longer read until the host reconnects. Switching to another tab stops the readings, and the connections close after 5 minutes, the cards keeping their last values, dimmed; switching back connects again without asking what was already answered. Closing Status closes the connections at once.
+The shell reads system files without other processes for routine metrics. Only failed service checks run `systemctl`. GPUs and containers are each read on a channel of their own on the same connection, so they don’t slow the readings above. If `docker` doesn’t answer in 10 seconds, polling stops until reconnection.
 
-When the network drops, the card reconnects by itself after 15, 30, 60 and 120 seconds, then every 120 seconds, saying which attempt it’s on. Other errors, such as a rejected password, aren’t retried: the card says why, and a click connects again.
+Leaving the tab stops polling. After 5 minutes, connections close and the last readings remain dimmed. Returning reconnects without repeating prompts. Closing Status disconnects immediately.
 
-Only Linux hosts are supported for now; a card for any other system says so.
+After a network interruption, the card retries after 15, 30, 60 and 120 seconds, then every 120 seconds. It shows the attempt number. For other errors, such as a rejected password, check the reason on the card and click to retry.

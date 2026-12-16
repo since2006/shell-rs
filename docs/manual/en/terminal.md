@@ -1,84 +1,227 @@
 ---
 title: "Terminal"
-description: "A terminal tab’s state and menu, login banner and connection log, scrollback and find, recording, links, the mouse, notifications, dropped files, file transfers."
+description: "Troubleshoot SSH connections, search or record output, configure keyword alerts and transfer files over SSH, Telnet or a serial connection."
 sidebar:
   order: 100
 ---
 
-Remote terminal and SFTP tabs show their own connection state: the icon is in color when connected; while connecting and when disconnected, the icon turns gray and so does the tab’s name. Hover over the icon to see the state in words (such as “Ubuntu · Not connected”). After a remote connection fails, exits, is disconnected or has authentication cancelled, the terminal says “Press Enter to reconnect or Space to close the tab”: with the terminal focused, an unmodified Enter reconnects that tab with the settings it opened with, and Space closes the tab without asking. Held keys, pasted input, search fields and authentication fields do not trigger either. To reconnect the remote terminal in front at any time, connected or not (say, for a change to your profile on the server to take effect), press ⌘⇧R (Ctrl+Shift+R on Windows and Linux), as “Reconnect” in the tab’s menu does. After reconnecting, everything the terminal showed before, scrollback included, stays, and the new connection’s output carries on below it; if a full-screen program such as vim or top was open, its screen isn’t kept, but what was under it is. Local terminals retain their restart action. When the connection drops while the shell runs, the terminal says “Connection lost” and why (such as “The server stopped responding”), with no exit code. Through a short network outage (a VPN or Wi-Fi hiccup), a connection waits about two minutes for the server before giving up, on Windows too, where the system on its own gives up after about 20 seconds. Closing a tab tells the server before disconnecting; the server’s log records it as `ShellRS closed the terminal`.
+Each remote terminal and SFTP tab shows its own connection state. A colored icon means connected. The icon and tab name turn gray when connecting or disconnected. Hover over the icon to see the state in words (such as “Ubuntu · Not connected”).
 
-The terminal’s context menu has “Copy”, “Paste”, “Select all”, “Find…”, “Clear screen” and “Compose pane”; a remote terminal’s also has “Copy IP” (“Copy hostname” when the address is a domain name) and “Copy ID” below “Copy”, and “Open SFTP”, “Reconnect” and “Disconnect” at the bottom. “Disconnect” disconnects only this tab: the tab stays and can reconnect at any time, and other tabs and SFTP for the same host aren’t affected. Settings › Terminal › Interaction can make right-click paste or do nothing instead, and can turn on “Copy on select”. A program that uses the mouse (as tmux or vim can) gets the right-click instead and shows its own menu, if it has one; hold Shift as you right-click to get this menu.
+**Verify the host key on the first connection.** “Trust and connect” saves the key in ShellRS’s own `known_hosts`. There’s no further prompt while the key matches.
 
-- **Host keys**: the first time you connect to a host, you confirm its host key (“Trust and connect”); it’s recorded in ShellRS’s own `known_hosts` and not asked about again. When the server’s key doesn’t match the one recorded (the system was reinstalled or the key replaced, or someone may be posing as the server), a dialog shows the recorded and the current fingerprints: “Update and connect” deletes the old keys recorded for this host, puts the current one in their place and carries on connecting; “Cancel” doesn’t connect. “Test connection”, the external CLI and port forwards reconnecting by themselves only report an error in this case, without asking; connect to the host once in ShellRS to update the key.
+A different fingerprint can mean a reinstall, a key change or an impersonator. Choose “Cancel” if unsure. After verifying the new fingerprint, use “Update and connect” to replace the old keys. “Test connection”, the external CLI and automatic port forward retries report the mismatch without prompting. Connect in ShellRS to review it first.
+
+**Disconnecting and reconnecting**
+
+| Situation | Action or result |
+| --- | --- |
+| Failed connection, exit, disconnect or canceled login | At “Press Enter to reconnect or Space to close the tab”, focus the terminal. Press Enter alone to reuse the original settings or Space to close without confirmation. Held keys, pasted input, search fields and authentication fields do not trigger either. |
+| Reconnect now | Choose “Reconnect” or press ⌘⇧R (Ctrl+Shift+R on Windows and Linux). This disconnects an active terminal first, for example to reload a server profile. Local terminals use Restart. |
+| Unexpected disconnect | When the connection drops while the shell runs, the terminal says “Connection lost” and why (such as “The server stopped responding”), with no exit code. Through a short network outage (a VPN or Wi-Fi hiccup), a connection waits about two minutes for the server before giving up, on Windows too, where the system on its own gives up after about 20 seconds. |
+| Disconnect only this tab | Choose “Disconnect” to leave the tab open for reconnection. Other terminals and SFTP tabs for this host stay connected. Closing a tab tells the server first. The server records `ShellRS closed the terminal`. |
+
+New output follows the old screen and scrollback. For a full-screen program such as vim or top, ShellRS preserves only what was underneath its screen.
+
+**Terminal context menu**
+
+Right-click the terminal to copy, paste, select all, find, clear the screen or toggle the [compose pane](tabs.md#compose-pane). Depending on the protocol, remote terminals also offer “Copy IP” or “Copy hostname”, “Copy ID”, “Open SFTP”, “Reconnect” and “Disconnect”.
+
+Settings › Terminal › Interaction can make right-click paste or do nothing instead, and can turn on “Copy on select”. If tmux, vim or another program captures the mouse, hold Shift while right-clicking.
 
 ## Login banner and connection log
 
-The banner a server sends before the login (an SSH banner, such as a bastion host’s terms of use, or the sign-in link Tailscale SSH gives when it requires an additional check) shows in the remote terminal before the shell’s output, as OpenSSH shows it; through jump hosts, their banners show too. Its `http://` and `https://` links open like the terminal’s other links: ⌘-click (Ctrl-click on Windows and Linux). Colors and other control characters in a banner are removed, and only its text shows. While an SFTP tab connects, the banner shows on the remote side below “Connecting to SFTP…”, and a click on a link opens it.
+SSH banners can contain bastion host terms or a Tailscale SSH sign-in link. ShellRS includes jump host banners and strips color and control codes.
 
-When a connection doesn’t come up, or to see the steps it took, right-click an SSH terminal tab or an SFTP tab and choose “Connection log” (it’s also in the “…” menu of the tab bar). It lists each connection of the tab in order, much like `ssh -v`: the proxy, proxy command or jump hosts on the way, the address reached, the server version, the algorithms agreed on, the host key’s fingerprint and whether it was trusted, the banner, the authentication methods the server accepts, each method tried and the server’s answer, and why the connection failed or was lost; reconnections follow below. While a connection is still under way, the open window keeps up with it; “Copy” copies all of it, ready to paste into an issue. The log is kept in the tab only and cleared when the tab closes, and secrets such as passwords, passphrases and verification codes are never logged. Telnet and serial terminals have no connection log.
+- The terminal displays banners before shell output. Hold ⌘ (Ctrl on Windows and Linux) and click an `http://` or `https://` link to open it.
+- While an SFTP tab connects, the banner shows on the remote side below “Connecting to SFTP…”, and a click on a link opens it.
+
+**Keep the tab open if the connection fails.** Closing it clears the log. Telnet and serial terminals don’t have connection logs.
+
+1. Right-click the SSH or SFTP tab and select “Connection log”, also available from “…” on the tab bar.
+2. Review the proxy or proxy command, jumps, destination address, server version, negotiated algorithms, key fingerprint and trust status, banner, accepted authentication methods, attempts, responses and reason for failure or disconnection in time order.
+3. Click “Copy” to keep the entire log. Like `ssh -v` it includes addresses. Check it before sharing. Passwords, passphrases and verification codes are omitted.
+
+The log updates live, with new connections appended below.
 
 ## Scrollback and find
 
-- **Scrollback**: each terminal keeps the last 10,000 lines. Scroll up with the wheel or trackpad, or a screen at a time with Shift+PageUp and Shift+PageDown (fn+Shift+↑ and fn+Shift+↓ on a Mac laptop’s keyboard), and a scrollbar appears on the right (as in the app’s other lists, following the system’s “Show scroll bars” setting); drag it, or click the track to jump there. Full-screen programs such as vim, less and top have no scrollback and show no scrollbar; Shift+PageUp and Shift+PageDown go to them.
-- **Select all** (⌘A, or Ctrl+Shift+A on Windows and Linux): selects all the text in the scrollback and on the screen, leaving out blank lines before and after it; press ⌘C (Ctrl+Shift+C) to copy it. With “Copy on select” on, it goes straight to the clipboard. While a full-screen program such as vim or less is running, only the screen is selected.
-- **Find** (⌘F, or Ctrl+Shift+F on Windows and Linux): opens the find bar at the top right of the terminal and searches the screen and the scrollback for the literal text. An all-lowercase query ignores case; one with capital letters matches case. All matches are highlighted, the current one darker, and the find bar shows “current/total”. Enter or ⌘G (F3) goes to the next match (newer output), Shift+Enter or ⌘⇧G (Shift+F3) to the previous one (older output), wrapping around at the ends. F3 and Shift+F3 find only while the find bar is open; otherwise they go to the program in the terminal, such as mc’s View. Esc closes it. If text is selected when it opens, that text becomes the query.
-- **Clear screen** (⌘K, or Ctrl+Shift+K on Windows and Linux): clears the screen and the scrollback, leaving only the prompt line the cursor is on, including anything typed but not yet entered. Clearing happens only locally; nothing is sent to the server. It isn’t available while a full-screen program such as vim or top is running.
+Each terminal keeps the latest 10,000 lines. Scroll with the wheel or trackpad, drag the scrollbar or click its track to jump. The bar follows your system’s scrollbar visibility setting.
+
+| Action | Shortcut and behavior |
+| --- | --- |
+| Page up or down | Shift+PageUp or Shift+PageDown. On Mac laptops use fn+Shift+↑ or fn+Shift+↓. |
+| Select all | ⌘A (Ctrl+Shift+A on Windows and Linux) selects the screen and scrollback, excluding leading and trailing blank lines. Copy with ⌘C (Ctrl+Shift+C) or enable “Copy on select”. |
+| Find | ⌘F (Ctrl+Shift+F on Windows and Linux) opens the bar at the top right with any selected text as the query. |
+| Next match | Enter, ⌘G or F3 for newer output. |
+| Previous match | Shift+Enter, ⌘⇧G or Shift+F3 for earlier output. |
+| Close search | Esc. F3 and Shift+F3 then go to the running program, such as View in mc. |
+| Clear screen | ⌘K (Ctrl+Shift+K on Windows and Linux) clears the display and scrollback except the prompt and unsubmitted line. It sends nothing to the server. |
+
+Search matches literal text on screen and in scrollback. Including an uppercase letter makes it case-sensitive. All matches are highlighted, the current one darker, and the find bar shows “current/total”. Navigation wraps at both ends.
+
+Full-screen programs such as vim, less and top have no scrollback or scrollbar. They receive paging keys directly. Select all covers only the current screen, and clearing is unavailable.
 
 ## Recording
 
-- **Recording**: right-click the terminal and choose “Start recording…”, then choose where to save it in the save panel (the name is like `ShellRS-20261123-174322.log`, in Downloads the first time and then in the folder you chose last). From then on, what the terminal shows goes into that file line by line, and the terminal’s top right shows “Recording” with a blinking red dot (steady when the system is set to reduce motion); hover over it to see where the file is. The file is plain text: each line as the screen shows it, without colors or control characters, so any text editor opens it. What you type is there as the shell echoes it: commands go in with their prompt, and passwords that aren’t echoed don’t. Full-screen programs such as vim and top aren’t recorded. The file is written as it goes, and recording carries on after a reconnect. Choose “Stop recording” in the same menu to end it: the line the cursor is on goes in last, and a notification says where the file is. Closing the tab while recording saves it too. Local and remote terminals each record on their own.
+**Recordings are plain text and include echoed input, prompts and commands.** They omit unechoed passwords, color and control codes and full-screen programs such as vim or top. Local and remote terminals each record on their own.
+
+1. Right-click a terminal and select “Start recording…”.
+2. Choose a destination. Names default to a timestamp such as `ShellRS-20261123-174322.log`. The dialog starts in Downloads, then remembers your last folder.
+3. Check for “Recording” and a red dot at the top right. Hover for the path. The dot blinks unless reduced motion is enabled.
+4. Choose “Stop recording” in the same menu. The cursor line is written last, then a notification shows the path.
+
+Recording starts when you select the destination. ShellRS writes each line as it appears, continues across reconnects and saves when the tab closes.
 
 ## Links, mouse and function keys
 
-- **Links**: `http://` and `https://` addresses in the output, and links that programs mark explicitly (such as `ls --hyperlink` and gcc’s error messages), are shown in blue and underlined. Hold ⌘ (Ctrl on Windows and Linux) and click to open one in the system browser; a plain click still selects text. Rest the pointer on a link for a moment to see its real address: for a link a program marks, the text shown can differ from the address. A trailing period, comma or unmatched closing parenthesis isn’t part of the address, and a long address wrapped over two lines is still one link. Other schemes (such as `file://`) aren’t treated as links.
-- **Rectangular selection**: drag with Option held (Alt on Windows and Linux) to select a rectangle, the same columns of each line: for copying one column of a table (such as the container IDs from `docker ps`), one side of a tmux or vim split, or lines without their line numbers or timestamps. It copies as one piece per line, joined with line breaks, without trailing spaces. When a program is using the mouse, drag with Shift+Option (Shift+Alt) held. Some Linux desktops move windows with Alt+drag, and it doesn’t work there.
-- **Mouse**: when programs such as vim (`:set mouse=a`), htop, tmux (`set -g mouse on`) and mc ask for the mouse, clicks, drags and the scroll wheel all go to the program. Right and middle clicks go to the program too, as in xterm and Ghostty: a program with a context menu of its own (such as tmux or herdr) shows its menu; on a Mac, Control-click counts as a right-click. Dragging with Shift held still selects text (with Option or Alt held too, a rectangle), scrolling with Shift held still scrolls through the scrollback, and right- or middle-clicking with Shift held does what “Right-click” or “Middle-click” in the settings says. When a program turns the mouse off, all three kinds of mouse reporting (1000, 1002 and 1003) go off together, as in xterm: older tmux (2.4 to 3.1, such as the 3.0a that comes with Ubuntu 20.04) turns off only two of them when you detach from a program that wants every mouse motion, such as Claude Code, and back at the shell the mouse still selects text instead of typing junk. On Windows, local terminals run on the ConPTY that comes with ShellRS (`conpty.dll` and `OpenConsole.exe` beside `shellrs.exe`, from Microsoft’s Windows Terminal) rather than on the system’s console host: the one in Windows lags behind Windows Terminal’s and, with full-screen programs such as Pi, turns the scroll wheel into the up and down arrows, so they can’t scroll.
-- **Function keys**: F1–F12, Insert, Delete, PageUp and PageDown pressed with Shift, Ctrl or Alt go to the program with their modifiers, as xterm sends them: mc’s Shift+F5 copies and Shift+F6 renames, and vim’s Ctrl+PageUp switches tabs. Shift+PageUp and Shift+PageDown go to full-screen programs only; otherwise they page through the scrollback. On Windows and Linux, Shift+Insert pastes (as Ctrl+Shift+V does) and doesn’t go to the program; Ctrl+Insert copies the selected text (as Ctrl+Shift+C does, and the selection stays), and with nothing selected goes to the program. Selection tools, such as the ones in Feishu and Yuanbao, press Ctrl+Insert to take the selected text.
+**Opening links**
+
+`http://` and `https://` addresses in the output, and links that programs mark explicitly (such as `ls --hyperlink` and gcc’s error messages), are shown in blue and underlined. Hover to check the destination, which may differ from the displayed text. Hold ⌘ (Ctrl on Windows and Linux) and click to open it in your browser. A plain click selects text.
+
+A trailing period, comma or unmatched closing parenthesis isn’t part of the address, and a long address wrapped over two lines is still one link. Other schemes (such as `file://`) aren’t treated as links.
+
+**Mouse actions and text selection**
+
+When programs such as vim (`:set mouse=a`), htop, tmux (`set -g mouse on`) and mc ask for the mouse, clicks, drags and the scroll wheel all go to the program. This includes right and middle clicks. Programs such as tmux and herdr show their own menus. Control-click on macOS acts as a right-click.
+
+| Action | Normally | When the program captures the mouse |
+| --- | --- | --- |
+| Select text | Drag | Shift+drag |
+| Select a rectangle | Option+drag (Alt+drag on Windows and Linux) | Shift+Option+drag (Shift+Alt+drag on Windows and Linux) |
+| View scrollback | Scroll | Shift+scroll |
+| Use “Right-click” or “Middle-click” preferences | Click the relevant button | Hold Shift and click |
+
+Use a rectangle to copy a column such as container IDs from `docker ps`, one pane of tmux or vim, or text without line numbers and timestamps. Each row becomes a line with trailing spaces removed. Some Linux desktops reserve Alt+drag for moving windows.
+
+When mouse reporting stops, ShellRS turns off modes 1000, 1002 and 1003 together, like xterm. Older tmux (2.4–3.1, including Ubuntu 20.04’s 3.0a) may turn off only two when detaching from Claude Code or other programs tracking every movement. You can still select text at the shell.
+
+Windows local terminals use the bundled ConPTY (`conpty.dll` and `OpenConsole.exe` beside `shellrs.exe`, from Microsoft’s Windows Terminal). This avoids older console hosts converting wheel movements to arrow keys in full-screen tools such as Pi.
+
+**Function keys**
+
+ShellRS sends F1–F12, Insert, Delete, PageUp and PageDown with Shift, Ctrl or Alt in xterm format. In mc, Shift+F5 copies and Shift+F6 renames. In vim, Ctrl+PageUp switches tabs. Shift+PageUp and Shift+PageDown scroll history except in full-screen applications.
+
+Windows and Linux also have two fixed shortcuts.
+
+- Shift+Insert pastes like Ctrl+Shift+V. The program doesn’t receive it.
+- Ctrl+Insert copies and preserves selected text like Ctrl+Shift+C. Without a selection, it goes to the program. Selection tools, such as the ones in Feishu and Yuanbao, press Ctrl+Insert to take the selected text.
 
 ## Notifications
 
-- **Notifications**: programs can ask for a notification (OSC 9, or OSC 777’s `notify;title;body`), and a terminal bell alerts you too. When ShellRS isn’t in front, you get a system notification (macOS asks for permission the first time), and clicking it takes you back to that terminal; when ShellRS is in front but the terminal is in another tab, a notice appears at the top right of the window, and clicking it switches there. Notifications that programs ask for appear even when the terminal is right in front of you; the bell alerts you only when you can’t see that terminal (Tab completion and the like ring it too; a terminal shown in a split counts as seen). The notification title is the tab name, so you can tell which host it came from. Each terminal alerts at most once every 2 seconds for program notifications and once every 10 seconds for the bell. Settings › Terminal › Notifications can turn each one off. To be told when a command finishes, append `; printf '\e]9;Done\a'` or `; tput bel` to it; command-line tools such as Claude Code alert you the same way when they need you.
+Programs request notifications via OSC 9 or OSC 777 (`notify;title;body`). Append `; printf '\e]9;Done\a'` or `; tput bel` to a command to get an alert on completion. Tools such as Claude Code also use these alerts.
+
+| Source | When shown | Limit per terminal |
+| --- | --- | --- |
+| Program | Even if the terminal is visible. | Once every 2 seconds |
+| Bell | Only if the terminal is hidden. Visible split panes count as visible, so Tab completion won’t trigger a notification there. | Once every 10 seconds |
+
+The title identifies the tab. When ShellRS is in the background, it sends a system notification (macOS asks permission the first time). In the foreground, it shows a notice at the top right. Click to return to the terminal. Manage each type under “Settings › Terminal › Notifications”.
 
 ## Dropping files and folders
 
-- **Dropping files**: drop files or folders from the Finder (File Explorer) on a local terminal, and their full paths are pasted at the cursor, as in the system’s own terminal: spaces and special characters get a backslash before them (on Windows, a path with either is put in double quotes), several paths are separated by spaces, and a space follows the last; nothing runs. The terminal takes the focus. Tools such as Claude Code recognize a pasted image path, so dropping an image attaches it (shown as `[Image #1]`), and other files come in as paths. Dropped on a remote terminal, files are uploaded with ZMODEM instead (see ZMODEM transfers below).
-- **Opening a folder from Finder** (macOS): drop a folder on the ShellRS icon in the Dock, or open it with ShellRS from a tool that adds to Finder’s menu, or run `open -a ShellRS folder`, and a new local terminal opens in that folder (as with ⌘T, not in Projects), with the window brought to the front. If ShellRS isn’t running, it starts; while the app lock is on, the terminal opens once you unlock. Only folders open, not files, and ShellRS never becomes the app folders open in by default: double-clicking a folder still opens it in Finder.
+**Dropping files on a remote terminal uploads them immediately.** Check the target tab first.
+
+| Drop target | Result |
+| --- | --- |
+| Local terminal | Pastes full paths at the cursor, separated and followed by a space. Focus moves to the terminal without pressing Enter. |
+| Remote terminal | Uploads files using [ZMODEM](#zmodem-transfers), skipping folders. |
+| ShellRS Dock icon on macOS | Opens a local terminal in the dropped folder and brings it forward. Files are ignored. |
+
+Local paths escape spaces and special characters with backslashes. Windows wraps such paths in double quotes. Tools such as Claude Code recognize a pasted image path, so dropping an image attaches it (shown as `[Image #1]`), and other files come in as paths.
+
+On macOS, choose “Open with ShellRS” in the Finder context menu extension or run `open -a ShellRS folder`. As with ⌘T, the new terminal stays outside Projects. ShellRS starts if needed. If the app is locked, the terminal opens after you unlock it. Only folders are supported. Double-clicking a folder still opens it in Finder.
 
 ## Keyword highlighting
 
-- **Highlighting**: the rules in Settings › Highlighting show matching text in the rule’s color in every terminal, scrollback included. Only the display changes: the server’s output and copied text stay the same; matching keeps working after the window is resized and long lines wrap, and a word wrapped over two lines is colored in both parts. The feature is off by default and works only once you turn on “Highlight keywords” at the top of the page; turning it off disables all the rules at once. “Preview” shows sample output in the current terminal’s font and colors, and rule changes show up at once in the preview and in open terminals. The rules table has one rule per row, edited right in the table: “On”, “Regular expression” (case-sensitive; start it with `(?i)` to ignore case), “Note”, a color (click the swatch for a color picker, or type `#rrggbb` next to it) and “Notify”; the trash can at the end of the row deletes the rule. A mistake in a regular expression is pointed out below the field, and the rule doesn’t apply until it’s fixed. Rules apply from top to bottom, and where they overlap, the earlier rule wins; drag the handle at the start of a row to reorder. Eleven preset rules come to start with (from a set a user shared, for logs and network devices’ output): errors, failures and links down (`ERROR`, `FAILED`, `DOWN` and others) in red; success, normal and links up (`OK`, `UP`, `ESTABLISHED` and others) in green; warnings, changes and standby (`WARN`, `TIMEOUT`, `STANDBY` and others) in olive; IPv4, IPv6 and MAC addresses, `unspec` and sizes with units in parentheses (such as `(39.4 KB)`) in cyan; dates and times in amber; and numbers on their own in blue (not the digits inside a word such as `T113`). The keywords are case-sensitive, and the colors read on light and dark themes alike. All are on and not notifying, so turning on the main switch shows the effect right away; you can change or delete them. Earlier versions came with three sample rules (`ERROR`, `WARN` and IPv4 addresses); if none of them was changed, they become these presets on upgrading, and rules you changed, added or deleted stay as they are. A rule with “Notify” checked alerts you when you can’t see the terminal, the same way as the bell: a system notification when ShellRS isn’t in front, and a notice at the top right of the window when the terminal is in another tab. The title is “tab name: note” (the regular expression when the note is empty), and the body is the matching line. Only new output is checked, each line once it ends; each terminal alerts at most once every 10 seconds, and the same line redrawn over and over at most once every 5 minutes. Nothing is highlighted or alerted in full-screen programs such as vim, less, top and tmux. **Not implemented yet: per-host rules, text styles such as bold, and reordering with the keyboard.**
+Highlighting is off by default. Rules color matches across terminals and scrollback, including words wrapped after resizing. They leave server output and copied text unchanged. Full-screen tools such as vim, less, top and tmux disable highlighting and alerts.
+
+1. In “Settings › Highlighting”, enable “Highlight keywords”. Turning it off disables all rules.
+2. Set “On”, “Regular expression”, “Note”, color and “Notify” for each row. Start a case-sensitive expression with `(?i)` to ignore case. A mistake in a regular expression is pointed out below the field, and the rule doesn’t apply until it’s fixed.
+3. Click the swatch or enter `#rrggbb`. “Preview” shows sample output in the current terminal’s font and colors, and rule changes show up at once in the preview and in open terminals.
+4. The first overlapping rule wins. Drag the row handle to reorder or click the trash icon to delete.
+
+**Preset rules**
+
+The 11 presets come from a user’s configuration for logs and network devices. They work on light and dark themes and start enabled with notifications off. You can edit or delete them.
+
+| Color | Examples |
+| --- | --- |
+| Red | Errors, failures and links down (`ERROR`, `FAILED`, `DOWN`) |
+| Green | Success, healthy states and links up (`OK`, `UP`, `ESTABLISHED`) |
+| Olive | Warnings, transitions and standby (`WARN`, `TIMEOUT`, `STANDBY`) |
+| Cyan | IPv4, IPv6, MAC addresses, `unspec` and sizes like `(39.4 KB)` |
+| Amber | Dates and times |
+| Blue | Standalone numbers, excluding digits inside words such as `T113` |
+
+Upgrading replaces the old examples (`ERROR`, `WARN` and IPv4) only if you never edited, added or removed rules.
+
+**Match notifications**
+
+Enable “Notify” for a rule to get alerts when the terminal is hidden. Alerts use system notifications in the background or a top-right notice in the foreground. The title is “tab name: note” (the regular expression when the note is empty), and the body is the matching line.
+
+ShellRS checks new lines only after a line break. Each terminal alerts at most once in 10 seconds, and repeated redraws of one line at most once in 5 minutes. Per-host rules, bold styling and keyboard reordering are unavailable.
 
 ## Clipboard and Shift+Enter
 
-- **Remote copy**: what remote programs copy with OSC 52 (such as tmux with `set -g set-clipboard on`, or vim’s OSC 52 plugins) goes straight to this computer’s clipboard. Remote programs can’t read this computer’s clipboard.
-- **After a copy or paste**: after you copy or paste text in a terminal, the status bar shows “Copied N characters” or “Pasted N characters” on the left for 3 seconds, so you can tell that a password pasted at a prompt that doesn’t echo (such as `sudo`) went in. Only the number of characters is shown (line breaks aren’t counted), never the text. With “Copy on select” on, selecting text shows “Copied” too.
-- **Pasting an image**: with an image and no text on the clipboard (a screenshot, or “Copy image” in a browser or chat app), pasting (⌘V, Ctrl+Shift+V on Windows and Linux, or Paste in the context menu) presses Ctrl+V for you: tools such as Claude Code and Codex read the image from the clipboard themselves on Ctrl+V. In a shell, Ctrl+V means “take the next key as it is”. With text on the clipboard, pasting pastes the text as usual.
-- **Shift+Enter for a new line**: command-line tools such as Claude Code ask whether the terminal can tell keys apart (the kitty keyboard protocol). ShellRS says it can and, while they run, sends keys the way the protocol asks, so Shift+Enter starts a new line in them (Option+Enter, or Alt+Enter on Windows and Linux, still works too); in remote terminals as well. In a plain shell, Shift+Enter is still Enter.
+**Copying from remote programs**
+
+What remote programs copy with OSC 52 (such as tmux with `set -g set-clipboard on`, or vim’s OSC 52 plugins) goes straight to this computer’s clipboard. Remote programs can’t read this computer’s clipboard.
+
+After you copy or paste text in a terminal, the status bar shows “Copied N characters” or “Pasted N characters” on the left for 3 seconds, so you can tell that a password pasted at a prompt that doesn’t echo (such as `sudo`) went in. Only the number of characters is shown (line breaks aren’t counted), never the text. With “Copy on select” on, selecting text shows “Copied” too.
+
+**Pasting images**
+
+With only an image on the clipboard, Paste or ⌘V (Ctrl+Shift+V on Windows and Linux) sends Ctrl+V so tools like Claude Code and Codex can read it. In a shell, Ctrl+V means “take the next key as it is”. With text on the clipboard, pasting pastes the text as usual.
+
+**Multiline input**
+
+Tools like Claude Code use the kitty keyboard protocol to distinguish keys. Shift+Enter and Option+Enter (Alt+Enter on Windows and Linux) insert a line break locally or remotely in supported tools. In a plain shell, Shift+Enter is still Enter.
 
 ## Local terminal tab names
 
-- **Local terminal tab names**: a local terminal’s tab shows the title its shell sets. Until it sets one, a terminal kept in Projects shows its last title or its name there, and others a name such as “Local terminal 1”. A terminal you named yourself in Projects always shows that name. zsh and bash often set it to “user@host:folder”; when that’s this computer and the title is longer than 30 characters, the tab shows just the folder’s name (such as `go-dock`). A shorter title, or one from another machine you ssh to from it, shows as it is. While a program runs, the tab shows the title the program sets, such as “✳ Claude Code”. A tab name that’s too long ends in “…”.
+Manually named terminals in Projects keep that name. Otherwise ShellRS uses the shell or program title, such as “✳ Claude Code”. Until it sets one, a terminal kept in Projects shows its last title or its name there, and others a name such as “Local terminal 1”.
+
+For a local zsh or bash title like “user@host:folder” longer than 30 characters, the tab shows only the folder name, such as `go-dock`. A shorter title, or one from another machine you ssh to from it, shows as it is. A tab name that’s too long ends in “…”.
 
 ## ZMODEM transfers
 
-- **ZMODEM transfers**: run `rz` or `sz file…` in a terminal (the server needs lrzsz, such as `apt install lrzsz` or `yum install lrzsz`) and ShellRS takes it up. It works in SSH, Telnet and serial terminals, on a bastion host that gives you only a shell, and in a local terminal where you ssh on to another machine.
-  - `rz` opens a picker for the files to upload (you can choose several). `sz` opens a picker for the folder to save into, every time. Cancelling the picker stops `rz` or `sz` on the other end.
-  - Drag and drop: drag files from the Finder (File Explorer) onto a remote terminal, and ShellRS types `rz` and Enter for you and uploads them without asking. Folders you drag along are left out; upload folders with SFTP.
-  - During a transfer, a line in the terminal shows the progress (file name, percentage, size, speed), and each file leaves a line when it’s done. Press Ctrl+C to cancel; other keys do nothing meanwhile.
-  - A download never overwrites a file: one with the same name is saved as “name (1)”, and a file not received in full is deleted. lrzsz’s `rz` doesn’t overwrite a file of the same name on the server either and shows “Skipped”; use `rz -y` to overwrite.
-  - After you cancel a download, lrzsz’s `sz` sends on for a moment before it stops; ShellRS doesn’t show that data, and shows the prompt once it has stopped. Press Ctrl+C again to stop waiting.
-  - Uploads also work with another ssh in between (you ssh on to another machine from the server and run `rz` there): ShellRS escapes line feeds too, so that ssh doesn’t take parts of the file for its escapes such as `~.` and `~?`, and you don’t need `ssh -e none`. With something on the way that eats control characters, such as telnet, run `rz -e`, and ShellRS escapes every control character. When the other end keeps getting the same data wrong, ShellRS cancels the transfer and says why.
-  - A file can be at most 4 GB, the limit of the ZMODEM protocol. It doesn’t work inside tmux or screen, which change the data on its way. Over Telnet, the server has to handle carriage returns the way Telnet says (most do).
+The remote host needs lrzsz, for example via `apt install lrzsz` or `yum install lrzsz`. ShellRS automatically detects `rz` and `sz`. It works in SSH, Telnet and serial terminals, on a bastion host that gives you only a shell, and in a local terminal where you ssh on to another machine.
+
+**The maximum file size is 4 GB.** It doesn’t work inside tmux or screen, which change the data on its way. Over Telnet, the server has to handle carriage returns the way Telnet says (most do). Use [SFTP](sftp.md#uploading-and-downloading) for folders.
+
+| Action | Method | Name conflicts |
+| --- | --- | --- |
+| Upload | `rz` opens a picker for the files to upload (you can choose several). | Skipped by default (“Skipped”). Use `rz -y` only to overwrite. |
+| Drag to upload | Drop files from Finder or Explorer on a remote terminal. ShellRS enters `rz` and presses Enter without prompting. Folders are skipped. | Same as `rz`. |
+| Download | Run `sz file…` and pick a destination folder each time. | Saves as “name (1)” without overwriting. |
+
+Cancelling the picker stops `rz` or `sz` on the other end. During a transfer, a line in the terminal shows the progress (file name, percentage, size, speed), and each file leaves a line when it’s done. Press Ctrl+C to cancel. Other keys are ignored. Incomplete downloads are deleted.
+
+After cancellation `sz` may keep sending briefly. ShellRS hides those bytes until the prompt returns. Press Ctrl+C again to stop waiting.
+
+When you run `rz` over a nested SSH connection, ShellRS escapes line feeds to prevent ssh from interpreting `~.` or `~?` in file content, so `ssh -e none` isn’t needed. Use `rz -e` to escape all control characters through programs like telnet. When the other end keeps getting the same data wrong, ShellRS cancels the transfer and says why.
 
 ## XMODEM and YMODEM transfers
 
-- **XMODEM and YMODEM transfers**: for devices without ZMODEM, such as U-Boot (`loadx`, `loady`) and microcontroller boot loaders, and for lrzsz’s `sx`, `rx`, `sb` and `rb`. Neither protocol starts with anything ShellRS can recognize, so it doesn’t take them up by itself: run the receiving or sending command on the other end first, then right-click the terminal and choose from “Transfer files”:
-  - “Send with XMODEM…” sends one file, “Send with YMODEM…” one or more. Sending starts once the other end is ready to receive (it sends `C` or NAK); whatever it prints as it starts shows as usual. If it isn’t ready within a minute, ShellRS stops and says why.
-  - “Receive with YMODEM…” asks for the folder to save into; the other end sends each file’s name, size and modification time. A file with the same name is saved as “name (1)”, never overwritten.
-  - “Receive with XMODEM…” asks for the file name in a save panel (in Downloads the first time). XMODEM sends neither name nor size: the file is filled up to a whole number of 128-byte blocks, so it may end with a few `0x1A` bytes. Use YMODEM to get files at their exact size.
-  - Progress and results show in the terminal as for ZMODEM. Press Ctrl+C to cancel; other keys do nothing meanwhile. A file not received in full is deleted. It works in SSH, Telnet, serial and local terminals; these items are unavailable while the terminal is transferring files or running a command from the external CLI or the AI assistant.
-  - Neither protocol escapes control characters, so they don’t work over a line with XON/XOFF flow control (software flow control on a serial port) or through programs that eat control characters (tmux, screen, a telnet client). Turn the flow control off, or use ZMODEM.
+Use XMODEM or YMODEM with U-Boot (`loadx`, `loady`), microcontroller boot loaders and lrzsz’s `sx`, `rx`, `sb` or `rb`. SSH, Telnet, serial and local terminals support both protocols.
+
+**Neither protocol escapes control characters.** XON/XOFF serial flow control and programs like tmux, screen and telnet clients can prevent transfers. Turn off software flow control, leave the interfering program or use ZMODEM where supported.
+
+1. Start the send or receive command on the other end first. ShellRS cannot detect the start automatically.
+2. Right-click the terminal, choose “Transfer files” and select an action below. These items are unavailable during another transfer or a command from the CLI or AI assistant.
+3. Watch progress and results in the terminal. Ctrl+C cancels, all other keys are ignored and incomplete files are deleted.
+
+| Menu item | Action and result |
+| --- | --- |
+| “Send with XMODEM…” | Select one file. |
+| “Send with YMODEM…” | Select one or more files. |
+| “Receive with YMODEM…” | Choose a folder. The sender supplies names, sizes and modification times. A file with the same name is saved as “name (1)”, never overwritten. |
+| “Receive with XMODEM…” | Name the file in the save dialog, initially in Downloads. XMODEM omits names and sizes and pads to 128-byte blocks with `0x1A`. Use YMODEM to get files at their exact size. |
+
+Transmission starts when the receiver sends `C` or NAK. You can still see the receiver’s startup messages. If it isn’t ready within a minute, ShellRS stops and says why.
 
 ## Without a graphics card
 
-- **Without a graphics card**: in a virtual machine without 3D acceleration, the processor draws the interface (the version number’s tooltip on the About page says “software rendering”), and every frame costs processor time. ShellRS then draws fewer frames: terminal output at most every 50 milliseconds (the first after a pause still at once, so typing isn’t affected), a cursor that doesn’t blink, and no animations. If the virtual machine can turn on 3D acceleration, turn it on.
+In a virtual machine without 3D acceleration, the processor draws the interface (the version number’s tooltip on the About page says “software rendering”), and every frame costs processor time.
+
+With software rendering, output refreshes at most every 50 ms. The first update after a pause is immediate, so typing stays responsive. The cursor doesn’t blink and animations are off. Enable 3D acceleration if available.

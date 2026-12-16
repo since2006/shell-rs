@@ -1,19 +1,51 @@
 ---
 title: "ShellRS user manual"
-description: "An SSH host manager built on GPUI Kit: saved hosts, shared credentials, terminals, WinSCP-style SFTP and port forwarding. The window, the sidebar and quitting."
+description: "Save a host or connect once, open a terminal, transfer files and manage sidebars. Learn what closing the window does on each platform."
 sidebar:
   label: Overview
   order: 0
 ---
 
-An SSH host manager built on GPUI Kit, with saved hosts and groups, login credentials that several hosts can share, local terminals, multiple SSH terminals, a WinSCP-style dual-pane SFTP browser and SSH port forwarding.
+ShellRS is an SSH host manager built on GPUI Kit. Open several terminals for one host, transfer files in a dual-pane SFTP browser or work in a local terminal.
 
-The three icons after “ShellRS” in the title bar switch what the left sidebar shows: the host list, the port forwarding list or the credential list, with the one showing highlighted. Click the highlighted one again to hide the sidebar, as ⌘B (Ctrl+Shift+B on Windows and Linux) does. While the sidebar is hidden, clicking one of them shows the sidebar with that list, and ⌘B shows it with the list it showed last. The left sidebar’s visibility is saved automatically and restored on the next launch; it is shown on the first launch. Drag the sidebar’s right edge to resize it: it’s 280 pixels wide by default and can go down to 180, and the next launch keeps the width (see General → Window). The icon right of the three, a monitor with a pulse line (“System status”), opens [Status](status.md), to watch the CPU, memory and disks of several hosts at once, and the terminal icon after it opens a new local terminal (as ⌘T does). At the right of the title bar, from left to right, are the magnifier (find a saved host and connect), the lightning bolt (connect without saving a host), the theme button (switch between light and dark) and Settings (the gear). These buttons show only icons; hover over one to see what it does.
+Start by [installing ShellRS](download-and-updates.md). For a one-time login, click the lightning bolt at the top right for [Quick connect](quick-connect.md). To save a host for future use, follow these steps.
 
-Only one ShellRS runs at a time: opening it again while it’s running brings the existing window to the front, and the newly launched copy quits. Two copies would each load the hosts into memory and write them back to the same database, overwriting each other’s changes. (Copies pointed at different data folders with `SHELLRS_DATA_DIR` count as different and can run side by side; so do the installed and portable copies on Windows, and the AppImage and portable copy on Linux.) To see two terminals or SFTP tabs side by side, drag a tab into a split.
+1. Click “+” above the host list on the left, or press ⌘N (Ctrl+Shift+N on Windows and Linux).
+2. Select SSH and enter the address, port and [authentication details](hosts.md#authentication). If several hosts share a login, [create a credential](credentials.md#creating-a-credential) first.
+3. Save the host, then double-click it to open a terminal. On the first connection, [verify the host key](terminal.md) before clicking “Trust and connect”.
 
-On macOS, the close button at the top left of the window only hides ShellRS: open connections, SFTP transfers, port forwards and the external CLI keep running. Click the Dock icon to bring the window back with all its tabs. To actually quit, press ⌘Q or right-click the Dock icon and choose Quit. The menu bar is the same as in other Mac apps: the ShellRS menu has About, Settings, Hide ShellRS (⌘H), Hide Others (⌥⌘H), Show All and Quit, and the Window menu has Minimize (⌘M) and Zoom. On Linux, closing the window quits.
+**Common tasks**
 
-Windows quits when the window is closed by default. Turn on “Minimize to tray on close” under “Settings → General → Window” to hide the window instead, keeping connections, transfers and port forwards running. Click the tray icon or choose “Show window” from its context menu to restore the window. Choose “Quit” to exit; unsaved editor changes still ask for confirmation. Starting ShellRS again or using the system-wide show shortcut also restores the window. This option is off by default and appears only on Windows. If the tray icon cannot be created, ShellRS reports the error and keeps the window open.
+| Task | Where to start |
+| --- | --- |
+| Find a saved host | Click the magnifier on the right of the title bar to [find a host](hosts.md#finding-hosts). |
+| Switch lists | Use the [hosts](hosts.md), [port forwarding](port-forwarding.md) or [credentials](credentials.md) icon next to “ShellRS”. |
+| Compare CPU, memory and disks across hosts | Click “System status” after the three list icons to open [Status](status.md). |
+| Open a local terminal | Click the terminal icon next to “System status” or press ⌘T (Ctrl+Shift+T on Windows and Linux). |
+| Work side by side | Drag a [tab](tabs.md) into a split or [open SFTP](sftp.md) to browse local and remote folders together. |
+| Switch light and dark modes | Click the theme button on the right of the title bar. |
+| Change preferences | Click the gear at the top right to open [Settings](settings.md). |
 
-When you quit (⌘Q / Ctrl+Shift+Q, the tray’s “Quit”, or closing the window on Windows and Linux) with any tab open (more than the start page), ShellRS first asks “Quit ShellRS? All open sessions and tabs will close.” It quits only when you click “Quit”. To skip the question, turn off “Confirm before quitting” under “Settings → General → Window”; unsaved files are always asked about. On macOS, quitting from the Dock and logging out or shutting down don’t ask.
+Hover over a title bar icon to see its purpose. Click the highlighted icon to hide the left sidebar or any list icon to show that list. ⌘B (Ctrl+Shift+B on Windows and Linux) toggles the last list you used.
+
+The sidebar starts open at 280 pixels. Drag its right edge to resize it down to 180 pixels. Visibility and width carry over to the next launch. See “Settings › General › Window”.
+
+**Opening ShellRS again**
+
+Only one instance can use a data folder at a time. This prevents concurrent changes from overwriting each other. Launching ShellRS again brings the existing window forward and closes the new instance. Copies using different folders via `SHELLRS_DATA_DIR` can run together. Windows installed and portable copies and Linux AppImage and portable copies also use separate folders.
+
+**Closing the window and quitting**
+
+| System | Closing the window | Restore or quit |
+| --- | --- | --- |
+| macOS | Hides the window and keeps tabs, connections, SFTP transfers, forwards and the external CLI active. | Click the Dock icon to restore. Press ⌘Q or right-click the Dock icon and choose “Quit” to exit. |
+| Windows | Quits by default. “Minimize to tray on close” keeps connections, transfers and forwards running. | Click the tray icon or choose “Show window” to restore. Choose “Quit” to exit. |
+| Linux | Quits ShellRS. | Launch ShellRS again. |
+
+The tray option appears only on Windows, under “Settings › General › Window”. When enabled, launching ShellRS again or using the global shortcut also restores the window. If the tray icon can’t be created, ShellRS reports the error and keeps the window open.
+
+On macOS, the ShellRS menu also includes About, Settings, Hide ShellRS (⌘H), Hide Others (⌥⌘H) and Show All. The Window menu offers Minimize (⌘M) and Zoom.
+
+With any tabs open, quitting via ⌘Q (Ctrl+Shift+Q on Windows and Linux), the tray or the window’s close button prompts “Quit ShellRS? All open sessions and tabs will close.” Click “Quit” to confirm. The start page alone doesn’t trigger this prompt.
+
+Turn off “Confirm before quitting” under “Settings › General › Window” to skip this prompt. Unsaved files still require confirmation. On macOS, quitting from the Dock, logging out and shutting down skip confirmation.

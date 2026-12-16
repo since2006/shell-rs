@@ -1,156 +1,380 @@
 ---
 title: "Hosts"
-description: "Saved hosts: authentication, connections and jump hosts, notes, advanced settings, the host tree, finding, ordering and importing hosts, and Telnet and serial hosts."
+description: "Add, group, import and export hosts. Configure SSH authentication, jump hosts, proxies, Telnet login and serial ports."
 sidebar:
   order: 10
 ---
 
-Each item saved in the left sidebar is a host: an address, a port and a way to authenticate. To log in to the same machine as different users, save it as two hosts. The name can be left empty, and the host is then saved with its address as the name; or give it a name of your own.
+Each entry in the host list is a saved host. Save separate entries to use different accounts on one machine. For a single login, use [Quick connect](quick-connect.md).
 
-“Protocol”, below the name, is SSH, Telnet or Serial. You can change it when editing a host: what the protocols’ forms share (the name, address, group, connection, notes and so on) carries over, and the rest takes the new protocol’s defaults. An SSH host that other hosts use as a jump host, or that port forwards go via, stays SSH. SSH hosts come first below; Telnet and serial hosts are at the end of this page.
+1. Click “+” above the list or press ⌘N (Ctrl+Shift+N on Windows and Linux).
+2. Choose “Protocol” below the name. These instructions cover SSH. See [Telnet hosts](#telnet-hosts) or [Serial hosts](#serial-hosts) for other protocols.
+3. Enter the address, port and login details. The name defaults to the address. For jump hosts and proxies, set the [connection method](#connection).
+4. Optionally click “Test connection”. Save the host, then double-click it to open a terminal.
+
+Editing the protocol retains shared fields such as the name, address, group, route and notes. Other fields use the new protocol’s defaults. A host used as a jump host or for forwarding must remain SSH.
 
 ## Authentication
 
-The host dialog’s “Authentication” has three options:
+ShellRS first asks whether the server permits login without authentication. If it doesn’t, the selected method applies.
 
-- **Password**: enter a username and password; the password is kept in the system keychain. Leave the password empty to be asked at each connection. What you type when asked (a private key’s passphrase too) is remembered by that tab alone, in memory and never in the keychain, once it logs in: reconnecting the tab, duplicating it and opening SFTP from it don’t ask again, as in Xshell; a new connection from the host list still asks, and closing the tab forgets it. Only the password is used: the SSH agent and private keys aren’t tried first. When the server supports keyboard-interactive authentication, ShellRS uses it first, as OpenSSH and PuTTY do (some bastion hosts, such as NSFOCUS OSMS, take the password only there), with the saved password answering its single hidden question (a “Password:” prompt), and plain password authentication after that; a server that has only keyboard-interactive (ESXi, for one) works the same way. Other questions, such as a verification code, are still asked (a host that fills in one-time codes answers those itself; see “Advanced” below).
-- **Credential**: choose a saved credential. The way to log in comes from the credential (see [Credentials](credentials.md)), so the dialog no longer asks for a password. Leave the username empty to log in as the credential’s user, or enter one to log in as that user instead: one private key can then log in to servers with different usernames, without a credential for each. “Test connection” also uses the password or private key saved in the credential. To log in with a private key, create a key credential.
-- **No password**: enter only the username. ShellRS tries logging in without authentication, then the SSH agent, then the default private keys in `~/.ssh` (`id_ed25519`, `id_ecdsa`, `id_rsa`), the same as the `ssh` command does by default. If the server asks for a password, the connection fails with the reason instead of asking; if the server asks for a verification code after the key, you’re still asked for it (unless the host fills in one-time codes).
+| Authentication | What to enter | Login behavior |
+| --- | --- | --- |
+| Password | A username and optional password. Saved passwords go into the system keychain. | ShellRS uses the password without trying the SSH agent or keys first. Leave it blank to be prompted on new connections. |
+| Credential | Choose a [credential](credentials.md). The host’s username overrides the credential username if supplied. No separate password is needed. | “Test connection” uses the same credential as login. A key credential can serve several usernames. |
+| No password | Username only | Like `ssh`, tries the SSH agent, then `id_ed25519`, `id_ecdsa` and `id_rsa` in `~/.ssh`. A password requirement fails without a prompt. Verification codes after key authentication can still be entered or filled automatically. |
 
-Whichever you choose, ShellRS first asks the server whether it allows logging in without authentication, and logs straight in if it does. If “Test connection” runs with “Password” chosen but no password entered, it tries what “No password” would (no authentication, the SSH agent, the default private keys) and explains why if it can’t connect.
+**Testing a connection versus logging in**
+
+If “Test connection” runs with “Password” chosen but no password entered, it tries what “No password” would (no authentication, the SSH agent, the default private keys) and explains why if it can’t connect.
+
+A password or key passphrase entered at a prompt stays in that tab’s memory after successful login. Reconnect, duplicate the session or open SFTP from the tab to reuse it. New connections from the list ask again. Closing the tab clears it without writing to the keychain.
+
+**Keyboard-interactive authentication**
+
+With “Password”, ShellRS follows OpenSSH and PuTTY by trying keyboard-interactive authentication before plain password authentication when available. NSFOCUS OSMS may accept a password only this way. Servers such as ESXi that offer only keyboard-interactive login are supported too.
+
+A saved password answers a single hidden prompt such as “Password:”. ShellRS asks for other responses, including verification codes, unless you enable [automatic one-time codes](#advanced).
 
 ## Connection
 
-“Connection”, below “Group” in the host dialog, decides how to reach the host. Terminals, SFTP, port forwarding, the external CLI and “Test connection” all follow it:
+Choose “Connection” below “Group”. Terminals, SFTP, port forwarding, the external CLI and “Test connection” all follow this route. “Direct” connects from this computer to the address and port by default.
 
-- **Direct**: the default. This computer connects straight to the host’s address and port.
-- **Jump hosts**: connects through other saved hosts, with as many hops as needed. A row of labels in the box shows the whole route (“This computer → aliyun-99 → zentao → This host”), and below it each jump host has a row: “×” removes it, and “Add jump host” searches by name or address. To change the order, remove jump hosts and add them again. ShellRS logs in to the first jump host, which connects to the second, and so on, until the last one connects to the host. Each jump host uses its own address, port, authentication (password, credential or no password) and known hosts entries; on the first connection you’re asked about each one’s host key, and the prompt says which jump host it is. If the first jump host has its own proxy (HTTP or SOCKS5) or proxy command, ShellRS connects to that first jump host through it; later hops’ own routes aren’t used (for several hops, list them all here in order). Enter the host’s address as the jump hosts’ network sees it, such as an internal address.
-- **Proxy**: connects through an HTTP proxy (`CONNECT`) or a SOCKS5 proxy, chosen in the drop-down. Enter the proxy’s address and port (such as `127.0.0.1:7890` on this computer); if the proxy needs authentication, also enter a username and password. The password is kept in the system keychain and shared by hosts that go through the same proxy with the same username. The proxy resolves the host’s address. If the proxy requires authentication but has no password, or rejects the username and password, the connection fails with the reason instead of asking.
-- **Proxy command**: SSH hosts only. ShellRS runs a command and reaches the host through its standard input and output, like OpenSSH’s `ProxyCommand`. It’s for servers with no port 22 open that you reach through a provider’s tunnel, such as Cloudflare Access (`cloudflared access ssh --hostname %h`), AWS SSM or Google Cloud IAP. In the command, `%h` becomes the address, `%p` the port and `%r` the username, and `%%` is a `%`. An address or username with spaces, quotes, `;`, `$` and the like isn’t put in, and connecting fails right away. The command runs with `sh` on macOS and Linux and with `cmd` on Windows, with no window, and when the connection ends, the command ends along with whatever it started. ShellRS opened from the Finder or the Dock has only the system folders to look in, so on macOS it also looks for the command in Homebrew’s folders (`/opt/homebrew/bin`, `/usr/local/bin`), MacPorts, `~/.local/bin` and `~/go/bin`; for one installed elsewhere, enter its full path. If the command exits while connecting (it isn’t installed, say, or you aren’t signed in), the error shows its exit code and the last few lines it printed. Logging in through a proxy command may take up to 2 minutes, so there’s time to sign in in the browser. Proxy commands sync, but phones can’t run them, so these hosts don’t connect on a phone. The external CLI can’t set a proxy command.
+**Jump hosts**
 
-Each open tab keeps the host as it was when the tab opened: editing the host (its name, address, protocol and so on) leaves it alone, and its title, icon, status bar and reconnecting all go by what it opened with; open a new tab for the new settings. Deleting a host doesn’t close its tabs either; their menus just lose “Edit host…”, “Open SFTP” and the other items that need the host itself. When you delete a host that other hosts use as a jump host, the confirmation says how many hosts use it. Afterwards their jump host lists keep a “Deleted host” row, and connecting fails right away instead of quietly connecting directly or skipping a hop; edit those hosts to remove it or choose another. Open connections aren’t affected.
+1. Select “Jump hosts”, then “Add jump host” to find saved SSH hosts by name or address.
+2. Add hops in order. Check the route at the top, for example “This computer → aliyun-99 → zentao → This host”. To reorder, remove a hop with × and add it again.
+3. Enter an address reachable from the last hop, such as an internal address.
 
-**Not implemented yet: reordering jump hosts by dragging, HTTPS proxies, and showing the connection type in the host list.**
+ShellRS logs in to the first jump host, which connects to the second, and so on, until the last one connects to the host. Each jump host uses its own address, port, authentication and trust records. The first connection asks for each host key and identifies the hop.
+
+Only the first jump host’s HTTP or SOCKS5 proxy or proxy command applies. List all subsequent hops explicitly. Their own connection routes don’t apply.
+
+**Proxy**
+
+Select HTTP (`CONNECT`) or SOCKS5 and enter an address and port, for example `127.0.0.1:7890`. The proxy resolves the host address.
+
+If the proxy requires authentication, enter a username and password. Hosts using the same proxy and username share a keychain password. Missing or rejected credentials cause an error without a prompt.
+
+**Proxy command**
+
+SSH hosts only. ShellRS runs a command and reaches the host through its standard input and output, like OpenSSH’s `ProxyCommand`. It’s for servers with no port 22 open that you reach through a provider’s tunnel, such as Cloudflare Access (`cloudflared access ssh --hostname %h`), AWS SSM or Google Cloud IAP.
+
+| Placeholder | Substitution |
+| --- | --- |
+| `%h` | Address |
+| `%p` | Port |
+| `%r` | Username |
+| `%%` | One literal `%` |
+
+ShellRS rejects substitutions if the address or username contains spaces, quotes or characters such as `;` or `$`. The command runs with `sh` on macOS and Linux and with `cmd` on Windows, with no window, and when the connection ends, the command ends along with whatever it started.
+
+On macOS, Finder and Dock launches have only system paths. ShellRS also searches Homebrew (`/opt/homebrew/bin` and `/usr/local/bin`), MacPorts, `~/.local/bin` and `~/go/bin`. Enter the full path for other locations.
+
+Logging in through a proxy command may take up to 2 minutes, so there’s time to sign in in the browser. If the command exits while connecting (it isn’t installed, say, or you aren’t signed in), the error shows its exit code and the last few lines it printed. Proxy commands sync, but phones can’t run them, so these hosts don’t connect on a phone. The external CLI can’t set a proxy command.
+
+**Editing and deleting hosts**
+
+Open tabs keep the original name, icon, status information and reconnection settings. Open a new tab to use changes to the address, name or protocol. Deleting the host leaves tabs open but removes actions such as “Edit host…” and “Open SFTP”.
+
+**Deleting a jump host breaks subsequent connections through it.** Check the affected count in the confirmation. The “Deleted host” entry remains in the route. ShellRS won’t bypass it or connect directly. Remove or replace the missing hop in each host’s settings. Existing connections continue.
+
+Drag reordering of jump hosts, HTTPS proxies and route indicators in the host list aren’t supported yet.
 
 ## Notes
 
-“Notes” can span several lines (Enter starts a new line): what the machine is for, who looks after it, when it expires and so on. Notes are kept only in the local database and don’t affect connecting.
+Use “Notes” to record the purpose, owner or expiry date. Press Enter for a new line. Notes are stored in the local database and don’t affect connections. With [cloud sync](sync.md) enabled, notes travel with hosts included in sync.
 
 ## Advanced
 
-Last in the dialog is “Advanced”, folded away; editing a host that uses anything in it opens it unfolded. An SSH host’s has one-time codes, commands after login, old algorithms, network device / restricted shell, what Backspace sends, the encoding and send delays; a Telnet host’s has commands after login (as rules, see “Telnet hosts” below), what Backspace sends, the encoding and send delays; a serial host’s has only what Backspace sends, the encoding and send delays. “Fill in one-time codes” is for servers that ask for a 6-digit code from an authenticator app (TOTP, such as Google Authenticator or a bastion host’s MFA):
+“Advanced” at the bottom of the dialog opens automatically when editing a host with advanced options set. Otherwise it starts collapsed.
 
-- **OTP secret**: the Base32 secret the authenticator app has (spaces, dashes and letter case don’t matter). It’s kept only in the system keychain, and syncs.
-- **Prompt to match**: what the server says when it asks for the code, such as `Please enter the mobile app OTP verification code`. A keyboard-interactive question that contains it, ignoring case, gets the current 6-digit code, and so does a lone question under instructions that contain it. Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令.
+| Protocol | Options |
+| --- | --- |
+| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, Backspace, encoding and send delays. |
+| Telnet | Commands after login ([rules](#telnet-hosts)), Backspace, encoding and send delays. |
+| Serial | Backspace, encoding and send delays. |
 
-Terminals, SFTP, port forwarding, the external CLI and “Test connection” then log in without asking for the code, and so does the host as a jump host; other questions, such as a password, go as before. A server that takes each code only once refuses a second login within the same 30 seconds; ShellRS then waits for the next code and sends that, so that login takes a little longer. Codes come from this computer’s clock, so a clock that’s off gets them refused. A “No password” host that fills in codes also logs in to a server that asks only for the code, and still asks nothing else. Turning the codes off or deleting the host deletes the secret from the keychain; a copy of the host gets one of its own. The external CLI can’t set codes, and leaves them as they are when it changes a host.
+Options apply per host. They sync for SSH and Telnet. Serial hosts stay local. The external CLI can’t configure these options and preserves them when updating a host.
+
+**Automatic one-time codes**
+
+For 6-digit TOTP codes from Google Authenticator or bastion host MFA, check this computer’s clock first. Clock drift can cause the server to reject codes.
+
+1. Select “Fill in one-time codes”.
+2. Enter the authenticator app’s Base32 key in “OTP secret”. Spaces, dashes and case don’t matter. Only the system keychain stores it locally. Sync encrypts it.
+3. Set “Prompt to match” to part of the question, such as `Please enter the mobile app OTP verification code`. Matching ignores case and also checks instructions if there’s only one question.
+
+Left empty, it matches the usual wordings, such as Verification code, OTP, MFA, 2FA, passcode, 验证码 and 动态口令. ShellRS submits the current 6-digit code for matching prompts in terminals, SFTP, port forwarding, the external CLI, “Test connection” and jump host logins.
+
+Other questions keep their usual behavior. A “No password” host that fills in codes also logs in to a server that asks only for the code, and still asks nothing else. If the server refuses reuse within 30 seconds, ShellRS waits for a new code and submits it. This can slow down a second login.
+
+**Disabling automatic codes or deleting the host removes the secret from the keychain.** A duplicate gets its own copy.
 
 ### Commands after login
 
-“Commands after login” are typed into the terminal a line at a time on every connection (reconnecting with Enter too), each followed by Enter, as if you typed them: the first once the login messages and the prompt are out and the output has paused for half a second, each next one once the output of the last has paused; with no output, or output that never pauses, a line waits 3 seconds at most. A blank line between two is a press of Enter. Put a command that stops to ask for a password (such as `sudo` with one) last, or the next line is typed as the password. Use them for `sudo -i`, a `cd` to the folder you work in, loading environment variables, or picking the target in a bastion host’s menu. They’re kept in the database in the clear and sync with the host, so don’t put passwords here. “Duplicate session” on one of the host’s tabs runs them in the new tab first, then goes to the folder the old tab is in. They’re for terminals only: SFTP, port forwards and the external CLI’s `exec` don’t run them, and the external CLI can’t set them, leaving them as they are when it changes a host.
+**Never put passwords here.** SSH login commands are saved as plain text in the database and sync with the host. Put a command that stops to ask for a password (such as `sudo` with one) last, or the next line is typed as the password.
+
+Enter one command per line in “Commands after login”. Use them for `sudo -i`, a `cd` to the folder you work in, loading environment variables, or picking the target in a bastion host’s menu. A blank line between two is a press of Enter.
+
+On each connection, including Enter to reconnect, ShellRS submits each line with Enter. It waits for login messages and the prompt, then half a second of silence before the first line. Each subsequent line waits for output to pause. With continuous output or none, the maximum wait is 3 seconds.
+
+“Duplicate session” on one of the host’s tabs runs them in the new tab first, then goes to the folder the old tab is in. SFTP, port forwards and the external CLI’s `exec` don’t run these commands.
 
 ### Old algorithms
 
-“Allow old algorithms” is for old servers and bastion hosts that support nothing newer. Like OpenSSH, ShellRS doesn’t use CBC-mode ciphers (aes128-cbc, aes192-cbc, aes256-cbc) or SHA-1 key exchanges (diffie-hellman-group14-sha1, diffie-hellman-group-exchange-sha1, diffie-hellman-group1-sha1) by default; ticked, connections to the host offer them at the end of the list. The server signs both sides’ lists during the handshake, so no one in between can strike the newer algorithms: a server that has them still uses them, and only one with nothing newer uses the old ones. Reached through jump hosts, each hop goes by its own setting. Unticked, connecting to such a server says “the server supports only old ciphers …” with an “Allow and reconnect” button, which ticks it for the host and connects again in the same tab (an SFTP tab opens again in its place). It syncs with the host; the external CLI can’t set it, leaving it as it is when it changes a host.
+“Allow old algorithms” is for old servers and bastion hosts that support nothing newer. Like OpenSSH, ShellRS excludes these algorithms by default.
+
+- CBC ciphers (aes128-cbc, aes192-cbc, aes256-cbc).
+- SHA-1 key exchanges (diffie-hellman-group14-sha1, diffie-hellman-group-exchange-sha1, diffie-hellman-group1-sha1).
+
+Enabling this option adds these algorithms last. Both lists are signed by the server during the handshake to prevent intermediaries from removing newer algorithms. Newer algorithms still take priority. Each hop uses its own setting.
+
+When ShellRS reports that only old algorithms are supported, “Allow and reconnect” enables the option for this host and retries in the same tab. SFTP reopens a tab in the same position.
 
 ### Network devices
 
-“Network device / restricted shell” is for switches, routers, firewalls and other SSH devices that aren’t standard Linux: with it checked, the connection opens only the terminal, with no channel of its own to detect the system; the right sidebar keeps only Snippets and the AI assistant, whose commands then run only in the terminal. An SFTP tab and the external CLI’s `exec` have connections of their own and aren’t affected. Some devices hang or hang up when a connection opens another channel; this treats them as an external connection from a bastion host is treated. Unchecked, a device that doesn’t answer the detection still shows its terminal; its system just isn’t found. It syncs with the host; the external CLI can’t set it, leaving it as it is when it changes a host.
+If a switch, router or firewall hangs or disconnects when a second channel opens, select “Network device / restricted shell”. As with [external connections](opening-from-a-bastion-host.md#external-connections), the terminal skips the separate OS detection channel.
+
+Only Snippets and the AI assistant remain in the sidebar. Assistant commands run in the terminal. An SFTP tab and the external CLI’s `exec` have connections of their own and aren’t affected. With this option off, an unanswered detection probe leaves the terminal usable but the system unidentified.
 
 ### Backspace key
 
-“Backspace sends” is what pressing Backspace sends the host: DEL (the default, as most terminals do) or Ctrl+H. On some switches (such as an H3C reached with old algorithms) Backspace doesn’t delete; choose Ctrl+H for them. With Ctrl+H, Ctrl+Backspace sends DEL, as in xterm. It applies to the host’s terminals, and SSH, Telnet and serial hosts all have it; it syncs with the host (serial hosts don’t sync), and the external CLI can’t set it, leaving it as it is when it changes a host.
+“Backspace sends” defaults to DEL. If Backspace fails to delete characters on a switch, such as an H3C device using legacy algorithms, choose Ctrl+H. With that setting, Ctrl+Backspace sends DEL, as in xterm.
 
 ### Encoding
 
-“Encoding”, to the right of “Backspace sends”, is the encoding of the text in the host’s terminal: UTF-8 (the default, which nearly every server uses), GBK (Simplified Chinese), Big5 (Traditional Chinese), Shift_JIS or EUC-JP (Japanese). If text from an old system or device comes out garbled, or what you type doesn’t come through, choose the encoding the server uses; a character the chosen encoding doesn’t have (such as an emoji) is sent as `?`. SSH, Telnet and serial hosts all have it; it syncs with the host (serial hosts don’t sync), and the external CLI can’t set it, leaving it as it is when it changes a host.
+If text appears garbled or input isn’t recognized, set “Encoding” next to “Backspace sends” to match the host.
+
+Choose UTF-8 (default), GBK (Simplified Chinese), Big5 (Traditional Chinese), Shift_JIS or EUC-JP (Japanese). Characters outside that encoding are sent as `?`.
 
 ### Send delays
 
-“Line delay (ms)” and “Character delay (ms)”, as in Xshell and SecureCRT, are for devices that drop some of a paste (such as a switch on a serial console: paste a few dozen lines of configuration and it can’t read them fast enough, so characters go missing). When you paste, send from the compose pane or click a snippet, the next line waits the line delay after each line’s Enter, and the characters of a line wait the character delay between them; empty or 0 means no wait, and with both at 0 the text goes at once, as before. The line delay goes up to 10000 milliseconds and the character delay up to 1000. A key pressed in the terminal while it’s sending (Ctrl+C, say) stops the rest. Typing isn’t affected. It applies to the host’s terminals, and SSH, Telnet and serial hosts all have it; it syncs with the host (serial hosts don’t sync), and the external CLI can’t set it, leaving it as it is when it changes a host.
+Use delays if a device such as a serial switch drops characters during long pastes. They apply to pasted text, the [compose pane](tabs.md#compose-pane) and snippets. Typing is unaffected.
+
+| Option | When to wait | Maximum |
+| --- | --- | --- |
+| Line delay (ms) | After Enter, before the next line | 10,000 ms |
+| Character delay (ms) | Between characters on a line | 1,000 ms |
+
+Blank or 0 means no wait. With both at 0 ShellRS sends everything at once. Press any key in the terminal, including Ctrl+C, to stop sending the rest.
 
 ## Host tree
 
-The icon before a host is the badge of the system found when connecting, or the first letter of its name until one is found. An icon without a brand color (the letter, and the macOS and AlmaLinux badges) gets a color from the address, or a serial host’s port; the same address always gets the same color. Telnet and serial hosts have no system to find, so their icon is always the first letter of the name.
+A host’s icon shows the detected operating system or the first letter of the host name. Telnet and serial hosts always use the initial. Initials and icons without a brand color, such as macOS and AlmaLinux, use a consistent color based on the address or serial port.
 
-Hover over a host and `user@address:port` appears at the right of its row, with its notes below if it has any (only the first 6 lines of long ones). To skip the wait, click “Show host details” (the list icon) to the right of the search box: each host then shows `user@address:port` under its name (a Telnet host without the user; a serial host shows its port and settings), with its notes on the line below if it has any (several lines joined into one, cut short where they don’t fit); groups stay one line. Hovering a host then shows no tooltip. It’s off by default; click it again to show names only, and it stays the way you left it on the next launch. A host’s context menu has “Connect”, “Open SFTP”, “Edit host…”, “Duplicate”, “Copy IP” (“Copy hostname” when the address is a domain name), “Copy ID” and “Delete”; an SSH host also has “Show on Status” (or “Remove from Status” when it’s there already), see [Status](status.md). “Copy ID” copies the host’s 16-character random identifier (like `Jwg5rHvXCxw89paM`), which other tools use to identify the host: it’s generated when the host is created and stays the same when you rename the host or change its address; a duplicated host gets a new ID, and deleted IDs are never handed out again. The host tree follows the tab in front: switching tabs, or clicking into the other half of a split, selects that tab’s host and scrolls to it; a local terminal, the settings, quick connections and external connections have no host in the tree, so the selection clears. A host in a folded group, or one a search leaves out, isn’t unfolded or shown by itself: right-click its remote terminal or SFTP tab and choose “Show in host list”. The sidebar switches to the host list (opening if it was hidden), the groups above the host unfold (for this run only; they’re folded again on the next launch), a search that leaves it out is cleared, and the host is selected. When no tabs are open, the center area shows the “Recent” list; double-click a host or press Enter to connect. Right-clicking a host there opens the same menu and selects the host. When the list is long, only the list scrolls; the title and the “Find a host” and “New host…” buttons above it stay put. At the bottom of the page there may be promotions from the ShellRS website (pictures or text links, such as for the mobile app), which open in your browser when clicked; when the website has none, there is no such area.
+**Viewing addresses and notes**
+
+| Mode | Details |
+| --- | --- |
+| Names only (default) | Hover to see `user@address:port` and up to 6 lines of notes. |
+| “Show host details” beside search | Shows `user@address:port` under each name, omitting the user for Telnet and showing device settings for serial hosts. Notes occupy one truncated line. Groups stay on one line. Hover tips are disabled. |
+
+Click again to show names only. ShellRS remembers the setting.
+
+**Host menu and ID**
+
+Right-click to connect, open SFTP, edit, duplicate, copy the IP or hostname, copy the ID or delete. Eligible SSH hosts also offer “Show on Status” or “Remove from Status”. See [Status](status.md).
+
+“Copy ID” copies a random 16-character identifier such as `Jwg5rHvXCxw89paM` for other tools. Assigned at creation, it survives renames and address changes. Duplicates get new IDs and deleted IDs aren’t reused.
+
+**Locating the active host**
+
+Switching tabs or clicking another split selects the corresponding host and scrolls to it. Local terminals, Settings, quick connections and external connections clear the selection.
+
+For a collapsed group or filtered host, right-click the terminal or SFTP tab and choose “Show in host list”. This opens the list, expands ancestor groups for this run, clears any search hiding the host and selects it.
+
+**Recent connections**
+
+When no tabs are open, double-click a host in “Recent” or press Enter to connect. Right-click to select it and open the same menu. Only the list scrolls. Its title, “Find a host” and “New host…” stay in place.
+
+If the ShellRS website has a promotion, such as a mobile app link, it appears at the bottom. Click the image or link to open it in your browser.
 
 ### Selecting several hosts
 
-Hold ⌘ (Ctrl on Windows and Linux) and click a host to add it to the selection or take it out; hold Shift and click to select the hosts from the row you last clicked to this one. Only hosts are selected, never groups: a range across a group takes the hosts showing in the list, not those folded away. A host that gets folded away or left out by a search is no longer selected.
+Hold ⌘ (Ctrl on Windows and Linux) and click to add or remove a host. Shift+click selects a range from the last row you clicked. Only visible hosts are selected. Collapsing a group or filtering the list removes hidden hosts from the selection.
 
-Right-click any of the selected hosts for a menu that acts on all of them:
+Right-click any selected host to act on the whole selection.
 
-- **Connect**: opens a terminal tab for each; Enter does the same. More than 10 ask first.
-- **Copy addresses** and **Copy IDs**: one per line, in the order of the list. Serial hosts have no address and are left out.
-- **Show on Status** and **Remove from Status**: put the SSH hosts among them on [Status](status.md), or take them off.
-- **Delete**: asks once, saying how many hosts there are, how many port forwards go with them and how many other hosts jump through them. Open tabs aren’t affected.
+| Action | Result |
+| --- | --- |
+| Connect or Enter | Opens a tab per host. More than 10 hosts require confirmation. |
+| Copy addresses or IDs | One per line in list order. Serial hosts are skipped when copying addresses. |
+| Show on Status or Remove from Status | Add or remove eligible [SSH hosts](status.md#choosing-hosts). |
+| Delete | Check the host count, forwarding rules to be deleted and dependent hosts in a single confirmation. Open tabs remain. |
 
 A plain click goes back to one host, and switching tabs selects that tab’s host. Dragging moves one host at a time.
 
 ## Finding hosts
 
-“Find a host”, to the left of “New host…” above that list (⌘P, or Ctrl+Shift+P on Windows and Linux, in a terminal too), opens a search box listing every saved host: recently connected ones first, the rest by name, each row showing its group and `user@address:port`. Type part of a name, address, username, notes or group to filter; with several words separated by spaces, all of them must match. Nothing is highlighted when it opens; once you type, the first match is highlighted and Enter connects to it. You can also move with ↑↓, or click a host to connect to it.
+| Entry point | Search fields | Enter |
+| --- | --- | --- |
+| Find a host (⌘P, Ctrl+Shift+P on Windows and Linux) | Name, address, username, notes or group. Space-separated terms must all match. | Connect to the highlighted host. |
+| Search above the list | Host name, address, username and group name. | Connect to the first direct host match in list order, excluding group-only matches. |
 
-The search box above the host list filters hosts by name, address and username, and finds groups by name: when a group’s name matches, the group is listed with all its subgroups and hosts. Results are expanded, and matching hosts appear together with every level of group above them. Enter connects to the first matching host (in list order; hosts listed only because their group matched don’t count). Esc clears the search. Once you’ve clicked the list, ↑↓ move the selection (wrapping around at either end), ← collapses the selected group and → expands it, and Enter connects to the selected host or expands or collapses the selected group.
+“Find a host” sits beside “New host…” and works from terminals too. Recent hosts appear first, then the rest by name. Each row includes its group and `user@address:port`. Typing selects the first match. Use ↑ or ↓ to switch or click a host to connect.
+
+List search expands ancestor groups and shows all descendants of matching groups. Press Esc to clear. After clicking the list, use ↑ and ↓ to cycle, ← and → to collapse or expand and Enter to connect or toggle a group.
 
 ## Groups and ordering
 
-Drag a group or host above or below another item of the same kind to reorder items at the same level; drag a host onto a group to move it into the group, and drag a group onto the middle of another group to make it a subgroup. Drag to an empty part of the list to move an item back to the top level. Groups always come before hosts at the same level, and the order and which groups are expanded are saved in the local database. Reordering by dragging is paused while you search.
+Clear the search before dragging items to change their order.
+
+| Drop target | Result |
+| --- | --- |
+| Above or below a sibling of the same type | Reorder siblings. |
+| Host onto group | Move into the group. |
+| Group onto center of another group | Create a subgroup. |
+| Empty space | Return to the root. |
+
+Groups precede hosts at each level. The local database saves ordering and expansion state.
+
+**Deleting a group also deletes every subgroup and host it contains.** Check the counts before confirming.
 
 ## Importing hosts
 
-**Importing hosts**: “Import from ~/.ssh/config…” and “Import from ~/.ssh/known_hosts…” in the host list title bar’s “…” menu, and in the context menu of the list’s empty space, add the hosts OpenSSH already knows about in one go; “Import from Tabby…”, “Import from Xshell…”, “Import from MobaXterm…”, “Import from SecureCRT…” and “Import from electerm…” bring over the hosts you set up in another client, with their groups. The dialog lists the hosts in the file first; select and adjust them, then click “Import N hosts”. Hosts with the username `git` and code hosting addresses such as GitHub, GitLab, Bitbucket and Gitee are for pushing and pulling code, not logging in, so they aren’t listed:
+Import hosts and their groups from OpenSSH, Tabby, Xshell, MobaXterm, SecureCRT or electerm.
 
-- **~/.ssh/config**: every name on a `Host` line is a host (patterns with `*` or `?`, and names starting with `!`, aren’t), named after it. Settings are taken the way `ssh -G` takes them: every block that applies (wildcard ones such as `Host *` included) is read in file order, and the first value of each setting wins. `HostName`, `Port`, `User` and the first `IdentityFile` are read; without a `User`, your username on this computer is used. `Include` is followed (relative paths are under `~/.ssh`, wildcards work). `Match` blocks are skipped (except `Match all`). A comment such as `# ShellRS group: Production/East` in a block (as “Export as SSH config” writes) puts that block’s hosts in that group. `ProxyCommand` is imported as the host’s “Proxy command” (`ProxyCommand none` counts as none); `ProxyJump` isn’t, so those hosts connect directly — set up jump hosts in the host dialog afterwards. Several names for the same address, port and username give one host.
-- **~/.ssh/known_hosts**: lists the hosts you’ve connected to, one per host whatever its keys, with the port read from `[address]:port`. The file has no usernames, so each is set to `root`. Hashed entries (starting with `|1|`, the default on Ubuntu and Debian) can’t be read back; the dialog says how many there are. Host keys aren’t copied into ShellRS’s own known hosts file, so the first connection still asks whether to trust the key.
-- **Tabby**: reads the SSH and Telnet profiles in Tabby’s config file, `config.yaml` (in `~/Library/Application Support/tabby/` on macOS, `%APPDATA%\tabby\` on Windows and `~/.config/tabby/` on Linux): name, address, port, username, key file (the first that exists on this computer) and proxy command, and the group (one inside another becomes a path such as `Production/East`). Templates and Tabby’s built-in profiles aren’t listed.
-- **Xshell**: reads the `.xsh` sessions in the sessions folder (by default `Documents\NetSarang Computer\<version>\Xshell\Sessions`, the newest of 8, 7 and 6), with its subfolders as groups; only the address, port and username of SSH and Telnet sessions are read. Sessions that log in with Xshell’s own user keys need a key credential set up after importing. To move from Windows to a Mac or Linux, copy the whole `Sessions` folder over and pick it with “Choose folder…”.
-- **MobaXterm**: reads `MobaXterm.ini` (in `%APPDATA%\MobaXterm\` for the installed version, beside the program for the portable one) or a sessions file exported from MobaXterm (`.mxtsessions`), with each session’s folder as its group; it reads the address, port, username and key file of SSH sessions, and the address and port of Telnet ones.
-- **SecureCRT**: reads the sessions folder (`%APPDATA%\VanDyke\Config\Sessions` on Windows, `~/Library/Application Support/VanDyke/SecureCRT/Config/Sessions` on macOS, `~/.vandyke/SecureCRT/Config/Sessions` on Linux), one `.ini` file per session, with its subfolders as groups; it reads the address, port, username and key file of SSH2, SSH1 and Telnet sessions.
-- **electerm**: in electerm, click “export” under “Settings sync” to get a JSON file (named like `2026-01-02-03-04-05-electerm-all-data.json`); the newest one in Documents, Downloads or on the desktop is read by default, and one saved elsewhere can be picked with “Choose file…”. It reads the address, port and username of SSH and Telnet bookmarks, and the group they’re in (a group inside another becomes a path such as `Production/East`), and bookmarks in electerm’s “default” group come in with no group; a bookmark with no title is named after its address. Other sessions such as RDP and VNC aren’t listed.
-- **What no other client’s import brings**: passwords (they’re encrypted, or in the client’s own vault or the system keychain, and can’t be read; electerm’s export has them in cleartext, but they aren’t imported either), so rows log in with “No password” and you enter the password when connecting, or pick “Password” or a credential under “Authentication”; jump hosts, as with `ProxyJump` in `~/.ssh/config`; and other sessions such as RDP, VNC, FTP and serial. Telnet sessions become Telnet hosts without automatic login; their address says “Telnet” after it, and their “Authentication” offers only “No password”, “Password” and password credentials.
-- **Each row**: the name, group and username can be changed. A group is a path such as `Production/East`, created if it doesn’t exist, and one new path makes one group; leave it empty for no group. From another client, the group is filled in with the one the host is in there. “Status” says “New”, or “Saved” when a host with the same protocol, address and port is already saved; such a row can’t be selected, as an import never changes the hosts you have.
-- **Authentication**: when `IdentityFile` names a private key on this computer that isn’t a default one (`~/.ssh/id_ed25519`, `id_ecdsa`, `id_rsa`), the row uses a key credential: a saved one for the same key and username if there is one, otherwise a new “Local file” credential made by the import (named after the key file; rows sharing a key and username share one), with a copy of the key in `keys/` in the data folder; importing the same key file again recognizes that copy and makes no second credential. Other rows log in with “No password” (which tries the SSH agent and the default keys). Each row’s “Authentication” menu can change this to “Password” or another credential; with a saved credential, the username comes from it.
-- **Choose file…** (“Choose folder…” for Xshell and SecureCRT): reads another file of the same kind; relative `Include` paths are still under `~/.ssh`. In the macOS file picker, press ⌘⇧. to show hidden folders such as `.ssh`.
+**Check the source before importing.** ShellRS ignores passwords, including plain text passwords in electerm JSON files. Keep these files safe. Set up jump hosts manually after import. The preview omits RDP, VNC, FTP and serial connections.
+
+1. Open “…” above the host list or right-click an empty area of the list. Choose the import command for your source.
+2. Review the preview. To switch files, click “Choose file…” or, for Xshell and SecureCRT, “Choose folder…”. In the macOS file picker, press ⌘⇧. to show hidden folders such as `.ssh`.
+3. Select the hosts to import and check their names, groups, usernames and authentication methods.
+4. Click “Import N hosts”. Existing hosts stay unchanged.
+
+**Review the preview**
+
+| Field | Import rules |
+| --- | --- |
+| Status | “New” marks a host you can add. A host with the same protocol, address and port as an existing host is marked “Saved” and can’t be selected. |
+| Name and username | Edit either value. A saved credential supplies its own username. The preview skips entries with username `git` or a code hosting address such as GitHub, GitLab, Bitbucket or Gitee. |
+| Group | Keep the original group, enter a path such as `Production/East` to create nested groups, or leave it blank for no group. Each new path is created once. |
+| SSH authentication | Unless a key matches the rules below, “No password” tries the SSH agent and default keys. To use a password, choose “Password” or a saved credential under “Authentication”. |
+| Telnet authentication | “Telnet” follows the address. Automatic login is off by default. Choose “No password”, “Password” or a password credential. |
+
+If `IdentityFile` points to a local private key other than the default keys (`~/.ssh/id_ed25519`, `id_ecdsa` and `id_rsa`), ShellRS looks for a credential with that key and username.
+
+- Reuse a matching credential if one exists.
+- Otherwise, ShellRS creates a “Local file” credential named after the key file and copies the key into `keys/` in the data folder. Rows with the same key and username share one credential. Later imports recognize the copy.
+
+**OpenSSH configuration**
+
+“Import from ~/.ssh/config…” creates one host for each explicit name on a `Host` line. It skips names containing `*` or `?` or starting with `!`. Several names for the same address, port and username give one host.
+
+- As with `ssh -G`, ShellRS reads matching blocks in file order, including `Host *`, and uses the first value for each option. It reads `HostName`, `Port`, `User` and the first `IdentityFile`. If `User` is missing, it uses your local username.
+- `Include` is followed (relative paths are under `~/.ssh`, wildcards work). `Match` blocks are skipped (except `Match all`).
+- Comments such as `# ShellRS group: Production/East` restore groups. `ProxyCommand` becomes “Proxy command”. ShellRS ignores `ProxyCommand none` and `ProxyJump`.
+
+“Import from ~/.ssh/known_hosts…” lists each host once, regardless of how many keys it has. ShellRS reads the port from `[address]:port`. The file has no usernames, so each is set to `root`.
+
+ShellRS can’t recover addresses from hashed entries starting with `|1|`, the default on Ubuntu and Debian. The dialog shows the count. **Importing hosts doesn’t copy trust decisions.** Verify the host key on first connection.
+
+**Other clients**
+
+| Source | File or folder | Imported data |
+| --- | --- | --- |
+| Tabby | `config.yaml` | SSH and Telnet profile names, addresses, ports, usernames, first available local key files, proxy commands and groups. Templates and built-in profiles are skipped. |
+| Xshell | `Sessions` folder with `.xsh` files | SSH and Telnet addresses, ports and usernames. Subfolders become groups. Sessions that log in with Xshell’s own user keys need a key credential set up after importing. |
+| MobaXterm | `MobaXterm.ini` or exported `.mxtsessions` file | SSH addresses, ports, usernames and key files. Telnet addresses and ports. Session folders become groups. |
+| SecureCRT | Folder with `.ini` session files | SSH2, SSH1 and Telnet addresses, ports, usernames and key files. Subfolders become groups. |
+| electerm | JSON file from “export” in “Settings sync”, such as `2026-01-02-03-04-05-electerm-all-data.json` | SSH and Telnet bookmark addresses, ports, usernames and groups. Bookmarks in “default” have no group. Untitled bookmarks use the address as the name. |
+
+Tabby and SecureCRT store their settings in different locations on each platform.
+
+| OS | Tabby configuration folder | SecureCRT session folder |
+| --- | --- | --- |
+| macOS | `~/Library/Application Support/tabby/` | `~/Library/Application Support/VanDyke/SecureCRT/Config/Sessions` |
+| Windows | `%APPDATA%\tabby\` | `%APPDATA%\VanDyke\Config\Sessions` |
+| Linux | `~/.config/tabby/` | `~/.vandyke/SecureCRT/Config/Sessions` |
+
+- Xshell uses `Documents\NetSarang Computer\<version>\Xshell\Sessions`, preferring the newest of versions 8, 7 and 6. To move from Windows to a Mac or Linux, copy the whole `Sessions` folder over and pick it with “Choose folder…”.
+- MobaXterm stores its settings in `%APPDATA%\MobaXterm\` for installed copies and beside the executable for portable copies.
+- For electerm, ShellRS selects the latest export in Documents, Downloads or Desktop. Click “Choose file…” to browse elsewhere.
 
 ## Exporting hosts
 
-“Export as SSH config…” in the host list title bar’s “…” menu, and in the context menu of the list’s empty space, writes the saved SSH hosts as an OpenSSH config file, for `ssh`, VS Code’s Remote-SSH and the other clients that read one; a group’s context menu has it too, for that group and the groups inside it. Pick where it goes in the system’s save panel, which starts in Downloads; the file is named `shellrs-hosts.conf` (`shellrs-<group name>.conf` for a group). Use it as a config file of its own, or add an `Include` line for it to `~/.ssh/config`.
+Export saved SSH hosts as an OpenSSH configuration file for `ssh`, VS Code Remote-SSH and other compatible clients.
 
-- **One `Host` block per host**: the host’s name is its alias (blanks, `*`, `?`, `!`, `#`, commas and quotes become `-`, and a name used twice gets `-2`, `-3`), followed by `HostName`, `Port` (left out for 22) and `User` (with a credential, the username it logs in as). A host with a key credential gets an `IdentityFile` for the key ShellRS keeps. A “Proxy command” becomes `ProxyCommand`; jump hosts become `ProxyJump`, by their aliases, and are exported too when they’re outside what you exported, so the file works on its own. An HTTP or SOCKS5 proxy has no setting in an SSH config, so it’s written as a comment for you to set up.
-- **Groups** are comments such as `# ShellRS group: Production/East`: `ssh` skips them, and “Import from ~/.ssh/config…” reads them back, so exporting on one computer and importing on another keeps the groups.
-- **What isn’t exported**: passwords and passphrases; Telnet and serial hosts (an SSH config can’t hold them; the notification says how many); and ShellRS’s own settings such as verification codes, commands after login and legacy algorithms. Importing the file still leaves out `ProxyJump` (see above), so set up jump hosts in the host dialog again.
+1. Choose “Export as SSH config…” from “…” above the host list or right-click an empty area of the list. To export a group and its subgroups, right-click the group instead.
+2. Choose where to save the file. The dialog defaults to Downloads and suggests `shellrs-hosts.conf` for all hosts or `shellrs-<group name>.conf` for a group.
+3. Use it as a config file of its own, or add an `Include` line for it to `~/.ssh/config`.
+
+| Option | Exported value |
+| --- | --- |
+| `Host` | One block per host, with its name as the alias. Spaces, `*`, `?`, `!`, `#`, commas and quotes become `-`. Duplicate aliases get suffixes such as `-2` and `-3`. |
+| `HostName`, `Port`, `User` | Address, port and effective login username. ShellRS omits `Port` for port 22. |
+| `IdentityFile` | Path to the private key stored by ShellRS for a key credential. |
+| `ProxyCommand`, `ProxyJump` | Proxy command and jump host aliases. Jump hosts outside the group are included. HTTP and SOCKS5 proxies appear as comments and require manual configuration. |
+| Group comment | `ssh` ignores comments such as `# ShellRS group: Production/East`. ShellRS uses them to restore groups on import. |
+
+The file excludes passwords, passphrases, one-time codes, commands after login and settings such as legacy algorithms. The notification shows how many Telnet and serial hosts were skipped. Set up jump hosts again after importing because ShellRS ignores `ProxyJump`.
 
 ## Telnet hosts
 
-**Telnet hosts** are reached over Telnet: switches and routers, console servers (one port for each device’s console), device consoles in GNS3 or EVE-NG, and embedded devices. Choose “Telnet” under “Protocol” in the host dialog:
+**Use Telnet only on trusted networks. Usernames, passwords and terminal data travel in plain text.** Common uses include switches, routers, console servers with one port per device, GNS3 and EVE-NG consoles, and embedded devices.
 
-- **Address and port**: as for an SSH host; the port is 23 by default (for a new host, the port follows the protocol between 22 and 23 until you change it). The name is the address if left empty.
-- **Log in automatically**: off by default, so you type the username and password in the terminal once connected. Turn it on and choose under “Authentication”:
-  - **Manual**: a username and a password, either of which may be left empty. The password is kept in the system keychain; without one, only the username is typed and you type the password once connected. For a device that asks only for a password (such as a Cisco device with just a `line vty` password), leave the username empty.
-  - **Credential**: a password credential, which gives both the username and the password. Only password credentials are listed: keys and the SSH agent are no use to Telnet.
-  - **Username prompt / Password prompt**: what the device shows when it asks for each. Left empty, the usual ones are recognized (`login:`, `Username:`, `User Name:` and `Password:`); filled in, only that text is. Matching ignores case and spaces at the end of the line, and looks only at the end of the line the cursor is on.
-- **How it logs in**: at the username prompt it types the username, and at the password prompt the password, each once. A device that asks for the password first gets just the password. After a failed login, when the username prompt comes again, it leaves you to it; and if you press a key before it types, it doesn’t type at all.
-- **Commands after login**: rules under “Advanced”, as SecureCRT’s and Xshell’s expect and send, for turning on `enable` once logged in (`super` on Huawei and H3C), turning off paging and the like. Each has a text to wait for and a line to send: when the output shows the text (anywhere, in any case, colors and other control sequences aside), the line is sent with Enter; with nothing to wait for, once the output pauses for half a second (3 seconds at most); with nothing to send, Enter alone (for “Press RETURN to get started”). They start once the automatic login has typed the password (when you type it yourself, once the password prompt shows; without automatic login, once connected), and go in order, each looking only at what came after the one before: so when a wrong password brings `login:` back, a rule waiting for `>` or `#` doesn’t send. A rule that waits 30 seconds in vain gives up the rest, and the terminal says so. With “Password” checked, what a rule sends is kept only in the system keychain, for the prompt after `enable`, and shows as dots; it syncs, goes from the keychain with its rule or host, and a duplicate of the host gets its own. A Cisco switch, for example: wait for `>` and send `enable`, wait for `Password:` and send the enable password (with “Password” checked), wait for `#` and send `terminal length 0`. The arrows at the right change the order. They run on every connection (reconnecting with Enter too); the external CLI can’t set them, leaving them as they are when it changes a host.
-- **Connection**: as for an SSH host: direct, through SSH jump hosts, or through a proxy. Through jump hosts, the last one connects to the Telnet host’s address and port, so enter the address as seen from there. A Telnet host can’t be a jump host, and no port forward can go through it.
-- **Test connection**: follows the connection to the address and port and hangs up, telling you the port can be reached; it doesn’t try the automatic login.
-- **Connecting**: opens a terminal tab that works like an SSH host’s remote terminal. It tells the device the terminal type (xterm-256color) and the window size, again whenever the window changes; Enter sends CR LF (PuTTY’s default). After the device disconnects (say you type `exit`), press Enter to reconnect in the same tab; changing the address, the automatic login or another setting applies to tabs opened afterwards.
-- **Menus**: the tab menu has “Send break”, which sends Telnet’s break; a console server turns it into a break on its serial line. There’s no “Open SFTP”, the right sidebar has only Snippets, and there’s no system detection or latency.
-- **Note**: Telnet isn’t encrypted: the username, the password and everything in the terminal travel as plain text, so use it only on networks you trust. The terminal shows UTF-8 only. When the device doesn’t take care of echo (chess servers, MUDs, or SMTP, HTTP and Redis typed at by hand), ShellRS shows what you type itself, as PuTTY does by default: the line goes when you press Enter, and until then Backspace and Ctrl+U edit it; arrow keys and the like still go straight away. The odd device that echoes without saying so shows each character twice.
+1. Choose “Telnet” under “Protocol” and enter the address. It doubles as the name if you leave the name blank. The default port is 23. When adding a host, switching between SSH and Telnet toggles the port between 22 and 23 until you edit it.
+2. Connect directly, through SSH jump hosts or via a proxy. Through jump hosts, the last one connects to the Telnet host’s address and port, so enter the address as seen from there. A Telnet host can’t be a jump host, and no port forward can go through it.
+3. Set “Log in automatically” if needed. By default, enter your username and password in the terminal after connecting.
+4. Click “Test connection” to check that the address and port are reachable over the selected route. The test disconnects immediately and skips automatic login.
+
+**Automatic login**
+
+| Setting | What to enter |
+| --- | --- |
+| Manual | Both fields are optional. ShellRS stores the password in the system keychain. Leave the password blank to send only the username. For a device that asks only for a password (such as a Cisco device with just a `line vty` password), leave the username empty. |
+| Credential | Choose a password credential for both the username and the password. Telnet doesn’t support keys or SSH agent credentials. |
+| Username prompt and Password prompt | Leave blank to match common prompts such as `login:`, `Username:`, `User Name:` and `Password:`. Enter text to match only that prompt. Matching ignores case and spaces at the end of the line, and looks only at the end of the line the cursor is on. |
+
+ShellRS sends each value once when the corresponding prompt appears. If the password prompt comes first, it sends only the password. Log in manually if the username prompt returns after a failed attempt. Pressing a key before automatic entry cancels it.
+
+**Commands after login**
+
+Under “Advanced”, set up wait and send rules to enter privileged mode (`enable` on Cisco, `super` on Huawei and H3C) or disable paging. Use the arrows on the right to reorder rules. They run on every connection, including reconnects with Enter.
+
+**Check “Password” for rules that send passwords.** ShellRS masks the value, stores it only in the system keychain and syncs it if sync is on. Deleting a rule or host removes the password. A duplicate host gets its own copy.
+
+For a Cisco switch, set up the rules in this order.
+
+| Text to wait for | Text to send | Password |
+| --- | --- | --- |
+| `>` | `enable` | Off |
+| `Password:` | Privileged mode password | On |
+| `#` | `terminal length 0` | Off |
+
+Matching starts when automatic login sends the password, or when the password prompt appears if you enter it manually. With automatic login off, matching starts as soon as you connect.
+
+- When the output contains the specified text, ShellRS sends the line followed by Enter. Matching ignores case and control sequences such as colors. Leave “Text to send” blank to send Enter alone, as for “Press RETURN to get started”.
+- Leave “Text to wait for” blank to send after half a second of silence or after 3 seconds at most.
+- Each rule checks only output received after the previous send. A repeated `login:` after a failed attempt won’t trigger a rule waiting for `>` or `#`. After 30 seconds without a match, ShellRS skips the remaining rules and shows the reason in the terminal.
+
+**Using the terminal**
+
+The terminal reports its type (xterm-256color) and window size to the device and updates the size when you resize the window. Enter sends CR LF, as in PuTTY by default. After a disconnect (for example, after `exit`), press Enter to reconnect in the same tab. Open a new tab to apply changed settings.
+
+“Send break” in the tab menu sends a Telnet break, which a console server converts to a serial break. There’s no “Open SFTP”, the right sidebar has only Snippets, and there’s no system detection or latency. The default is UTF-8. You can change the [encoding](#encoding).
+
+If the device doesn’t echo input (for example, a chess server, MUD or interactive SMTP, HTTP or Redis connection), ShellRS echoes locally. Edit the line with Backspace or Ctrl+U before pressing Enter to send it. Arrow keys are sent immediately. Characters may appear twice if the device echoes without announcing it.
 
 ## Serial hosts
 
-**Serial hosts** are serial ports of this computer, such as a USB-to-serial cable, a development board’s debug port, or a switch’s or router’s console port. Choose “Serial” under “Protocol” in the host dialog:
+Choose “Serial” under “Protocol” for a USB-to-serial cable, a development board’s debug port or the console port of a switch or router. Serial hosts don’t use a network address, port, authentication or connection method. They can’t serve as jump hosts or forward ports.
 
-- **Serial port**: type it, or pick from the menu at its right end, which lists the serial ports found on this computer; its last item, “Look again”, looks again. macOS lists only `/dev/cu.*`, Linux has paths like `/dev/ttyUSB0`, and Windows has names like `COM3`. The name is the serial port if left empty.
-- **Baud rate**: 115200 by default; the menu has the common rates, and you can type any other.
-- **Data bits, Parity, Stop bits, Flow control**: data bits 5–8, parity None / Odd / Even, stop bits 1 / 2, flow control None / RTS/CTS / XON/XOFF; 8N1 without flow control by default. Mark and space parity, 1.5 stop bits and DSR/DTR flow control aren’t supported.
-- **Test connection**: opens the serial port with the settings you entered and closes it again, saying whether it opened, or why not (not found, in use, no permission). It only tells you this computer can open the port, not whether a device on the other end answers.
-- **What it doesn’t have**: a serial host has no address, port, authentication or connection. It can’t be a jump host, and no port forward can go through it.
-- **Connecting**: opens a terminal tab that works like an SSH host’s remote terminal. After it disconnects (say the USB cable is pulled), press Enter to reconnect in the same tab; changing the baud rate or another setting applies to tabs opened afterwards.
-- **One at a time**: a serial port can be open in only one program at a time, and on macOS and Linux ShellRS holds it to itself. Connecting to it again while it’s open says it’s in use. On Linux, your user usually needs to be in the `dialout` group to open serial ports.
-- **Menus**: a serial host’s context menu has no “Open SFTP” and no “Copy IP”. Hovering over it shows “device · 115200 8N1”.
-- **Files and the external CLI**: there’s no SFTP. In a serial terminal, use ZMODEM (`rz`, `sz`), or right-click and use “Transfer files” for XMODEM and YMODEM, which boot loaders such as U-Boot use (see [XMODEM and YMODEM transfers](terminal.md#xmodem-and-ymodem-transfers) under “Terminal”). The external CLI’s `exec --terminal` types commands into an open serial terminal (see [Running commands](external-cli.md#running-commands)).
+**Only one program can open a serial port at a time.** ShellRS also opens ports exclusively on macOS and Linux. On Linux, your user usually needs to be in the `dialout` group to open serial ports.
 
-**Not yet available: opening ShellRS from a bastion host’s `telnet://` link, controlling the DTR / RTS lines, and on macOS, virtual serial ports made by programs such as socat (a pseudo-terminal takes no baud rate).**
+| Parameter | Setting |
+| --- | --- |
+| Serial port | Type a name or select a port from the list. Click “Look again” to refresh it. macOS lists only `/dev/cu.*`, Linux uses paths such as `/dev/ttyUSB0` and Windows uses names such as `COM3`. The name is the serial port if left empty. |
+| Baud rate | Defaults to 115200. Select a common rate or enter a custom value. |
+| Data bits, parity and stop bits | Defaults to 8N1. Choose 5–8 data bits, no parity, odd or even parity, and 1 or 2 stop bits. |
+| Flow control | Off by default. Options include RTS/CTS and XON/XOFF. |
+
+Mark and space parity, 1.5 stop bits and DSR/DTR flow control aren’t supported.
+
+“Test connection” opens the port with the specified settings and closes it immediately. It checks only whether the local port opens. If it fails, check that the device exists, is free and allows access by your account.
+
+A connection opens a terminal tab. If the USB cable comes loose, plug it back in and press Enter to reconnect in the same tab. Open a new tab after changing settings such as the baud rate. Hovering over it shows “device · 115200 8N1”. A serial host’s context menu has no “Open SFTP” and no “Copy IP”.
+
+Transfer files with ZMODEM (`rz`, `sz`) or right-click and choose “Transfer files” to use [XMODEM and YMODEM](terminal.md#xmodem-and-ymodem-transfers) with boot loaders such as U-Boot. The external CLI can run commands in an open serial terminal with [`exec --terminal`](external-cli.md#running-commands).
+
+ShellRS doesn’t support opening `telnet://` links from a bastion host, controlling DTR / RTS lines or using virtual serial ports created by tools such as socat on macOS. Pseudo-terminals can’t set a baud rate.

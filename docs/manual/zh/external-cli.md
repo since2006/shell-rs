@@ -1,27 +1,40 @@
 ---
 title: "外部 CLI"
-description: "shellrs 命令让 Codex、Claude Code 等 AI Agent 用保存的主机执行命令、传输和同步文件、管理主机与凭据：启用方法、命令、错误码和 JSON 输出。"
+description: "启用 shellrs 命令，选择独立连接或已有终端，传输文件并管理主机和凭据。按错误码排查问题，或在 PowerShell 中使用 JSON。"
 sidebar:
   order: 70
 ---
 
-`shellrs` 命令让 Codex、Claude Code、OpenCode 等 AI Agent 在 ShellRS 里已保存的主机上执行远程命令、传输和同步文件，也能查看、新建、修改和删除主机与凭据。命令本身不读密码和私钥，也不读数据库：它把请求交给正在运行的 ShellRS，由 ShellRS 用保存的配置和钥匙串去连接。请求走本机的进程间通信：macOS、Linux 上是数据目录下的套接字 `cli.sock`（数据目录的路径太长、超过系统对套接字路径的限制时，改放在 `$XDG_RUNTIME_DIR` 里，以数据目录的散列命名），Windows 上是命名管道 `\\.\pipe\shellrs-cli-<数据目录的散列>`。
+Codex、Claude Code、OpenCode 等 AI Agent 可以通过 `shellrs` 命令执行远程命令、传输和同步文件，或管理主机与凭据。支持 macOS、Linux 和 Windows。
+
+使用时需要保持 ShellRS 运行。命令行工具通过本机进程间通信提交请求，由 ShellRS 使用保存的配置和系统钥匙串建立连接。命令行工具不直接读取数据库、密码或私钥。
 
 ## 启用与安装
 
-在 设置 → 外部 CLI 中：
+**启用后，当前用户账户下的任何本机程序都可以使用已保存的主机，修改主机和凭据，还能通过 `exec --terminal` 向已打开的远程终端输入命令，包括已切换到 root 的终端。** 这些权限没有独立开关。
 
-- **启用外部 CLI**：默认关闭。关闭时 ShellRS 仍在监听，但拒绝所有请求，命令会提示去这里打开。开启后，本机当前用户下的任何程序都能这样使用已保存的主机，也能修改主机和凭据，还能在已打开的远程终端里输入命令（`exec --terminal`，包括已切到 root 的终端），都没有另外的开关。套接字只对当前用户可读写，连接时还会核对对方的用户身份；Windows 的管道同样只允许当前用户、只接受本机连接，命令在发请求之前还会确认管道属于当前用户（或管理员），防止别人抢注同名管道。
-- **CLI 二进制**：把 `shellrs` 放进 PATH。
-  - macOS：链接到 `/usr/local/bin/shellrs`，目录不可写时弹系统授权框。
-  - Linux：链接到 `~/.local/bin/shellrs`。便携版的链接指向便携版文件夹里的 `shellrs`，命令连的是这份便携版；移动文件夹以后再安装一次。
-  - macOS、Linux 上「移除」只删除指向 shellrs 的链接，同名的其他文件不会被改动。
-  - Windows：图形程序没有控制台，命令是单独的控制台程序 `shellrs-cli.exe`（与 `shellrs.exe` 放在一起）。「安装」把它复制成 `%LOCALAPPDATA%\ShellRS\bin\shellrs.exe`，并把这个文件夹加入当前用户的 PATH（不需要管理员），重新打开的终端和 Agent 才能找到它。ShellRS 升级后启动时会自动更新这份副本；更新不了时显示「更新」。副本正被使用时也能更新。「移除」删掉副本并把文件夹移出 PATH。便携版复制到便携版文件夹里的 `bin\shellrs.exe`，加入 PATH 的是这个 `bin`，命令连的是这份便携版；移动文件夹或盘符变了以后再安装一次。安装版和便携版都装了时，PATH 里靠前的那个生效。
-- **Agent Skills**：把教 Agent 使用 `shellrs` 的 skill 写到通用目录（`~/.agents/skills`）或 Codex、Claude Code、OpenCode、WorkBuddy 各自的 skills 目录；内容和当前版本不同时显示「更新」。「复制 skills」把 skill 全文复制到剪贴板。
+1. 打开「设置 › 外部 CLI」，开启「启用外部 CLI」。默认关闭时，ShellRS 仍监听请求，但会拒绝所有请求并提示开启。
+2. 在「CLI 二进制」中点击「安装」，将 `shellrs` 加入 PATH。Windows 安装后需重新打开终端和 Agent。
+3. 如需让 Agent 学习用法，在「Agent Skills」中选择通用目录 `~/.agents/skills`，或 Codex、Claude Code、OpenCode、WorkBuddy 各自的 skills 目录。内容与当前版本不同时会显示「更新」。点击「复制 skills」可复制全文。
+4. 运行 `shellrs hosts list`，确认可列出主机。CLI 不会弹出认证对话框，请先在 ShellRS 中连接目标主机，确认主机密钥并按需保存密码或口令。
+
+| 系统 | 安装位置和更新方式 |
+| --- | --- |
+| macOS | 创建 `/usr/local/bin/shellrs` 链接。目录不可写时，系统会要求授权 |
+| Linux | 创建 `~/.local/bin/shellrs` 链接。便携版的链接指向所在文件夹的 `shellrs`，命令连接这份便携版。移动后需重新安装 |
+| Windows 安装版 | 将与图形程序 `shellrs.exe` 同目录的控制台程序 `shellrs-cli.exe` 复制为 `%LOCALAPPDATA%\ShellRS\bin\shellrs.exe`，将目录加入当前用户的 PATH，无需管理员权限 |
+| Windows 便携版 | 将副本放在便携版目录的 `bin\shellrs.exe`，把这个 `bin` 加入 PATH。命令连接这份便携版。移动文件夹或更改盘符后需重新安装。安装了两版时，以 PATH 中靠前的为准 |
+
+在 Windows 上，ShellRS 升级后首次启动时会自动更新命令行副本，即使副本正在使用也可以更新。自动更新失败时，点击「更新」。点击「移除」会删除副本并从 PATH 移除目录。macOS 和 Linux 上「移除」只删除指向 shellrs 的链接，不改动其他同名文件。
+
+**本机通信范围**
+
+- macOS 和 Linux 使用数据目录中的 `cli.sock`。路径超过系统限制时，套接字改放在 `$XDG_RUNTIME_DIR`，以数据目录的散列命名。只有当前用户可读写，连接时还会核对用户身份。
+- Windows 使用命名管道 `\\.\pipe\shellrs-cli-<数据目录的散列>`，只接受当前用户的本机连接。发送请求前，命令行工具还会确认管道属于当前用户或管理员，防止同名管道被抢占。
 
 ## 命令一览
 
-命令（`shellrs --help` 查看完整说明）：
+运行 `shellrs --help` 可查看完整说明。**上传和下载会覆盖已有文件，`sync --delete` 会删除远程项目，删除主机和凭据时不会再次确认。** 执行前请先核对目标和下文的操作范围。
 
 ```sh
 shellrs hosts list [-q <关键词>] [--json]      # 列出主机；输出不是终端时自动用 JSON
@@ -36,40 +49,102 @@ shellrs hosts create | update <ID> | delete <ID>
 shellrs credentials list | show <ID> | create | update <ID> | delete <ID>
 ```
 
-- `<ID>` 是 16 位的主机 ID，即 `shellrs hosts list` 的 `id`，也就是主机右键「复制 ID」复制的内容。列表里还有标签开着的临时连接和外部连接（`"temporary": true`），见「临时连接」和「从堡垒机打开（外部连接）」。
+主机命令中的 `<ID>` 是 `shellrs hosts list` 返回的 16 位 `id`，也可以右键点击主机并选择「复制 ID」。列表包含标签仍打开的[临时连接](quick-connect.md)和[外部连接](opening-from-a-bastion-host.md)，JSON 中标记为 `"temporary": true`。凭据命令使用 `credentials list` 中的 16 位随机凭据 ID。
 
 ## 执行命令
 
-- `exec` 每次临时建立连接，执行完即断开。远程命令没有标准输入，退出码就是远程命令的退出码；被信号终止时是 128 加信号编号。
-- `exec --terminal`（`exec --json` 里写 `"terminal": true`）不重新登录，而是把命令打进这台主机在 ShellRS 里已打开的远程终端，给只允许登录一次的堡垒机用（见「从堡垒机打开（外部连接）」），也给串口主机用：串口上没有别的办法执行命令，串口终端里要登录着 Linux 的 shell，引导程序（U-Boot）、交换机的命令行和登录提示都不行。它先发 Ctrl-C，打断终端里正在运行的程序、清掉输入行里没提交的内容，再输入一行探测和一行命令；这两行和命令的输出都显示在终端里。命令在终端当前的用户、目录和机器上执行（`su`、`sudo -i`、嵌套 `ssh` 之后也是），`--json` 的结果多一项 `context`（`user`、`host`、`cwd`、`shell`、`interp`）写明在哪里。命令的输出经管道，程序看不到终端：没有颜色和分页器，stderr 并进 stdout；命令没有标准输入，要密码的程序会停在终端里等。用哪个终端：右侧栏正对着的终端是这台主机的就用它，否则用这台主机最新的、已连接的终端。
-  - 只支持 Linux 上的 bash、dash 和 busybox ash（否则报 `unsupported_shell`）。编码后的命令行，bash 和 dash 最多 4000 字节，busybox 最多 1000 字节（否则报 `too_long`）。
-  - 以下情况报 `terminal_busy`，命令没有执行：全屏程序（vim、less、top、tmux 等）占着终端；上一条 `--terminal` 命令还没结束；终端正在用 ZMODEM、XMODEM 或 YMODEM 传文件；5 秒内 shell 没有回应（前台程序不理 Ctrl-C，如 python、mysql）；15 秒内 shell 没有开始执行（可能被堡垒机的命令过滤或复核拦下，这时会再发一次 Ctrl-C）。终端没打开或没连接报 `no_terminal`。
-  - 执行过程中没有时限；命令行工具中途被结束时（如 Agent 超时），终端里的命令收到 Ctrl-C。
-  - 那两行行首有空格，bash 设了 `ignorespace` 时不记进历史，否则会记下。停在不带提示的 `read -s`、或 vi 编辑模式的命令模式时认不出，会报「没有回应」。
+默认使用 `exec`。每次执行都会临时建立连接，执行结束后断开。远程命令没有标准输入。CLI 返回远程命令的退出码，命令被信号终止时返回 128 加信号编号。
+
+**使用已有终端之前，请先确认当前用户、机器和工作目录。** `exec --terminal` 会先发送 Ctrl-C，中断正在运行的程序并清除未提交的输入。命令在终端当前环境中执行，包括执行 `su`、`sudo -i` 或嵌套 `ssh` 后的环境。
+
+堡垒机只允许登录一次时，可使用 `exec --terminal` 复用已登录的终端。使用 `exec --json` 时，传入 `"terminal": true`。串口主机只能用这种方式，且必须已经登录 Linux shell。U-Boot、交换机命令行和登录提示界面均不支持。
+
+1. 如果右侧栏当前对应目标主机的终端，ShellRS 使用这个终端。否则使用该主机最新的已连接终端。
+2. 发送 Ctrl-C 后，ShellRS 输入一行探测命令和一行待执行的命令。两行命令和执行结果都会显示在终端中。命令行以空格开头，bash 设置了 `ignorespace` 时不会记入历史，否则会记录。
+3. 命令通过管道输出，程序看不到终端，不显示颜色或分页器。stderr 合并到 stdout。命令没有标准输入，需要密码的程序会在终端里等待。JSON 结果增加 `context`，包含 `user`、`host`、`cwd`、`shell` 和 `interp`。
+
+命令开始执行后没有时限。如果 CLI 中途被终止（例如 Agent 超时），终端中的命令会收到 Ctrl-C。
+
+| 错误码 | 检查项 |
+| --- | --- |
+| `no_terminal` | 目标终端是否已打开并连接 |
+| `unsupported_shell` | 仅支持 Linux 上的 bash、dash 和 busybox ash |
+| `too_long` | 编码后的命令行在 bash 和 dash 中最多 4000 字节，在 busybox 中最多 1000 字节。请拆成多条命令 |
+| `terminal_busy` | 命令未执行。检查是否有全屏程序（vim、less、top、tmux 等）、上一条 `--terminal` 命令或 ZMODEM、XMODEM、YMODEM 传输占用终端 |
+
+shell 在 5 秒内没有响应，或 15 秒内未开始执行命令，也会返回 `terminal_busy`。前台的 python、mysql 等程序可能忽略 Ctrl-C。堡垒机的命令过滤或复核也可能阻止执行，启动超时后会再发送一次 Ctrl-C。ShellRS 无法识别无提示的 `read -s` 和 vi 编辑模式中的命令模式，此时会报告「没有回应」。
 
 ## 传输与同步文件
 
-- 上传和下载沿用 SFTP 标签的传输引擎（递归、`.filepart`、断线重连），目标路径按 scp 的规则：目标是已存在的目录就放进去并保留原名，否则目标就是副本自己的路径，其父目录必须存在。已存在的文件直接覆盖；新建的文件保留源文件的可执行权限。`~` 表示登录目录。
-- `sync` 只从本机到主机：把本地目录里的内容同步进远程目录。远程目录不存在就新建（父目录必须存在），是文件就报错，不能是根目录 `/`。大小和修改时间都没变的文件、指向不变的链接跳过，摘要里计为「未变」，所以再同步一次只传改过的；其余文件直接覆盖，新文件保留可执行权限。`--delete` 先删掉远程目录里本地没有的、或类型不同的项（不跟随链接），但不删传输进行中留下的 `.filepart` 和 `.shellrs-….backup`，本地读不了的目录也不清理；删不掉的项计为失败。
+**上传、下载和同步都会直接覆盖需要更新的目标文件。** 新文件保留来源的可执行权限。上传和下载与 [SFTP](resuming-and-replacing.md) 共用递归传输、`.filepart` 和断线重连机制。
+
+`upload` 和 `download` 按 scp 规则解释目标路径。目标为已有目录时，将文件放入目录并保留原名。其他情况下，目标路径就是副本的完整路径，父目录必须存在。`~` 表示登录目录。
+
+`sync` 仅将本地目录中的内容同步到远程目录。远程目标不能是文件或根目录 `/`。目录不存在时会自动创建，但父目录必须存在。大小和修改时间都没变的文件、指向不变的链接会被跳过，并在摘要中计为「未变」。
+
+**使用 `--delete` 时，ShellRS 会先删除远程目录中本地没有或类型不同的项目。** 删除时不跟随链接。传输留下的 `.filepart` 和 `.shellrs-….backup` 会保留。本地无法读取的目录不会清理，删除失败的项目计为失败。
 
 ## 管理主机与凭据
 
-- `hosts` 和 `credentials` 管理保存的主机和凭据。`create`、`update` 从标准输入读一个 JSON 对象（`update` 只改给出的字段），字段见 `shellrs hosts create --help` 和 `shellrs credentials create --help`；`show --json` 的输出可以改了直接交回 `update`。校验和对话框一样，报错用对话框的说法：
-  - 主机：`name`、`host`（地址）、`port`（默认 22）、`user`（默认 root）、`group`（分组路径如 `生产/数据库`，不存在就逐级新建；同一路径有不止一个分组时报错）、`auth`（`password` / `credential` / `no_password`）、`credential`（凭据 ID）、`password`、`route`（直接连接、按 ID 列出的跳板主机，或 HTTP / SOCKS5 代理；不能设置代理命令，`hosts show` 照样显示它，`update` 不给 `route` 时保持原样）、`notes`。跳板只能是保存的 SSH 主机，不能是自己。改了地址、端口或用户而没给密码时，保存的密码跟着搬过去，同对话框。
-  - 串口主机：`protocol` 是 `serial`（默认 `ssh`），用 `serial` 代替 `host`、`port`、`user`、`auth`、`credential`、`password` 和 `route`。`serial` 里有 `device`（新建时必填）、`baud`、`data_bits`、`parity`（`none` / `odd` / `even`）、`stop_bits`、`flow_control`（`none` / `rts_cts` / `xon_xoff`）。只给 `serial` 时就是串口主机。`exec`、`upload`、`download` 和 `sync` 对串口主机报 `not_ssh`，`exec --terminal` 可以用（见上文）。
-  - Telnet 主机：`protocol` 是 `telnet`，`port` 默认 23，`user` 可以为空；`auth` 是它的自动登录：`password` 输入自己的用户名和密码，`credential` 用一条密码凭据，`no_password` 不自动登录（默认；给了 `user` 或 `password` 而没给 `auth` 时打开自动登录）。`telnet` 里是两个提示文本 `user_prompt`、`password_prompt`（`null` 或空串用常见提示），只给 `telnet` 时就是 Telnet 主机。Telnet 主机不能当跳板；`exec`（含 `--terminal`）、`upload`、`download` 和 `sync` 对它同样报 `not_ssh`。
-  - 凭据：`name`、`kind`（`password` / `key` / `agent`）、`user`、`password`、`key_path`（本机私钥文件）或 `private_key`（私钥全文，同对话框的「粘贴」，存进数据目录的 `keys/`）、`passphrase`。凭据的 ID 是 16 位随机串，`credentials list` 里有。
-  - 密码、口令和私钥只写不读：写进系统钥匙串或 `keys/`，任何命令都不输出，`show` 只说有没有保存；ShellRS 保存的私钥连路径也不显示。
-  - `update` 也能改 `protocol`：沿用名称、分组和备注（SSH 与 Telnet 之间还有地址和连接方式，端口不是默认值时也沿用），其余是新协议的默认值，可以在同一个请求里一起给（改成串口时要给 `serial.device`）。SSH 主机被别的主机当作跳板、或有端口转发经由它时，只能是 SSH。
-  - 临时连接和外部连接能 `show`，不能修改或删除。
-  - `hosts delete` 不确认，连同主机的端口转发规则一起删；它在 ShellRS 里打开的标签不关（`--force` 仍然可以写，已不起作用）。经它跳转的主机，那一跳变成「已删除的主机」。`credentials delete` 也不确认，用它的主机改为自己登录（同界面）。
-  - 改动由 ShellRS 一条一条执行：10 秒内没轮到就撤回、不做；开始执行后会等到完成。
+`hosts` 和 `credentials` 管理已保存的主机和凭据。临时连接和外部连接只能用 `show` 查看，不能修改或删除。
+
+**删除前请核对 ID。** 两条删除命令都不要求确认。
+
+- `hosts delete` 会同时删除这台主机的端口转发规则，保留已打开的标签。其他主机经它跳转时，对应的一跳变为「已删除的主机」。仍可传入 `--force`，但该选项已无作用。
+- `credentials delete` 会让使用它的主机改为自行登录，具体变化见[凭据的修改和删除](credentials.md#修改和删除)。
+
+`create` 和 `update` 从标准输入读取一个 JSON 对象。`update` 只修改给出的字段，可以编辑 `show --json` 的输出后交给 `update`。字段说明见 `shellrs hosts create --help` 和 `shellrs credentials create --help`。校验规则和报错与界面对话框一致。
+
+ShellRS 逐条执行改动。等待超过 10 秒仍未开始时撤回请求，不执行改动。已开始执行的请求会等到完成。
+
+**主机字段**
+
+| 字段 | 取值和行为 |
+| --- | --- |
+| `name`、`host`、`port`、`user`、`notes` | 名称、地址、端口、用户名和备注。SSH 端口默认 22，用户名默认 root。更改地址、端口或用户时，如未提供密码，已保存的密码会随之迁移 |
+| `group` | 分组路径，例如 `生产/数据库`。缺失的分组逐级新建，路径对应多个分组时报错 |
+| `auth`、`credential`、`password` | 认证方式可选 `password`、`credential`、`no_password`。按需提供凭据 ID 或密码 |
+| `route` | 直接连接、按 ID 列出的 SSH 跳板或 HTTP / SOCKS5 代理。跳板必须是已保存的其他 SSH 主机。不能设置代理命令，`hosts show` 可以显示它，`update` 省略 `route` 时保持原值 |
+| `protocol` | 默认为 `ssh`，也可选 `serial` 或 `telnet`。只提供 `serial` 或 `telnet` 对象时，自动识别对应协议 |
+
+**串口主机**使用 `serial` 对象代替 `host`、`port`、`user`、`auth`、`credential`、`password` 和 `route`。字段包括 `device`（新建时必填）、`baud`、`data_bits`、`parity`（`none` / `odd` / `even`）、`stop_bits`、`flow_control`（`none` / `rts_cts` / `xon_xoff`）。`exec`、`upload`、`download` 和 `sync` 返回 `not_ssh`，可使用 `exec --terminal`。
+
+**Telnet 主机**的 `port` 默认 23，`user` 可以为空。`auth` 控制自动登录。`password` 使用自行填写的用户名和密码，`credential` 使用密码凭据，`no_password` 关闭自动登录（默认）。提供 `user` 或 `password` 但未指定 `auth` 时，会开启自动登录。
+
+`telnet` 对象中的 `user_prompt` 和 `password_prompt` 指定提示文本，`null` 或空字符串表示使用常见提示。Telnet 主机不能充当跳板。`exec`（包括 `--terminal`）、`upload`、`download` 和 `sync` 都返回 `not_ssh`。
+
+**更换协议**时，`update` 保留名称、分组和备注。在 SSH 与 Telnet 之间切换还会保留地址、连接方式和非默认端口。其他字段使用新协议的默认值，也可在同一请求中指定。改为串口时必须提供 `serial.device`。正在充当跳板或供端口转发使用的主机只能使用 SSH。
+
+**凭据字段**
+
+凭据可填写 `name`、`kind`（`password` / `key` / `agent`）、`user`、`password` 和 `passphrase`。私钥可以通过 `key_path` 指定本机文件，或通过 `private_key` 提交私钥全文。后者与界面中的「粘贴」相同，私钥保存在数据目录的 `keys/` 中。
+
+密码、口令和私钥只写不读。ShellRS 将其保存到系统钥匙串或 `keys/`。任何命令都不会输出这些内容，`show` 只显示是否已保存，也不会显示 ShellRS 管理的私钥路径。
 
 ## 错误与退出码
 
-- 失败时在标准错误输出 `shellrs: [错误码] 说明`，退出码 255。错误码有 `not_running`（ShellRS 未运行）、`not_enabled`（未启用外部 CLI）、`host_not_found`、`credential_not_found`、`host_key_unknown`（还没在 ShellRS 里连过这台主机）、`host_key_changed`、`missing_credential`（没有保存密码或口令）、`connect_failed`、`transfer_failed`、`bad_request`、`save_failed`（改动已做，但没能全部写进数据库或钥匙串）、`version_mismatch`（命令和正在运行的 ShellRS 版本不同，或 ShellRS 太旧、不认识这个命令），以及 `exec --terminal` 才有的 `no_terminal`、`terminal_busy`、`unsupported_shell`、`too_long`。CLI 不弹任何询问：陌生主机、缺少密码都直接失败，请先在 ShellRS 里连接一次。传输完成但有项目失败时退出码为 1。
+CLI 请求失败时，标准错误输出 `shellrs: [错误码] 说明`，退出码为 255。传输已完成但部分项目失败时，退出码为 1。远程命令自身的退出码见[执行命令](#执行命令)。
+
+| 错误码 | 排查方法 |
+| --- | --- |
+| `not_running`、`not_enabled` | 确认 ShellRS 正在运行且已启用外部 CLI |
+| `host_not_found`、`credential_not_found` | 重新列出主机或凭据并核对 ID |
+| `host_key_unknown`、`missing_credential` | 先在 ShellRS 中连接一次，确认主机密钥，检查是否保存了所需的密码或口令 |
+| `host_key_changed` | 主机密钥已变更，请核实服务器身份 |
+| `connect_failed`、`transfer_failed` | 根据错误说明检查连接或传输失败的原因 |
+| `bad_request` | 核对参数和 JSON 字段 |
+| `save_failed` | 改动已经执行，但没有全部写入数据库或钥匙串。重试前先核对当前配置 |
+| `version_mismatch` | CLI 与运行中的 ShellRS 版本不同，或 ShellRS 版本过旧、不支持该命令。检查版本并更新 |
+| `no_terminal`、`terminal_busy`、`unsupported_shell`、`too_long` | 仅适用于 `exec --terminal`，见[执行命令](#执行命令) |
 
 ## JSON 输出与 PowerShell
 
-- `exec --json` 从标准输入读 `{"host": "<ID>", "command": "<命令>"}`，命令结束后输出 `{"exit_code", "stdout", "stderr"}`，出错时输出 `{"error": {"code", "message"}}`，退出码和不加 `--json` 时一样。输出只含 ASCII，中文等字符都转成 `\uXXXX`；不是 UTF-8 的输出换成 U+FFFD。命令不经过本机 shell 的引号处理，控制台的代码页也不会把输出弄乱，适合 Windows PowerShell 和需要分开读标准输出、标准错误的 Agent。
-- 支持 macOS、Linux 和 Windows。Windows 的 PowerShell 里执行命令优先用 `exec --json`（`@{ host = '<ID>'; command = '…' } | ConvertTo-Json -Compress | shellrs exec --json`）；要边执行边看输出时（长时间构建、大量日志），改用 here-string 经 `--stdin` 传入（`@'…'@ | shellrs exec <ID> --stdin`），并和 `list`、`upload`、`download` 一样，先执行 `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()`，否则中文会变成问号或乱码。命令文本会去掉开头的 BOM、把 CRLF 换成 LF，远程 shell 不会看到多余的回车符。
+`exec --json` 从标准输入读取 `{"host": "<ID>", "command": "<命令>"}`。执行结束后，结果包含 `{"exit_code", "stdout", "stderr"}` 三个字段。出错时返回 `{"error": {"code", "message"}}` 结构。退出码与未指定 `--json` 时相同。
+
+命令不经过本机 shell 的引号处理。JSON 输出只含 ASCII，中文等字符转为 `\uXXXX`，无效的 UTF-8 序列替换为 U+FFFD。控制台代码页不会影响输出，适合 Windows PowerShell 或需要分别读取标准输出和标准错误的 Agent。
+
+在 PowerShell 中，优先使用 `@{ host = '<ID>'; command = '…' } | ConvertTo-Json -Compress | shellrs exec --json`。
+
+长时间构建或查看大量日志时，可以改用 here-string 和 `--stdin` 实时查看输出。使用 `list`、`upload`、`download` 或 `--stdin` 前，先运行 `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()`，避免中文显示为问号或乱码。然后按 `@'…'@ | shellrs exec <ID> --stdin` 的形式传入命令，正文放在起止标记之间的独立行上。
+
+ShellRS 会移除命令开头的 BOM，将 CRLF 转换为 LF，避免远程 shell 收到多余的回车符。

@@ -1,15 +1,17 @@
 ---
 title: "Port forwarding"
-description: "Port forwards go through a saved host on an SSH connection of their own: the kinds of forward, creating and running them, SOCKS and listening addresses."
+description: "Choose a local, remote or dynamic forward. Configure the listening address and destination, start the rule and handle dropped connections."
 sidebar:
   order: 30
 ---
 
-Click the port forwarding icon in the title bar and the left sidebar switches to the list of forwards. Each forwarding rule goes through a saved host and opens an SSH connection of its own when it starts, independent of that host’s terminal or SFTP tabs: closing the tabs or choosing “Disconnect” on the host doesn’t affect it, and the host’s connection state doesn’t count it. The list of forwards shows which are running.
+Click the port forwarding icon in the title bar to list rules in the left sidebar. Each rule needs a saved SSH host.
+
+Each forward has its own SSH connection. Closing terminal or SFTP tabs or choosing “Disconnect” on the host leaves it running. Check the forwarding list for its status. The host’s connection indicator excludes forwards.
 
 ## Forwarding types
 
-There are three kinds of forward. Think of each as “entrance → exit → destination”: a connection comes in at the entrance, goes through the SSH tunnel to the exit, and the exit connects to the destination:
+Start with the side where the application connects. The entrance listens for connections, the SSH tunnel carries them to the exit and the exit connects to the destination.
 
 | Type | Entrance (listens) | Exit | Use |
 | --- | --- | --- | --- |
@@ -19,23 +21,48 @@ There are three kinds of forward. Think of each as “entrance → exit → dest
 
 ## Creating a forward
 
-- **Creating and editing**: “+” at the top of the list opens the dialog. A row of three cards at the top chooses the type; the diagram in the middle fills in the addresses as you type and marks which machine the entrance is on; and a sentence below explains what the rule does (such as “Connecting to 127.0.0.1:8080 on this computer is the same as connecting to db.internal:3306 from the SSH server.”). The “SSH server” in the diagram and the sentence is the host chosen in “Via host”; the diagram calls it by its role, not by the host’s name. A dot moves slowly along the diagram in the direction of the connection: through the SSH tunnel first, then on to the destination, pausing and starting over; switching type sends it off again from the new entrance. The name is optional; without one, the list shows a summary of the forward (`8080 → db.internal:3306`, `9000 ← localhost:3000`, `SOCKS 1080`).
+**The listening address defaults to `127.0.0.1`.** A non-loopback address may let other devices use the forward. Check [who can connect](#socks-and-listening-addresses) before changing it.
+
+1. Click “+” above the list and choose a type at the top of the dialog.
+2. In “Via host”, choose the saved host labeled “SSH server” in the diagram.
+3. Enter the listening address and port. For local or remote forwarding, specify a destination address and port as well.
+4. Check the summary. For example, a connection to 127.0.0.1:8080 here might reach db.internal:3306 from the SSH server. The moving dot follows the tunnel to the destination and starts at the new entrance when you switch types.
+5. Click “Create” to save the rule. This leaves it stopped. Select “Start when ShellRS opens” to run it on launch.
+
+If you omit the name, the list shows a summary such as `8080 → db.internal:3306`, `9000 ← localhost:3000` or `SOCKS 1080`.
 
 ## Running a forward
 
-- **Starting and stopping**: the button at the end of each row, double-click the row, or select it and press Enter; the context menu also has “Edit port forward…” and “Delete”. “Create” only saves the rule and doesn’t start it. Rules with “Start when ShellRS opens” checked start along with the app.
-- **Status**: the end of the row shows “Connecting”, “Running” (with the current number of connections), “Connection lost, reconnecting”, or “Stopped:” with the reason. When a single connection can’t be forwarded (for example, the server can’t reach the destination), only that row says so, and the forward keeps running.
-- **Login**: uses the host’s settings, the password saved in the keychain and ShellRS’s own known hosts file. A host you’re connecting to for the first time, or a password that has to be entered, brings up the same prompt as in a terminal, saying which forward is connecting; cancelling the prompt stops the forward.
-- **Reconnecting after a drop**: when the connection drops, ShellRS reconnects automatically up to three times, after 1, 3 and 10 seconds. While it reconnects, the local listening port stays open, and new incoming connections are closed straight away. Automatic reconnects never prompt: if a password needs entering again or a host key needs confirming, the forward stops with the reason, and you can start it by hand. It also stops after three failed attempts, with a notification.
+Click the button at the end of a row, double-click the row or select it and press Enter to start or stop a rule. The row shows the status, active connection count or reason it stopped.
+
+ShellRS uses the host settings, keychain password and its own host trust records. The host key or password prompt identifies the rule. Canceling stops that forward.
+
+| Status | What to do |
+| --- | --- |
+| One connection failed | When a single connection can’t be forwarded (for example, the server can’t reach the destination), only that row says so, and the forward keeps running. |
+| Reconnecting | ShellRS tries up to three times, waiting 1, 3 and 10 seconds. The local port stays open but new connections close immediately. |
+| Password or host key required | Automatic retries never prompt. Check the reason the rule stopped, then start it manually. |
+| All three attempts failed | The forward stops and ShellRS sends a notification. |
 
 ## Editing and deleting
 
-- **After changes**: editing a running rule’s type, host, listening address or destination restarts the forward with the new settings; changing only the name or auto start doesn’t. Editing the host it goes through (its address, authentication, credential, jump hosts and so on) leaves a running forward alone: the new settings apply the next time it starts.
-- **Deleting a host**: deleting a host (or a group that contains it) also deletes the forwarding rules that go through it, stopping running ones first; the confirmation says how many.
+Right-click a rule to edit or delete it. Changes to a running rule take effect as follows.
+
+- Changing the type, host, listener or destination restarts the forward immediately.
+- Changing only the name or automatic startup leaves it running.
+- Changes to the host’s address, authentication, credential or jumps apply the next time the forward starts.
+
+**Deleting a host or its group also deletes the rules that use that host.** Check the count before confirming. ShellRS stops active forwards before removing them.
 
 ## SOCKS and listening addresses
 
-- **Dynamic forwarding** supports SOCKS5 (no authentication, `CONNECT`, IPv4, domain names, IPv6) and SOCKS4 / 4a. Domain names are resolved by the server.
-- **The listening address** defaults to `127.0.0.1`. With another address, local and dynamic forwards can be used by other devices on the same network; for a remote forward, other machines can connect only if the server’s `sshd_config` sets `GatewayPorts clientspecified` or `yes`. The default is `no`, in which case the forward still runs without an error but listens only on the server’s own `127.0.0.1` (the same as a hand-written `ssh -R`). The dialog points this out when you enter a non-loopback address. Ports below 1024 need administrator rights (root, on the server). Port 0 (letting the system pick a port) isn’t supported.
+Dynamic forwarding supports SOCKS5 (no authentication, `CONNECT`, IPv4, domain names and IPv6) and SOCKS4 / 4a. The server resolves domain names.
 
-**Not implemented yet: managing forwards through the external CLI, and ordering rules. The system’s “Reduce motion” setting doesn’t turn off the diagram’s animation yet.**
+The dialog warns when you specify a non-loopback address.
+
+- Other devices on the same network may be able to use local and dynamic forwards.
+- For remote forwarding, the server needs `GatewayPorts clientspecified` or `yes` in `sshd_config` to accept connections from other machines. With the default `no`, the forward runs without errors but listens only on the server’s `127.0.0.1`, as with `ssh -R`.
+
+Ports below 1024 need administrator rights (root, on the server). Port 0 (letting the system pick a port) isn’t supported.
+
+Rule ordering and managing forwards from the external CLI are unavailable. The system’s reduced motion setting doesn’t disable the diagram animation.

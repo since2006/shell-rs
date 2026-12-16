@@ -1,34 +1,78 @@
 ---
 title: "Tabs"
-description: "Terminal and SFTP tabs: their icons, menus and splits, the compose pane for writing commands before sending them, and broadcasting input to several terminals."
+description: "Find and duplicate tabs, check SSH latency, write commands in the compose pane and broadcast input to several terminals."
 sidebar:
   order: 90
 ---
 
-Remote terminal tabs and SFTP tabs use the host’s system badge as their icon: the host list’s when the tab opens, and for a terminal what its own connection then finds; a system another connection finds later updates only the host list. A serial host’s terminal tab menu has no “Open SFTP” and no “Copy IP”, and has “Send break” instead: it holds the line in the break condition for about 0.3 seconds, as Cisco password recovery and Linux’s SysRq need. A Telnet host’s tab menu has “Send break” too (sending Telnet’s break) and “Copy IP”, but no “Open SFTP”. A remote terminal tab’s context menu has “Rename tab…” (for this run only; leave the name empty to go back to the host’s name; handy for telling several connections to the same host apart), “Duplicate session”, “Open SFTP”, “Copy IP” / “Copy hostname”, “Copy ID”, “Reconnect”, “Connection log” (SSH terminals), “Edit host…”, “Show in host list”, and “Close”, “Close to the left”, “Close to the right”, “Close others” and “Close all”. “Duplicate session” opens a separate terminal tab with the original tab’s name (a renamed one included) and connection. When an SSH terminal knows its working folder, the new connection goes to that folder once it’s up (after the host’s “Commands after login”, if any); otherwise it starts in the usual login folder. The folder is restored only on the copy’s first successful connection. With the center area split, the new tab opens in the same pane as the original. An SFTP tab’s menu has “Rename tab…” (leave the name empty to go back to “host name · SFTP”), “Open SFTP”, “Copy IP” / “Copy hostname”, “Copy ID”, “Show in host list”, “Reconnect”, “Connection log” and the close commands; a local terminal tab’s menu has “Restart” and the close commands. The “…” button at the right of the tab bar has the same menu as the current tab’s context menu. Double-click any tab’s title to hide or show the left sidebar (like ⌘B); middle-click it to close the tab, as × does. When there are more tabs than fit, turn the mouse wheel over the tab bar to scroll them; a ⌄ button (“Show hidden tabs”) also appears at the right of the tab bar, before the latency. It lists the tabs not fully in view: pick one to switch to it and scroll it into view. While every tab fits, the button isn’t there. With the center area split, each pane’s tab bar has its own. While a remote terminal is running, or an SFTP tab is connected, the right of the tab bar shows the round-trip latency of that SSH connection, updated every 5 seconds: green below 100 ms, yellow at 100–200 ms, red above 200 ms or on a timeout. It’s measured during SFTP transfers too, and the reading rises when a transfer takes up the bandwidth. When closing tabs in bulk, an SFTP tab that’s uploading still asks first.
+Right-click a tab or click “…” on the right of the tab bar to see its actions. Double-click a title to toggle the left sidebar (⌘B). Middle-click it to close the tab.
+
+Remote terminal and SFTP tabs start with the host list’s OS badge. A terminal updates its own badge after connecting. Later detections by other connections update only the host list.
+
+| Tab type | Menu actions |
+| --- | --- |
+| SSH terminal | Rename tab, duplicate session, open SFTP, copy IP or hostname, copy ID, reconnect, view connection log, edit host and show in host list. |
+| Telnet terminal | “Send break” sends Telnet Break. “Copy IP” is available. SFTP and SSH connection logs are unavailable. |
+| Serial terminal | No “Open SFTP” or “Copy IP”. “Send break” holds the line in a break condition for about 0.3 seconds for Cisco password recovery or Linux SysRq. |
+| SFTP | Rename tab, open SFTP, copy IP or hostname, copy ID, show in host list, reconnect and view connection log. |
+| Local terminal | Restart |
+
+You can close the current tab, tabs to its left or right, other tabs or all tabs. “Rename tab…” lasts until you quit. Leave it blank to restore the host name or “host name · SFTP”.
+
+**Duplicating a session**
+
+“Duplicate session” opens a separate terminal tab with the original tab’s name (a renamed one included) and connection. With the center area split, the new tab opens in the same pane as the original.
+
+If the SSH working folder is known, ShellRS restores it after the first successful connection and any [commands after login](hosts.md#commands-after-login). Otherwise it starts in the usual login folder. Later reconnects don’t restore the original folder.
+
+**Finding tabs and checking latency**
+
+Scroll the wheel over the tab bar to browse tabs. Click ⌄ (“Show hidden tabs”) just before the latency to list partially or fully hidden tabs. Selecting one scrolls it into view. Each split pane has its own button, visible only when needed.
+
+SSH round-trip latency updates every 5 seconds on running remote terminals and connected SFTP tabs. Green means below 100 ms, yellow 100–200 ms and red above 200 ms or a timeout. Measurements continue during SFTP transfers and may rise as the link fills.
 
 ## Confirm before closing tabs
 
-Closing a terminal (remote or local) or an SFTP tab first asks “Close ‘web-01’?”, and the tab closes only when you click “Close”, so a stray click on × doesn’t end a session. It’s the same whether you click ×, middle-click the title, press ⌘W (Ctrl+Shift+W on Windows and Linux) or use the context menu; closing several tabs at once asks only once. Tabs already disconnected ask too; only Space in a disconnected remote terminal closes its tab without asking. Settings and editor tabs aren’t affected.
+When closing a local terminal, remote terminal or SFTP tab with ×, middle-click, ⌘W (Ctrl+Shift+W on Windows and Linux) or the tab menu, confirm “Close ‘web-01’?” with “Close”. Closing several tabs prompts once.
 
-To skip the question, turn off “Confirm before closing tabs” under “Settings → Terminal → Interaction”. SFTP tabs with a transfer running and unsaved files are always asked about.
+Disconnected tabs also prompt unless you press Space in a disconnected remote terminal. Settings and editor tabs are unaffected.
+
+To skip the question, turn off “Confirm before closing tabs” under “Settings → Terminal → Interaction”. **An active SFTP transfer or unsaved file always requires confirmation**, even when closing several tabs.
 
 ## Compose pane
 
-For writing and editing commands, several lines if you like, before sending them to a terminal. ⌘⇧E (Ctrl+Shift+E on Windows and Linux) or “Compose pane” in the terminal’s context menu shows or hides it. It sits below the terminals, between the sidebars; there’s one for the whole window, and you can drag its top edge to change its height.
+Press ⌘⇧E (Ctrl+Shift+E on Windows and Linux) or choose “Compose pane” from a terminal’s context menu. A single pane below the terminals spans the space between the sidebars. Drag its top edge to resize it.
 
-- **Where it sends**: to the terminal in front, local or remote, the same one the right sidebar and the status bar follow (in a split, the terminal you last switched to or clicked into). Its title says which, such as “Compose · web-01”. With no terminal on screen it hides, and comes back with the next one.
-- **Sending**: press Enter or click “Send” to run what you wrote; Shift+Enter starts a new line. It’s sent as it is, after whatever is already typed in the terminal; the line isn’t cleared first. Several lines are pasted as one and then run when the terminal supports bracketed paste (zsh, fish, bash 5.1 and later by default), and run line by line otherwise. Once sent, the pane is empty again and keeps the keyboard; Enter in an empty pane presses Enter in the terminal. A terminal running a full-screen program (vim, top and so on) gets no command, and a notification says so.
-- **History**: ↑ on the first line goes back to the commands sent before, as in a terminal; ↓ on the last line goes forward again, and past the newest back to what you were writing. Several lines are one command: going back to one puts the caret on its first line, so ↑ goes on at once; on the other lines ↑ and ↓ move the caret as usual. You can change a command you went back to before sending it, and the change stays until you next send. Commands that are empty, the same as the one before or start with a space aren’t kept (as with bash’s `HISTCONTROL=ignoreboth`), and neither are those sent from “Snippets”. The last 500 are kept as plain text in `compose-history.json` in the data folder, so they’re there at the next launch; they aren’t synced.
-- “Snippets” sends a snippet, run or only put on the input line as its “Run on click” setting says. “Ctrl+C” sends Ctrl+C to the terminal.
-- Whether it’s shown is kept for the next launch; its height and anything not yet sent are kept until you quit.
+**Check the target in the title before sending**, for example “Compose · web-01”. The pane follows the active local or remote terminal, like the right sidebar and status bar. In a split, the last terminal you clicked or switched to receives the input. Commands append to existing input.
+
+| Action | Result |
+| --- | --- |
+| Shift+Enter | Insert a line break. |
+| Enter or “Send” | Run the command. The pane clears and retains focus. Enter on an empty pane sends Enter to the terminal. |
+| Choose a snippet | “Run on click” determines whether to execute it or just fill the input line. |
+| “Ctrl+C” | Send Ctrl+C to the terminal. |
+| ↑ on the first line | Recall older commands. A multiline command counts as one entry, with the cursor on its first line. |
+| ↓ on the last line | Browse newer commands and return to the current draft. |
+
+Several lines are pasted as one and then run when the terminal supports bracketed paste (zsh, fish, bash 5.1 and later by default), and run line by line otherwise. A terminal running a full-screen program (vim, top and so on) gets no command, and a notification says so.
+
+Elsewhere, ↑ and ↓ move the cursor. Edits to recalled commands last until you send again. Commands that are empty, the same as the one before or start with a space aren’t kept (as with bash’s `HISTCONTROL=ignoreboth`), and neither are those sent from “Snippets”.
+
+**The last 500 entries are saved in plain text in `compose-history.json`** in the data folder. They survive restarts and don’t sync. The pane’s visibility persists. Its height and draft last until you quit. With no terminal on screen it hides, and comes back with the next one.
 
 ## Broadcast input
 
-For running the same commands on several hosts at once. Click “Broadcast input” at the left end of the tab bar: remote and local terminal tabs show a checkbox ahead of their icon, all unchecked; the icon still shows whether the terminal is connected. Only connected terminals can be checked.
+Broadcast commands to several local or remote terminals at once. **With “Sync keys” on, even passwords you type reach all checked terminals.** Check the targets and any existing input first.
 
-- Once two or more are checked, they’re arranged side by side in the order checked: two next to each other, three or four in two rows of two, and so on. The compose pane appears below them (or stays, if it was already open) and sends to all checked terminals. Checking another arranges them again; unchecking one only takes it out of the broadcast and leaves the layout alone.
-- **Compose pane**: while broadcasting it’s the command bar, and its title says “N checked terminals”. Press Enter or click “Send to all” to run what you wrote in every checked terminal; it’s sent as it is, and the line isn’t cleared first (as with Xshell’s and SecureCRT’s sending to all sessions). “Snippets” and “Ctrl+C” go to all of them too, and a “Sync keys” switch appears. A terminal running a full-screen program gets no command, and a notification says which. While broadcasting, the compose pane can’t be hidden; ⌘⇧E only moves the keyboard to it.
-- **Sync keys**: off by default. Turned on, what you type or paste in one checked terminal goes to the others too, each handling arrow keys and bracketed paste in its own mode, which works in full-screen programs such as vim as well. A password you type goes along too.
-- Search fields, authentication dialogs, mouse actions, terminal protocol replies, and commands from History, the Snippets sidebar or the external CLI aren’t broadcast. A broadcast Ctrl+C cancels a ZMODEM transfer running in another terminal; with Sync keys on, your keys stop another Telnet terminal’s automatic login.
-- A terminal that’s closed, disconnected or reconnected leaves the broadcast; check it again after reconnecting. New terminals aren’t checked by themselves. Click × at the top right of the compose pane, or “Broadcast input” again, to stop: the checkboxes go away, the compose pane goes back to how it was before (hidden, if it wasn’t open), and the split layout stays for you to drag back. Broadcasting isn’t saved.
+1. Click “Broadcast input” at the left of the tab bar. Unchecked boxes appear before terminal icons. Icons still show connection status.
+2. Check at least two connected terminals. They appear in selection order, two side by side or three to four in a two-by-two grid. Larger selections extend the grid.
+3. Check “N checked terminals” in the compose pane, enter the command and press Enter or click “Send to all”. It appends to each input line.
+4. Click × at the top right of the pane or “Broadcast input” again. The boxes disappear, the pane returns to its previous state and the split remains until you rearrange it.
+
+During a broadcast, ⌘⇧E focuses the compose pane without hiding it. Checking another terminal rearranges the grid. Unchecking one leaves the layout intact. Closed, disconnected or reconnected terminals leave the broadcast. Check new or reconnected terminals manually. Broadcast state isn’t saved.
+
+| Source | Where input goes |
+| --- | --- |
+| Compose pane | Commands, snippets and Ctrl+C go to all checked terminals. A notification lists any running full-screen programs that can’t receive commands. Ctrl+C cancels ZMODEM transfers in other terminals. |
+| Sync keys (off by default) | Turned on, what you type or paste in one checked terminal goes to the others too, each handling arrow keys and bracketed paste in its own mode, which works in full-screen programs such as vim as well. Synchronized keys stop automatic login in other Telnet terminals. |
+| Excluded | Search fields, authentication dialogs, mouse actions, terminal protocol replies, and commands from History, the Snippets sidebar or the external CLI aren’t broadcast. |

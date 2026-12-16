@@ -1,82 +1,262 @@
 ---
 title: "Settings"
-description: "The Settings tab page by page: appearance, terminal, SFTP, highlighting, keyboard shortcuts, external CLI, general and about, and the app lock."
+description: "Adjust appearance, terminal and SFTP defaults, compare keyboard shortcuts by platform, and manage window behavior, proxies and the app lock."
 sidebar:
   order: 60
 ---
 
-The Settings button (the gear) at the top right of the title bar, or ⌘, (Ctrl+, on Windows and Linux), opens a “Settings” tab in the center area; if it’s already open, it switches to that tab instead of opening another. The settings page has two columns: on the left the categories (Appearance, Terminal, SFTP, Highlighting, Keyboard shortcuts, External CLI, AI assistant, Cloud sync, General, About), with a search box at the top and a width you can drag; on the right the settings of the chosen category. Changes take effect at once and are saved in `settings.json` in the data folder.
+Click the gear at the top right or press ⌘, (Ctrl+, on Windows and Linux) to open Settings or switch to its existing tab.
+
+Search or select a category on the left and edit it on the right. Drag the divider to resize the list. Most changes apply immediately and persist in `settings.json` in the data folder. Some affect only new tabs or the next launch. See [AI assistant](right-sidebar.md#ai-assistant) and [Cloud sync](sync.md) for their settings.
 
 ## Appearance
 
-- **Appearance → Interface → Language**: System, 简体中文, English or 日本語. The default is System: Simplified Chinese when the system language is Chinese, Japanese when it is Japanese, English for any other language. Changes apply at once, without a restart: the text in the window, open tabs and search box hints all switch to the new language; prompts already written into terminals and notifications already shown stay as they were. The external CLI’s output uses this language too.
-- **Appearance → Interface → Appearance**: Dark, Light or System, System by default; System switches along with the system’s light and dark mode. The theme button in the title bar also changes this setting.
-- **Appearance → Interface → Interface font size**: 12–20 pixels, 16 by default, or 14 on Windows (where body text is then the size of the system’s own). The interface’s text and spacing scale with it, and changes apply at once, except in the title bar and the tool switch at the right, whose buttons are always 32 pixels with 16-pixel icons, the same on every platform; the terminal’s font size is set separately under “Terminal → Font”. Outside a terminal, ⌘= / ⌘- (Ctrl on Windows and Linux) change it 2 pixels at a time, and ⌘0 goes back to the default.
-- **Appearance → Interface → Compact mode**: off by default. On, the title bar goes from 34 pixels to 28 and the status bar is 6 pixels shorter too, the tool switch at the right is narrower and the buttons in the title bar and the tool switch are small (24 pixels with 14-pixel icons), leaving more room for the terminal; it’s also the way to smaller title bar icons. Off, everything is as it always was.
-- **Appearance → Interface → Use system title bar**: Linux only, off by default. Off, ShellRS draws its own title bar, window buttons (on the left or the right, where your desktop puts them), shadow and rounded corners, and the title bar follows ShellRS’s theme: drag the title bar to move the window, double-click it to maximize or restore, and drag the window’s edges and corners to resize it. On, the desktop draws the title bar and window buttons in the system’s colors, and ShellRS’s title bar moves to a row below it (without window buttons). Turn it on if moving, resizing or snapping the window doesn’t work right on your desktop. The change applies to open windows at once, without a restart. Where the desktop can’t do what’s asked, it does what it can: an X11 session without a compositor always draws the title bar itself, and GNOME has no system title bar, so there turning this on changes nothing.
-- **Appearance → Theme**: the left column is for the light appearance and the right column for the dark; choose one in each. Each column lists its own themes first, then the other appearance’s under “Dark themes” or “Light themes”, so a light interface can have a dark terminal, as in Xshell, or a dark interface a light one. The light appearance uses the one chosen on the left, the dark appearance the one on the right; with System they switch along with the system, and the same happens when you switch with the title bar’s theme button. By default only terminals take the chosen theme’s colors, and the interface stays a neutral gray (the dark one is an easy-on-the-eyes charcoal, not pure black). Turn on “Match interface to theme” at the top and the interface takes the theme’s colors too: the sidebar, tab bar, dialogs and so on use the theme’s background and text colors, and states such as success, warning and error use the theme’s green, yellow and red. A dark theme chosen for light, or a light one for dark, colors only terminals even then. Each card shows a sample in that theme’s colors, and the chosen one has a blue check mark at its top right. The defaults are ShellRS Light and ShellRS Dark, which match the interface. There are 10 built-in light themes and 10 dark ones: light ShellRS Light, Solarized Light, Tokyo Day, Catppuccin Latte, Flexoki Light, One Half Light, Gruvbox Light, Kanagawa Lotus, Rosé Pine Dawn, Everforest Light; dark ShellRS Dark, Solarized Dark, Tokyo Night, Catppuccin Mocha, Flexoki Dark, One Half Dark, Gruvbox Dark, Kanagawa Wave, Dracula, Nord. The light and dark versions of the same theme sit on the same row of the two columns’ first lists. Changes apply at once to every open terminal, and the font and highlighting previews use the current theme too; when vim or another program asks the terminal for its background color, it gets the current theme’s. **Not implemented yet: custom themes, importing color schemes, and per-host themes.**
-- **Appearance → Light background image / Dark background image**: an image behind the terminals’ text, one for the light appearance and one for the dark, switching with the appearance (with System, along with the system). Each group has three settings: “Enabled” decides whether terminals show it; under “Image”, “Choose image…” picks one (PNG, JPEG, WebP, GIF and so on) and turns it on, and the × beside it clears it; “Transparency”, 0–100%, 30% by default: the terminal’s background color lies over the image like a veil, so higher shows more of the image and lower keeps text easier to read. The preview below shows a sample in the colors of the theme chosen for that appearance and follows the slider as you drag it; it says so when the image can’t be read. The image appears only in terminals (each terminal, and each pane of a split, is covered on its own, scaled to fill and cropped), not in the sidebars, tab bar or settings. Where a program sets its own background color (tmux’s status bar, a vim color scheme’s background, reversed text), it covers the image as usual. ShellRS keeps a copy of the chosen image in the data folder’s `backgrounds/`, so the original can be deleted or moved; the copy goes when you choose another image or clear it.
+**Interface**
+
+| Option | Default | Choices and effects |
+| --- | --- | --- |
+| Language | System | Choose 简体中文, English or 日本語. System selects Simplified Chinese for Chinese, Japanese for Japanese and English otherwise. Window text, tabs, search hints and CLI output switch immediately. Existing terminal messages and notifications stay unchanged. |
+| Appearance | System | Select Light, Dark or follow system changes. The title bar theme button updates this setting too. |
+| Interface font size | 14 px on Windows, 16 px elsewhere | 12–20 px. Text and spacing scale together. Title bar and right toolbar buttons stay at 32 px with 16 px icons. Set terminal size under “Terminal › Font”. |
+| Compact mode | Off | Reduces title bar height from 34 to 28 px, trims 6 px from the status bar and narrows the right toolbar. Both toolbars use 24 px buttons with 14 px icons. |
+
+**Linux window title bar**
+
+Enable “Use system title bar” on Linux if moving, resizing or snapping windows fails. Changes take effect immediately.
+
+- By default, ShellRS draws the themed title bar, shadow and rounded corners. Button positions follow the desktop. Drag the bar to move, double-click to maximize or restore and drag edges or corners to resize.
+- When enabled, the desktop draws the title bar and buttons in system colors. The ShellRS toolbar moves below it without window buttons.
+- X11 without a compositor always uses desktop decorations. GNOME provides no system title bar, so enabling this has no effect there.
+
+**Themes**
+
+In “Appearance › Theme”, pick a theme for light mode on the left and dark mode on the right. Matching themes appear first, followed by “Dark themes” or “Light themes”. Paired variants share a row in the first lists. Each card previews the theme. A blue check marks the selection.
+
+| Appearance | Default theme | Other built-in themes |
+| --- | --- | --- |
+| Light | ShellRS Light | Solarized Light, Tokyo Day, Catppuccin Latte, Flexoki Light, One Half Light, Gruvbox Light, Kanagawa Lotus, Rosé Pine Dawn, Everforest Light |
+| Dark | ShellRS Dark | Solarized Dark, Tokyo Night, Catppuccin Mocha, Flexoki Dark, One Half Dark, Gruvbox Dark, Kanagawa Wave, Dracula, Nord |
+
+Each mode has 10 themes. By default only terminals use the theme. The interface stays neutral gray or charcoal. “Match interface to theme” applies the background and text colors to sidebars, tabs and dialogs, plus green, yellow and red for success, warnings and errors.
+
+When a light interface uses a dark theme or vice versa, only the terminal changes colors even with this option enabled.
+
+Changing appearance from the system or title bar switches themes. All terminals and font and highlighting previews update immediately. Programs like vim receive the current theme’s background color. Custom themes, imports and per-host themes aren’t available.
+
+**Light and dark background images**
+
+1. Under “Image” click “Choose image…” for the appropriate appearance. Selecting a PNG, JPEG, WebP, GIF or another supported image turns on “Enabled”.
+2. Adjust “Transparency” from 0 to 100% (default 30%). Higher values reveal more of the image. Lower values improve text contrast. The preview uses the selected theme and reports unreadable images.
+3. Switch off “Enabled” to hide the image temporarily. Click × to clear it.
+
+Images switch with the appearance. The image appears only in terminals (each terminal, and each pane of a split, is covered on its own, scaled to fill and cropped), not in the sidebars, tab bar or settings. Where a program sets its own background color (tmux’s status bar, a vim color scheme’s background, reversed text), it covers the image as usual.
+
+ShellRS copies each image into `backgrounds/` in the data folder. Moving or deleting the original is safe. Replacing or clearing the image removes the copy.
 
 ## Terminal
 
-- **Terminal → Font**: Font family (lists only the monospaced fonts installed on this computer; the default is the system’s monospaced font, Menlo on macOS), Font size (10–28 pixels, default 13) and Line height (1.0–2.0 times the font size, default 1.54, the same as the earlier 20-pixel line height). Box drawing (such as the borders between tmux panes) and block characters are drawn by ShellRS to fill their cells rather than taken from the font, so they join up in every direction at any font and line height. Changes apply at once to every open terminal; in a terminal, ⌘= / ⌘- (Ctrl on Windows and Linux) also change the font size step by step, and ⌘0 goes back to the default. The preview below lays out letters, digits, easily confused characters, symbols, Chinese, box drawing and a command line the way the terminal does. If the font in the settings file isn’t installed on this computer, the default font is used.
-- **Terminal → Interaction**: with “Copy on select” on, text you select with the mouse is copied to the clipboard when you let go, without pressing ⌘C; it’s off by default, and a click that selects nothing leaves the clipboard as it was. “Right-click” sets what right-clicking in a terminal does: Show menu (the default), Paste (pastes the clipboard, like ⌘V) or Do nothing. With either of the last two, the menu’s Copy, Paste, Select all, Find and Clear screen are still on their shortcuts, and Open SFTP and Reconnect are in the tab’s context menu. “Middle-click” sets what pressing the middle mouse button (the wheel) in a terminal does, with the same choices; it does nothing by default. Paste pastes the clipboard, on Linux too, not the selected text. A program that uses the mouse (as tmux or vim can) gets right and middle clicks instead; hold Shift to do what these settings say. “Cursor style” is Block (the default), Underline or Bar; “Cursor blinking” is on by default, and turned off, the cursor stays steady. A program that sets its own cursor style or blinking still gets what it asks for, and these settings apply again once it goes back to the default; with software rendering, the cursor never blinks. “Confirm before closing tabs”, on by default, asks before closing terminal and SFTP tabs; see [Tabs](tabs.md#confirm-before-closing-tabs). Changes apply at once to every open terminal and are kept for the next launch.
-- **Terminal → Sidebar tools**: two rows of icons, “In the sidebar” above and “Not shown” below, each in the sidebar’s order with the tool’s name under its icon. Click an icon, or drag it to the other row, to show or hide that tool; drag it before or after another icon (a line shows where it will go) to reorder them, and the sidebar beside remote terminals lines its buttons up that way; dropped on the empty part of its own row, it goes to the end of that row. Snippets, Projects and Files beside a local terminal keep their order. Point at an icon to see what the tool does. All but GPU/NPU and Kubernetes are shown by default (not every host has accelerators or kubectl). “Restore defaults” at the top right of this group restores only these tools, their order included, while the page’s reset button at the top right restores the whole page. Changes apply at once: hiding the tool that’s showing collapses the right sidebar. With every tool hidden, the right sidebar and its buttons don’t appear at all, and only this setting brings them back. A tool the host’s system can’t run still doesn’t appear. Projects appears only beside local terminals, and the other tools only beside remote ones.
-- **Terminal → Local terminal**: “Shell” is the program new and restarted local terminals run: a path or a command, which can take arguments (such as `/bin/zsh -l` or `pwsh.exe -NoLogo`); put a path with spaces in quotes (only double quotes on Windows). The menu at the right end of the field lists the common shells installed on this computer (on macOS and Linux, whichever of zsh, bash, sh, fish, nu and pwsh are there, Homebrew’s included; csh, ksh, dash and the like aren’t listed, so use “Choose file…” for them; on Windows, PowerShell 7 if it’s installed, Windows PowerShell and cmd.exe), and “Choose file…” beside it picks a program with the system’s file picker. Left empty (the default), ShellRS detects the system’s default shell: the user’s login shell on macOS and Linux; on Windows, PowerShell 7 first, then the Windows PowerShell that comes with the system, and cmd.exe only when neither is there. A shell on its own, without arguments (such as `/bin/bash` or `zsh`), starts as a login shell, as the default does, and reads `~/.zprofile` and the other login files; with arguments, or a program that isn’t a shell, it starts as written. Local terminals already running aren’t affected; the change applies when they restart. “Keep terminal output” is on by default; see “Projects”. Turning it off deletes all the output kept.
+**Font**
+
+| Option | Default | Range |
+| --- | --- | --- |
+| Font family | System monospace, Menlo on macOS | Installed monospaced fonts only. Missing fonts fall back to the default. |
+| Font size | 13 px | 10–28 px |
+| Line height | 1.54 times font size, about 20 px at the default size | 1.0–2.0 times font size |
+
+Changes apply to all open terminals. The preview below lays out letters, digits, easily confused characters, symbols, Chinese, box drawing and a command line the way the terminal does. Box drawing (such as the borders between tmux panes) and block characters are drawn by ShellRS to fill their cells rather than taken from the font, so they join up in every direction at any font and line height.
+
+**Interaction**
+
+| Option | Default | Behavior |
+| --- | --- | --- |
+| Copy on select | Off | Release the mouse to copy a selection automatically. A click with no selection leaves the clipboard alone. |
+| Right-click | Show menu | Also supports Paste (⌘V) or Do nothing. With either of the last two, the menu’s Copy, Paste, Select all, Find and Clear screen are still on their shortcuts, and Open SFTP and Reconnect are in the tab’s context menu. |
+| Middle-click | Do nothing | Same options as right-click. Paste uses the clipboard even on Linux, independent of the current selection. |
+| Cursor style | Block | Underline or Bar are also available. |
+| Cursor blinking | On | Disable for a steady cursor. Software rendering always disables blinking. |
+| Confirm before closing tabs | On | Prompts for terminals and SFTP. See [Tabs](tabs.md#confirm-before-closing-tabs) for exceptions. |
+
+Changes apply immediately and persist. If tmux, vim or another program captures the mouse, hold Shift while right- or middle-clicking. Program-specific cursor settings override these preferences until the program restores defaults.
+
+**Sidebar tools**
+
+Remote tools appear in two rows, “In the sidebar” and “Not shown”. Hover for a description. GPU/NPU and Kubernetes start hidden. Unsupported tools stay hidden.
+
+- Click an icon or drag it between rows to change visibility. Hiding the active tool collapses the sidebar. If all tools are hidden, return here to restore them.
+- Drag an icon to the line before or after another icon to reorder it. Drop it in empty space on its own row to move it to the end.
+- “Restore defaults” at the top right of this group restores only these tools, their order included, while the page’s reset button at the top right restores the whole page.
+
+Local terminals keep Snippets, Projects and Files in that order. Projects appears only locally. See [Right sidebar](right-sidebar.md).
+
+**Local terminal**
+
+“Shell” applies to new and restarted terminals. Enter a path or command with optional arguments, such as `/bin/zsh -l` or `pwsh.exe -NoLogo`. Quote paths with spaces. Windows requires double quotes. Running terminals keep their current shell.
+
+| System | When blank | Menu choices |
+| --- | --- | --- |
+| macOS, Linux | User’s login shell | Installed zsh, bash, sh, fish, nu and pwsh, including Homebrew installations. |
+| Windows | PowerShell 7, Windows PowerShell, then cmd.exe | PowerShell 7 if installed, Windows PowerShell and cmd.exe. |
+
+Use “Choose file…” for csh, ksh, dash or other unlisted programs. A shell without arguments, such as `/bin/bash` or `zsh`, starts as a login shell and reads files such as `~/.zprofile`. Programs and commands with arguments run as written.
+
+**Turning off “Keep terminal output” deletes all retained output.** It’s enabled by default. See [Projects](right-sidebar.md#projects).
 
 ## SFTP
 
-- **SFTP → Transfers → Maximum concurrent transfers**: 3 by default, 1–10. How many files of one upload or download move at once; the rest wait their turn. Each SFTP tab and the right sidebar’s Files go by this number separately; after a change, transfers in progress follow the new number from their next file.
-- **SFTP → Local folder → Default folder**: not set by default, and the local side of a new SFTP tab opens in your home folder. Type a folder (`~` is your home folder) or pick one with “Choose folder…”, and new tabs open there; tabs already open stay where they are, and the “Home folder” button still goes home. If the folder is missing or can’t be opened (say, an external drive is unplugged), the tab opens in your home folder.
-- **SFTP → Opening files → External editor**: not set by default. Enter a program and its arguments (such as `code` or `subl -n`; put a path with spaces in quotes), or pick one with “Choose program…”: an `.app` on macOS, the program’s `.exe` on Windows. Once it’s set, a file’s context menu in the SFTP lists has “Edit in external editor”, which opens the file with that program, the file’s path last; a remote file is copied to this computer first, and each save is uploaded back to the server (see “Opening files in other apps” under “SFTP”). Left empty, the menu doesn’t have the command.
-- **SFTP → Opening files → Temporary folder**: empty by default, which uses the system’s temporary folder (usually `C:\Users\<name>\AppData\Local\Temp` on Windows). When you open a remote file with the default app or the external editor, its copy goes in a `ShellRS-open-…` folder inside this one (in a folder of its own for each file), and is deleted when you close the tab or terminal; copies an earlier run couldn’t delete before quitting are cleared the first time you open a remote file. Only `ShellRS-open-…` is cleared: nothing else in the folder is touched. Enter a full path (`~` is your home folder), or pick one with “Choose folder…”; a folder that isn’t there is created, and one that can’t be used is explained when you open a file. A change applies to copies made after it.
-- **SFTP → Files sidebar → Detect folder reporting**: on by default. When the right sidebar’s Files opens, ShellRS checks whether the host’s shell reports its folder for Files to follow, and offers to set it up if not (see Files under “Right sidebar”). On a host whose “Follow” switch you’ve never flipped, Files’ switch starts from this setting too. Turned off, nothing is checked or asked, and on those hosts Files doesn’t follow unless you switch it on in its status bar.
-- **SFTP → File list → Pane order**: “Local on the left, remote on the right” by default, or “Remote on the left, local on the right”. Open SFTP tabs change at once: each side moves over whole, with its toolbars, path and status bar, and keeps its width if you’ve dragged the divider. The transfer queue below and the right sidebar’s Files stay as they are.
-- **SFTP → File list → Icon style**: Color (the default) tells file types and common folder names apart, such as shell scripts, configuration files, archives and images, or folders like `.config`, `logs` and `node_modules`, whatever the case of the name. Plain folders are yellow, as in WinSCP and Xftp, and a link’s icon has a small arrow at its bottom left. Monochrome uses gray line icons like the rest of the interface. The preview below shows a few examples in the chosen style. Changes apply at once to the file lists of every SFTP tab and to the upload and download confirmations. The color icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT license); with the light appearance, a few of them use its light versions.
+**Transfers and local folder**
+
+- “Transfers › Maximum concurrent transfers” allows 1–10 files per batch (default 3). Others wait in the queue. Each SFTP tab and Files sidebar has a separate limit. Changes apply starting with the next file.
+- “Local folder › Default folder” affects new tabs only. Enter a path (`~` means home) or click “Choose folder…”. Blank, missing or inaccessible folders fall back to home. “Home folder” still goes home.
+
+**Opening files**
+
+There’s no external editor configured by default. **Every save in an external editor automatically uploads the remote file.** See [Opening files in other apps](sftp.md#opening-files-in-other-apps).
+
+1. Enter a command such as `code` or `subl -n` under “External editor”. Quote paths containing spaces. “Choose program…” accepts an `.app` on macOS or an `.exe` on Windows.
+2. Right-click a file and choose “Edit in external editor”. ShellRS appends the file path to the command, copying remote files locally first. Clearing the setting removes the menu item.
+
+“Temporary folder” defaults to the system temp folder, usually `C:\Users\<name>\AppData\Local\Temp` on Windows. Enter a full path (`~` means home) or click “Choose folder…”. Missing folders are created. Opening a file reports errors if the folder is unusable. Changes affect only new copies.
+
+Remote files opened in another app each get a folder under `ShellRS-open-…`. Closing the tab or terminal removes the copy. Leftovers are removed the first time you open a remote file after restarting. Other folders stay intact.
+
+**Files sidebar and file lists**
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| Detect folder reporting | On | Files checks the remote shell when opened and offers to set up folder reporting. This also sets the initial “Follow” state on hosts where it hasn’t been changed. Disable to skip detection and prompts. You can still enable following in the status bar. |
+| Pane order | Local on the left, remote on the right | “Remote on the left, local on the right” swaps both panes, including their toolbars, paths and status bars. Open tabs keep pane widths. The queue and Files sidebar stay unchanged. |
+| Icon style | Color | Monochrome uses gray line icons like the rest of the interface. The preview below shows a few examples in the chosen style. Changes apply at once to the file lists of every SFTP tab and to the upload and download confirmations. |
+
+Color (the default) tells file types and common folder names apart, such as shell scripts, configuration files, archives and images, or folders like `.config`, `logs` and `node_modules`, whatever the case of the name. Plain folders are yellow, as in WinSCP and Xftp, and a link’s icon has a small arrow at its bottom left. Color icons are from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT). Some use light variants in light mode.
 
 ## Highlighting
 
-- **Highlighting**: the main switch, the preview and the rules table, which color text in terminals by rule and alert you on matches; see “Terminal”.
+Enable highlighting to edit expressions, colors and notifications with a live preview. See [Highlighting in the terminal](terminal.md#keyword-highlighting) for rule priority and notification intervals.
 
 ## Keyboard shortcuts
 
-- **Keyboard shortcuts**: the shortcuts of the main features, in four groups (General, Tabs, Terminal, Editor); each row is a feature and its keys. Click the keys to get “Press a key combination”, then press a new combination to use it; Esc or clicking elsewhere cancels. The two buttons at the end of the row are Disable (the row then shows “None”; click again to restore the default) and Restore default; the “Reset All” button at the top of the page restores them all. Changes take effect at once, and the keys shown in tooltips and context menus follow.
-  - A combination needs ⌘, ⌥ or ⌃ (Ctrl or Alt on Windows and Linux), or must be one of F1–F12 or Shift with Insert, Delete, Home, End, PageUp or PageDown (such as Shift+Insert to paste); for “Switch to tab 1…9”, press any digit with a modifier, and all nine change together.
-  - A combination already taken by another shortcut in the same place, or by text fields and other built-in features, is refused, and you’re told what uses it; to use it anyway, change or disable that one first. Terminal and editor shortcuts can share keys with general shortcuts, and in the terminal or editor they take precedence (in a terminal, for example, ⌘= enlarges the terminal’s text, and elsewhere the interface).
-  - Defaults (macOS / Windows and Linux): New host ⌘N / Ctrl+Shift+N, New group ⌘⇧N / Ctrl+Shift+G, Open settings ⌘, / Ctrl+,, Show or hide sidebar ⌘B / Ctrl+Shift+B, Show or hide right sidebar ⌘⌥B / Ctrl+Alt+B, Show or hide Files ⌘⌥F / Ctrl+Alt+F, Show or hide compose pane ⌘⇧E / Ctrl+Shift+E, Maximize window and Restore window ⌃⌘↑ ⌃⌘↓ / none (the system’s own Win+↑ and Win+↓ do it), Show or hide ShellRS (system-wide) none, Find a host ⌘P / Ctrl+Shift+P, Zoom in, Zoom out and Actual size ⌘= ⌘- ⌘0 / Ctrl+= Ctrl+- Ctrl+0, Quit ⌘Q / Ctrl+Shift+Q; New local terminal ⌘T / Ctrl+Shift+T, Duplicate session ⌘⇧D / Ctrl+Shift+D, Open SFTP ⌘⇧S / Ctrl+Shift+S, Reconnect ⌘⇧R / Ctrl+Shift+R, Close tab ⌘W / Ctrl+Shift+W, Next tab ⌘⇧] / Ctrl+Tab, Previous tab ⌘⇧[ / Ctrl+Shift+Tab, Switch to tab 1…9 ⌘1…⌘9 / Alt+1…9 (9 is the last tab); in the terminal, Copy, Paste, Select all, Find, Find next, Find previous and Clear screen ⌘C ⌘V ⌘A ⌘F ⌘G ⌘⇧G ⌘K / Ctrl+Shift+C, Ctrl+Shift+V, Ctrl+Shift+A, Ctrl+Shift+F, F3, Shift+F3, Ctrl+Shift+K, Scroll up a page and Scroll down a page Shift+PageUp and Shift+PageDown on every platform, and Bigger text, Smaller text and Default text size ⌘= ⌘- ⌘0 / Ctrl+= Ctrl+- Ctrl+0; in the editor, Save ⌘S / Ctrl+S. On Windows and Linux, Shift+Insert always pastes and Ctrl+Insert always copies in a terminal, so no other terminal shortcut can have them. Switching tabs stays within the group of tabs the current tab is in, wrapping around at either end. Duplicate session, Open SFTP and Show or hide Files work on the remote terminal in front (as the compose pane and the right sidebar do), even with the focus in a sidebar. In a terminal, ⌘= / ⌘- / ⌘0 change the terminal font size (1 pixel at a time, within the same 10–28 range as “Terminal › Font size”; saved in the settings and kept for the next launch); outside a terminal they change the interface font size (2 pixels at a time, within the same 12–20 range as “Appearance › Interface font size”; saved in the settings and kept for the next launch).
-  - In a terminal, a general shortcut that’s Ctrl with just a letter does nothing: the key goes to the shell as usual, such as tmux’s Ctrl+B or Ctrl+W to delete a word in bash. It works outside the terminal, and Settings says so under such a shortcut. So ShellRS’s own shortcuts are Ctrl+Shift with a letter on Windows and Linux by default, where macOS has ⌘ with a letter (as in Windows Terminal, GNOME Terminal and Konsole), and they work in a terminal too.
-  - “Show or hide ShellRS (system-wide)” works while another app is in front: it brings ShellRS to the front, or hides it when it’s already there (minimizes it on Windows and Linux). It has no keys until you set them, and it takes them from every app, so avoid common ones (such as ⌘Space, or ⌃Space for switching input sources). A combination another app already uses is refused, though macOS can’t always tell. No Accessibility permission is needed. On Linux it works only under X11; under Wayland, give the command that starts ShellRS a shortcut in the system settings: starting ShellRS while it runs just brings it to the front.
-  - On macOS, ⌘H, ⌥⌘H and ⌘M are the menu bar’s Hide ShellRS, Hide Others and Minimize, as in other Mac apps; they aren’t on this page and can’t be given to another feature.
-  - Shortcuts in the SFTP file list and the image preview, and fixed keys such as Enter, the arrow keys, Tab and Esc, aren’t changed here.
+Shortcuts are grouped by General, Tabs, Terminal and Editor. Changes take effect immediately in menus and tooltips.
+
+1. Click a binding and press a new combination at “Press a key combination”. Press Esc or click elsewhere to cancel.
+2. If another shortcut in the same scope or a built-in action already uses the combination, check the conflict message and reassign or disable the other binding first.
+3. Disable a shortcut at the end of its row. “None” appears until you click again. Restore an individual default or click “Reset All”.
+
+Use ⌘, ⌥ or ⌃ (Ctrl or Alt on Windows and Linux), F1–F12, or Shift with Insert, Delete, Home, End, PageUp or PageDown. For “Switch to tab 1…9”, enter any modified digit to change all nine.
+
+**Default shortcuts**
+
+| Action | macOS | Windows and Linux |
+| --- | --- | --- |
+| New host | ⌘N | Ctrl+Shift+N |
+| New group | ⌘⇧N | Ctrl+Shift+G |
+| Open settings | ⌘, | Ctrl+, |
+| Toggle left sidebar | ⌘B | Ctrl+Shift+B |
+| Toggle right sidebar | ⌘⌥B | Ctrl+Alt+B |
+| Toggle Files | ⌘⌥F | Ctrl+Alt+F |
+| Toggle compose pane | ⌘⇧E | Ctrl+Shift+E |
+| Maximize, restore window | ⌃⌘↑, ⌃⌘↓ | Unassigned. Use Win+↑, Win+↓ |
+| Show or hide ShellRS (system-wide) | Unassigned | Unassigned |
+| Find a host | ⌘P | Ctrl+Shift+P |
+| Increase, decrease, reset interface size | ⌘=, ⌘-, ⌘0 | Ctrl+=, Ctrl+-, Ctrl+0 |
+| Quit | ⌘Q | Ctrl+Shift+Q |
+| New local terminal | ⌘T | Ctrl+Shift+T |
+| Duplicate session | ⌘⇧D | Ctrl+Shift+D |
+| Open SFTP | ⌘⇧S | Ctrl+Shift+S |
+| Reconnect | ⌘⇧R | Ctrl+Shift+R |
+| Close tab | ⌘W | Ctrl+Shift+W |
+| Next, previous tab | ⌘⇧], ⌘⇧[ | Ctrl+Tab, Ctrl+Shift+Tab |
+| Switch to tab 1…9 | ⌘1…⌘9 | Alt+1…9 |
+| Terminal copy, paste | ⌘C, ⌘V | Ctrl+Shift+C, Ctrl+Shift+V |
+| Terminal select all, find | ⌘A, ⌘F | Ctrl+Shift+A, Ctrl+Shift+F |
+| Find next, previous | ⌘G, ⌘⇧G | F3, Shift+F3 |
+| Clear screen | ⌘K | Ctrl+Shift+K |
+| Page up, down | Shift+PageUp, Shift+PageDown | Shift+PageUp, Shift+PageDown |
+| Increase, decrease, reset terminal font size | ⌘=, ⌘-, ⌘0 | Ctrl+=, Ctrl+-, Ctrl+0 |
+| Save in editor | ⌘S | Ctrl+S |
+
+Tab navigation wraps within the active group. 9 always selects the last tab. Duplicate session, Open SFTP and toggling Files target the active remote terminal even with focus in the sidebar.
+
+**Shortcut scope**
+
+Terminal and editor bindings can reuse general shortcuts and take precedence there. ⌘=, ⌘- and ⌘0 (Ctrl on Windows and Linux) adjust or reset terminal size in 1 px steps or interface size elsewhere in 2 px steps. The ranges above apply, and changes persist.
+
+In a terminal, Ctrl plus a single letter goes to the shell, including tmux’s Ctrl+B and bash’s Ctrl+W. General bindings of this kind apply only outside terminals and are marked in Settings. Defaults use Ctrl+Shift on Windows and Linux and ⌘ on macOS to avoid conflicts.
+
+- Windows and Linux reserve Shift+Insert for paste and Ctrl+Insert for copy in terminals.
+- On macOS, the menu bar reserves ⌘H for Hide ShellRS, ⌥⌘H for Hide Others and ⌘M for Minimize. You can’t reassign them here.
+- [SFTP file list](sftp.md#shortcuts) and image preview shortcuts and fixed keys such as Enter, arrows, Tab and Esc can’t be changed here.
+
+**System-wide shortcut**
+
+“Show or hide ShellRS (system-wide)” is unassigned by default. It brings ShellRS forward from another app or hides it if active (minimizes on Windows and Linux).
+
+**This combination takes effect in every app.** Avoid common keys such as ⌘Space and ⌃Space for input sources. A combination another app already uses is refused, though macOS can’t always tell. No Accessibility permission is needed.
+
+Linux supports this shortcut only on X11. On Wayland, bind a desktop shortcut to launch ShellRS. Launching it again brings the existing window forward.
 
 ## External CLI
 
-- **External CLI**: see [External CLI](external-cli.md).
+Enable access, install `shellrs` or update Agent Skills here. Review [permissions](external-cli.md#enabling-and-installing) before enabling it. For commands and error codes see [External CLI](external-cli.md).
 
 ## General
 
-- **General → Window**: “Remember window size” restores the last window size and whether it was maximized, and “Remember window position” puts the window back on the screen and in the place it last was. Both are on by default and take effect at the next launch. If that screen is gone (an external display unplugged, say), the window opens in the middle of the main screen; if the screen is there but a change of resolution or scaling would leave the window partly off it, the window is moved back onto it; a window larger than the screen shrinks to fit. On a first launch (or with “Remember window size” off), if the screen has no room for the default size, say a 1920 × 1080 laptop at 150%, the window opens maximized and restores to a size that fits. Full screen isn’t remembered: the window comes back at its size from before full screen. The window’s size and position are recorded in `window.json` in the data folder when you click the window’s close button and when ShellRS quits; after a crash or a forced quit, the window comes back as it was when it last closed normally. The widths you drag the sidebars to are kept in `settings.json` for the next launch; “Restore defaults” under “Sidebar widths” puts both back to their defaults (280 pixels on the left, 320 on the right, 420 while the right one shows the AI assistant), and so does the page’s reset button. “Confirm before quitting” is on by default; see quitting in the [overview](index.md). “Minimize to tray on close”, on Windows only and off by default, hides the window in the tray instead of quitting; see the [overview](index.md).
+Under “General › Window”, “Remember window size” and “Remember window position” restore the size, maximized state, screen and position on the next launch. Both default to on. Full screen restores to the previous windowed size.
+
+| Display change | Window behavior |
+| --- | --- |
+| Previous display disconnected | Center on the main display. |
+| Resolution or scaling changed | Move the window back on screen and shrink it if needed. |
+| Default size won’t fit on first launch or with size memory off | Open maximized and restore to a size that fits, for example on a 1920 × 1080 display at 150%. |
+
+Closing the window or quitting saves its size and position in `window.json` in the data folder. After a crash or forced quit the last normal close determines placement.
+
+Sidebar widths persist in `settings.json`. “Restore defaults” under “Sidebar widths” or resetting the page restores 280 px on the left, 320 px on the right and 420 px for the AI assistant.
+
+“Confirm before quitting” defaults to on. “Minimize to tray on close” is Windows-only and off by default. See the [overview](index.md).
 
 ### Proxy
 
-“General → Network → Proxy” sets how ShellRS’s own requests go out: update checks and downloads, sync (WebDAV and S3), the AI assistant, anonymous usage statistics and the start page’s promotions. Connections to hosts aren’t affected; a host’s proxy is set under its own [“Connection”](hosts.md#connection). A change takes effect at once, on this computer only: it doesn’t sync.
+“General › Network › Proxy” controls update checks and downloads, WebDAV and S3 sync, the AI assistant, anonymous statistics and start page promotions. Changes apply immediately on this computer only. Configure each host’s proxy under [Connection](hosts.md#connection).
 
-- **System** (the default): on macOS and Windows, the HTTP and HTTPS proxy entered by hand in the system’s settings; environment variables such as `HTTPS_PROXY` come first, and on Linux only they count. When the system uses an automatic configuration script (PAC), or the proxy needs a username and password, it can’t be followed: use “Manual”.
-- **No proxy**: always connects directly.
-- **Manual**: enter the proxy’s type (HTTP or SOCKS5), address and port, and a username and password if it needs them; the password is kept in the system keychain. “Test” reads ShellRS’s update information through the proxy, and passes only if that arrives. The proxy looks up domain names. This computer and local network addresses (such as `127.0.0.1`, `192.168.1.10` and `nas.local`) don’t go through the proxy, so WebDAV on a NAS and model services on this computer are still reached directly.
+| Option | Behavior |
+| --- | --- |
+| System (default) | macOS and Windows use manually configured system HTTP and HTTPS proxies. Environment variables such as `HTTPS_PROXY` take precedence. Linux uses only environment variables. |
+| No proxy | Always connect directly. |
+| Manual | Enter proxy details if your system uses a PAC script or requires proxy credentials. |
+
+Enter the proxy type (HTTP or SOCKS5), address and port. If authentication is required, enter a username and password. ShellRS saves the password in the system keychain. Click “Test” to check whether ShellRS can retrieve update information through the proxy.
+
+The proxy looks up domain names. This computer and local network addresses (such as `127.0.0.1`, `192.168.1.10` and `nas.local`) don’t go through the proxy, so WebDAV on a NAS and model services on this computer are still reached directly.
 
 ## About
 
-- **About**: the “Updates” group, with the current version and checking for updates, the update channel and automatic updates (see “Download and updates”); “Send anonymous usage statistics” in the “Privacy” group, on by default (see “Privacy”); and “Website” in the “ShellRS” group, which opens shellrs.com in your browser.
+- In “Updates”, check the installed version, check for updates, change channels or manage automatic updates. See [Download and updates](download-and-updates.md).
+- “Privacy” controls “Send anonymous usage statistics”, enabled by default. See [Statistics events](privacy.md#statistics-events).
+- Click “Website” under “ShellRS” to open shellrs.com in your browser.
 
 ## App lock
 
-In “Settings › General › App lock”, click “Enable…” and enter a password of at least 8 characters twice. From then on, every launch starts at the unlock screen; by default, hosts are loaded, local terminals restored, and automatic connections and sync started only once the password is verified. Enter submits the password, a wrong one leaves you on the unlock screen, and neither Escape nor the workspace’s shortcuts get past it.
+**The app lock password can’t be recovered.** The lock controls local access. It doesn’t encrypt your database or files or sync across devices. Removing settings or moving the data folder won’t unlock the app.
 
-Once it’s on, the same group has “Lock after inactivity”, in minutes; the default, 0, never locks by itself. Keyboard, mouse and scrolling start the count again, and so does unlocking; terminal output and transfer progress in the background don’t put it off. The time is kept in this computer’s settings and still applies after a restart.
+1. In “Settings › General › App lock”, click “Enable…” and enter a password of at least 8 characters twice.
+2. Set “Lock after inactivity” in minutes. The default, 0, disables automatic locking. The time is kept in this computer’s settings and still applies after a restart.
+3. Click “Lock now” to hide the workspace. Connections, transfers and port forwards keep running. Unlock to return to the same tab.
+4. “Change password…” and “Turn off…” both require the current app lock password.
 
-The same group also has “Lock now”, “Change password…” and “Turn off…”; changing the password and turning the lock off both ask for the current app lock password. “Lock now” only hides the workspace: connections, transfers and port forwards already running carry on, and unlocking takes you back to the tab you were on. By default the external CLI takes no new requests while ShellRS is locked. With the app lock on, you can turn on “Allow external CLI access while locked” (off by default) so that agents in the background can keep using the CLI while the interface is locked; the main switch, “Settings › External CLI › Enable external CLI”, still has to be on. With both on, the workspace in the background and the CLI are ready even after a restart before you unlock, while the interface still shows the unlock screen; authentication questions and links that open external connections wait until you unlock. Any program running as you on this computer can use the CLI, not just one particular agent.
+Keyboard, mouse and scrolling activity or unlocking reset the timer. Background terminal output and transfer progress do not.
 
-The app lock guards access on this computer: it doesn’t encrypt the database or local files, and it doesn’t sync with your hosts. Whether it’s on, along with a random salt and an Argon2id verifier, is kept in the system keychain, under the service `shellrs` and the account `app-lock`; the password itself is never stored. That entry doesn’t depend on where the data folder is, so deleting local configuration files doesn’t remove the app lock. The password can’t be recovered, so keep it safe.
+**Startup and unlocking**
 
-At launch, ShellRS first reads the keychain in the background; if reading is refused, the keychain is unavailable or the record is damaged, neither the interface nor the CLI opens, and once keychain access is back, click “Retry”. Turning the app lock off also writes an explicit “off” state to the keychain. If enabling, changing or turning off the app lock can’t be saved, its earlier settings stay as they were.
+Every launch starts at the unlock screen. Press Enter to submit. A wrong password leaves it locked. Escape and workspace shortcuts can’t bypass it. By default, hosts, local terminals, automatic connections and sync load only after verification.
+
+**CLI access while locked**
+
+By default the external CLI takes no new requests while ShellRS is locked. **Allowing access grants it to every program running under your account.** Background agents require both “Settings › External CLI › Enable external CLI” and “Allow external CLI access while locked” (off by default).
+
+With both switches on, the background workspace and CLI are available before the first unlock after a restart. The interface stays locked. Authentication prompts and external connection links wait for unlock.
+
+**When the keychain is unavailable**
+
+The system keychain entry for service `shellrs` and account `app-lock` stores the enabled state, random salt and Argon2id verifier. It never stores the password itself. Turning the app lock off also writes an explicit “off” state to the keychain. If enabling, changing or turning off the app lock can’t be saved, its earlier settings stay as they were.
+
+ShellRS reads the keychain in the background on launch. If access is denied, the keychain is unavailable or the entry is corrupt, both the UI and CLI stay locked. Restore access and click “Retry”.
