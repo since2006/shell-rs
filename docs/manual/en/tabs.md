@@ -15,9 +15,9 @@ Remote terminal and SFTP tabs start with the host list’s OS badge. A terminal 
 | Telnet terminal | “Send break” sends Telnet Break. “Copy IP” is available. SFTP and SSH connection logs are unavailable. |
 | Serial terminal | No “Open SFTP” or “Copy IP”. “Send break” holds the line in a break condition for about 0.3 seconds for Cisco password recovery or Linux SysRq. |
 | SFTP | Rename tab, open SFTP, copy IP or hostname, copy ID, show in host list, reconnect and view connection log. |
-| Local terminal | Restart |
+| Local terminal | Rename tab and restart. |
 
-You can close the current tab, tabs to its left or right, other tabs or all tabs. “Rename tab…” lasts until you quit. Leave it blank to restore the host name or “host name · SFTP”.
+You can close the current tab, tabs to its left or right, other tabs or all tabs. “Rename tab…” lasts until you quit. Leave it blank to restore the host name, “host name · SFTP”, or for a terminal opened with ⌘T the title its shell sets. For a terminal in Projects, it renames it there, and the name stays.
 
 **Duplicating a session**
 

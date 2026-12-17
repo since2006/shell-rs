@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::support::*;
 use gpui_kit::test::ClickOptions;
 use shellrs::app::{
-    CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal,
+    CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, RenameLocalTerminal,
     RestartLocalTerminal, SelectAllTerminal, Shortcut, ShowConnectionLog, StopRecordingTerminal,
 };
 use shellrs::terminal::ClickAction;
@@ -670,6 +670,68 @@ async fn exited_local_terminal_keeps_its_tab_and_restarts_fresh(cx: &mut TestApp
         );
         assert_eq!(factory.starts.load(Ordering::SeqCst), 2);
     });
+}
+
+#[gpui_kit::test]
+async fn a_plain_local_terminal_tab_can_be_renamed_and_go_back(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let (handle, _) = open_running_local_terminal(cx, factory).await;
+    let tab = ("local-terminal-tab", 1_u64);
+    let rename = |cx: &mut TestAppContext| {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.click(("local-terminal", 1_u64), cx);
+            window.dispatch_action(Box::new(RenameLocalTerminal(LocalTerminalId(1))), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let before = cx
+        .update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.find(tab).label().map(str::to_owned)
+        })
+        .unwrap();
+
+    rename(cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("tab-name").value(), before.as_deref());
+        window.click("tab-name", cx);
+        window.press("secondary-a", cx);
+        window.input("构建", cx);
+        window.click("commit", cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("commit").is_none()
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find(tab).label(), Some("构建"));
+    })
+    .unwrap();
+
+    // Clearing the field gives the tab back to the shell's title.
+    rename(cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("tab-name", cx);
+        window.press("secondary-a", cx);
+        window.press("backspace", cx);
+        window.click("commit", cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("commit").is_none()
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find(tab).label().map(str::to_owned), before);
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]

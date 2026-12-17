@@ -40,11 +40,11 @@ use crate::app::{
     NewHost, NewHostInGroup, NewLocalTerminal, NewTemporaryConnection, OpenExplorer,
     OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal,
     QuickConnect, ReconnectFrontTerminal, ReconnectTerminal, RefreshCliIntegration,
-    RemoveAgentSkill, RemoveCliCommand, RenameExplorer, RenameGroup, RenameTerminal,
-    RestartLocalTerminal, RestoreWindow, RevealHost, ScrollTerminalPageDown, ScrollTerminalPageUp,
-    SelectAllTerminal, SendBreak, SetFileSizeFormat, ShowOrHideApp, ToggleFrontSyncBrowsing,
-    ToggleHiddenFiles, ToggleHostDetails, ToggleHostPanel, ToggleTheme, ToolKind, ZoomIn, ZoomOut,
-    ZoomReset, ZoomTerminalIn, ZoomTerminalOut, ZoomTerminalReset,
+    RemoveAgentSkill, RemoveCliCommand, RenameExplorer, RenameGroup, RenameLocalTerminal,
+    RenameTerminal, RestartLocalTerminal, RestoreWindow, RevealHost, ScrollTerminalPageDown,
+    ScrollTerminalPageUp, SelectAllTerminal, SendBreak, SetFileSizeFormat, ShowOrHideApp,
+    ToggleFrontSyncBrowsing, ToggleHiddenFiles, ToggleHostDetails, ToggleHostPanel, ToggleTheme,
+    ToolKind, ZoomIn, ZoomOut, ZoomReset, ZoomTerminalIn, ZoomTerminalOut, ZoomTerminalReset,
 };
 use crate::cli::{CliIntegration, CliServer, IntegrationPaths, SshCliBackend};
 use crate::connection::{
@@ -2513,6 +2513,20 @@ impl Workspace {
         );
     }
 
+    fn on_rename_local_terminal(
+        &mut self,
+        action: &RenameLocalTerminal,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A terminal of 项目 goes by its name there, kept across launches.
+        if let Some(saved) = self.saved_terminals.get(&action.0).copied() {
+            self.on_rename_saved_terminal(&crate::app::RenameSavedTerminal(saved), window, cx);
+        } else if let Some(panel) = self.local_terminals.get(&action.0).cloned() {
+            open_rename_tab_dialog(panel, window, cx);
+        }
+    }
+
     fn on_restart_local_terminal(
         &mut self,
         action: &RestartLocalTerminal,
@@ -3704,6 +3718,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_copy_host_address))
             .on_action(cx.listener(Self::on_copy_host_id))
             .on_action(cx.listener(Self::on_restart_local_terminal))
+            .on_action(cx.listener(Self::on_rename_local_terminal))
             .on_action(cx.listener(Self::on_copy_terminal))
             .on_action(cx.listener(Self::on_paste_terminal))
             .on_action(cx.listener(Self::on_select_all_terminal))
