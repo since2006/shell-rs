@@ -1,5 +1,5 @@
 //! The 重命名标签 dialog of remote terminal and SFTP tabs: one title field,
-//! pre-filled with the tab's current label. Titles live as long as the tab,
+//! pre-filled with the tab's current label, selected. Titles live as long as the tab,
 //! like the rest of the dock layout.
 
 use gpui_kit::component::{
@@ -60,13 +60,14 @@ pub fn open_rename_tab_dialog<T: RenamableTab>(
         let panel = panel.read(cx);
         (panel.tab_title(cx), panel.default_title(cx))
     };
-    let form = cx.new(|cx| RenameTabForm {
+    let title = cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(default.clone())
+            .default_value(current)
+    });
+    let form = cx.new(|_| RenameTabForm {
         panel,
-        title: cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(default.clone())
-                .default_value(current)
-        }),
+        title: title.clone(),
         default,
     });
     window.open_dialog(cx, move |dialog, _, _| {
@@ -83,5 +84,11 @@ pub fn open_rename_tab_dialog<T: RenamableTab>(
                     true
                 }
             })
+    });
+    // Title selected, so typing replaces it; in the same update as the
+    // opening, or the dialog's own focus wins.
+    title.update(cx, |title, cx| {
+        title.focus(window, cx);
+        title.select_all(window, cx);
     });
 }

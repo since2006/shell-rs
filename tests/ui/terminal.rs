@@ -697,8 +697,7 @@ async fn a_plain_local_terminal_tab_can_be_renamed_and_go_back(cx: &mut TestAppC
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("tab-name").value(), before.as_deref());
-        window.click("tab-name", cx);
-        window.press("secondary-a", cx);
+        // The title comes focused and selected: typing replaces it.
         window.input("构建", cx);
         window.click("commit", cx);
     })
