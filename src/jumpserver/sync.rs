@@ -7,6 +7,7 @@
 //! made when the user confirms; anything whose organization or asset could
 //! not be read is left as it is.
 
+use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -29,7 +30,6 @@ use crate::host::{
 use crate::i18n::{UiLocale, t};
 use crate::secrets::{SecretRef, SharedSecretStore};
 
-use super::dialog::row_name;
 use super::fetch::{
     AccountRow, AssetRow, Auth, Credentials, JumpServerFetch, OrgChoice, Read, Reading,
 };
@@ -810,9 +810,11 @@ fn plan_sync(
                 }
             }
             // A new asset, or one whose saved accounts all went: one host
-            // with its first account, as the import wizard picks them.
+            // with its first account, as the import wizard picks them. The
+            // host takes the asset's name, as the web asset tree shows it,
+            // without the account suffix the wizard uses to tell rows apart.
             if !kept && let Some(account) = accounts.first() {
-                let name = row_name(detail, account, accounts.len() > 1);
+                let name = detail.name.trim().to_string();
                 let group = group_path(org, detail, &org_data.nodes, multi_org);
                 let draft = new_host_draft(detail, account, org, source, &name);
                 let os = detail.platform.as_deref().and_then(host_os_of_platform);
@@ -825,6 +827,14 @@ fn plan_sync(
             }
         }
     }
+    // New hosts go in the order JumpServer's web asset tree shows them:
+    // groups by path and hosts inside a group by asset name (then address),
+    // case-insensitively with numeric runs compared by value.
+    plan.added.sort_by(|a, b| {
+        web_compare(&a.group, &b.group)
+            .then_with(|| web_compare(a.draft.name.as_ref(), b.draft.name.as_ref()))
+            .then_with(|| web_compare(a.draft.address.as_ref(), b.draft.address.as_ref()))
+    });
     // Hosts of assets the tree no longer lists are gone from the bastion.
     for (_, hosts) in existing {
         for host in hosts {
@@ -894,6 +904,52 @@ fn os_satisfies(current: Option<HostOs>, desired: HostOs) -> bool {
     }
 }
 
+/// Compare two labels the way JumpServer's web asset tree does (a browser
+/// `Intl.Collator` with `numeric: true` and `sensitivity: 'base'`):
+/// case-insensitively, with runs of digits compared by value, so `server-2`
+/// comes before `server-10` and `alpha` before `Beta`.
+fn web_compare(a: &str, b: &str) -> CmpOrdering {
+    fn digit_run_end(chars: &[char], start: usize) -> usize {
+        let mut end = start;
+        while end < chars.len() && chars[end].is_ascii_digit() {
+            end += 1;
+        }
+        end
+    }
+    fn number_order(a: &[char], b: &[char]) -> CmpOrdering {
+        let trimmed = |digits: &[char]| match digits.iter().position(|digit| *digit != '0') {
+            Some(first) => digits[first..].to_vec(),
+            None => Vec::new(),
+        };
+        let (a, b) = (trimmed(a), trimmed(b));
+        a.len().cmp(&b.len()).then_with(|| a.cmp(&b))
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (
+        a.to_lowercase().chars().collect(),
+        b.to_lowercase().chars().collect(),
+    );
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i].is_ascii_digit() && b[j].is_ascii_digit() {
+            let (a_end, b_end) = (digit_run_end(&a, i), digit_run_end(&b, j));
+            let order = number_order(&a[i..a_end], &b[j..b_end]);
+            if order != CmpOrdering::Equal {
+                return order;
+            }
+            i = a_end;
+            j = b_end;
+        } else {
+            let order = a[i].cmp(&b[j]);
+            if order != CmpOrdering::Equal {
+                return order;
+            }
+            i += 1;
+            j += 1;
+        }
+    }
+    (i < a.len()).cmp(&(j < b.len()))
+}
+
 /// The group path an asset's new host is placed in: the tree's path, with
 /// the organization's name in front when several organizations are read at
 /// once (as the import wizard does).
@@ -939,4 +995,19 @@ fn new_host_draft(
     .with_route(Route::JumpServer(route));
     draft.shell_only = true;
     draft
+}
+
+#[cfg(test)]
+mod tests {
+    use super::web_compare;
+
+    #[test]
+    fn web_order_is_case_insensitive_and_numeric() {
+        let mut names = ["server-10", "Beta", "server-2", "alpha", "server-1"];
+        names.sort_by(|a, b| web_compare(a, b));
+        assert_eq!(
+            names,
+            ["alpha", "Beta", "server-1", "server-2", "server-10"]
+        );
+    }
 }

@@ -1268,6 +1268,76 @@ async fn syncing_keeps_the_system_the_probe_found(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn syncing_adds_hosts_named_and_ordered_like_the_web_asset_tree(cx: &mut TestAppContext) {
+    let secrets = Arc::new(InMemorySecretStore::default());
+    let mut store = HostStore::empty().with_secrets(secrets);
+    saved_source(
+        &mut store,
+        "jms.example.com",
+        JumpServerAuth::Password {
+            username: "admin".into(),
+        },
+        Some("the-password"),
+    );
+    // The API's asset order is not the web tree's: the tree sorts assets by
+    // name, case-insensitively and with numeric runs by value.
+    let assets = vec![
+        asset("asset-10", "server-10", "10.0.0.10", "Linux"),
+        asset("asset-b", "Beta", "10.0.0.2", "Linux"),
+        asset("asset-2", "server-2", "10.0.0.2", "Linux"),
+        asset("asset-a", "alpha", "10.0.0.1", "Linux"),
+    ];
+    let details = assets
+        .iter()
+        .map(|asset| {
+            (
+                asset.asset_id.clone(),
+                Ok(AssetRow {
+                    accounts: vec![account("acc-root", "root"), account("acc-deploy", "deploy")],
+                    ssh_port: Some(22),
+                    ..asset.clone()
+                }),
+            )
+        })
+        .collect();
+    let fetcher = FakeBastion {
+        orgs: vec![OrgChoice {
+            id: "org-1".into(),
+            name: "默认组织".into(),
+        }],
+        tree: Fetched {
+            nodes: vec![OrgNode {
+                id: "node-1".into(),
+                path: "生产/华东".into(),
+            }],
+            assets,
+        },
+        details,
+        ..FakeBastion::stored()
+    };
+    let (handle, workspace) = open_workspace_with_store(cx, store);
+    open_sync(cx, handle, &workspace, fetcher);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.try_find("jms-sync-summary").is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, cx| window.click("jms-sync-commit", cx));
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, cx| {
+        let store = workspace.store().read(cx);
+        let names: Vec<&str> = store
+            .hosts_in_tree_order()
+            .iter()
+            .map(|host| host.name.as_ref())
+            .collect();
+        // Asset names, without the account suffix the import wizard adds to
+        // tell its rows apart, in the web asset tree's order.
+        assert_eq!(names, ["alpha", "Beta", "server-2", "server-10"]);
+    });
+}
+
+#[gpui_kit::test]
 async fn syncing_lets_the_user_pick_one_of_several_sources(cx: &mut TestAppContext) {
     let secrets = Arc::new(InMemorySecretStore::default());
     let mut store = HostStore::empty().with_secrets(secrets);

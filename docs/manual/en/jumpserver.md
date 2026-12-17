@@ -55,7 +55,7 @@ Choose **Import** and the hosts are made, with one JumpServer source for the bas
 
 The host list's ⋯ menu has **Sync from JumpServer…**. It signs in to the bastion with a saved source (its password or API Key is read from the keychain), reads the assets and accounts of **every organization** the account can see, and brings the hosts entered through that bastion in line with it:
 
-- **Added**: assets new on the bastion become hosts, one per asset with its first account (the account the import wizard picks by default), named and grouped like an import; when several organizations are read at once, the group path starts with the organization's name.
+- **Added**: assets new on the bastion become hosts, one per asset with its first account (the account the import wizard picks by default), named with the asset's name (no account suffix) and grouped like an import; inside a group they go in the web asset tree's order (by name, case-insensitively, with numbers compared by value). When several organizations are read at once, the group path starts with the organization's name.
 - **Updated**: an existing host follows its asset's address, port, login user, account and system (the asset's platform); the name, group and notes you set stay as they are. When the asset's platform only says Linux and the host already probed a specific distribution (Ubuntu, Alpine, …), the probed system is kept and is not a change.
 - **Removed**: hosts whose asset was deleted, disabled or serves no SSH protocol, whose account is gone, or whose organization is no longer one the account sees are removed from ShellRS (open tabs stay open).
 - An asset that already has a host does not gain another host for a newly added account; use Import from JumpServer… to tick that account.
