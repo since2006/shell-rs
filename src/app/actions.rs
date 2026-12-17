@@ -515,6 +515,9 @@ id_actions! {
     CloseLocalTerminal(LocalTerminalId);
     /// Restart a local terminal with a fresh emulator and PTY.
     RestartLocalTerminal(LocalTerminalId);
+    /// Rename a local terminal tab: a terminal of 项目 by its name there,
+    /// a plain one by a title of its own for as long as the tab is open.
+    RenameLocalTerminal(LocalTerminalId);
 
     /// Close one SFTP tab.
     CloseExplorer(ExplorerId);

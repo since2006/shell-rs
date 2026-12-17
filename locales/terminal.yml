@@ -63,6 +63,10 @@ terminal.local.restart:
   zh-CN: 重新启动
   en: Restart
   ja: 再起動
+terminal.local.rename:
+  zh-CN: 重命名标签…
+  en: Rename tab…
+  ja: タブの名前を変更…
 
 # Notes written into the terminal itself
 terminal.notice.disconnected:
