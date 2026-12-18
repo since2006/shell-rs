@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::component::{WindowExt as _, notification::Notification};
 use gpui_kit::*;
@@ -10,13 +11,13 @@ use gpui_kit::*;
 use crate::analytics::Counter;
 use crate::app::{
     ImportElecterm, ImportJumpServer, ImportKnownHosts, ImportMobaXterm, ImportSecureCrt,
-    ImportSshConfig, ImportTabby, ImportXshell, SyncJumpServer,
+    ImportSshConfig, ImportTabby, ImportXshell,
 };
 use crate::host::{ImportOutcome, ImportSource, open_import_dialog};
 use crate::i18n::{t, tn};
 use crate::jumpserver::{
-    ApiFetch, ImportOutcome as JumpServerOutcome, SyncOutcome as JumpServerSyncOutcome,
-    open_jumpserver_import_dialog, open_jumpserver_sync_dialog,
+    ApiFetch, ImportHandler, ImportOutcome as JumpServerOutcome, JumpServerFetch, JumpServerTab,
+    SyncHandler, SyncOutcome as JumpServerSyncOutcome, open_jumpserver_dialog,
 };
 
 use super::workspace_view::Workspace;
@@ -84,31 +85,66 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_jumpserver_import(std::sync::Arc::new(ApiFetch), window, cx);
+        self.open_jumpserver_import(Arc::new(ApiFetch), window, cx);
     }
 
-    /// Open the wizard with `fetcher` reading the bastion.
+    /// Open the JumpServer dialog with `fetcher` reading the bastion.
     pub fn open_jumpserver_import(
         &mut self,
-        fetcher: std::sync::Arc<dyn crate::jumpserver::JumpServerFetch>,
+        fetcher: Arc<dyn JumpServerFetch>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_jumpserver(fetcher, JumpServerTab::Import, window, cx);
+    }
+
+    /// Open the JumpServer dialog on its sync side, with `fetcher` reading
+    /// the bastion. The menu has only 从 JumpServer 导入…; tests and the
+    /// import dialog's tab use this to start on sync.
+    pub fn open_jumpserver_sync(
+        &mut self,
+        fetcher: Arc<dyn JumpServerFetch>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_jumpserver(fetcher, JumpServerTab::Sync, window, cx);
+    }
+
+    fn open_jumpserver(
+        &mut self,
+        fetcher: Arc<dyn JumpServerFetch>,
+        tab: JumpServerTab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let workspace = cx.entity().downgrade();
-        let on_imported = Rc::new(
+        let import_workspace = workspace.clone();
+        let on_imported: ImportHandler = Rc::new(
             move |outcome: JumpServerOutcome, window: &mut Window, cx: &mut App| {
-                workspace
+                import_workspace
                     .update(cx, |workspace, cx| {
                         workspace.jumpserver_imported(outcome, window, cx)
                     })
                     .ok();
             },
         );
+        let sync_workspace = workspace;
+        let on_synced: SyncHandler = Rc::new(
+            move |outcome: JumpServerSyncOutcome, window: &mut Window, cx: &mut App| {
+                sync_workspace
+                    .update(cx, |workspace, cx| {
+                        workspace.jumpserver_synced(outcome, window, cx)
+                    })
+                    .ok();
+            },
+        );
         let return_focus = self.host_panel.read(cx).focus_handle(cx);
-        open_jumpserver_import_dialog(
+        open_jumpserver_dialog(
             self.store.clone(),
             fetcher,
+            tab,
             on_imported,
+            on_synced,
             return_focus,
             window,
             cx,
@@ -133,45 +169,6 @@ impl Workspace {
         window.push_notification(
             Notification::success(tn!("jumpserver.import.done", outcome.hosts))
                 .title(t!("jumpserver.title")),
-            cx,
-        );
-    }
-
-    /// 从 JumpServer 同步…: reads a saved source again and brings its hosts
-    /// in line with the bastion; tests open it with a fetcher of their own.
-    pub(super) fn on_sync_jumpserver(
-        &mut self,
-        _: &SyncJumpServer,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_jumpserver_sync(std::sync::Arc::new(ApiFetch), window, cx);
-    }
-
-    /// Open the sync dialog with `fetcher` reading the bastion.
-    pub fn open_jumpserver_sync(
-        &mut self,
-        fetcher: std::sync::Arc<dyn crate::jumpserver::JumpServerFetch>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let workspace = cx.entity().downgrade();
-        let on_synced = Rc::new(
-            move |outcome: JumpServerSyncOutcome, window: &mut Window, cx: &mut App| {
-                workspace
-                    .update(cx, |workspace, cx| {
-                        workspace.jumpserver_synced(outcome, window, cx)
-                    })
-                    .ok();
-            },
-        );
-        let return_focus = self.host_panel.read(cx).focus_handle(cx);
-        open_jumpserver_sync_dialog(
-            self.store.clone(),
-            fetcher,
-            on_synced,
-            return_focus,
-            window,
             cx,
         );
     }

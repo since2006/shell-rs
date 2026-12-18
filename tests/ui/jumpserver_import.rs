@@ -1064,6 +1064,65 @@ fn routed_host(
 }
 
 #[gpui_kit::test]
+async fn the_sync_tab_waits_for_a_saved_bastion(cx: &mut TestAppContext) {
+    let secrets = Arc::new(InMemorySecretStore::default());
+    let store = HostStore::empty().with_secrets(secrets);
+    let (handle, workspace) = open_workspace_with_store(cx, store);
+    open_wizard(cx, handle, &workspace, FakeBastion::stored());
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(
+            window.within("jms-tabs").find(0usize).label(),
+            Some("导入主机")
+        );
+        assert_eq!(
+            window.within("jms-tabs").find(1usize).label(),
+            Some("同步主机")
+        );
+        // No saved bastion: the sync tab does nothing.
+        window.within("jms-tabs").click(1usize, cx);
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("jms-url").is_some());
+        assert!(window.try_find("jms-sync-choose").is_none());
+    });
+}
+
+#[gpui_kit::test]
+async fn the_import_dialog_switches_to_sync_for_a_saved_bastion(cx: &mut TestAppContext) {
+    let secrets = Arc::new(InMemorySecretStore::default());
+    let mut store = HostStore::empty().with_secrets(secrets);
+    saved_source(
+        &mut store,
+        "jms.example.com",
+        JumpServerAuth::Password {
+            username: "admin".into(),
+        },
+        Some("the-password"),
+    );
+    let (handle, workspace) = open_workspace_with_store(cx, store);
+    open_wizard(cx, handle, &workspace, FakeBastion::stored());
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("jms-url").is_some());
+        assert!(window.try_find("jms-sync-summary").is_none());
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("jms-tabs").click(1usize, cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.try_find("jms-sync-summary").is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, cx| window.click("jms-sync-commit", cx));
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, cx| {
+        let store = workspace.store().read(cx);
+        assert!(!store.hosts().is_empty());
+    });
+}
+
+#[gpui_kit::test]
 async fn syncing_adds_updates_and_removes_hosts(cx: &mut TestAppContext) {
     let secrets = Arc::new(InMemorySecretStore::default());
     let mut store = HostStore::empty().with_secrets(secrets);

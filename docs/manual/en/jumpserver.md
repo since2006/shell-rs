@@ -53,14 +53,14 @@ Choose **Import** and the hosts are made, with one JumpServer source for the bas
 
 ## Sync
 
-The host list's ⋯ menu has **Sync from JumpServer…**. It signs in to the bastion with a saved source (its password or API Key is read from the keychain), reads the assets and accounts of **every organization** the account can see, and brings the hosts entered through that bastion in line with it:
+The dialog opened by **Import from JumpServer…** has two tabs at the top, **Import hosts** and **Sync hosts**. **Sync hosts** is disabled until a bastion has been imported once (a saved source exists). It signs in to the bastion with a saved source (its password or API Key is read from the keychain), reads the assets and accounts of **every organization** the account can see, and brings the hosts entered through that bastion in line with it:
 
 - **Added**: assets new on the bastion become hosts, one per asset with its first account (the account the import wizard picks by default), named with the asset's name (no account suffix) and grouped like an import; inside a group they go in the web asset tree's order (by name, case-insensitively, with numbers compared by value). When several organizations are read at once, the group path starts with the organization's name.
 - **Updated**: an existing host follows its asset's address, port, login user, account and system (the asset's platform); the name, group and notes you set stay as they are. When the asset's platform only says Linux and the host already probed a specific distribution (Ubuntu, Alpine, …), the probed system is kept and is not a change.
 - **Removed**: hosts whose asset was deleted, disabled or serves no SSH protocol, whose account is gone, or whose organization is no longer one the account sees are removed from ShellRS (open tabs stay open).
 - An asset that already has a host does not gain another host for a newly added account; use Import from JumpServer… to tick that account.
 
-The dialog reads first and lists how many hosts will be added, updated and removed, with each host's name; nothing changes until you press **Sync**. Hosts of an organization or asset that could not be read are left untouched, and the dialog says how many. Without a saved source it tells you to import from JumpServer first.
+The dialog reads first and lists how many hosts will be added, updated and removed, with each host's name; nothing changes until you press **Sync**. Hosts of an organization or asset that could not be read are left untouched, and the dialog says how many. Without a saved bastion the **Sync hosts** tab is disabled; import once with **Import hosts** first.
 
 ## Using the imported hosts
 
@@ -79,4 +79,4 @@ The dialog reads first and lists how many hosts will be added, updated and remov
 - **`exec --terminal` works**; a plain `exec` that the bastion's command filter holds back can be run there instead.
 - Any number of organizations can be imported in one run; they share the bastion's source, and their accounts are read organization by organization (a few at a time).
 - Accounts are read one asset at a time (one request each): with thousands of assets on a slow bastion, filling them in takes minutes. The table shows the count and the time taken, what has arrived can be imported already, and closing the dialog stops the read.
-- Assets deleted or re-permissioned on the bastion are not changed in the background; use Sync from JumpServer… to review and apply additions, updates and removals.
+- Assets deleted or re-permissioned on the bastion are not changed in the background; open Import from JumpServer… and switch to the Sync hosts tab to review and apply additions, updates and removals.

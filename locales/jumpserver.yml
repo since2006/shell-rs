@@ -4,9 +4,17 @@ _version: 2
 # refuses something.
 
 jumpserver.title:
-  zh-CN: 从 JumpServer 导入
-  en: Import from JumpServer
-  ja: JumpServer からインポート
+  zh-CN: JumpServer
+  en: JumpServer
+  ja: JumpServer
+jumpserver.tab.import:
+  zh-CN: 导入主机
+  en: Import hosts
+  ja: ホストをインポート
+jumpserver.tab.sync:
+  zh-CN: 同步主机
+  en: Sync hosts
+  ja: ホストを同期
 jumpserver.note:
   zh-CN: 导入的资产从堡垒机连接：登录时由堡垒机发放连接令牌，资产的账号密码不出堡垒机，操作在堡垒机留审计。
   en: "Imported assets connect through the bastion host: it hands out a connection token at each login, the assets' own credentials never leave it, and every session is audited there."

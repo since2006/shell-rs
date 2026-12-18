@@ -35,7 +35,7 @@ use crate::host::{
     JumpServerServerDraft, JumpServerServerId, Route, host_os_of_platform, secret_error,
 };
 use crate::i18n::{UiLocale, t, tn};
-use crate::shared::{dismiss_form_error, form_error_notification};
+use crate::shared::form_error_notification;
 
 use super::describe::FetchError;
 use super::fetch::{
@@ -218,7 +218,7 @@ pub struct JumpServerDialog {
 }
 
 impl JumpServerDialog {
-    fn new(
+    pub(super) fn new(
         store: Entity<HostStore>,
         fetcher: Arc<dyn JumpServerFetch>,
         window: &mut Window,
@@ -1156,7 +1156,7 @@ impl JumpServerDialog {
 
     /// Check the rows and write them: the source, its secret, then every
     /// host in one transaction. `false` keeps the dialog open.
-    fn commit(
+    pub(super) fn commit(
         &mut self,
         on_imported: &ImportHandler,
         window: &mut Window,
@@ -1920,6 +1920,59 @@ impl JumpServerDialog {
                 .child(error.clone())
         })
     }
+
+    /// The footer every import step shares: Cancel, then the step's primary
+    /// action, both the default size, right-aligned by `DialogFooter`.
+    pub(super) fn footer(&self, view: Entity<Self>) -> DialogFooter {
+        let busy = self.working.is_some();
+        let none_selected =
+            self.orgs.is_empty() || !self.org_selected.iter().any(|selected| *selected);
+        let cancel = DialogClose::new().trigger(|button| button.label(t!("common.cancel")));
+        let count = self.import_count();
+        match self.step {
+            Step::Form => {
+                let view = view.clone();
+                DialogFooter::new().child(cancel).child(
+                    DialogAction::new().child(
+                        Button::new("jms-connect")
+                            .primary()
+                            .label(t!("jumpserver.form.connect"))
+                            .loading(busy)
+                            .disabled(busy)
+                            .on_click(move |_, window, cx| {
+                                view.update(cx, |view, cx| view.connect(window, cx))
+                            }),
+                    ),
+                )
+            }
+            Step::Preview => DialogFooter::new().child(cancel).child(
+                DialogAction::new().child(
+                    Button::new("commit")
+                        .primary()
+                        .label(tn!("jumpserver.import.commit", count))
+                        .disabled(count == 0),
+                ),
+            ),
+            Step::Orgs => {
+                let view = view.clone();
+                DialogFooter::new().child(cancel).child(
+                    DialogAction::new().child(
+                        Button::new("jms-next")
+                            .primary()
+                            .label(t!("jumpserver.org.next"))
+                            .disabled(busy || none_selected)
+                            .on_click(move |_, _window, cx| {
+                                view.update(cx, |view, cx| view.read_assets(cx))
+                            }),
+                    ),
+                )
+            }
+        }
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl Render for JumpServerDialog {
@@ -2168,88 +2221,4 @@ fn host_draft(
         .as_deref()
         .and_then(host_os_of_platform);
     (draft, line.group.clone(), os)
-}
-
-/// Open the wizard, reading through `fetcher`. Once the user imports, the
-/// outcome goes to `on_imported`, and focus goes back to `return_focus`.
-pub fn open_jumpserver_import_dialog(
-    store: Entity<HostStore>,
-    fetcher: Arc<dyn JumpServerFetch>,
-    on_imported: ImportHandler,
-    return_focus: FocusHandle,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let view = cx.new(|cx| JumpServerDialog::new(store, fetcher, window, cx));
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let count = view.read(cx).import_count();
-        let viewport = window.viewport_size();
-        let return_focus = return_focus.clone();
-        let on_imported = on_imported.clone();
-        let step = view.read(cx).step;
-        let dialog = dialog
-            .title(t!("jumpserver.title"))
-            .w(rems(72.)
-                .to_pixels(window.rem_size())
-                .min(viewport.width * 0.94))
-            .margin_top(viewport.height * 0.05)
-            .max_h(viewport.height * 0.9)
-            .overlay_closable(false)
-            .child(view.clone());
-        let busy = view.read(cx).working.is_some();
-        let none_selected = view.read(cx).orgs.is_empty()
-            || !view.read(cx).org_selected.iter().any(|selected| *selected);
-        let cancel = DialogClose::new().trigger(|button| button.label(t!("common.cancel")));
-        // The footer every import dialog has: Cancel, then the step's primary
-        // action, both the default size, right-aligned by `DialogFooter`.
-        let footer = match step {
-            Step::Form => {
-                let view = view.clone();
-                DialogFooter::new().child(cancel).child(
-                    DialogAction::new().child(
-                        Button::new("jms-connect")
-                            .primary()
-                            .label(t!("jumpserver.form.connect"))
-                            .loading(busy)
-                            .disabled(busy)
-                            .on_click(move |_, window, cx| {
-                                view.update(cx, |view, cx| view.connect(window, cx))
-                            }),
-                    ),
-                )
-            }
-            Step::Preview => DialogFooter::new().child(cancel).child(
-                DialogAction::new().child(
-                    Button::new("commit")
-                        .primary()
-                        .label(tn!("jumpserver.import.commit", count))
-                        .disabled(count == 0),
-                ),
-            ),
-            Step::Orgs => {
-                let view = view.clone();
-                DialogFooter::new().child(cancel).child(
-                    DialogAction::new().child(
-                        Button::new("jms-next")
-                            .primary()
-                            .label(t!("jumpserver.org.next"))
-                            .disabled(busy || none_selected)
-                            .on_click(move |_, _window, cx| {
-                                view.update(cx, |view, cx| view.read_assets(cx))
-                            }),
-                    ),
-                )
-            }
-        };
-        let view_commit = view.clone();
-        dialog
-            .footer(footer)
-            .on_ok(move |_, window, cx| {
-                view_commit.update(cx, |view, cx| view.commit(&on_imported, window, cx))
-            })
-            .on_close(move |_, window, cx| {
-                dismiss_form_error(window, cx);
-                return_focus.focus(window, cx);
-            })
-    });
 }

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     dialog::{DialogAction, DialogClose, DialogFooter},
     h_flex,
@@ -154,7 +154,7 @@ impl Drop for JumpServerSyncDialog {
 }
 
 impl JumpServerSyncDialog {
-    fn new(
+    pub(super) fn new(
         store: Entity<HostStore>,
         fetcher: Arc<dyn JumpServerFetch>,
         on_synced: SyncHandler,
@@ -315,7 +315,7 @@ impl JumpServerSyncDialog {
     }
 
     /// Apply the plan on the preview. Returns whether the dialog closes.
-    fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let plan = match std::mem::replace(&mut self.step, SyncStep::Choose { error: None }) {
             SyncStep::Preview(plan) => plan,
             other => {
@@ -366,6 +366,40 @@ impl JumpServerSyncDialog {
         };
         (self.on_synced)(outcome, window, cx);
         true
+    }
+
+    /// The sync step's footer: Cancel, then the step's primary action.
+    pub(super) fn footer(&self, view: Entity<Self>) -> DialogFooter {
+        let step = self.step_kind();
+        let cancel = DialogClose::new().trigger(|button| button.label(t!("common.cancel")));
+        match step {
+            StepKind::Preview { has_changes } => DialogFooter::new().child(cancel).child(
+                DialogAction::new().child(
+                    Button::new("jms-sync-commit")
+                        .primary()
+                        .label(t!("jumpserver.sync.commit"))
+                        .disabled(!has_changes),
+                ),
+            ),
+            StepKind::Failed { source } => {
+                let view = view.clone();
+                DialogFooter::new().child(cancel).child(
+                    DialogAction::new().child(
+                        Button::new("jms-sync-retry")
+                            .primary()
+                            .label(t!("jumpserver.sync.retry"))
+                            .on_click(move |_, _, cx| {
+                                view.update(cx, |view, cx| view.start_read(source, cx));
+                            }),
+                    ),
+                )
+            }
+            StepKind::Choose | StepKind::Reading => DialogFooter::new().child(cancel),
+        }
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 }
 
@@ -558,69 +592,6 @@ impl JumpServerSyncDialog {
         }
         view.into_any_element()
     }
-}
-
-/// Open the sync dialog, reading through `fetcher`. Once the user confirms,
-/// the outcome goes to `on_synced`, and focus goes back to `return_focus`.
-pub fn open_jumpserver_sync_dialog(
-    store: Entity<HostStore>,
-    fetcher: Arc<dyn JumpServerFetch>,
-    on_synced: SyncHandler,
-    return_focus: FocusHandle,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let view = cx.new(|cx| JumpServerSyncDialog::new(store, fetcher, on_synced, window, cx));
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let viewport = window.viewport_size();
-        let return_focus = return_focus.clone();
-        let step = view.read(cx).step_kind();
-        let dialog = dialog
-            .title(t!("jumpserver.sync.title"))
-            .w(rems(64.)
-                .to_pixels(window.rem_size())
-                .min(viewport.width * 0.94))
-            .margin_top(viewport.height * 0.05)
-            .max_h(viewport.height * 0.9)
-            .overlay_closable(false)
-            .child(view.clone());
-        let cancel = DialogClose::new().trigger(|button| button.label(t!("common.cancel")));
-        let footer = match step {
-            StepKind::Preview { has_changes } => DialogFooter::new().child(cancel).child(
-                DialogAction::new().child(
-                    Button::new("jms-sync-commit")
-                        .primary()
-                        .label(t!("jumpserver.sync.commit"))
-                        .disabled(!has_changes),
-                ),
-            ),
-            StepKind::Failed { source } => {
-                let view = view.clone();
-                DialogFooter::new().child(cancel).child(
-                    DialogAction::new().child(
-                        Button::new("jms-sync-retry")
-                            .primary()
-                            .label(t!("jumpserver.sync.retry"))
-                            .on_click(move |_, _, cx| {
-                                view.update(cx, |view, cx| view.start_read(source, cx));
-                            }),
-                    ),
-                )
-            }
-            StepKind::Choose | StepKind::Reading => DialogFooter::new().child(cancel),
-        };
-        let view_commit = view.clone();
-        let view_close = view.clone();
-        dialog
-            .footer(footer)
-            .on_ok(move |_, window, cx| view_commit.update(cx, |view, cx| view.apply(window, cx)))
-            .on_close(move |_, window, cx| {
-                view_close.update(cx, |view, _| {
-                    view.stop.store(true, Ordering::Relaxed);
-                });
-                return_focus.focus(window, cx);
-            })
-    });
 }
 
 /// The credentials of a saved source, its secret read from the keychain on

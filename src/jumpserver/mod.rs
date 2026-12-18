@@ -16,12 +16,14 @@
 mod describe;
 mod dialog;
 mod fetch;
+mod hub;
 mod sync;
 
 pub use describe::FetchError;
-pub use dialog::{ImportOutcome, open_jumpserver_import_dialog};
+pub use dialog::{ImportHandler, ImportOutcome};
 pub use fetch::{
     AccountRow, ApiFetch, AssetRow, Auth, Credentials, Fetched, JumpServerFetch, OrgChoice,
     OrgNode, Read, Reading,
 };
-pub use sync::{SyncOutcome, open_jumpserver_sync_dialog};
+pub use hub::{JumpServerTab, open_jumpserver_dialog};
+pub use sync::{SyncHandler, SyncOutcome};
