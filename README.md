@@ -19,6 +19,12 @@
 
 <p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.ja.md">日本語</a></p>
 
+<p align="center">
+  <b>Android</b>&nbsp;&nbsp;<a href="https://github.com/since2006/shellrs-android">GitHub</a>&nbsp;·&nbsp;<a href="https://play.google.com/store/apps/details?id=com.shellrs.android">Google&nbsp;Play</a>
+  &emsp;
+  <b>iOS&nbsp;/&nbsp;iPadOS</b>&nbsp;&nbsp;<a href="https://github.com/since2006/shellrs-ios">GitHub</a>&nbsp;·&nbsp;<a href="https://apps.apple.com/app/shellrs/id6828910523">App&nbsp;Store</a>
+</p>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/main-dark.png">
   <img src="docs/screenshots/en/main-light.png" alt="ShellRS main window: a grouped host tree on the left, htop running in a remote terminal on the right, connection latency in the tab bar">
@@ -123,15 +129,6 @@ The interface is in English, Simplified Chinese and Japanese.
 </p>
 
 ## Download
-
-### Mobile
-
-| Platform | Source code | Download |
-| --- | --- | --- |
-| Android | [shellrs-android](https://github.com/since2006/shellrs-android) | [Google Play](https://play.google.com/store/apps/details?id=com.shellrs.android) |
-| iOS / iPadOS | [shellrs-ios](https://github.com/since2006/shellrs-ios) | [App Store](https://apps.apple.com/app/shellrs/id6828910523) |
-
-### Desktop
 
 Download from [shellrs.com/download](https://shellrs.com/download), which offers the package for your system, or from GitHub [Releases](https://github.com/since2006/shell-rs/releases). Betas are marked Pre-release there; to get new features early, switch the update channel to Beta in Settings › About.
 

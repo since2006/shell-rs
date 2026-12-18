@@ -19,6 +19,12 @@
 
 <p align="center"><a href="README.md">English</a> | <a href="README.zh-CN.md">简体中文</a> | <b>日本語</b></p>
 
+<p align="center">
+  <b>Android</b>&nbsp;&nbsp;<a href="https://github.com/since2006/shellrs-android">GitHub</a>&nbsp;·&nbsp;<a href="https://play.google.com/store/apps/details?id=com.shellrs.android">Google&nbsp;Play</a>
+  &emsp;
+  <b>iOS&nbsp;/&nbsp;iPadOS</b>&nbsp;&nbsp;<a href="https://github.com/since2006/shellrs-ios">GitHub</a>&nbsp;·&nbsp;<a href="https://apps.apple.com/app/shellrs/id6828910523">App&nbsp;Store</a>
+</p>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/main-dark.png">
   <img src="docs/screenshots/en/main-light.png" alt="ShellRS のメイン画面：左にグループ分けされたホストツリー、右のリモートターミナルで htop が動き、タブバーに接続遅延が表示されている">
@@ -125,15 +131,6 @@ ShellRS は、Xshell 風のホスト管理とタブ式のターミナル、WinSC
 スクリーンショットは英語の画面です。
 
 ## ダウンロード
-
-### モバイル版
-
-| プラットフォーム | ソースコード | ダウンロード |
-| --- | --- | --- |
-| Android | [shellrs-android](https://github.com/since2006/shellrs-android) | [Google Play](https://play.google.com/store/apps/details?id=com.shellrs.android) |
-| iOS / iPadOS | [shellrs-ios](https://github.com/since2006/shellrs-ios) | [App Store](https://apps.apple.com/app/shellrs/id6828910523) |
-
-### デスクトップ版
 
 公式サイトの [shellrs.com/ja/download](https://shellrs.com/ja/download) からダウンロードしてください。お使いのシステムに合ったパッケージが表示されます。GitHub の [Releases](https://github.com/since2006/shell-rs/releases) からもダウンロードできます。ベータ版は Releases で Pre-release と表示されています。新機能を早く使いたい場合は、「設定 › 情報」でアップデートチャンネルをベータ版に切り替えてください。
 

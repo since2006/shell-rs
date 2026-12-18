@@ -19,6 +19,12 @@
 
 <p align="center"><a href="README.md">English</a> | <b>简体中文</b> | <a href="README.ja.md">日本語</a></p>
 
+<p align="center">
+  <b>Android</b>&nbsp;&nbsp;<a href="https://github.com/since2006/shellrs-android">GitHub</a>&nbsp;·&nbsp;<a href="https://play.google.com/store/apps/details?id=com.shellrs.android">Google&nbsp;Play</a>
+  &emsp;
+  <b>iOS&nbsp;/&nbsp;iPadOS</b>&nbsp;&nbsp;<a href="https://github.com/since2006/shellrs-ios">GitHub</a>&nbsp;·&nbsp;<a href="https://apps.apple.com/app/shellrs/id6828910523">App&nbsp;Store</a>
+</p>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-dark.png">
   <img src="docs/screenshots/main-light.png" alt="ShellRS 主界面：左侧是分组的主机树，右侧远程终端里运行着 htop，标签栏显示连接延迟">
@@ -123,15 +129,6 @@ ShellRS 把 Xshell 式的主机管理和多标签终端、WinSCP 式的双栏 SF
 </p>
 
 ## 下载
-
-### 手机版
-
-| 平台 | 源代码 | 下载 |
-| --- | --- | --- |
-| Android | [shellrs-android](https://github.com/since2006/shellrs-android) | [Google Play](https://play.google.com/store/apps/details?id=com.shellrs.android) |
-| iOS / iPadOS | [shellrs-ios](https://github.com/since2006/shellrs-ios) | [App Store](https://apps.apple.com/app/shellrs/id6828910523) |
-
-### 电脑版
 
 到官网 [shellrs.com/download](https://shellrs.com/download) 下载，页面会按你的系统给出对应的安装包；也可以到 GitHub [Releases](https://github.com/since2006/shell-rs/releases) 下载。Beta 版在 Releases 里标为 Pre-release，想提前用上新功能，可以在「设置 › 关于」里把更新渠道切到 Beta。
 
