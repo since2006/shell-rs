@@ -126,6 +126,15 @@ ShellRS は、Xshell 風のホスト管理とタブ式のターミナル、WinSC
 
 ## ダウンロード
 
+### モバイル版
+
+| プラットフォーム | ソースコード | ダウンロード |
+| --- | --- | --- |
+| Android | [shellrs-android](https://github.com/since2006/shellrs-android) | [Google Play](https://play.google.com/store/apps/details?id=com.shellrs.android) |
+| iOS / iPadOS | [shellrs-ios](https://github.com/since2006/shellrs-ios) | [App Store](https://apps.apple.com/app/shellrs/id6828910523) |
+
+### デスクトップ版
+
 公式サイトの [shellrs.com/ja/download](https://shellrs.com/ja/download) からダウンロードしてください。お使いのシステムに合ったパッケージが表示されます。GitHub の [Releases](https://github.com/since2006/shell-rs/releases) からもダウンロードできます。ベータ版は Releases で Pre-release と表示されています。新機能を早く使いたい場合は、「設定 › 情報」でアップデートチャンネルをベータ版に切り替えてください。
 
 | システム | パッケージ | 説明 |

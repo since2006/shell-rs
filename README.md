@@ -124,6 +124,15 @@ The interface is in English, Simplified Chinese and Japanese.
 
 ## Download
 
+### Mobile
+
+| Platform | Source code | Download |
+| --- | --- | --- |
+| Android | [shellrs-android](https://github.com/since2006/shellrs-android) | [Google Play](https://play.google.com/store/apps/details?id=com.shellrs.android) |
+| iOS / iPadOS | [shellrs-ios](https://github.com/since2006/shellrs-ios) | [App Store](https://apps.apple.com/app/shellrs/id6828910523) |
+
+### Desktop
+
 Download from [shellrs.com/download](https://shellrs.com/download), which offers the package for your system, or from GitHub [Releases](https://github.com/since2006/shell-rs/releases). Betas are marked Pre-release there; to get new features early, switch the update channel to Beta in Settings › About.
 
 | System | Package | Notes |
