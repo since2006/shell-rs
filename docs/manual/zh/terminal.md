@@ -101,6 +101,8 @@ Windows 本地终端使用随 ShellRS 分发的 ConPTY（`shellrs.exe` 旁的 `c
 
 F1 至 F12、Insert、Delete、PageUp、PageDown 和 Shift、Ctrl、Alt 组合使用时，ShellRS 按 xterm 的格式发送修饰键。例如 mc 用 Shift+F5 复制、Shift+F6 重命名，vim 用 Ctrl+PageUp 切换标签。Shift+PageUp 和 Shift+PageDown 仅在全屏程序中发送给程序，其他时候用于翻页。
 
+macOS 上 Option 键用作 Meta 键，同终端.app、iTerm2 和 Ghostty：Option+← 和 Option+→ 按单词左移、右移，Option+D 删除光标右边的单词，Option+Delete 删除左边的单词。因此在终端里不能用 Option 输入 ∂、@ 这类字符。
+
 Windows 和 Linux 还有两组快捷键。
 
 - Shift+Insert 粘贴（同 Ctrl+Shift+V），不发送给程序。

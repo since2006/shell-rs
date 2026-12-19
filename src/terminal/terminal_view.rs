@@ -2862,6 +2862,16 @@ pub(crate) fn encode_key(
         + u8::from(modifiers.shift)
         + u8::from(modifiers.alt) * 2
         + u8::from(modifiers.control) * 4;
+    // Option is Meta on macOS, as Terminal.app, iTerm2 and Ghostty send it
+    // for the shell's word keys: ⌥← ⌥→ go as Meta+B and Meta+F, which zsh
+    // and bash bind and xterm's `CSI 1;3D` is not, and ⌥D as Meta+D, not
+    // Esc and the ∂ macOS types for it.
+    let option_is_meta = cfg!(target_os = "macos") && modifiers.alt && !modifiers.control;
+    match key {
+        "left" if option_is_meta && !modifiers.shift => return Some(b"\x1bb".to_vec()),
+        "right" if option_is_meta && !modifiers.shift => return Some(b"\x1bf".to_vec()),
+        _ => {}
+    }
     let app_cursor = mode.contains(TermMode::APP_CURSOR);
     if let Some(sequence) = encode_named_key(key, modifier, app_cursor, kitty) {
         return Some(sequence);
@@ -2887,6 +2897,15 @@ pub(crate) fn encode_key(
                 b'?' => vec![0x7f],
                 _ => return None,
             }
+        }
+        _ if option_is_meta && key.chars().count() == 1 => {
+            // GPUI keeps Shift apart only for letters, the key lowercase.
+            let key = if modifiers.shift {
+                key.to_uppercase()
+            } else {
+                key.to_owned()
+            };
+            key.into_bytes()
         }
         _ if modifiers.alt => keystroke.key_char.as_ref()?.as_bytes().to_vec(),
         _ => return None,
@@ -3253,6 +3272,29 @@ mod tests {
             encode_key(&key("alt-enter"), TermMode::default(), Backspace::Delete),
             Some(b"\x1b\r".to_vec())
         );
+    }
+
+    /// The shell's word keys, as macOS terminals send them.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn option_is_meta_on_macos() {
+        let mut option_d = key("alt-d");
+        option_d.key_char = Some("∂".into());
+        for (keystroke, sequence) in [
+            (key("alt-left"), "\x1bb"),
+            (key("alt-right"), "\x1bf"),
+            (option_d, "\x1bd"),
+            (key("alt-shift-b"), "\x1bB"),
+            (key("alt-backspace"), "\x1b\x7f"),
+            (key("alt-shift-left"), "\x1b[1;4D"),
+            (key("alt-up"), "\x1b[1;3A"),
+        ] {
+            assert_eq!(
+                encode_key(&keystroke, TermMode::default(), Backspace::Delete),
+                Some(sequence.as_bytes().to_vec()),
+                "{keystroke:?}"
+            );
+        }
     }
 
     #[test]
