@@ -101,6 +101,8 @@ Windows local terminals use the bundled ConPTY (`conpty.dll` and `OpenConsole.ex
 
 ShellRS sends F1–F12, Insert, Delete, PageUp and PageDown with Shift, Ctrl or Alt in xterm format. In mc, Shift+F5 copies and Shift+F6 renames. In vim, Ctrl+PageUp switches tabs. Shift+PageUp and Shift+PageDown scroll history except in full-screen applications.
 
+On macOS, Option works as Meta, as in Terminal, iTerm2 and Ghostty: Option+← and Option+→ move a word left and right, Option+D deletes the word after the cursor, and Option+Delete deletes the word before it. You can’t type characters such as ∂ or @ with Option in the terminal.
+
 Windows and Linux also have two fixed shortcuts.
 
 - Shift+Insert pastes like Ctrl+Shift+V. The program doesn’t receive it.

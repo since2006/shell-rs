@@ -13,9 +13,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use regex::Regex;
 
-use crate::app::{CatalogIcon, CenterTab, CloseLocalTerminal, RestartLocalTerminal};
+use crate::app::{
+    CatalogIcon, CenterTab, CloseLocalTerminal, RenameLocalTerminal, RestartLocalTerminal,
+};
 use crate::i18n::t;
-use crate::shared::{ClosableTabTitle, close_tab_items, tab_bar_suffix};
+use crate::shared::{ClosableTabTitle, RenamableTab, close_tab_items, tab_bar_suffix};
 
 use super::{
     LocalTerminalId, SharedTerminalTransportFactory, TerminalEvent, TerminalLifecycle,
@@ -54,6 +56,9 @@ pub struct LocalTerminalPanel {
     id: LocalTerminalId,
     /// Its name in 项目, for a terminal kept there.
     name: Option<SavedName>,
+    /// The title 重命名标签 gave a plain local terminal, over the shell's,
+    /// for as long as the tab is open.
+    custom_title: Option<SharedString>,
     directory: Option<std::path::PathBuf>,
     terminal: Entity<TerminalView>,
     tab_group: Option<WeakEntity<TabGroup>>,
@@ -114,6 +119,7 @@ impl LocalTerminalPanel {
         Self {
             id,
             name,
+            custom_title: None,
             terminal,
             directory: None,
             tab_group: None,
@@ -200,9 +206,26 @@ impl LocalTerminalPanel {
         if let Some(name) = self.name.as_ref().filter(|name| name.fixed) {
             return name.name.clone();
         }
+        if let Some(title) = &self.custom_title {
+            return title.clone();
+        }
         self.shell_title(cx)
             .or_else(|| self.name.as_ref().and_then(|name| name.title.clone()))
             .unwrap_or_else(|| self.default_title())
+    }
+}
+
+/// Plain local terminals only: one of 项目 is renamed there.
+impl RenamableTab for LocalTerminalPanel {
+    fn default_title(&self, _: &App) -> SharedString {
+        LocalTerminalPanel::default_title(self)
+    }
+    fn tab_title(&self, cx: &App) -> SharedString {
+        self.display_title(cx)
+    }
+    fn set_custom_title(&mut self, title: Option<SharedString>, cx: &mut Context<Self>) {
+        self.custom_title = title;
+        cx.notify();
     }
 }
 
@@ -385,6 +408,11 @@ fn tab_menu(
     cx: &App,
 ) -> PopupMenu {
     let menu = menu
+        .menu_with_icon(
+            t!("terminal.local.rename"),
+            Icon::new(CatalogIcon::Pencil),
+            Box::new(RenameLocalTerminal(id)),
+        )
         .menu_with_icon(
             t!("terminal.local.restart"),
             Icon::new(CatalogIcon::RefreshCw),

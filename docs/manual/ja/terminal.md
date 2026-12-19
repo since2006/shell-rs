@@ -101,6 +101,8 @@ Windows のローカルターミナルは、システムのコンソールホス
 
 F1–F12、Insert、Delete、PageUp、PageDown を Shift、Ctrl、Alt と一緒に押すと、xterm の形式で修飾キーごとプログラムに送られます。たとえば mc の Shift+F5 でコピー、Shift+F6 で名前の変更、vim の Ctrl+PageUp でタブの切り替えができます。Shift+PageUp、Shift+PageDown は全画面プログラムにだけ送られ、それ以外ではスクロールバックを移動します。
 
+macOS では、ターミナル.app、iTerm2、Ghostty と同じく Option キーを Meta キーとして扱います。Option+← と Option+→ で単語単位で左右に移動し、Option+D でカーソルの右の単語、Option+Delete で左の単語を削除します。そのため、ターミナルでは Option で ∂ や @ などの文字を入力できません。
+
 Windows と Linux では次の操作も使えます。
 
 - Windows と Linux では、Shift+Insert は貼り付け（Ctrl+Shift+V と同じ）で、プログラムには送られません。
