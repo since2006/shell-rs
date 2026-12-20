@@ -251,7 +251,7 @@ async fn a_host_can_use_a_credential_instead_of_typing_a_login(cx: &mut TestAppC
         );
         assert_eq!(
             window.find("host-credential-summary").label(),
-            Some("以 deploy 登录，使用凭据保存的密码")
+            Some("以 deploy 登录，使用已保存的密码")
         );
         // Off the select first: a focused select opens on the commit.
         window.click("host-name", cx);
@@ -339,7 +339,7 @@ async fn a_host_can_log_in_as_another_user_with_its_credential(cx: &mut TestAppC
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
             window.find("host-credential-summary").label(),
-            Some("以 admin 登录，使用凭据保存的密码")
+            Some("以 admin 登录，使用已保存的密码")
         );
         window.click("test-connection", cx);
     });
@@ -385,7 +385,7 @@ async fn a_host_can_log_in_as_another_user_with_its_credential(cx: &mut TestAppC
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
             window.find("host-credential-summary").label(),
-            Some("以 deploy 登录，使用凭据保存的密码")
+            Some("以 deploy 登录，使用已保存的密码")
         );
         window.click("commit", cx);
     });

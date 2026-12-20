@@ -782,7 +782,7 @@ pub(crate) fn checked_host(
         .filter(|_| draft.protocol.is_ssh())
         .is_some_and(|old| old.shell_only);
     // Nor a Telnet host's login rules, what Backspace sends, how long
-    // pasting waits or the terminal's 编码格式.
+    // pasting waits, the terminal's 编码格式 or what it sends once idle.
     draft.login_rules = old
         .filter(|_| draft.protocol.is_telnet())
         .map(|old| old.login_rules.clone())
@@ -790,6 +790,7 @@ pub(crate) fn checked_host(
     draft.backspace = old.map(|old| old.backspace).unwrap_or_default();
     draft.send_delay = old.map(|old| old.send_delay).unwrap_or_default();
     draft.charset = old.map(|old| old.charset).unwrap_or_default();
+    draft.idle_keepalive = old.and_then(|old| old.idle_keepalive.clone());
     if draft.group.is_some_and(|group| data.group(group).is_none()) {
         return Err(StoreError::GroupNotFound);
     }
@@ -1077,7 +1078,7 @@ impl From<Change> for ChangeKind {
 mod tests {
     use shellrs_hosts::{
         AuthKind, Backspace, Charset, CredentialDraft, CredentialKind, HostData, HostDraft,
-        LoginRule, SendDelay, TotpSettings,
+        IdleKeepalive, IdleSend, LoginRule, SendDelay, TotpSettings,
     };
 
     use super::checked_host;
@@ -1120,17 +1121,19 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_on_the_phone_keeps_login_rules_backspace_send_delays_and_charset() {
+    fn an_edit_on_the_phone_keeps_login_rules_and_how_the_terminal_types() {
         let mut data = HostData::empty();
         let telnet = || HostDraft::telnet("switch", "10.0.0.5", 23, None);
         let rules = vec![LoginRule::new("Switch>", "enable", false)];
         let delays = SendDelay::new(200, 10);
+        let idle = Some(IdleKeepalive::new(10, IdleSend::Command("uptime".into())));
         let switch = data.insert_unnotified(
             telnet()
                 .with_login_rules(rules.clone())
                 .with_backspace(Backspace::ControlH)
                 .with_send_delay(delays)
-                .with_charset(Charset::Gbk),
+                .with_charset(Charset::Gbk)
+                .with_idle_keepalive(idle.clone()),
         );
         // The app's form says nothing of them.
         let checked = checked_host(&data, Some(switch), telnet()).unwrap();
@@ -1138,11 +1141,13 @@ mod tests {
         assert_eq!(checked.backspace, Backspace::ControlH);
         assert_eq!(checked.send_delay, delays);
         assert_eq!(checked.charset, Charset::Gbk);
+        assert_eq!(checked.idle_keepalive, idle);
         let fresh = checked_host(&data, None, telnet()).unwrap();
         assert_eq!(fresh.login_rules, []);
         assert_eq!(fresh.backspace, Backspace::Delete);
         assert_eq!(fresh.send_delay, SendDelay::default());
         assert_eq!(fresh.charset, Charset::Utf8);
+        assert_eq!(fresh.idle_keepalive, None);
         // An SSH host has no rules, but keeps the rest.
         let ssh = HostDraft::new("switch", "10.0.0.5", 22, "admin", AuthKind::Password, None);
         let checked = checked_host(&data, Some(switch), ssh).unwrap();
@@ -1150,6 +1155,7 @@ mod tests {
         assert_eq!(checked.backspace, Backspace::ControlH);
         assert_eq!(checked.send_delay, delays);
         assert_eq!(checked.charset, Charset::Gbk);
+        assert_eq!(checked.idle_keepalive, idle);
     }
 
     #[test]

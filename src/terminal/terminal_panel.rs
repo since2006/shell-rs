@@ -24,9 +24,9 @@ use crate::shared::{
 };
 
 use super::{
-    HostTerminalTransports, RemoteTerminalId, ReportedDirectory, TerminalEvent, TerminalLifecycle,
-    TerminalMenuItems, TerminalNotice, TerminalStatus, TerminalView, TransferDirection,
-    ZmodemReply, in_charset, typing_on_login,
+    HostTerminalTransports, RemoteTerminalId, ReportedDirectory, SharedTerminalTransportFactory,
+    TerminalEvent, TerminalLifecycle, TerminalMenuItems, TerminalNotice, TerminalStatus,
+    TerminalView, TransferDirection, ZmodemReply, in_charset, keeping_alive, typing_on_login,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,9 +228,10 @@ impl TerminalPanel {
             let mut terminal = TerminalView::new(
                 ("terminal", id.0),
                 move |_| t!("terminal.remote.label", host = name),
-                in_charset(
-                    typing_on_login(transports.factory_for(&connection, &remembered), typed),
-                    host.charset,
+                typing_as(
+                    &host,
+                    typed,
+                    transports.factory_for(&connection, &remembered),
                 ),
                 window,
                 cx,
@@ -436,13 +437,11 @@ impl TerminalPanel {
     /// logged in again too. What the terminal showed stays above the new
     /// connection's output (issue #162).
     pub fn reconnect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let factory = in_charset(
-            typing_on_login(
-                self.transports
-                    .factory_for(&self.connection, &self.remembered),
-                self.host.login_lines(),
-            ),
-            self.host.charset,
+        let factory = typing_as(
+            &self.host,
+            self.host.login_lines(),
+            self.transports
+                .factory_for(&self.connection, &self.remembered),
         );
         self.terminal.update(cx, |terminal, cx| {
             terminal.reconnect_with_factory(factory, cx)
@@ -801,8 +800,64 @@ impl TabMenu {
     }
 }
 
+/// `factory`'s connections, typing as `host` says: `login` once logged in,
+/// 空闲保活 while idle, all in its encoding.
+fn typing_as(
+    host: &Host,
+    login: Vec<String>,
+    factory: SharedTerminalTransportFactory,
+) -> SharedTerminalTransportFactory {
+    keeping_alive(
+        in_charset(typing_on_login(factory, login), host.charset),
+        host.idle_keepalive.clone(),
+        host.backspace,
+    )
+}
+
 impl Render for TerminalPanel {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(self.terminal.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use super::typing_as;
+    use crate::host::{Backspace, Charset, Host, HostDraft, HostId, IdleKeepalive, IdleSend};
+    use crate::terminal::{TerminalTransport, TerminalTransportFactory};
+
+    struct Nothing;
+
+    impl TerminalTransportFactory for Nothing {
+        fn create(&self) -> Box<dyn TerminalTransport> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_host_s_connections_type_as_it_says() {
+        let draft = HostDraft::telnet("switch", "10.0.0.5", 23, None);
+        let plain = Host::new(HostId(1), draft.clone());
+        let factory = typing_as(&plain, Vec::new(), Arc::new(Nothing));
+        assert!(factory.idle_input().is_none());
+        assert!(factory.login_commands().is_empty());
+
+        let host = Host::new(
+            HostId(1),
+            draft
+                .with_charset(Charset::Gbk)
+                .with_backspace(Backspace::ControlH)
+                .with_idle_keepalive(Some(IdleKeepalive::new(10, IdleSend::Nul))),
+        );
+        let factory = typing_as(&host, vec!["ls".into()], Arc::new(Nothing));
+        let idle = factory.idle_input().unwrap();
+        assert_eq!(idle.after, Duration::from_secs(600));
+        assert_eq!(idle.send, IdleSend::Nul);
+        assert_eq!(idle.backspace, Backspace::ControlH);
+        assert_eq!(factory.login_commands(), ["ls"]);
+        assert_eq!(factory.charset(), Charset::Gbk);
     }
 }

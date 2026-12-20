@@ -409,6 +409,9 @@ pub struct Host {
     pub charset: Charset,
     /// How its terminal spreads out text sent in one go.
     pub send_delay: SendDelay,
+    /// 空闲保活: what its terminal sends once nothing has been typed into
+    /// it for a while; `None` for nothing.
+    pub idle_keepalive: Option<IdleKeepalive>,
     /// 网络设备 / 受限 Shell: an SSH host's terminal opens its shell and
     /// nothing beside it, no system probe and no commands of the right
     /// sidebar, for a switch or firewall that hangs or hangs up on another
@@ -484,6 +487,7 @@ impl Host {
             backspace: draft.backspace,
             charset: draft.charset,
             send_delay: draft.send_delay,
+            idle_keepalive: draft.idle_keepalive,
             shell_only: draft.shell_only,
             sort_order: 0,
             os: None,
@@ -578,6 +582,7 @@ impl Host {
             backspace: self.backspace,
             charset: self.charset,
             send_delay: self.send_delay,
+            idle_keepalive: self.idle_keepalive.clone(),
             shell_only: self.shell_only,
         }
     }
@@ -768,6 +773,93 @@ impl SendDelay {
     }
 }
 
+/// 空闲保活 (issue #128): what a host's terminal sends by itself once
+/// nothing has been typed into it for `minutes`, and again after every
+/// `minutes` more, so that a bastion host or a shell's `TMOUT` does not end
+/// the session as idle. SSH's own keepalive does not count there: they go
+/// by what is typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdleKeepalive {
+    pub minutes: u32,
+    pub send: IdleSend,
+}
+
+impl IdleKeepalive {
+    /// What the host form offers.
+    pub const MINUTES: [u32; 5] = [1, 5, 10, 20, 30];
+    /// The longest the app takes, a day.
+    pub const MAX_MINUTES: u32 = 1440;
+
+    pub fn new(minutes: u32, send: IdleSend) -> Self {
+        Self { minutes, send }
+    }
+
+    /// As the database and sync have it; `None` for one that sends nothing,
+    /// or something this version does not know.
+    pub fn from_stored(minutes: u32, send: &str, command: &str) -> Option<Self> {
+        let send = match send {
+            "enter" => IdleSend::Enter,
+            "nul" => IdleSend::Nul,
+            "command" => IdleSend::Command(command.to_owned().into()),
+            _ => return None,
+        };
+        Self::new(minutes, send).tidied()
+    }
+
+    /// The minutes within what the app takes and the command on one line;
+    /// `None` without either.
+    pub fn tidied(self) -> Option<Self> {
+        if self.minutes == 0 {
+            return None;
+        }
+        let send = match self.send {
+            IdleSend::Command(command) => {
+                // A space in front stays: many shells then leave the
+                // command out of their history.
+                let line: String = command.chars().filter(|c| !c.is_control()).collect();
+                let line = line.trim_end();
+                if line.is_empty() {
+                    return None;
+                }
+                IdleSend::Command(line.to_owned().into())
+            }
+            send => send,
+        };
+        Some(Self::new(self.minutes.min(Self::MAX_MINUTES), send))
+    }
+}
+
+/// What 空闲保活 sends.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum IdleSend {
+    /// Enter, which every `TMOUT` starts again at.
+    #[default]
+    Enter,
+    /// A NUL byte, which a shell shows nothing of: typing to a bastion
+    /// host and zsh's `TMOUT`, not to bash's.
+    Nul,
+    /// A line, and Enter after it.
+    Command(SharedString),
+}
+
+impl IdleSend {
+    /// How the database and sync spell it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Enter => "enter",
+            Self::Nul => "nul",
+            Self::Command(_) => "command",
+        }
+    }
+
+    pub fn command(&self) -> Option<&SharedString> {
+        match self {
+            Self::Command(command) => Some(command),
+            _ => None,
+        }
+    }
+}
+
 /// IPv6 literals are accepted with or without the brackets a URL puts around
 /// them.
 fn is_ip_address(host: &str) -> bool {
@@ -847,6 +939,8 @@ pub struct HostDraft {
     pub charset: Charset,
     /// See [`Host::send_delay`].
     pub send_delay: SendDelay,
+    /// See [`Host::idle_keepalive`].
+    pub idle_keepalive: Option<IdleKeepalive>,
     /// See [`Host::shell_only`].
     pub shell_only: bool,
 }
@@ -878,6 +972,7 @@ impl HostDraft {
             backspace: Backspace::Delete,
             charset: Charset::Utf8,
             send_delay: SendDelay::default(),
+            idle_keepalive: None,
             shell_only: false,
         }
     }
@@ -965,6 +1060,13 @@ impl HostDraft {
 
     pub fn with_send_delay(mut self, send_delay: SendDelay) -> Self {
         self.send_delay = send_delay;
+        self
+    }
+
+    /// Send something once nothing has been typed for a while: as
+    /// [`IdleKeepalive::tidied`] leaves it.
+    pub fn with_idle_keepalive(mut self, keepalive: Option<IdleKeepalive>) -> Self {
+        self.idle_keepalive = keepalive.and_then(IdleKeepalive::tidied);
         self
     }
 
@@ -1060,6 +1162,7 @@ impl HostDraft {
         self.notes = self.notes.trim().to_string().into();
         self.login_commands = tidy_commands(&self.login_commands).into();
         self.send_delay = self.send_delay.clamped();
+        self.idle_keepalive = self.idle_keepalive.and_then(IdleKeepalive::tidied);
         Ok(self)
     }
 
@@ -1082,7 +1185,8 @@ impl HostDraft {
             .with_notes(notes)
             .with_backspace(self.backspace)
             .with_charset(self.charset)
-            .with_send_delay(self.send_delay.clamped()))
+            .with_send_delay(self.send_delay.clamped())
+            .with_idle_keepalive(self.idle_keepalive))
     }
 }
 

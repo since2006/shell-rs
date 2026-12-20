@@ -17,11 +17,11 @@ use super::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
     Charset, Credential, CredentialDraft, CredentialId, CredentialKind, DataBits, FlowControl,
     ForwardDraft, ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host,
-    HostDraft, HostGroup, HostId, HostOs, LoginRule, Parity, Protocol, ProxyCommandSettings,
-    ProxyKind, ProxySettings, PublicId, Route, SavedTerminal, SavedTerminalId, SavedTerminalTab,
-    SendDelay, SerialSettings, Snippet, SnippetCategory, SnippetCategoryId, SnippetDraft,
-    SnippetId, SnippetScope, StopBits, TelnetSettings, TerminalGroup, TerminalGroupId,
-    TotpSettings,
+    HostDraft, HostGroup, HostId, HostOs, IdleKeepalive, LoginRule, Parity, Protocol,
+    ProxyCommandSettings, ProxyKind, ProxySettings, PublicId, Route, SavedTerminal,
+    SavedTerminalId, SavedTerminalTab, SendDelay, SerialSettings, Snippet, SnippetCategory,
+    SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, StopBits, TelnetSettings,
+    TerminalGroup, TerminalGroupId, TotpSettings,
 };
 
 /// SQLite's only integer type is `i64`, so the `u64` ids cross the boundary
@@ -51,7 +51,7 @@ fn from_sql(id: i64) -> u64 {
 /// the old algorithms too, 32 login rules and what Backspace sends, 33
 /// 网络设备 / 受限 Shell, 34 行延迟 and 字符延迟, 35 历史命令's file, 36 a
 /// host's 编码格式, 37 whether 状态 shows the host.
-const SCHEMA_VERSION: i64 = 37;
+const SCHEMA_VERSION: i64 = 38;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -118,6 +118,10 @@ const SCHEMA_VERSION: i64 = 37;
 ///     not synced: each computer watches its own choice of hosts. Only an
 ///     SSH host is shown; one the form turned into a Telnet host keeps it,
 ///     unused.
+///   - `idle_minutes`, `idle_send` and `idle_command` are 空闲保活: after
+///     how many minutes with nothing typed the host's terminal sends
+///     something by itself, and what; all `NULL` for a host without it,
+///     `idle_command` for every other kind than `command`.
 /// - **login_rules** are what a Telnet host types once logged in, in
 ///   `position` order (issue #188): once the output shows `expect`, `send`
 ///   and Enter. A `hidden` rule's is in the keychain, never here, so its
@@ -250,6 +254,11 @@ CREATE TABLE hosts (
     charset           TEXT NOT NULL DEFAULT 'utf-8'
         CHECK (charset IN ('utf-8', 'gbk', 'big5', 'shift_jis', 'euc-jp')),
     status_shown      INTEGER NOT NULL DEFAULT 0 CHECK (status_shown IN (0, 1)),
+    idle_minutes      INTEGER CHECK (idle_minutes BETWEEN 1 AND 1440),
+    idle_send         TEXT CHECK (idle_send IN ('enter', 'nul', 'command'))
+        CHECK ((idle_minutes IS NULL) = (idle_send IS NULL)),
+    idle_command      TEXT CHECK (idle_command <> '')
+        CHECK ((idle_send IS 'command') = (idle_command IS NOT NULL)),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
@@ -401,7 +410,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 24] = [
+const STEPS: [(i64, Step); 25] = [
     (
     13,
     // The command snippets.
@@ -724,6 +733,20 @@ COMMIT;",
             "BEGIN;
 ALTER TABLE hosts ADD COLUMN status_shown      INTEGER NOT NULL DEFAULT 0 CHECK (status_shown IN (0, 1));
 PRAGMA user_version = 37;
+COMMIT;",
+        ),
+    ),
+    (
+        37,
+        // 空闲保活 (issue #128): no host has it yet.
+        Step::Sql(
+            "BEGIN;
+ALTER TABLE hosts ADD COLUMN idle_minutes      INTEGER CHECK (idle_minutes BETWEEN 1 AND 1440);
+ALTER TABLE hosts ADD COLUMN idle_send         TEXT CHECK (idle_send IN ('enter', 'nul', 'command'))
+        CHECK ((idle_minutes IS NULL) = (idle_send IS NULL));
+ALTER TABLE hosts ADD COLUMN idle_command      TEXT CHECK (idle_command <> '')
+        CHECK ((idle_send IS 'command') = (idle_command IS NOT NULL));
+PRAGMA user_version = 38;
 COMMIT;",
         ),
     ),
@@ -1198,7 +1221,8 @@ impl HostDatabase {
                  sidebar_tool, edited_ms, directory_follow, credential_username, \
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
                  sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms, \
-                 character_delay_ms, history_file, charset, status_shown \
+                 character_delay_ms, history_file, charset, status_shown, idle_minutes, \
+                 idle_send, idle_command \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1297,6 +1321,13 @@ impl HostDatabase {
                     .map(Into::into);
                 host.charset = Charset::from_stored(&row.get::<_, String>(40)?).unwrap_or_default();
                 host.status_shown = row.get(41)?;
+                let idle_send: Option<String> = row.get(43)?;
+                let idle_command: Option<String> = row.get(44)?;
+                host.idle_keepalive = IdleKeepalive::from_stored(
+                    row.get::<_, Option<u32>>(42)?.unwrap_or_default(),
+                    idle_send.as_deref().unwrap_or_default(),
+                    idle_command.as_deref().unwrap_or_default(),
+                );
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1844,10 +1875,11 @@ impl HostDatabase {
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
              proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, \
-             line_delay_ms, character_delay_ms, history_file, charset, status_shown) \
+             line_delay_ms, character_delay_ms, history_file, charset, status_shown, \
+             idle_minutes, idle_send, idle_command) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42)",
+             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1891,6 +1923,9 @@ impl HostDatabase {
                 history_file(host),
                 host.charset.as_str(),
                 host.status_shown,
+                row.idle_minutes,
+                row.idle_send,
+                row.idle_command,
             ],
         )?;
             write_jumps(connection, host)?;
@@ -1920,7 +1955,8 @@ impl HostDatabase {
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
              login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30, \
              backspace = ?31, shell_only = ?32, line_delay_ms = ?33, \
-             character_delay_ms = ?34, history_file = ?35, charset = ?36 WHERE id = ?1",
+             character_delay_ms = ?34, history_file = ?35, charset = ?36, \
+             idle_minutes = ?37, idle_send = ?38, idle_command = ?39 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1958,6 +1994,9 @@ impl HostDatabase {
                     host.send_delay.character_ms,
                     history_file(host),
                     host.charset.as_str(),
+                    row.idle_minutes,
+                    row.idle_send,
+                    row.idle_command,
                 ],
             )?;
             write_jumps(connection, host)?;
@@ -2551,6 +2590,10 @@ struct HostRow<'a> {
     login_commands: &'a str,
     /// Whether an SSH host offers the old algorithms too; never another.
     legacy_algorithms: bool,
+    /// 空闲保活, all `None` without it.
+    idle_minutes: Option<u32>,
+    idle_send: Option<&'static str>,
+    idle_command: Option<&'a str>,
     route: &'static str,
     proxy_kind: Option<&'static str>,
     proxy_host: Option<&'a str>,
@@ -2569,6 +2612,7 @@ impl<'a> HostRow<'a> {
         let prompt =
             |prompt: &'a SharedString| Some(prompt.as_ref()).filter(|prompt| !prompt.is_empty());
         let totp = host.totp.as_ref().filter(|_| host.is_ssh());
+        let idle = host.idle_keepalive.as_ref();
         Self {
             serial: SerialColumns::of(&host.protocol),
             telnet_user_prompt: telnet.and_then(|telnet| prompt(&telnet.user_prompt)),
@@ -2597,6 +2641,9 @@ impl<'a> HostRow<'a> {
                 ""
             },
             legacy_algorithms: host.legacy_algorithms && host.is_ssh(),
+            idle_minutes: idle.map(|idle| idle.minutes),
+            idle_send: idle.map(|idle| idle.send.as_str()),
+            idle_command: idle.and_then(|idle| idle.send.command()).map(AsRef::as_ref),
             route: match host.route {
                 Route::Direct => "direct",
                 Route::Jump(_) => "jump",
@@ -2842,7 +2889,7 @@ fn models_json(provider: &AiProvider) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SnippetCategoryDraft;
+    use crate::{IdleSend, SnippetCategoryDraft};
 
     fn group(id: u64, name: &str, parent: Option<u64>) -> HostGroup {
         HostGroup::new(GroupId(id), GroupDraft::new(name, parent.map(GroupId)))
@@ -3857,13 +3904,113 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         assert_eq!(db.load().unwrap().hosts[3].totp, None);
     }
 
-    /// The schema of version 36, as files of that version have it: today's
-    /// without 状态's hosts.
+    /// The schema of version 37, as files of that version have it: today's
+    /// without 空闲保活.
+    fn schema_37() -> String {
+        let start = SCHEMA.find("    idle_minutes ").unwrap();
+        let last = "CHECK ((idle_send IS 'command') = (idle_command IS NOT NULL)),\n";
+        let end = SCHEMA.find(last).unwrap() + last.len();
+        format!("{}{}", &SCHEMA[..start], &SCHEMA[end..])
+    }
+
+    #[test]
+    fn a_version_37_file_gets_the_idle_columns_and_keeps_its_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 37;\nCOMMIT;",
+                schema_37()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, charset, \
+                 status_shown, edited_ms) VALUES (1, 'web', '10.0.0.1', 22, 'password', 'root', \
+                 'gbk', 1, 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v37.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        // Sends nothing by itself, as before; nothing else touched.
+        let web = &db.load().unwrap().hosts[0];
+        assert_eq!(
+            (
+                web.idle_keepalive.clone(),
+                web.charset,
+                web.status_shown,
+                web.edited_ms
+            ),
+            (None, Charset::Gbk, true, 5)
+        );
+    }
+
+    #[test]
+    fn every_host_keeps_what_its_idle_terminal_sends() {
+        let db = HostDatabase::in_memory().unwrap();
+        let uptime = || IdleSend::Command(" uptime".into());
+        let mut web = host(1, "web", None);
+        web.idle_keepalive = Some(IdleKeepalive::new(10, uptime()));
+        db.insert_host(&web).unwrap();
+        let switch = Host::new(
+            HostId(2),
+            HostDraft::telnet("switch", "10.0.0.5", 23, None)
+                .with_idle_keepalive(Some(IdleKeepalive::new(1, IdleSend::Nul))),
+        );
+        db.insert_host(&switch).unwrap();
+        db.insert_host(&host(3, "db", None)).unwrap();
+        let kept = |db: &HostDatabase| -> Vec<Option<IdleKeepalive>> {
+            db.load()
+                .unwrap()
+                .hosts
+                .into_iter()
+                .map(|host| host.idle_keepalive)
+                .collect()
+        };
+        assert_eq!(
+            kept(&db),
+            [
+                Some(IdleKeepalive::new(10, uptime())),
+                Some(IdleKeepalive::new(1, IdleSend::Nul)),
+                None
+            ]
+        );
+        for keepalive in [
+            Some(IdleKeepalive::new(5, IdleSend::Enter)),
+            Some(IdleKeepalive::new(20, IdleSend::Nul)),
+            Some(IdleKeepalive::new(1440, uptime())),
+            None,
+        ] {
+            web.idle_keepalive = keepalive.clone();
+            db.update_host(&web).unwrap();
+            assert_eq!(kept(&db)[0], keepalive);
+        }
+        for wrong in [
+            "UPDATE hosts SET idle_minutes = 0 WHERE id = 2",
+            "UPDATE hosts SET idle_minutes = 1441 WHERE id = 2",
+            "UPDATE hosts SET idle_minutes = NULL WHERE id = 2",
+            "UPDATE hosts SET idle_send = 'tab' WHERE id = 2",
+            "UPDATE hosts SET idle_send = 'command' WHERE id = 2",
+            "UPDATE hosts SET idle_command = 'uptime' WHERE id = 2",
+            "UPDATE hosts SET idle_send = 'command', idle_command = '' WHERE id = 2",
+            "UPDATE hosts SET idle_minutes = 10 WHERE id = 3",
+        ] {
+            assert!(db.connection.execute(wrong, []).is_err(), "{wrong}");
+        }
+    }
+
+    /// The schema of version 36: 37's without 状态's hosts.
     fn schema_36() -> String {
         let column = "    status_shown      INTEGER NOT NULL DEFAULT 0 \
                       CHECK (status_shown IN (0, 1)),\n";
-        assert!(SCHEMA.contains(column));
-        SCHEMA.replace(column, "")
+        let schema = schema_37();
+        assert!(schema.contains(column));
+        schema.replace(column, "")
     }
 
     #[test]

@@ -162,7 +162,7 @@ async fn a_telnet_host_logs_in_only_with_password_credentials(cx: &mut TestAppCo
         // A key is no use to Telnet: there is no credential to pick.
         assert_eq!(
             window.find("host-telnet-credential-summary").label(),
-            Some("还没有密码凭据，可在侧栏的「凭据」中新建")
+            Some("还没有密码凭据，可在侧栏新建")
         );
         assert!(window.try_find("host-telnet-user").is_none());
     });

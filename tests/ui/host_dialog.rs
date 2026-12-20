@@ -2,7 +2,7 @@
 //! 备注, passwords in the keychain and 测试连接.
 
 use crate::support::*;
-use shellrs::host::{Backspace, SendDelay, SerialSettings};
+use shellrs::host::{Backspace, IdleKeepalive, IdleSend, SendDelay, SerialSettings};
 
 #[gpui_kit::test]
 async fn a_host_without_a_password_says_what_it_tries_and_is_saved_as_such(
@@ -28,7 +28,7 @@ async fn a_host_without_a_password_says_what_it_tries_and_is_saved_as_such(
         assert!(window.try_find("host-credential").is_none());
         assert_eq!(
             window.find("host-no-password-note").label(),
-            Some("依次尝试服务器免认证、SSH Agent 和 ~/.ssh 中的默认私钥。")
+            Some("依次尝试免认证、SSH Agent 和 ~/.ssh 的默认私钥。")
         );
         window.click("commit", cx);
     });
@@ -139,7 +139,7 @@ async fn a_host_goes_through_the_jump_hosts_it_lists_in_order(cx: &mut TestAppCo
         assert_eq!(chain(window).as_deref(), Some("本机 → 当前主机"));
         assert_eq!(
             window.find("host-route-note").label(),
-            Some("依次经过跳板主机连接到当前主机，可添加多台。")
+            Some("按顺序经过跳板连接。")
         );
         window.click("commit", cx);
     });
@@ -378,10 +378,7 @@ async fn a_host_reached_through_a_proxy_command_keeps_the_command(cx: &mut TestA
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
             window.find("host-route-note").label(),
-            Some(
-                "ShellRS 运行这条命令，经它的标准输入输出连到主机，同 OpenSSH 的 \
-                 ProxyCommand。%h、%p、%r 换成地址、端口和用户名。"
-            )
+            Some("同 OpenSSH 的 ProxyCommand，可用 %h、%p、%r。")
         );
         window.click("commit", cx);
     });
@@ -1904,4 +1901,135 @@ async fn send_delays_are_set_under_advanced_and_kept(cx: &mut TestAppContext) {
     });
     wait_for_dialog_to_close(cx, handle).await;
     assert_eq!(saved(cx).unwrap().1, SendDelay::default());
+}
+
+/// 空闲保活 (issue #128) under 「高级设置」: off, it shows only its
+/// interval; a command is asked for before it is saved; and a host that has
+/// it opens with it shown.
+#[gpui_kit::test]
+async fn what_an_idle_terminal_sends_is_chosen_under_advanced_and_kept(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    let saved = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let store = workspace.read(cx).store().read(cx);
+            store
+                .hosts()
+                .first()
+                .map(|host| (host.id, host.idle_keepalive.clone()))
+        })
+    };
+    let to_the_end = |cx: &mut TestAppContext| {
+        for _ in 0..2 {
+            in_frame(cx, handle, |window, cx| {
+                scroll_dialog_down(window, "host-notes", cx)
+            });
+        }
+    };
+    let choose = |cx: &mut TestAppContext, select: &'static str, keys: &[&str]| {
+        in_frame(cx, handle, |window, cx| {
+            window.within(select).click("input", cx)
+        });
+        for key in keys {
+            in_frame(cx, handle, |window, cx| window.press(key, cx));
+        }
+        to_the_end(cx);
+    };
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        window.click("host-address", cx);
+        window.input("10.0.0.5", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    to_the_end(cx);
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("host-idle-minutes").value(), Some("关闭"));
+        assert!(window.try_find("host-idle-send").is_none());
+        assert!(window.try_find("host-idle-command").is_none());
+    });
+
+    // 10 minutes, after 1 and 5; Enter until something else is chosen.
+    choose(cx, "host-idle-minutes", &["down", "down", "down", "enter"]);
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("host-idle-minutes").value(), Some("10 分钟"));
+        assert_eq!(window.find("host-idle-send").value(), Some("回车（CR）"));
+        // Side by side.
+        let (minutes, send) = (
+            window.find("host-idle-minutes").bounds(),
+            window.find("host-idle-send").bounds(),
+        );
+        assert_eq!(minutes.top(), send.top());
+        assert!(minutes.right() < send.left());
+        assert!(window.try_find("host-idle-command").is_none());
+    });
+    // `uptime` is there to choose, nothing to type.
+    choose(cx, "host-idle-send", &["down", "down", "enter"]);
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("host-idle-send").value(), Some("uptime"));
+        assert!(window.try_find("host-idle-command").is_none());
+    });
+    choose(cx, "host-idle-send", &["down", "enter"]);
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-idle-send").value(), Some("自定义命令"));
+        assert_eq!(window.find("host-idle-command").value(), Some(""));
+        window.click("commit", cx);
+    });
+    cx.run_until_parked();
+    // Nothing to send: nothing saved, the field still there.
+    assert_eq!(saved(cx), None);
+    in_frame(cx, handle, |window, cx| {
+        window.click("host-idle-command", cx);
+        window.input(" date ", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let (id, keepalive) = saved(cx).unwrap();
+    // The space in front stays.
+    assert_eq!(
+        keepalive,
+        Some(IdleKeepalive::new(10, IdleSend::Command(" date".into())))
+    );
+
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", id.0), cx);
+        window.dispatch_action(Box::new(EditHost(id)), cx)
+    });
+    cx.run_until_parked();
+    to_the_end(cx);
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("host-idle-minutes").value(), Some("10 分钟"));
+        assert_eq!(window.find("host-idle-send").value(), Some("自定义命令"));
+        assert_eq!(window.find("host-idle-command").value(), Some(" date"));
+    });
+    // `uptime` instead, which opens again as the choice it is.
+    choose(cx, "host-idle-send", &["up", "enter"]);
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("host-idle-command").is_none());
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    assert_eq!(
+        saved(cx).unwrap().1,
+        Some(IdleKeepalive::new(10, IdleSend::Command(" uptime".into())))
+    );
+
+    // Off again.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", id.0), cx);
+        window.dispatch_action(Box::new(EditHost(id)), cx)
+    });
+    cx.run_until_parked();
+    to_the_end(cx);
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("host-idle-send").value(), Some("uptime"));
+        assert!(window.try_find("host-idle-command").is_none());
+    });
+    choose(cx, "host-idle-minutes", &["up", "up", "up", "enter"]);
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-idle-minutes").value(), Some("关闭"));
+        assert!(window.try_find("host-idle-send").is_none());
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    assert_eq!(saved(cx).unwrap().1, None);
 }

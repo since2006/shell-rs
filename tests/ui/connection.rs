@@ -911,7 +911,7 @@ async fn a_temporary_connection_has_every_feature_and_saves_nothing(cx: &mut Tes
         assert!(window.try_find("test-connection").is_some());
         assert_eq!(
             window.find("temporary-note").label(),
-            Some("仅当前使用的临时会话，不会保存到主机列表。")
+            Some("不会保存到主机列表。")
         );
         // The name may be left out.
         window.click("host-address", cx);

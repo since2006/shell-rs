@@ -35,10 +35,10 @@ use super::secret_fields::SecretFields;
 use super::{
     AuthKind, Backspace, COMMON_BAUD_RATES, Charset, Credential, CredentialId, CredentialKind,
     DEFAULT_USER, DataBits, ErrorMessage as _, FlowControl, GroupId, Host, HostDraft,
-    HostDraftError, HostId, HostLogin, HostLoginExt, HostStore, KindLabel as _, LoginRule, Parity,
-    Protocol, ProtocolKind, ProxyCommandSettings, ProxyKind, ProxySettings, Route, SSH_PORT,
-    SendDelay, SerialLine, SerialSettings, StopBits, TELNET_PORT, TelnetSettings, TotpLogin,
-    TotpSettings, credential_summary, group_options,
+    HostDraftError, HostId, HostLogin, HostLoginExt, HostStore, IdleKeepalive, IdleSend,
+    KindLabel as _, LoginRule, Parity, Protocol, ProtocolKind, ProxyCommandSettings, ProxyKind,
+    ProxySettings, Route, SSH_PORT, SendDelay, SerialLine, SerialSettings, StopBits, TELNET_PORT,
+    TelnetSettings, TotpLogin, TotpSettings, credential_summary, group_options,
 };
 pub use crate::shared::DeleteHandler;
 use crate::shared::{
@@ -210,6 +210,51 @@ struct RuleRow {
 /// What the password rules of a commit send, by the rule's id.
 type RulePasswords = Vec<(SharedString, Zeroizing<String>)>;
 
+/// How the host's terminal types, of 「高级设置」: every kind of host has
+/// it, and a 临时连接 keeps the defaults.
+#[derive(Default)]
+struct Typing {
+    backspace: Backspace,
+    charset: Charset,
+    send_delay: SendDelay,
+    idle_keepalive: Option<IdleKeepalive>,
+}
+
+impl Typing {
+    fn put_in(self, draft: HostDraft) -> HostDraft {
+        draft
+            .with_backspace(self.backspace)
+            .with_charset(self.charset)
+            .with_send_delay(self.send_delay)
+            .with_idle_keepalive(self.idle_keepalive)
+    }
+}
+
+/// What 空闲保活's 「发送内容」 offers, in order: `uptime` ready to choose,
+/// the space in front to keep it out of the shell's history, and last a
+/// command of the user's own, typed in a field.
+const IDLE_SENDS: [IdleSend; 4] = [
+    IdleSend::Enter,
+    IdleSend::Nul,
+    IdleSend::Command(SharedString::new_static(" uptime")),
+    IdleSend::Command(SharedString::new_static("")),
+];
+
+/// Whether `send`, one of [`IDLE_SENDS`], is the user's own command.
+fn is_own_command(send: &IdleSend) -> bool {
+    send.command().is_some_and(|command| command.is_empty())
+}
+
+/// Which of `all`, a select's choices in order, is chosen.
+fn chosen<T: Clone>(
+    select: &Entity<SelectState<Vec<SharedString>>>,
+    all: &[T],
+    cx: &App,
+) -> Option<T> {
+    let ix = select.read(cx).selected_index(cx)?;
+    all.get(ix.row).cloned()
+}
+
 /// A row for `rule`, `row` naming it; `saved_loaded` as [`RuleRow`] says.
 fn rule_row(
     row: u64,
@@ -368,6 +413,15 @@ pub struct HostForm {
     /// 行延迟 and 字符延迟 in milliseconds, empty for none.
     line_delay: Entity<InputState>,
     character_delay: Entity<InputState>,
+    /// 空闲保活 (issue #128): after how many minutes, in `idle_choices`'
+    /// order, what to send, in [`IDLE_SENDS`]', and the command when that
+    /// is one.
+    idle_minutes: Entity<SelectState<Vec<SharedString>>>,
+    /// 0 for off, then [`IdleKeepalive::MINUTES`], and the host's own when
+    /// it is none of them.
+    idle_choices: Vec<u32>,
+    idle_send: Entity<SelectState<Vec<SharedString>>>,
+    idle_command: Entity<InputState>,
     /// A Telnet host's 自动登录: whether it is on, where it takes the
     /// user name and password from, and the prompts it waits for.
     telnet_auto_login: bool,
@@ -834,6 +888,56 @@ impl HostForm {
         };
         let line_delay = delay_input(draft.send_delay.line_ms, window, cx);
         let character_delay = delay_input(draft.send_delay.character_ms, window, cx);
+        let idle = draft.idle_keepalive.as_ref();
+        let mut idle_choices = vec![0];
+        idle_choices.extend(IdleKeepalive::MINUTES);
+        let minutes = idle.map_or(0, |idle| idle.minutes);
+        if !idle_choices.contains(&minutes) {
+            idle_choices.push(minutes);
+        }
+        let idle_minutes = cx.new(|cx| {
+            let ix = idle_choices.iter().position(|each| *each == minutes);
+            SelectState::new(
+                idle_choices
+                    .iter()
+                    .map(|minutes| match minutes {
+                        0 => t!("host.dialog.idle_off"),
+                        minutes => tn!("host.dialog.idle_minutes", *minutes),
+                    })
+                    .collect(),
+                ix.map(IndexPath::new),
+                window,
+                cx,
+            )
+        });
+        let idle_send = idle.map(|idle| idle.send.clone()).unwrap_or_default();
+        let offered = IDLE_SENDS.iter().position(|each| *each == idle_send);
+        let own_command = match (offered, idle_send.command()) {
+            (None, Some(command)) => command.clone(),
+            _ => SharedString::default(),
+        };
+        let idle_send = cx.new(|cx| {
+            let ix = offered.unwrap_or(IDLE_SENDS.len() - 1);
+            SelectState::new(
+                IDLE_SENDS
+                    .iter()
+                    .map(|send| match send {
+                        IdleSend::Enter => t!("host.dialog.idle_enter"),
+                        IdleSend::Nul => t!("host.dialog.idle_nul"),
+                        send if is_own_command(send) => t!("host.dialog.idle_custom"),
+                        IdleSend::Command(line) => line.trim().to_owned().into(),
+                    })
+                    .collect(),
+                Some(IndexPath::new(ix)),
+                window,
+                cx,
+            )
+        });
+        let idle_command = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("date")
+                .default_value(own_command)
+        });
         // What the rules saved as passwords send, read off the UI thread.
         if !rule_secrets.is_empty() {
             let secrets = store.read(cx).secrets();
@@ -871,6 +975,9 @@ impl HostForm {
             }),
             cx.observe(&fields, |_, _, cx| cx.notify()),
             cx.observe(&telnet_credential, |_, _, cx| cx.notify()),
+            // Each shows or hides a field of 空闲保活.
+            cx.observe(&idle_minutes, |_, _, cx| cx.notify()),
+            cx.observe(&idle_send, |_, _, cx| cx.notify()),
             cx.observe(&telnet_fields, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &jump_picker,
@@ -955,6 +1062,7 @@ impl HostForm {
                 || draft.backspace != Backspace::Delete
                 || draft.charset != Charset::Utf8
                 || !draft.send_delay.is_none()
+                || draft.idle_keepalive.is_some()
                 || draft.shell_only,
             totp: draft.totp.is_some(),
             totp_secret,
@@ -969,6 +1077,10 @@ impl HostForm {
             charset,
             line_delay,
             character_delay,
+            idle_minutes,
+            idle_choices,
+            idle_send,
+            idle_command,
             device,
             baud,
             data_bits,
@@ -1621,8 +1733,8 @@ impl HostForm {
 
     /// Validate and write to the store. Returns whether the dialog may close.
     pub fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let send_delay = match self.committed_send_delay(cx) {
-            Ok(delay) => delay,
+        let typing = match self.committed_typing(cx) {
+            Ok(typing) => typing,
             Err(error) => {
                 // Where the field is, to be put right.
                 self.advanced_open = true;
@@ -1632,14 +1744,11 @@ impl HostForm {
             }
         };
         if self.protocol == ProtocolKind::Telnet {
-            return self.commit_telnet(send_delay, window, cx);
+            return self.commit_telnet(typing, window, cx);
         }
         if self.protocol == ProtocolKind::Serial {
             let draft = match self.serial_draft(self.selected_group(cx), cx) {
-                Ok(draft) => draft
-                    .with_backspace(self.committed_backspace(cx))
-                    .with_charset(self.committed_charset(cx))
-                    .with_send_delay(send_delay),
+                Ok(draft) => typing.put_in(draft),
                 Err(error) => {
                     window.push_notification(form_error_notification(error), cx);
                     return false;
@@ -1717,10 +1826,8 @@ impl HostForm {
             .with_totp(totp)
             .with_login_commands(&login_commands)
             .with_legacy_algorithms(self.committed_legacy_algorithms())
-            .with_shell_only(self.committed_shell_only())
-            .with_backspace(self.committed_backspace(cx))
-            .with_charset(self.committed_charset(cx))
-            .with_send_delay(send_delay);
+            .with_shell_only(self.committed_shell_only());
+        let draft = typing.put_in(draft);
 
         let editing = self.editing;
         self.store.update(cx, |store, cx| {
@@ -1752,7 +1859,7 @@ impl HostForm {
     /// password of its 自动登录, when typed here, going to the keychain.
     fn commit_telnet(
         &mut self,
-        send_delay: SendDelay,
+        typing: Typing,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -1777,10 +1884,8 @@ impl HostForm {
         let draft = draft
             .with_route(route)
             .with_notes(notes)
-            .with_login_rules(rules)
-            .with_backspace(self.committed_backspace(cx))
-            .with_charset(self.committed_charset(cx))
-            .with_send_delay(send_delay);
+            .with_login_rules(rules);
+        let draft = typing.put_in(draft);
         let password_change = self
             .telnet_password_typed()
             .then(|| self.telnet_fields.read(cx).password_change(cx))
@@ -1810,36 +1915,49 @@ impl HostForm {
         true
     }
 
-    /// What Backspace sends: a 临时连接 has no 高级设置.
-    fn committed_backspace(&self, cx: &App) -> Backspace {
-        if self.temporary {
-            return Backspace::Delete;
-        }
-        self.backspace
-            .read(cx)
-            .selected_index(cx)
-            .and_then(|ix| Backspace::ALL.get(ix.row).copied())
-            .unwrap_or_default()
-    }
-
-    /// 编码格式: a 临时连接 has no 高级设置, so UTF-8.
-    fn committed_charset(&self, cx: &App) -> Charset {
-        if self.temporary {
-            return Charset::Utf8;
-        }
-        self.charset
-            .read(cx)
-            .selected_index(cx)
-            .and_then(|ix| Charset::ALL.get(ix.row).copied())
-            .unwrap_or_default()
-    }
-
-    /// 行延迟 and 字符延迟 as typed, empty for none, or why not: a 临时连接
+    /// How the host's terminal types, or what is wrong with it: a 临时连接
     /// has no 高级设置.
-    fn committed_send_delay(&self, cx: &App) -> Result<SendDelay, SharedString> {
+    fn committed_typing(&self, cx: &App) -> Result<Typing, SharedString> {
         if self.temporary {
-            return Ok(SendDelay::default());
+            return Ok(Typing::default());
         }
+        Ok(Typing {
+            backspace: chosen(&self.backspace, &Backspace::ALL, cx).unwrap_or_default(),
+            charset: chosen(&self.charset, &Charset::ALL, cx).unwrap_or_default(),
+            send_delay: self.committed_send_delay(cx)?,
+            idle_keepalive: self.committed_idle_keepalive(cx)?,
+        })
+    }
+
+    /// 空闲保活 as chosen, `None` while off, or that its command is missing.
+    fn committed_idle_keepalive(&self, cx: &App) -> Result<Option<IdleKeepalive>, SharedString> {
+        let Some((minutes, send)) = self.chosen_idle(cx) else {
+            return Ok(None);
+        };
+        let send = if is_own_command(&send) {
+            IdleSend::Command(self.idle_command.read(cx).value())
+        } else {
+            send
+        };
+        match IdleKeepalive::new(minutes, send).tidied() {
+            None => Err(t!("host.dialog.idle_command_missing")),
+            keepalive => Ok(keepalive),
+        }
+    }
+
+    /// 空闲保活's two choices, the user's own command still empty; `None`
+    /// while off.
+    fn chosen_idle(&self, cx: &App) -> Option<(u32, IdleSend)> {
+        let minutes =
+            chosen(&self.idle_minutes, &self.idle_choices, cx).filter(|each| *each > 0)?;
+        Some((
+            minutes,
+            chosen(&self.idle_send, &IDLE_SENDS, cx).unwrap_or_default(),
+        ))
+    }
+
+    /// 行延迟 and 字符延迟 as typed, empty for none, or why not.
+    fn committed_send_delay(&self, cx: &App) -> Result<SendDelay, SharedString> {
         let ms = |input: &Entity<InputState>, max: u32| {
             let typed = input.read(cx).value().trim().to_string();
             if typed.is_empty() {
@@ -2856,8 +2974,8 @@ impl HostForm {
     /// What 「高级设置」 unfolds: for an SSH host, 启用动态验证码 and, once
     /// on, the secret and the question it answers, what the terminal types
     /// once logged in, and 允许旧算法; for a Telnet host, its login rules;
-    /// and for every host, what Backspace sends, the terminal's encoding and
-    /// how pasting waits.
+    /// and for every host, what Backspace sends, the terminal's encoding,
+    /// how pasting waits and what is sent while idle.
     fn advanced_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let body = v_flex()
             .id("host-advanced-box")
@@ -2874,6 +2992,55 @@ impl HostForm {
         };
         body.child(self.backspace_field())
             .child(self.send_delay_fields())
+            .child(self.idle_fields(cx))
+    }
+
+    /// 「空闲保活」: after how long, beside it, once on, what to send, and
+    /// below them the command when that is one.
+    fn idle_fields(&self, cx: &App) -> impl IntoElement {
+        let send = self.chosen_idle(cx).map(|(_, send)| send);
+        Form::new()
+            .columns(2)
+            .child(
+                Field::new()
+                    .label(t!("host.dialog.idle"))
+                    .child(
+                        Select::new(&self.idle_minutes)
+                            .id("host-idle-minutes")
+                            .small(),
+                    )
+                    .description(t!("host.dialog.idle_note")),
+            )
+            .when_some(send, |form, send| {
+                let own = is_own_command(&send);
+                form.child(
+                    Field::new()
+                        .label(t!("host.dialog.idle_send"))
+                        .child(Select::new(&self.idle_send).id("host-idle-send").small())
+                        .when(!own, |field| {
+                            field.description(match send {
+                                IdleSend::Nul => t!("host.dialog.idle_nul_note"),
+                                IdleSend::Enter | IdleSend::Command(_) => {
+                                    t!("host.dialog.idle_tmout_note")
+                                }
+                            })
+                        }),
+                )
+                .when(own, |form| {
+                    form.child(
+                        Field::new()
+                            .label(t!("host.dialog.idle_command"))
+                            .required(true)
+                            .col_span(2)
+                            .child(
+                                Input::new(&self.idle_command)
+                                    .id("host-idle-command")
+                                    .small(),
+                            )
+                            .description(t!("host.dialog.idle_command_note")),
+                    )
+                })
+            })
     }
 
     /// 「行延迟」 and 「字符延迟」, as Xshell and SecureCRT have them, for

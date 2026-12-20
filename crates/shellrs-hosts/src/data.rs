@@ -2723,7 +2723,9 @@ mod tests {
         TotpSettings,
     };
     use super::*;
-    use crate::{Backspace, Charset, LoginRule, RuleSend, SendDelay, TelnetRule};
+    use crate::{
+        Backspace, Charset, IdleKeepalive, IdleSend, LoginRule, RuleSend, SendDelay, TelnetRule,
+    };
 
     fn draft(name: &str, group: Option<GroupId>) -> HostDraft {
         HostDraft::new(name, "10.0.0.1", 22, "root", AuthKind::Password, group)
@@ -4761,6 +4763,46 @@ mod tests {
             let gbk = host.with_charset(Charset::Gbk).validated().unwrap();
             assert_eq!(gbk.charset, Charset::Gbk);
         }
+    }
+
+    #[test]
+    fn every_host_keeps_what_its_idle_terminal_sends() {
+        let tidy = |keepalive: IdleKeepalive| {
+            let kept = [
+                draft("web", None),
+                HostDraft::telnet("switch", "10.0.0.5", 23, None),
+                HostDraft::serial("console", "/dev/ttyUSB0", SerialSettings::default(), None),
+            ]
+            .map(|host| {
+                host.with_idle_keepalive(Some(keepalive.clone()))
+                    .validated()
+                    .unwrap()
+                    .idle_keepalive
+            });
+            assert_eq!(kept[0], kept[1]);
+            assert_eq!(kept[0], kept[2]);
+            kept[0].clone()
+        };
+        let command = |line: &str| IdleSend::Command(line.to_owned().into());
+        for send in [IdleSend::Enter, IdleSend::Nul] {
+            let keepalive = IdleKeepalive::new(10, send);
+            assert_eq!(tidy(keepalive.clone()), Some(keepalive));
+        }
+        // The space in front keeps it out of the shell's history.
+        assert_eq!(
+            tidy(IdleKeepalive::new(9_999, command(" uptime\r\n "))),
+            Some(IdleKeepalive::new(
+                IdleKeepalive::MAX_MINUTES,
+                command(" uptime")
+            ))
+        );
+        for nothing in [
+            IdleKeepalive::new(0, IdleSend::Enter),
+            IdleKeepalive::new(10, command(" \t ")),
+        ] {
+            assert_eq!(tidy(nothing), None);
+        }
+        assert_eq!(draft("web", None).validated().unwrap().idle_keepalive, None);
     }
 
     #[test]

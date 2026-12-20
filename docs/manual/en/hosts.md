@@ -91,9 +91,9 @@ Use “Notes” to record the purpose, owner or expiry date. Press Enter for a n
 
 | Protocol | Options |
 | --- | --- |
-| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, Backspace, encoding and send delays. |
-| Telnet | Commands after login ([rules](#telnet-hosts)), Backspace, encoding and send delays. |
-| Serial | Backspace, encoding and send delays. |
+| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, Backspace, encoding, send delays and idle keepalive. |
+| Telnet | Commands after login ([rules](#telnet-hosts)), Backspace, encoding, send delays and idle keepalive. |
+| Serial | Backspace, encoding, send delays and idle keepalive. |
 
 Options apply per host. They sync for SSH and Telnet. Serial hosts stay local. The external CLI can’t configure these options and preserves them when updating a host.
 
@@ -158,6 +158,33 @@ Use delays if a device such as a serial switch drops characters during long past
 | Character delay (ms) | Between characters on a line | 1,000 ms |
 
 Blank or 0 means no wait. With both at 0 ShellRS sends everything at once. Press any key in the terminal, including Ctrl+C, to stop sending the rest.
+
+### Idle keepalive
+
+Bastion hosts such as JumpServer, and shells with `TMOUT` set, end a session that goes too long without input. They go by what is typed, so SSH’s own keepalive doesn’t count.
+
+Set “Idle keepalive” to 1, 5, 10, 20 or 30 minutes, shorter than the server’s idle limit. Once nothing has been typed in the terminal for that long, ShellRS sends what you choose under “Send”, then again after each interval until you type. It’s off by default, and changes apply to tabs opened afterwards.
+
+| Send | On screen | bash’s `TMOUT` |
+| --- | --- | --- |
+| Enter (CR) | Adds an empty prompt line | Works |
+| Null character (NUL) | Nothing | No effect |
+| `uptime` | Shows the command and its output | Works |
+| Custom command | Shows the command and its output | Works |
+
+All four work with JumpServer and with zsh’s `TMOUT`. If in doubt, choose “Enter (CR)”. `uptime` is sent with a leading space, which keeps it out of the history on Ubuntu and other systems set up that way.
+
+**A custom command runs over and over with nobody watching, so use one that only shows information.** It’s a single line, and Enter is added when it’s sent. It’s saved as plain text and syncs with the host, so leave passwords out.
+
+ShellRS sends your choice only at an empty prompt. In these cases it sends input that leaves nothing behind instead, so it never runs a command or answers a question for you. That input has no effect on bash’s `TMOUT`.
+
+- A command is half typed, or the terminal is waiting at a question such as `[Y/n]` or a password.
+- A program is running with the cursor on an empty line, or a full-screen program such as vim or tmux is open.
+- You just ran a command using Tab completion or history, and the prompt doesn’t end in a usual symbol such as `$`, `#`, `%` or `>`.
+
+Full-screen programs such as less and old versions of vim take any input as a key, so nothing is sent to them. Nothing is sent during file transfers or `exec --terminal` either.
+
+Programs with a prompt of their own, such as mysql and python, take `uptime` or a custom command as their input. If you leave the terminal in one of them for long, choose “Enter (CR)”.
 
 ## Host tree
 

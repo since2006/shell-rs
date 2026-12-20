@@ -34,6 +34,7 @@ use super::highlight::{
     HighlightColor, KeywordHit, LineWatcher, SharedHighlights, TerminalHighlights,
     advance_watching, current,
 };
+use super::idle::{AtCursor, IdleTyping, SharedTyped};
 use super::links::{LinkMarker, url_search, visible_links};
 use super::login_commands::LoginTyping;
 #[cfg(test)]
@@ -492,10 +493,13 @@ impl TerminalEngine {
             return;
         }
 
+        let bytes = bytes.into();
         let mut term = self.runtime.term.lock();
         prepare_term_for_user_input(&mut term);
+        let full_screen = term.mode().contains(TermMode::ALT_SCREEN);
         drop(term);
-        self.runtime.write(bytes.into());
+        self.runtime.typed.note(&bytes, full_screen, Instant::now());
+        self.runtime.write(bytes);
     }
 
     pub fn prepare_for_user_input(&self) {
@@ -1114,13 +1118,17 @@ struct TerminalRuntime {
     /// A ZMODEM transfer has the terminal (see [`Zmodem::active`]): the
     /// parser thread sets it, the keys go nowhere but Ctrl+C meanwhile.
     transferring: Arc<AtomicBool>,
+    /// What the user typed last: the parser thread types once it is long
+    /// ago (空闲保活).
+    typed: SharedTyped,
 }
 
 /// One connection of a terminal: its transport, what it types once
-/// logged in, and what the terminal showed before it.
+/// logged in and while idle, and what the terminal showed before it.
 struct Launch {
     transport: Box<dyn super::TerminalTransport>,
     login: LoginTyping,
+    idle: IdleTyping,
     /// What the terminal reads and types in: `None` for UTF-8.
     encoding: Option<&'static encoding_rs::Encoding>,
     /// Drawn in the new emulator before anything the transport sends,
@@ -1133,6 +1141,7 @@ impl Launch {
         Self {
             transport: factory.create(),
             login: LoginTyping::new(factory.login_commands()),
+            idle: IdleTyping::new(factory.idle_input()),
             encoding: super::charset::encoding_of(factory.charset()),
             replay: None,
         }
@@ -1148,6 +1157,7 @@ impl Launch {
         Self {
             transport,
             login: LoginTyping::default(),
+            idle: IdleTyping::default(),
             encoding: None,
             replay: None,
         }
@@ -1197,9 +1207,11 @@ impl TerminalRuntime {
         let run: Arc<Mutex<Option<RunHandle>>> = Arc::default();
         let (zmodem, zmodem_controls) = async_channel::unbounded();
         let transferring = Arc::new(AtomicBool::new(false));
+        let typed = SharedTyped::default();
         let Launch {
             transport,
             login,
+            idle,
             encoding,
             replay,
         } = launch;
@@ -1222,6 +1234,8 @@ impl TerminalRuntime {
             zmodem: Zmodem::default(),
             transferring: transferring.clone(),
             login,
+            idle,
+            typed: typed.clone(),
             decoder: encoding.map(OutputDecoder::new),
         };
         // Here, not on the parser thread: no frame shows the new emulator
@@ -1234,19 +1248,22 @@ impl TerminalRuntime {
             .spawn(move || {
                 loop {
                     parser.type_login_commands(Instant::now());
+                    parser.type_while_idle(Instant::now());
                     // Output inside a synchronized update is held back until
                     // the program ends it. Alacritty's own event loop draws
                     // it anyway once the update's time is up, so a program
                     // that never ends it (killed mid-frame, or its connection
                     // lost) does not freeze the screen; this loop has to too.
                     // A transfer waits for the other end only so long, too.
-                    let deadline = earliest(
-                        earliest(
-                            parser.processor.sync_timeout().sync_timeout(),
-                            parser.zmodem.deadline(),
-                        ),
+                    let deadline = [
+                        parser.processor.sync_timeout().sync_timeout(),
+                        parser.zmodem.deadline(),
                         parser.login.deadline(),
-                    );
+                        parser.idle.deadline(&parser.typed.get()),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .min();
                     let event = match receive(&transport_receiver, &zmodem_controls, deadline) {
                         Received::Event(event) => event,
                         Received::Control(control) => {
@@ -1271,6 +1288,7 @@ impl TerminalRuntime {
                     match event {
                         TerminalTransportEvent::Started => {
                             parser.login.started(Instant::now());
+                            parser.idle.started(Instant::now());
                             parser.proxy.send(TerminalUiEventKind::Started);
                         }
                         TerminalTransportEvent::Output(bytes) => {
@@ -1352,6 +1370,7 @@ impl TerminalRuntime {
                             break;
                         }
                         TerminalTransportEvent::Failed(error) => {
+                            parser.idle.ended();
                             let fed = parser.zmodem.disconnected();
                             parser.transfer(fed);
                             append_message_with_processor(
@@ -1363,6 +1382,7 @@ impl TerminalRuntime {
                             parser.proxy.wakeup();
                         }
                         TerminalTransportEvent::Lost(reason) => {
+                            parser.idle.ended();
                             let fed = parser.zmodem.disconnected();
                             parser.transfer(fed);
                             append_message_with_processor(
@@ -1400,6 +1420,7 @@ impl TerminalRuntime {
             run,
             zmodem,
             transferring,
+            typed,
         }
     }
 
@@ -1697,13 +1718,6 @@ fn receive<T, C>(
     })
 }
 
-fn earliest(one: Option<Instant>, other: Option<Instant>) -> Option<Instant> {
-    match (one, other) {
-        (Some(one), Some(other)) => Some(one.min(other)),
-        (one, other) => one.or(other),
-    }
-}
-
 /// What the parser thread keeps: the emulator it feeds, and what reads
 /// the output beside it.
 struct Parser {
@@ -1725,6 +1739,9 @@ struct Parser {
     transferring: Arc<AtomicBool>,
     /// What the connection types once logged in, as the output allows.
     login: LoginTyping,
+    /// What the connection types while the user types nothing.
+    idle: IdleTyping,
+    typed: SharedTyped,
     /// The output's encoding, when not UTF-8: the emulator and everything
     /// beside it read it decoded.
     decoder: Option<OutputDecoder>,
@@ -1741,6 +1758,28 @@ impl Parser {
                 .proxy
                 .commands
                 .send(TerminalTransportCommand::Write(line));
+        }
+    }
+
+    /// Type what the host does once the user has typed nothing for long
+    /// enough. Not into a transfer or an `exec --terminal` run: it comes
+    /// again as long after.
+    fn type_while_idle(&mut self, now: Instant) {
+        let typed = self.typed.get();
+        if !self.idle.due(&typed, now)
+            || self.zmodem.active()
+            || lock_run(&self.run)
+                .as_ref()
+                .is_some_and(RunHandle::is_active)
+        {
+            return;
+        }
+        let at = at_cursor(&self.term.lock());
+        if let Some(bytes) = self.idle.bytes(&typed, &at) {
+            let _ = self
+                .proxy
+                .commands
+                .send(TerminalTransportCommand::Write(bytes));
         }
     }
 
@@ -1814,6 +1853,22 @@ impl Parser {
             self.proxy.send(TerminalUiEventKind::Directory(directory));
         }
         feed_run(&self.run, bytes);
+    }
+}
+
+/// What the terminal shows where its cursor is, for [`IdleTyping::bytes`].
+fn at_cursor(term: &AlacrittyTerm) -> AtCursor {
+    let cursor = term.grid().cursor.point;
+    let row = &term.grid()[cursor.line];
+    AtCursor {
+        mode: *term.mode(),
+        focused: term.is_focused,
+        before: (0..cursor.column.0)
+            .map(|column| &row[Column(column)])
+            .filter(|cell| !cell.flags.contains(Flags::WIDE_CHAR_SPACER))
+            .map(|cell| cell.c)
+            .collect(),
+        blank: row[cursor.column].c == ' ',
     }
 }
 
@@ -2925,14 +2980,15 @@ mod tests {
         mpsc::Receiver<TerminalTransportCommand>,
         mpsc::Receiver<TerminalUiEvent>,
     ) {
-        piped_with(lines, None)
+        piped_with(lines, None, None)
     }
 
-    /// [`piped`], typing `lines` once logged in, the terminal in
-    /// `encoding` (`None` for UTF-8).
+    /// [`piped`], typing `lines` once logged in and `idle` while idle, the
+    /// terminal in `encoding` (`None` for UTF-8).
     fn piped_with(
         lines: &[String],
         encoding: Option<&'static encoding_rs::Encoding>,
+        idle: Option<&crate::terminal::IdleInput>,
     ) -> (
         TerminalRuntime,
         mpsc::Sender<TerminalTransportEvent>,
@@ -2951,6 +3007,7 @@ mod tests {
                     commands: commands_out,
                 }),
                 login: LoginTyping::new(lines),
+                idle: IdleTyping::new(idle),
                 encoding,
                 replay: None,
             },
@@ -3028,7 +3085,7 @@ mod tests {
     #[test]
     fn a_terminal_in_gbk_reads_and_types_gbk() {
         let lines = ["cd 目录".to_string()];
-        let (runtime, events, commands, _ui) = piped_with(&lines, Some(encoding_rs::GBK));
+        let (runtime, events, commands, _ui) = piped_with(&lines, Some(encoding_rs::GBK), None);
         // 欢迎 and 中文, the second split between two reads.
         events
             .send(TerminalTransportEvent::Output(
@@ -3075,6 +3132,54 @@ mod tests {
         assert_eq!(next_write(&commands).as_deref(), Some(b"ls\r".as_slice()));
         assert!(echo.elapsed() >= QUIET, "{:?}", echo.elapsed());
         assert_eq!(next_write(&commands), None);
+    }
+
+    /// 空闲保活 (issue #128): the prompt gets its command every so long,
+    /// vim's screen does not, and a transfer is left alone.
+    #[test]
+    fn an_idle_terminal_types_at_its_prompt_and_not_into_a_program() {
+        let every = Duration::from_millis(300);
+        let idle = crate::terminal::IdleInput {
+            after: every,
+            send: crate::host::IdleSend::Command(" uptime".into()),
+            backspace: crate::host::Backspace::Delete,
+        };
+        let started = Instant::now();
+        let (runtime, events, commands, _ui) = piped_with(&[], None, Some(&idle));
+        let output = |bytes: &[u8]| {
+            events
+                .send(TerminalTransportEvent::Output(bytes.to_vec()))
+                .unwrap()
+        };
+        output(b"$ ");
+        assert_eq!(
+            next_write(&commands).as_deref(),
+            Some(b" uptime\r".as_slice())
+        );
+        assert!(started.elapsed() >= every, "{:?}", started.elapsed());
+        // And again, without anything typed.
+        assert_eq!(
+            next_write(&commands).as_deref(),
+            Some(b" uptime\r".as_slice())
+        );
+        // A full-screen program that takes pastes: an empty one.
+        output(b"\x1b[?1049h\x1b[?2004h$ ");
+        assert!(eventually(|| {
+            runtime.term.lock().mode().contains(TermMode::ALT_SCREEN)
+        }));
+        while commands.try_recv().is_ok() {}
+        assert_eq!(
+            next_write(&commands).as_deref(),
+            Some(b"\x1b[200~\x1b[201~".as_slice())
+        );
+        // The connection lost, nothing.
+        events
+            .send(TerminalTransportEvent::Lost("gone".into()))
+            .unwrap();
+        assert!(eventually(|| screen_text(&runtime).contains("gone")));
+        while commands.try_recv().is_ok() {}
+        thread::sleep(every * 2);
+        assert!(commands.try_recv().is_err());
     }
 
     const SZ_STARTS: &[u8] = b"rz\r**\x18B00000000000000\r\x8a\x11";

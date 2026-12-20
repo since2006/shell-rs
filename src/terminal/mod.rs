@@ -12,6 +12,7 @@ mod exec;
 mod font;
 mod held_keys;
 mod highlight;
+mod idle;
 mod input;
 mod kept_output;
 mod links;
@@ -55,6 +56,7 @@ pub use highlight::{
     HighlightColor, HighlightRule, HighlightSet, PatternError, TerminalHighlights,
     are_former_examples, default_rules,
 };
+pub use idle::{IdleInput, keeping_alive};
 pub use input::{TerminalInput, TerminalInputEvent, character_count};
 pub use kept_output::KEPT_LINES;
 pub use local_pty::LocalPtyTransportProvider;

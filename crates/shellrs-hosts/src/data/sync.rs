@@ -36,9 +36,10 @@ use crate::{
     AiProtocol, AiProvider, AiProviderDraft, AiProviderId, AuthKind, Backspace, BookmarkSide,
     Charset, Credential, CredentialDraft, CredentialId, CredentialKind, ForwardDraft,
     ForwardEndpoint, ForwardId, ForwardKind, ForwardRule, GroupDraft, GroupId, Host, HostDraft,
-    HostGroup, HostId, LoginRule, Protocol, ProxyCommandSettings, ProxyKind, ProxySettings,
-    PublicId, Route, SendDelay, Snippet, SnippetCategory, SnippetCategoryDraft, SnippetCategoryId,
-    SnippetDraft, SnippetId, SnippetScope, TelnetSettings, TotpSettings,
+    HostGroup, HostId, IdleKeepalive, IdleSend, LoginRule, Protocol, ProxyCommandSettings,
+    ProxyKind, ProxySettings, PublicId, Route, SendDelay, Snippet, SnippetCategory,
+    SnippetCategoryDraft, SnippetCategoryId, SnippetDraft, SnippetId, SnippetScope, TelnetSettings,
+    TotpSettings,
 };
 
 /// What one round of sync takes from the store, on the UI thread.
@@ -523,6 +524,18 @@ impl HostData {
                         Charset::ShiftJis => sync::Charset::ShiftJis,
                         Charset::EucJp => sync::Charset::EucJp,
                     },
+                    idle_keepalive: host.idle_keepalive.as_ref().map(|idle| {
+                        sync::IdleKeepaliveData {
+                            minutes: idle.minutes,
+                            send: match &idle.send {
+                                IdleSend::Enter => sync::IdleSend::Enter,
+                                IdleSend::Nul => sync::IdleSend::Nul,
+                                IdleSend::Command(line) => {
+                                    sync::IdleSend::Command(line.to_string())
+                                }
+                            },
+                        }
+                    }),
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1269,6 +1282,14 @@ impl HostData {
                     sync::Charset::ShiftJis => Charset::ShiftJis,
                     sync::Charset::EucJp => Charset::EucJp,
                 };
+                draft.idle_keepalive = data.idle_keepalive.as_ref().and_then(|idle| {
+                    let send = match &idle.send {
+                        sync::IdleSend::Enter => IdleSend::Enter,
+                        sync::IdleSend::Nul => IdleSend::Nul,
+                        sync::IdleSend::Command(line) => IdleSend::Command(line.as_str().into()),
+                    };
+                    IdleKeepalive::new(idle.minutes, send).tidied()
+                });
                 let mut fresh = Host::new(host_id, draft);
                 fresh.user_from_credential = follows;
                 fresh.public_id = PublicId::from_stored(id.to_owned());
@@ -2289,12 +2310,14 @@ mod tests {
         let mut b = Device::new('b');
         let enable = LoginRule::new("Switch>", "enable", false);
         let password = LoginRule::new("Password:", "", true);
+        let uptime = IdleKeepalive::new(10, IdleSend::Command(" uptime".into()));
         let switch = a.store.insert(
             HostDraft::telnet("switch", "10.0.0.5", 23, None)
                 .with_login_rules(vec![enable.clone(), password.clone()])
                 .with_backspace(Backspace::ControlH)
                 .with_send_delay(SendDelay::new(200, 10))
-                .with_charset(Charset::Gbk),
+                .with_charset(Charset::Gbk)
+                .with_idle_keepalive(Some(uptime.clone())),
         );
         let secret = a
             .store
@@ -2311,6 +2334,7 @@ mod tests {
         assert_eq!(synced.backspace, Backspace::ControlH);
         assert_eq!(synced.send_delay, SendDelay::new(200, 10));
         assert_eq!(synced.charset, Charset::Gbk);
+        assert_eq!(synced.idle_keepalive, Some(uptime));
         // The same host and rule, so the same entry.
         assert_eq!(synced.login_rule_secret(&password.id), secret);
         let id = synced.id;
@@ -2334,7 +2358,8 @@ mod tests {
             .with_login_rules(vec![enable.clone()])
             .with_backspace(Backspace::Delete)
             .with_send_delay(SendDelay::default())
-            .with_charset(Charset::ShiftJis);
+            .with_charset(Charset::ShiftJis)
+            .with_idle_keepalive(Some(IdleKeepalive::new(5, IdleSend::Nul)));
         b.store.update(id, dropped);
         run_secret_jobs(&mut b.store);
         b.sync(&vault, &keys);
@@ -2344,6 +2369,10 @@ mod tests {
         assert_eq!(host.backspace, Backspace::Delete);
         assert_eq!(host.send_delay, SendDelay::default());
         assert_eq!(host.charset, Charset::ShiftJis);
+        assert_eq!(
+            host.idle_keepalive,
+            Some(IdleKeepalive::new(5, IdleSend::Nul))
+        );
         assert!(a.secrets.get(&secret).unwrap().is_none());
         assert!(b.secrets.get(&secret).unwrap().is_none());
         assert_eq!(b.held(), a.held());
@@ -2588,6 +2617,7 @@ mod tests {
                 character_delay_ms: 0,
                 history_file: None,
                 charset: sync::Charset::Utf8,
+                idle_keepalive: None,
             }),
         };
         let export = store.sync_export();

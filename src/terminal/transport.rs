@@ -270,6 +270,12 @@ pub trait TerminalTransportFactory: Send + Sync + 'static {
     fn charset(&self) -> crate::host::Charset {
         crate::host::Charset::Utf8
     }
+
+    /// What each connection types while the user types nothing (see
+    /// [`super::keeping_alive`]); nothing for most.
+    fn idle_input(&self) -> Option<&super::IdleInput> {
+        None
+    }
 }
 
 /// Creates a fresh remote factory from the latest saved login of a host.

@@ -165,6 +165,42 @@ pub struct HostData {
     /// after ShellRS 0.1.22: a copy an older version wrote has none, which
     /// reads as UTF-8, and an older version keeps it as it is.
     pub charset: Charset,
+    /// 空闲保活: what the host's terminal sends by itself once nothing has
+    /// been typed into it for a while; `None` for nothing. It came after
+    /// ShellRS 0.1.24: a copy an older version wrote has none, which reads
+    /// as `None`, and an older version keeps it as it is.
+    pub idle_keepalive: Option<IdleKeepaliveData>,
+}
+
+/// What a host's terminal sends once nothing has been typed into it for
+/// `minutes` (1 to [`IDLE_MINUTES`]), and again after every `minutes` more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdleKeepaliveData {
+    pub minutes: u32,
+    pub send: IdleSend,
+}
+
+/// The longest [`IdleKeepaliveData::minutes`], a day.
+const IDLE_MINUTES: u64 = 1440;
+
+/// A later version may know more of them: with one this version does not
+/// know, the host sends nothing, and is still used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IdleSend {
+    Enter,
+    Nul,
+    /// A line, then Enter: not blank, without control characters.
+    Command(String),
+}
+
+impl IdleSend {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Enter => "enter",
+            Self::Nul => "nul",
+            Self::Command(_) => "command",
+        }
+    }
 }
 
 /// A history file 历史命令 may be told to read: `~/` and a path in the
@@ -632,6 +668,7 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         "charset",
         Charset::Utf8,
     )?;
+    let idle_keepalive = r.later(parse_idle_keepalive, "idle_keepalive", None)?;
     let route = match r.string("route")?.as_str() {
         "direct" => Route::Direct,
         "jump" => {
@@ -689,7 +726,32 @@ fn parse_host(key: &RecordKey, r: &Reader) -> Result<HostData, String> {
         character_delay_ms,
         history_file,
         charset,
+        idle_keepalive,
     })
+}
+
+/// What a host's idle terminal sends, or `None` for nothing, or for a kind
+/// this version does not know.
+fn parse_idle_keepalive(r: &Reader) -> Result<Option<IdleKeepaliveData>, String> {
+    if let Some(Value::Null) = r.0.get("idle_keepalive") {
+        return Ok(None);
+    }
+    let idle = r.object("idle_keepalive")?;
+    let idle = Reader(&idle);
+    let minutes = idle.number("minutes", 1, IDLE_MINUTES)? as u32;
+    let send = match idle.string("send")?.as_str() {
+        "enter" => IdleSend::Enter,
+        "nul" => IdleSend::Nul,
+        "command" => {
+            let command = idle.string("command")?;
+            if command.trim().is_empty() || command.chars().any(char::is_control) {
+                return Err("an idle terminal's command is not a line".into());
+            }
+            IdleSend::Command(command)
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(IdleKeepaliveData { minutes, send }))
 }
 
 /// A Telnet host's login rules, in order: each an id none of the others
@@ -802,6 +864,7 @@ fn known_fields(kind: &Kind) -> &'static [&'static str] {
             "character_delay_ms",
             "history_file",
             "charset",
+            "idle_keepalive",
         ],
         Kind::Bookmark => &["host", "path", "sort_order"],
         Kind::Forward => &[
@@ -933,6 +996,20 @@ fn fields(data: &RecordData) -> Vec<(&'static str, Value)> {
             out.push(("character_delay_ms", json!(host.character_delay_ms)));
             out.push(("history_file", json!(host.history_file)));
             out.push(("charset", json!(host.charset.as_str())));
+            out.push((
+                "idle_keepalive",
+                match &host.idle_keepalive {
+                    Some(idle) => json!({
+                        "minutes": idle.minutes,
+                        "send": idle.send.as_str(),
+                        "command": match &idle.send {
+                            IdleSend::Command(command) => command,
+                            _ => "",
+                        },
+                    }),
+                    None => Value::Null,
+                },
+            ));
             out
         }
         RecordData::Bookmark(bookmark) => vec![
@@ -1156,6 +1233,7 @@ pub(crate) mod tests {
             character_delay_ms: 0,
             history_file: None,
             charset: Charset::Utf8,
+            idle_keepalive: None,
         }
     }
 
@@ -1388,6 +1466,10 @@ pub(crate) mod tests {
         host.legacy_algorithms = true;
         host.shell_only = true;
         host.charset = Charset::Gbk;
+        host.idle_keepalive = Some(IdleKeepaliveData {
+            minutes: 10,
+            send: IdleSend::Command(" uptime".into()),
+        });
         let provider = AiProviderData {
             name: "DeepSeek".into(),
             protocol: AiProtocol::OpenAi,
@@ -1470,7 +1552,7 @@ pub(crate) mod tests {
                 "route": "direct", "notes": "", "totp": null, "login_commands": "",
                 "legacy_algorithms": false, "login_rules": [], "backspace": "delete",
                 "shell_only": false, "line_delay_ms": 0, "character_delay_ms": 0,
-                "history_file": null, "charset": "utf-8"
+                "history_file": null, "charset": "utf-8", "idle_keepalive": null
             })
         );
     }
@@ -1962,6 +2044,55 @@ pub(crate) mod tests {
         for wrong in [json!(null), json!(936)] {
             let mut fields = written.clone();
             fields.insert("charset".into(), wrong.clone());
+            assert!(parse(&key, &fields).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_host_s_idle_terminal_sends_what_it_is_told_to() {
+        let key = RecordKey::new(Kind::Host, "h9");
+        let idle = |minutes, send| HostData {
+            idle_keepalive: Some(IdleKeepaliveData { minutes, send }),
+            ..enabling_switch()
+        };
+        for (send, kind, command) in [
+            (IdleSend::Enter, "enter", ""),
+            (IdleSend::Nul, "nul", ""),
+            (IdleSend::Command(" uptime".into()), "command", " uptime"),
+        ] {
+            let host = idle(10, send);
+            let written = write_into(&RecordData::Host(host.clone()), None);
+            assert_eq!(
+                written["idle_keepalive"],
+                json!({"minutes": 10, "send": kind, "command": command})
+            );
+            assert_eq!(parse(&key, &written), Ok(RecordData::Host(host)));
+        }
+        // An older copy has none, and what a later version may send that
+        // this one does not know is no reason to leave the host out: it
+        // sends nothing.
+        let written = write_into(&RecordData::Host(idle(1, IdleSend::Enter)), None);
+        let mut old = written.clone();
+        old.remove("idle_keepalive");
+        assert_eq!(parse(&key, &old), Ok(RecordData::Host(enabling_switch())));
+        let mut later = written.clone();
+        later.insert(
+            "idle_keepalive".into(),
+            json!({"minutes": 10, "send": "focus", "command": ""}),
+        );
+        assert_eq!(parse(&key, &later), Ok(RecordData::Host(enabling_switch())));
+        for wrong in [
+            json!(10),
+            json!({"minutes": 0, "send": "enter", "command": ""}),
+            json!({"minutes": 1441, "send": "enter", "command": ""}),
+            json!({"send": "enter", "command": ""}),
+            json!({"minutes": 10, "command": ""}),
+            json!({"minutes": 10, "send": "command", "command": " "}),
+            json!({"minutes": 10, "send": "command", "command": "a\nb"}),
+            json!({"minutes": 10, "send": "command"}),
+        ] {
+            let mut fields = written.clone();
+            fields.insert("idle_keepalive".into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{wrong}");
         }
     }
