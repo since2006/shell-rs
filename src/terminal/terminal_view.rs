@@ -68,6 +68,11 @@ const LINK_TOOLTIP_DELAY: Duration = Duration::from_millis(500);
 const EDGE_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
 const EDGE_SCROLL_MOST: i32 = 10;
 
+/// How far, in pixels, the pointer moves with Shift and the button down
+/// before it is a drag rather than a click, under a program that has the
+/// mouse.
+const SHIFT_DRAG_THRESHOLD: f64 = 4.;
+
 /// The key held to open a link with a click, as the tooltip names it.
 #[cfg(target_os = "macos")]
 const OPEN_LINK_KEY: &str = "⌘";
@@ -293,6 +298,13 @@ impl TerminalViewport {
     }
 }
 
+/// Where Shift and the left button went down, in the window and in the text.
+struct ShiftPress {
+    position: gpui_kit::Point<Pixels>,
+    point: TerminalPoint,
+    side: Side,
+}
+
 /// The link under the pointer, and where the pointer is.
 #[derive(Clone, Debug, PartialEq)]
 struct HoveredLink {
@@ -317,6 +329,9 @@ pub struct TerminalView {
     requested_size: TerminalSize,
     /// A selection drag is under way.
     selecting: bool,
+    /// Shift and the left button went down with a selection there already,
+    /// under a program that has the mouse: where, for `press_selection`.
+    shift_press: Option<ShiftPress>,
     /// A selection drag held past the top or the bottom: how many lines
     /// each step scrolls, up when positive, and where across the edge row
     /// the selection ends. The steps run while it is set.
@@ -448,6 +463,7 @@ impl TerminalView {
             ime_reported: None,
             requested_size: TerminalSize::DEFAULT,
             selecting: false,
+            shift_press: None,
             edge_scroll: None,
             edge_scroll_task: None,
             scroll_accumulator: ScrollAccumulator::default(),
@@ -1014,12 +1030,67 @@ impl TerminalView {
         } else if self.selecting {
             // Dragging, the selection follows the pointer into the text
             // that scrolls under it.
+            self.select_anew(cx);
             self.engine.update(cx, |engine, cx| {
                 engine.scroll_selection(lines, cell.1, Column(cell.0), side, cx)
             });
         } else {
             self.engine
                 .update(cx, |engine, cx| engine.scroll(lines, cx));
+        }
+    }
+
+    /// The left button went down over text the mouse selects. With Shift,
+    /// what is selected, or the last click, goes on to the pointer, however
+    /// far the view has scrolled since, as in Xshell (issue #233).
+    ///
+    /// Under a program that has the mouse, Shift and a drag are the only way
+    /// to select, so there a drag selects anew, and only letting go where
+    /// the button went down takes the selection on.
+    fn press_selection(
+        &mut self,
+        event: &MouseDownEvent,
+        point: TerminalPoint,
+        side: Side,
+        cx: &mut Context<Self>,
+    ) {
+        let engine = self.engine.read(cx);
+        let program_has_mouse = engine.mode().intersects(TermMode::MOUSE_MODE);
+        let single = event.click_count < 2;
+        if event.modifiers.shift
+            && !event.modifiers.alt
+            && (single || !program_has_mouse)
+            && engine.selection_started()
+        {
+            self.selecting = true;
+            self.shift_press = program_has_mouse.then_some(ShiftPress {
+                position: event.position,
+                point,
+                side,
+            });
+            if !program_has_mouse {
+                self.update_selection(point, side, cx);
+            }
+            return;
+        }
+        let selection_type = match event.click_count {
+            2 => SelectionType::Semantic,
+            count if count >= 3 => SelectionType::Lines,
+            // Alt (Option on a Mac) selects a rectangle, as in PuTTY,
+            // Windows Terminal and Terminal.app (issue #186). A program
+            // using the mouse still hears an Alt click: Shift takes the
+            // mouse back, as always.
+            _ if event.modifiers.alt => SelectionType::Block,
+            _ => SelectionType::Simple,
+        };
+        self.start_selection(point, side, selection_type, cx);
+    }
+
+    /// What Shift went down on turned out to be a drag: a new selection from
+    /// there.
+    fn select_anew(&mut self, cx: &mut Context<Self>) {
+        if let Some(press) = self.shift_press.take() {
+            self.start_selection(press.point, press.side, SelectionType::Simple, cx);
         }
     }
 
@@ -1031,6 +1102,7 @@ impl TerminalView {
         cx: &mut Context<Self>,
     ) {
         self.selecting = true;
+        self.shift_press = None;
         self.engine.update(cx, |engine, cx| {
             engine.start_selection(point, side, selection_type, cx)
         });
@@ -1047,11 +1119,19 @@ impl TerminalView {
     /// pointer comes back or lets go.
     fn drag_selection(
         &mut self,
+        position: gpui_kit::Point<Pixels>,
         point: TerminalPoint,
         side: Side,
         lines: i32,
         cx: &mut Context<Self>,
     ) {
+        if let Some(press) = &self.shift_press {
+            // A hand is never quite still while it clicks.
+            if (position - press.position).magnitude() < SHIFT_DRAG_THRESHOLD {
+                return;
+            }
+            self.select_anew(cx);
+        }
         self.update_selection(point, side, cx);
         if lines == 0 {
             self.stop_edge_scroll();
@@ -2229,19 +2309,7 @@ impl Element for TerminalElement {
                     cx.stop_propagation();
                 } else if button == ReportButton::Left {
                     let (point, side) = viewport.grid_point(event.position);
-                    let selection_type = match event.click_count {
-                        2 => SelectionType::Semantic,
-                        count if count >= 3 => SelectionType::Lines,
-                        // Alt (Option on a Mac) selects a rectangle, as in
-                        // PuTTY, Windows Terminal and Terminal.app (issue
-                        // #186). A program using the mouse still hears an
-                        // Alt click: Shift takes the mouse back, as always.
-                        _ if event.modifiers.alt => SelectionType::Block,
-                        _ => SelectionType::Simple,
-                    };
-                    view.update(cx, |view, cx| {
-                        view.start_selection(point, side, selection_type, cx);
-                    });
+                    view.update(cx, |view, cx| view.press_selection(event, point, side, cx));
                     cx.stop_propagation();
                 }
             }
@@ -2314,7 +2382,9 @@ impl Element for TerminalElement {
             if event.dragging() {
                 let (point, side) = viewport.grid_point(event.position);
                 let lines = viewport.edge_scroll(event.position);
-                view.update(cx, |view, cx| view.drag_selection(point, side, lines, cx));
+                view.update(cx, |view, cx| {
+                    view.drag_selection(event.position, point, side, lines, cx)
+                });
             } else {
                 // Let go where the window did not hear it.
                 view.update(cx, |view, cx| view.finish_selection(cx));

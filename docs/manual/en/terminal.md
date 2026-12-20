@@ -87,9 +87,12 @@ When programs such as vim (`:set mouse=a`), htop, tmux (`set -g mouse on`) and m
 | Action | Normally | When the program captures the mouse |
 | --- | --- | --- |
 | Select text | Drag | Shift+drag |
+| Extend the selection | Shift+click | Shift+click |
 | Select a rectangle | Option+drag (Alt+drag on Windows and Linux) | Shift+Option+drag (Shift+Alt+drag on Windows and Linux) |
 | View scrollback | Scroll | Shift+scroll |
 | Use “Right-click” or “Middle-click” preferences | Click the relevant button | Hold Shift and click |
+
+To copy a long stretch of a log, select its first few characters, scroll to the end, then hold Shift and click there: everything in between is selected. A single click at the start works too. Don’t type in between, as typing clears the selection. When a program captures the mouse, Shift+click extends the selection and Shift+drag starts a new one.
 
 Use a rectangle to copy a column such as container IDs from `docker ps`, one pane of tmux or vim, or text without line numbers and timestamps. Each row becomes a line with trailing spaces removed. Some Linux desktops reserve Alt+drag for moving windows.
 

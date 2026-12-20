@@ -700,6 +700,12 @@ impl TerminalEngine {
         super::plain_text::recent_text(&self.runtime.term.lock(), lines)
     }
 
+    /// Whether there is a selection to take on from, be it only where the
+    /// last click was, with nothing in it yet.
+    pub fn selection_started(&self) -> bool {
+        self.runtime.term.lock().selection.is_some()
+    }
+
     pub fn has_selection(&self) -> bool {
         self.selection_text().is_some_and(|text| !text.is_empty())
     }
