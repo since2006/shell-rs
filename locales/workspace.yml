@@ -127,6 +127,15 @@ workspace.title_bar.new_local_terminal:
   zh-CN: 新建本地终端
   en: New local terminal
   ja: 新しいローカルターミナル
+# The menu beside it: the shells of this computer.
+workspace.title_bar.choose_shell:
+  zh-CN: 选择 shell 新建本地终端
+  en: New local terminal with another shell
+  ja: シェルを選んで新しいローカルターミナルを開く
+workspace.title_bar.looking_for_shells:
+  zh-CN: 正在查找 shell…
+  en: Looking for shells…
+  ja: シェルを探しています…
 workspace.title_bar.to_light:
   zh-CN: 切换为浅色
   en: Switch to light

@@ -2,6 +2,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
     button::{Button, ButtonGroup, ButtonVariants as _},
     h_flex,
+    menu::DropdownMenu as _,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -16,6 +17,7 @@ use crate::settings::CompactMode;
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
 
+use super::local_shells::LocalShells;
 use super::sidebar::SidebarMode;
 
 /// The window chrome's rem, the title bar's and the right tool switch's,
@@ -60,17 +62,19 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// `sidebar` is what the left dock is showing, or `None` while it is hidden;
 /// `forwards` is how many port forwards are running, which only assistive
 /// technology is told; `update` is the newer ShellRS waiting to be
-/// installed, when there is one.
+/// installed, when there is one; `shells` fills the menu beside 新建本地终端.
 pub fn render_title_bar(
     sidebar: Option<SidebarMode>,
     forwards: usize,
     update: Option<UpdateBadge>,
+    shells: &Entity<LocalShells>,
     target: &FocusHandle,
     cx: &App,
 ) -> impl IntoElement {
     let dark = cx.theme().is_dark();
     let compact = CompactMode::get(cx);
     let status = target.clone();
+    let (shells, shell_target) = (shells.clone(), target.clone());
     let (lists, new_local, quick, temporary, theme, show_update, settings) = (
         target.clone(),
         target.clone(),
@@ -198,19 +202,55 @@ pub fn render_title_bar(
                                     }),
                             )
                             .child(
-                                Button::new("new-local-terminal")
-                                    .when(compact, |button| button.small())
-                                    .ghost()
-                                    .icon(CatalogIcon::Terminal)
-                                    .accessibility_label(t!("workspace.title_bar.local_terminal"))
-                                    .tooltip_with_action(
-                                        t!("workspace.title_bar.new_local_terminal"),
-                                        &NewLocalTerminal,
-                                        None,
+                                // The shell the settings name, or, from
+                                // the menu, any installed here. Not a
+                                // `DropdownButton`: its arrow is as wide as
+                                // the button, and reads as one more command.
+                                h_flex()
+                                    .child(
+                                        Button::new("new-local-terminal")
+                                            .when(compact, |button| button.small())
+                                            .ghost()
+                                            .icon(CatalogIcon::Terminal)
+                                            .accessibility_label(t!(
+                                                "workspace.title_bar.local_terminal"
+                                            ))
+                                            .tooltip_with_action(
+                                                t!("workspace.title_bar.new_local_terminal"),
+                                                &NewLocalTerminal,
+                                                None,
+                                            )
+                                            .on_click(move |_, window, cx| {
+                                                new_local.dispatch_action(
+                                                    &NewLocalTerminal,
+                                                    window,
+                                                    cx,
+                                                )
+                                            }),
                                     )
-                                    .on_click(move |_, window, cx| {
-                                        new_local.dispatch_action(&NewLocalTerminal, window, cx)
-                                    }),
+                                    .child(
+                                        Button::new("choose-local-shell")
+                                            .when(compact, |button| button.small())
+                                            .ghost()
+                                            // A child rather than `icon`, which
+                                            // the button sizes to its own size.
+                                            .child(Icon::new(IconName::ChevronDown).size_4())
+                                            .w_5()
+                                            .px_0()
+                                            .accessibility_label(t!(
+                                                "workspace.title_bar.choose_shell"
+                                            ))
+                                            .tooltip(t!("workspace.title_bar.choose_shell"))
+                                            .dropdown_menu_with_anchor(
+                                                Anchor::TopLeft,
+                                                move |menu, window, cx| {
+                                                    let target = shell_target.clone();
+                                                    LocalShells::menu(
+                                                        &shells, target, menu, window, cx,
+                                                    )
+                                                },
+                                            ),
+                                    ),
                             ),
                     ),
             )

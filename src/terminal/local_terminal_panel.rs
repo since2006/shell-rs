@@ -20,7 +20,7 @@ use crate::i18n::t;
 use crate::shared::{ClosableTabTitle, RenamableTab, close_tab_items, tab_bar_suffix};
 
 use super::{
-    LocalTerminalId, SharedTerminalTransportFactory, TerminalEvent, TerminalLifecycle,
+    LocalShell, LocalTerminalId, SharedTerminalTransportFactory, TerminalEvent, TerminalLifecycle,
     TerminalNotice, TerminalStatus, TerminalView, TransferDirection, ZmodemReply,
 };
 
@@ -60,6 +60,9 @@ pub struct LocalTerminalPanel {
     /// for as long as the tab is open.
     custom_title: Option<SharedString>,
     directory: Option<std::path::PathBuf>,
+    /// The shell chosen for this one as it opened, which it restarts with;
+    /// without one, the settings' at that moment.
+    shell: Option<LocalShell>,
     terminal: Entity<TerminalView>,
     tab_group: Option<WeakEntity<TabGroup>>,
     broadcast: Option<super::BroadcastSelection>,
@@ -122,6 +125,7 @@ impl LocalTerminalPanel {
             custom_title: None,
             terminal,
             directory: None,
+            shell: None,
             tab_group: None,
             broadcast: None,
             _subscriptions: subscriptions,
@@ -134,6 +138,15 @@ impl LocalTerminalPanel {
         self.name
             .as_ref()
             .map_or_else(|| default_title(self.id), |name| name.name.clone())
+    }
+
+    /// Opened with this shell, not the one the settings name.
+    pub fn set_shell(&mut self, shell: LocalShell) {
+        self.shell = Some(shell);
+    }
+
+    pub fn shell(&self) -> Option<&LocalShell> {
+        self.shell.as_ref()
     }
 
     pub fn directory(&self) -> Option<&std::path::Path> {
@@ -168,8 +181,8 @@ impl LocalTerminalPanel {
         self.terminal.read(cx).status(cx)
     }
 
-    /// Start anew with `factory`, which runs the shell the settings name
-    /// now.
+    /// Start anew with `factory`, which runs the shell chosen for this
+    /// terminal, or the one the settings name now.
     pub fn restart(
         &mut self,
         factory: SharedTerminalTransportFactory,

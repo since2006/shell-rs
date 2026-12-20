@@ -22,6 +22,7 @@ mod front;
 mod imports;
 mod legacy;
 mod links;
+mod local_shells;
 mod network;
 mod notices;
 mod projects;

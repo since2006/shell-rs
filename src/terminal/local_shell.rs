@@ -8,6 +8,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use anyhow::{Result, anyhow};
+use gpui_kit::SharedString;
 use portable_pty::CommandBuilder;
 
 use crate::i18n::t;
@@ -109,11 +110,46 @@ pub fn default_shell_name() -> String {
     CommandBuilder::new_default_prog().get_shell()
 }
 
-/// The shells to offer, each as the field would hold it. On Unix the
-/// common ones that are here (`COMMON_SHELLS`), one line per program; on
-/// Windows PowerShell 7 where it is installed, Windows PowerShell and the
-/// command prompt. Blocking.
-pub fn installed_shells() -> Vec<String> {
+/// A shell installed here: one to open a local terminal with, or to name
+/// in 设置 › 终端 › 本地终端 › Shell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstalledShell {
+    pub name: ShellName,
+    /// As the field would hold it.
+    pub command: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShellName {
+    /// The program's own, or the WSL distribution's.
+    Own(String),
+    /// cmd.exe, which Windows names in its language.
+    CommandPrompt,
+}
+
+impl ShellName {
+    pub fn label(&self) -> SharedString {
+        match self {
+            Self::Own(name) => name.clone().into(),
+            Self::CommandPrompt => t!("terminal.shell.command_prompt"),
+        }
+    }
+}
+
+impl InstalledShell {
+    pub fn new(name: &str, command: &str) -> Self {
+        Self {
+            name: ShellName::Own(name.to_string()),
+            command: command.to_string(),
+        }
+    }
+}
+
+/// The shells to offer. On Unix the common ones that are here
+/// (`COMMON_SHELLS`), one per program; on Windows PowerShell 7 where it is
+/// installed, Windows PowerShell, the command prompt, Git Bash and each WSL
+/// distribution. Blocking.
+pub fn installed_shells() -> Vec<InstalledShell> {
     #[cfg(unix)]
     {
         let listed = std::fs::read_to_string("/etc/shells")
@@ -127,22 +163,48 @@ pub fn installed_shells() -> Vec<String> {
             })
             .unwrap_or_default();
         folders.extend(SHELL_FOLDERS.iter().map(PathBuf::from));
-        common_shells(&listed, &folders, is_executable, program_key)
+        named_by_program(common_shells(&listed, &folders, is_executable, program_key))
     }
     #[cfg(windows)]
     {
         let mut shells = Vec::new();
         if find_on_path("pwsh.exe").is_some() {
-            shells.push("pwsh.exe".to_string());
+            shells.push(InstalledShell::new("PowerShell", "pwsh.exe"));
         } else if let Some(pwsh) = installed_pwsh() {
-            shells.push(quote_word(&pwsh.to_string_lossy()));
+            let command = quote_word(&pwsh.to_string_lossy());
+            shells.push(InstalledShell::new("PowerShell", &command));
         }
         if windows_powershell().is_some() {
-            shells.push("powershell.exe".to_string());
+            shells.push(InstalledShell::new("Windows PowerShell", "powershell.exe"));
         }
-        shells.push("cmd.exe".to_string());
+        shells.push(InstalledShell {
+            name: ShellName::CommandPrompt,
+            command: "cmd.exe".to_string(),
+        });
+        if let Some(bash) = git_bash() {
+            let command = format!("{} --login -i", quote_word(&bash.to_string_lossy()));
+            shells.push(InstalledShell::new("Git Bash", &command));
+        }
+        shells.extend(offered_distributions(wsl_distributions()));
         shells
     }
+}
+
+/// Each program by its file name; by its whole path where another one has
+/// the same, as with the system's bash and Homebrew's.
+#[cfg(unix)]
+fn named_by_program(programs: Vec<String>) -> Vec<InstalledShell> {
+    fn file_name(program: &str) -> &str {
+        program.rsplit('/').next().unwrap_or(program)
+    }
+    programs
+        .iter()
+        .map(|program| {
+            let name = file_name(program);
+            let same = programs.iter().filter(|other| file_name(other) == name);
+            InstalledShell::new(if same.count() > 1 { program } else { name }, program)
+        })
+        .collect()
 }
 
 /// How the words of a command are quoted.
@@ -438,6 +500,65 @@ fn windows_powershell() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
+/// Git Bash: beside the `git.exe` on `PATH`, or where Git for Windows and
+/// Scoop install it. `bin\bash.exe` sets up Git's own `PATH`, which the one
+/// in `usr\bin` does not.
+#[cfg(windows)]
+fn git_bash() -> Option<PathBuf> {
+    let beside_git =
+        find_on_path("git.exe").and_then(|git| Some(git.parent()?.parent()?.to_path_buf()));
+    let installed = [
+        ("ProgramFiles", "Git"),
+        ("ProgramFiles(x86)", "Git"),
+        ("LOCALAPPDATA", r"Programs\Git"),
+        ("USERPROFILE", r"scoop\apps\git\current"),
+    ]
+    .into_iter()
+    .filter_map(|(folder, git)| Some(PathBuf::from(std::env::var_os(folder)?).join(git)));
+    beside_git
+        .into_iter()
+        .chain(installed)
+        .map(|git| git.join(r"bin\bash.exe"))
+        .find(|bash| bash.is_file())
+}
+
+/// The WSL distributions of this user, from the registry as Windows
+/// Terminal reads them: without WSL, `wsl.exe` would offer to install it.
+#[cfg(windows)]
+fn wsl_distributions() -> Vec<String> {
+    let Ok(root) =
+        windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Lxss")
+    else {
+        return Vec::new();
+    };
+    let Ok(keys) = root.keys() else {
+        return Vec::new();
+    };
+    keys.filter_map(|key| root.open(key).ok()?.get_string("DistributionName").ok())
+        .collect()
+}
+
+/// The distributions to offer, by name. Those Docker Desktop and Rancher
+/// Desktop make for themselves are not for people, and Windows Terminal
+/// leaves them out too. `~` starts in the distribution's home folder, where
+/// `wsl.exe` would otherwise start in Windows's; `--cd` does the same, but
+/// needs a newer WSL.
+#[cfg(any(windows, test))]
+fn offered_distributions(mut names: Vec<String>) -> Vec<InstalledShell> {
+    names
+        .retain(|name| !name.starts_with("docker-desktop") && !name.starts_with("rancher-desktop"));
+    names.sort_by_key(|name| name.to_lowercase());
+    names
+        .iter()
+        .map(|name| {
+            InstalledShell::new(
+                &format!("{name} (WSL)"),
+                &format!("wsl.exe ~ -d {}", quote_word_for(name, Quoting::Windows)),
+            )
+        })
+        .collect()
+}
+
 /// The first `name` on `PATH`. Not `is_file`: PowerShell 7 from the
 /// Microsoft Store is an app execution alias, which cannot be followed.
 #[cfg(windows)]
@@ -638,7 +759,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_installed_shells_are_common_programs_here_and_include_sh() {
-        let shells = installed_shells();
+        let shells: Vec<String> = installed_shells()
+            .into_iter()
+            .map(|shell| shell.command)
+            .collect();
         assert!(shells.iter().all(|shell| is_executable(Path::new(shell))));
         assert!(
             shells.iter().all(|shell| COMMON_SHELLS
@@ -692,15 +816,61 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_goes_by_its_name_unless_another_has_the_same() {
+        let programs = ["/bin/zsh", "/bin/bash", "/opt/homebrew/bin/bash"].map(String::from);
+        assert_eq!(
+            named_by_program(programs.to_vec()),
+            [
+                InstalledShell::new("zsh", "/bin/zsh"),
+                InstalledShell::new("/bin/bash", "/bin/bash"),
+                InstalledShell::new("/opt/homebrew/bin/bash", "/opt/homebrew/bin/bash"),
+            ]
+        );
+    }
+
+    #[test]
+    fn wsl_distributions_open_in_their_home_folder_without_dockers_own() {
+        let names = [
+            "Ubuntu-24.04",
+            "docker-desktop",
+            "docker-desktop-data",
+            "rancher-desktop",
+            "My Debian",
+            "archlinux",
+        ]
+        .map(String::from);
+        let shells = offered_distributions(names.to_vec());
+        assert_eq!(
+            shells,
+            [
+                InstalledShell::new("archlinux (WSL)", "wsl.exe ~ -d archlinux"),
+                InstalledShell::new("My Debian (WSL)", "wsl.exe ~ -d \"My Debian\""),
+                InstalledShell::new("Ubuntu-24.04 (WSL)", "wsl.exe ~ -d Ubuntu-24.04"),
+            ]
+        );
+        assert_eq!(
+            words(&shells[1].command, Quoting::Windows),
+            ["wsl.exe", "~", "-d", "My Debian"]
+        );
+    }
+
     #[cfg(windows)]
     #[test]
     fn windows_starts_powershell_before_the_command_prompt() {
         let shells = installed_shells();
-        assert_eq!(shells.last().map(String::as_str), Some("cmd.exe"));
-        assert!(
-            shells.iter().any(|shell| shell == "powershell.exe"),
-            "{shells:?}"
-        );
+        let at = |command: &str| shells.iter().position(|shell| shell.command == command);
+        assert!(at("powershell.exe").is_some(), "{shells:?}");
+        assert!(at("powershell.exe") < at("cmd.exe"), "{shells:?}");
+        // Each one starts a program that is there.
+        for shell in &shells {
+            let words = words(&shell.command, Quoting::Windows);
+            assert!(
+                Path::new(&words[0]).is_file() || find_on_path(&words[0]).is_some(),
+                "{shell:?}"
+            );
+        }
         let default = default_shell_name();
         assert!(
             matches!(default.as_str(), "pwsh.exe" | "powershell.exe"),

@@ -12,9 +12,9 @@ use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use crate::i18n::t;
 
 use super::{
-    LocalLaunch, LocalShell, LocalTerminalTransportProvider, SharedTerminalTransportFactory,
-    TerminalSize, TerminalTransport, TerminalTransportCommand, TerminalTransportEvent,
-    TerminalTransportFactory, send_event, strip_launcher_vars,
+    InstalledShell, LocalLaunch, LocalShell, LocalTerminalTransportProvider,
+    SharedTerminalTransportFactory, TerminalSize, TerminalTransport, TerminalTransportCommand,
+    TerminalTransportEvent, TerminalTransportFactory, send_event, strip_launcher_vars,
 };
 
 /// Local terminals in a PTY of this computer.
@@ -26,6 +26,10 @@ impl LocalTerminalTransportProvider for LocalPtyTransportProvider {
         Arc::new(LocalPtyTransportFactory {
             launch: launch.clone(),
         })
+    }
+
+    fn installed_shells(&self) -> Vec<InstalledShell> {
+        super::installed_shells()
     }
 }
 

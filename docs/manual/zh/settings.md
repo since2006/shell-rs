@@ -95,9 +95,11 @@ ShellRS 将图片复制到数据目录的 `backgrounds/`。移动或删除原图
 | 系统 | 留空时 | 下拉列表 |
 | --- | --- | --- |
 | macOS、Linux | 使用当前用户的登录 shell | 列出已安装的 zsh、bash、sh、fish、nu、pwsh，包括通过 Homebrew 安装的版本 |
-| Windows | 依次查找 PowerShell 7、Windows PowerShell 和 cmd.exe | 列出已安装的 PowerShell 7、Windows PowerShell 和 cmd.exe |
+| Windows | 依次查找 PowerShell 7、Windows PowerShell 和 cmd.exe | 列出已安装的 PowerShell 7、Windows PowerShell、cmd.exe、Git Bash 和每个 WSL 系统 |
 
 使用 csh、ksh、dash 等未列出的程序时，点击「选择文件…」。只填写 shell 且不带参数（如 `/bin/bash`、`zsh`）时，按登录 shell 启动，读取 `~/.zprofile` 等登录配置。指定参数或其他程序时，按填写的命令启动。
+
+偶尔使用其他 shell 时不必修改设置。点击标题栏终端图标旁的箭头，从菜单中选择即可。菜单列出的 shell 与上表相同，每次打开时重新检测。这样打开的终端在重新启动时仍使用所选的 shell，终端图标、⌘T 和「项目」仍使用这里设置的 shell。WSL 从该系统的主目录开始。
 
 **关闭「保留终端内容」会删除全部已保留的内容。** 该选项默认开启，详见[项目](right-sidebar.md#项目)。
 

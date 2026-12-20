@@ -9,7 +9,7 @@ use shellrs::app::{
     CenterTab, CopyTerminal, DuplicateTerminal, PasteTerminal, RecordTerminal, RenameLocalTerminal,
     RestartLocalTerminal, SelectAllTerminal, Shortcut, ShowConnectionLog, StopRecordingTerminal,
 };
-use shellrs::terminal::ClickAction;
+use shellrs::terminal::{ClickAction, InstalledShell};
 
 fn open_workspace_with_factory(
     cx: &mut TestAppContext,
@@ -594,6 +594,82 @@ async fn local_terminals_run_the_shell_the_settings_name(cx: &mut TestAppContext
         window.click("new-local-terminal", cx)
     });
     assert_eq!(local.shells().last(), Some(&LocalShell::default()));
+}
+
+/// The menu beside 新建本地终端 (issues #82, #203, #232).
+#[gpui_kit::test]
+async fn a_local_terminal_opens_with_a_shell_installed_here(cx: &mut TestAppContext) {
+    let local = fake_local_terminals();
+    let ubuntu = InstalledShell::new("Ubuntu (WSL)", "wsl.exe ~ -d Ubuntu");
+    local.install(vec![InstalledShell::new("zsh", "/bin/zsh")]);
+    let (handle, workspace) =
+        open_workspace_with_local_terminals(cx, local.clone(), size(px(1280.), px(800.)));
+    let settings = cx.update(|cx| workspace.read(cx).settings().clone());
+    settings.update(cx, |store, cx| {
+        store.update(
+            |settings| settings.local_terminal.shell = Some("/bin/bash".into()),
+            cx,
+        )
+    });
+    let open_menu = |cx: &mut TestAppContext| {
+        in_frame(cx, handle, |window, cx| {
+            window.click("choose-local-shell", cx)
+        });
+        cx.run_until_parked();
+    };
+    let labels = |cx: &mut TestAppContext| {
+        in_frame(cx, handle, |window, _| {
+            let popup = window.within("popup-menu");
+            (0..)
+                .map_while(|index: usize| popup.try_find(index))
+                .map(|item| item.label().unwrap_or_default().to_string())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    // A narrow arrow on the button, as high as it.
+    in_frame(cx, handle, |window, _| {
+        let new = window.find("new-local-terminal").bounds();
+        let choose = window.find("choose-local-shell").bounds();
+        assert_eq!(new.size, window.find("open-status").bounds().size);
+        assert_eq!(choose.size, size(px(20.), new.size.height));
+        assert_eq!(new.right(), choose.left());
+    });
+    open_menu(cx);
+    assert_eq!(labels(cx), ["zsh"]);
+    cx.simulate_keystrokes(handle.into(), "escape");
+    assert_eq!(local.launches(), []);
+
+    // One installed since is there the next time the menu opens.
+    local.install(vec![InstalledShell::new("zsh", "/bin/zsh"), ubuntu.clone()]);
+    open_menu(cx);
+    assert_eq!(labels(cx), ["zsh", "Ubuntu (WSL)"]);
+    in_frame(cx, handle, |window, cx| {
+        window.within("popup-menu").click(1_usize, cx)
+    });
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(
+            workspace.read(cx).active_tab(),
+            Some(CenterTab::LocalTerminal(LocalTerminalId(1)))
+        );
+        // The keyboard goes to the new terminal.
+        assert_eq!(window.find(("local-terminal", 1_u64)).focused(), Some(true));
+    });
+
+    // It restarts with the shell it opened with; the button itself still
+    // opens the one the settings name.
+    dispatch_from_workspace(cx, handle, RestartLocalTerminal(LocalTerminalId(1)));
+    in_frame(cx, handle, |window, cx| {
+        window.click("new-local-terminal", cx)
+    });
+    let ubuntu = LocalShell::new(&ubuntu.command);
+    assert_eq!(
+        local.shells(),
+        [ubuntu.clone(), ubuntu, LocalShell::new("/bin/bash")]
+    );
+    let saved = cx.update(|cx| settings.read(cx).settings().local_terminal.shell);
+    assert_eq!(saved.as_deref(), Some("/bin/bash"));
 }
 
 #[gpui_kit::test]

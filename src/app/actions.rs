@@ -624,6 +624,9 @@ id_actions! {
     /// Fold a category of 命令片段 away, or unfold it.
     ToggleSnippetCategory(SnippetCategoryId);
 
+    /// Open a new local terminal that runs this shell, written as the
+    /// settings hold one, whatever the settings name.
+    NewLocalTerminalWith(String);
     /// Keep a new local terminal in 项目, in a group or at the top, and
     /// open it.
     NewSavedTerminal(Option<TerminalGroupId>);

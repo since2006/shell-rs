@@ -95,9 +95,11 @@ Local terminals keep Snippets, Projects and Files in that order. Projects appear
 | System | When blank | Menu choices |
 | --- | --- | --- |
 | macOS, Linux | User’s login shell | Installed zsh, bash, sh, fish, nu and pwsh, including Homebrew installations. |
-| Windows | PowerShell 7, Windows PowerShell, then cmd.exe | PowerShell 7 if installed, Windows PowerShell and cmd.exe. |
+| Windows | PowerShell 7, Windows PowerShell, then cmd.exe | PowerShell 7 and Git Bash if installed, Windows PowerShell, cmd.exe and each WSL distribution. |
 
 Use “Choose file…” for csh, ksh, dash or other unlisted programs. A shell without arguments, such as `/bin/bash` or `zsh`, starts as a login shell and reads files such as `~/.zprofile`. Programs and commands with arguments run as written.
+
+To use another shell now and then, leave this setting alone and click the arrow beside the terminal icon in the title bar. Its menu lists the same shells and checks for them each time it opens. A terminal opened this way keeps its shell when restarted. The terminal icon, ⌘T and Projects still use the shell set here. WSL starts in the distribution’s home folder.
 
 **Turning off “Keep terminal output” deletes all retained output.** It’s enabled by default. See [Projects](right-sidebar.md#projects).
 

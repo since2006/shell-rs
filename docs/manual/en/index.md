@@ -21,7 +21,7 @@ Start by [installing ShellRS](download-and-updates.md). For a one-time login, cl
 | Find a saved host | Click the magnifier on the right of the title bar to [find a host](hosts.md#finding-hosts). |
 | Switch lists | Use the [hosts](hosts.md), [port forwarding](port-forwarding.md) or [credentials](credentials.md) icon next to “ShellRS”. |
 | Compare CPU, memory and disks across hosts | Click “System status” after the three list icons to open [Status](status.md). |
-| Open a local terminal | Click the terminal icon next to “System status” or press ⌘T (Ctrl+Shift+T on Windows and Linux). |
+| Open a local terminal | Click the terminal icon next to “System status” or press ⌘T (Ctrl+Shift+T on Windows and Linux). Click the arrow beside the icon to [choose another shell](settings.md#terminal). |
 | Work side by side | Drag a [tab](tabs.md) into a split or [open SFTP](sftp.md) to browse local and remote folders together. |
 | Switch light and dark modes | Click the theme button on the right of the title bar. |
 | Change preferences | Click the gear at the top right to open [Settings](settings.md). |

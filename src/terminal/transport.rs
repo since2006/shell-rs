@@ -6,7 +6,7 @@ use async_channel::Sender;
 use futures::future::BoxFuture;
 use tokio::sync::oneshot;
 
-use super::{LocalLaunch, LocalShell, TerminalSize};
+use super::{InstalledShell, LocalLaunch, LocalShell, TerminalSize};
 use crate::connection::Latency;
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, LogEntry, RememberedSecrets};
 use crate::host::{HostConnection, HostLogin, HostOs, SerialLine, TelnetLogin};
@@ -331,13 +331,17 @@ impl HostTerminalTransports {
     }
 }
 
-/// Creates the factory of a local terminal for the shell the settings name
-/// and, for a project's terminal, its folder; asked when it
-/// opens and when it restarts, so a changed setting reaches the next one.
+/// Creates the factory of a local terminal for the shell the settings name,
+/// or the one chosen for it, and, for a project's terminal, its folder;
+/// asked when it opens and when it restarts, so a changed setting reaches
+/// the next one. Also knows the shells there are to choose from.
 /// Like the remote provider, the workspace owns this boundary and UI tests
 /// inject a fake.
 pub trait LocalTerminalTransportProvider: Send + Sync + 'static {
     fn factory_for(&self, launch: &LocalLaunch) -> SharedTerminalTransportFactory;
+
+    /// The shells installed on this computer now. Blocking.
+    fn installed_shells(&self) -> Vec<InstalledShell>;
 }
 
 pub type SharedLocalTerminalTransportProvider = Arc<dyn LocalTerminalTransportProvider>;
@@ -347,6 +351,7 @@ pub type SharedLocalTerminalTransportProvider = Arc<dyn LocalTerminalTransportPr
 pub struct FixedLocalTerminalTransportProvider {
     factory: SharedTerminalTransportFactory,
     launches: Mutex<Vec<LocalLaunch>>,
+    installed: Mutex<Vec<InstalledShell>>,
 }
 
 impl FixedLocalTerminalTransportProvider {
@@ -354,7 +359,16 @@ impl FixedLocalTerminalTransportProvider {
         Self {
             factory,
             launches: Default::default(),
+            installed: Default::default(),
         }
+    }
+
+    /// The shells this computer has from now on.
+    pub fn install(&self, shells: Vec<InstalledShell>) {
+        *self
+            .installed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = shells;
     }
 
     /// How each local terminal started, in order.
@@ -381,6 +395,13 @@ impl LocalTerminalTransportProvider for FixedLocalTerminalTransportProvider {
             .unwrap_or_else(|error| error.into_inner())
             .push(launch.clone());
         self.factory.clone()
+    }
+
+    fn installed_shells(&self) -> Vec<InstalledShell> {
+        self.installed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 }
 

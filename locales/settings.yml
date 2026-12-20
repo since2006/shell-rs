@@ -467,9 +467,9 @@ settings.local_terminal.browse_prompt:
   en: Choose a shell
   ja: シェルを選択
 settings.local_terminal.keywords:
-  zh-CN: shell,本地终端,命令,参数,bash,zsh,fish,PowerShell,cmd
-  en: shell,local terminal,command,arguments,bash,zsh,fish,PowerShell,cmd
-  ja: シェル,shell,ローカルターミナル,コマンド,引数,bash,zsh,fish,PowerShell,cmd
+  zh-CN: shell,本地终端,命令,参数,bash,zsh,fish,PowerShell,cmd,Git Bash,WSL
+  en: shell,local terminal,command,arguments,bash,zsh,fish,PowerShell,cmd,Git Bash,WSL
+  ja: シェル,shell,ローカルターミナル,コマンド,引数,bash,zsh,fish,PowerShell,cmd,Git Bash,WSL
 settings.local_terminal.keep_output:
   zh-CN: 保留终端内容
   en: Keep terminal output

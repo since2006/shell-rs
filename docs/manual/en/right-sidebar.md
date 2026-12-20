@@ -105,7 +105,7 @@ Non-Windows remote hosts offer two extra context menu commands. Right-click empt
 
 Files starts in the local terminal’s folder. Double-click to open folders, edit or preview files. Paths, menus and shortcuts match the local SFTP pane. It connects to no server, so there’s no uploading, downloading or bookmarks. Closing the terminal closes Files and leaves edited files open.
 
-Local Files follows `cd` by default on macOS and Linux and in Windows PowerShell and Command Prompt. No shell setup is needed. Turn “Follow” off to browse independently and on to return to the terminal’s folder. The setting lasts only for this terminal.
+Local Files follows `cd` by default on macOS and Linux and in Windows PowerShell and Command Prompt, but not in Git Bash or WSL. No shell setup is needed. Turn “Follow” off to browse independently and on to return to the terminal’s folder. The setting lasts only for this terminal.
 
 “Insert path” quotes paths for the local shell. “Open in terminal” is unavailable because Command Prompt, PowerShell and Unix shells change folders differently.
 

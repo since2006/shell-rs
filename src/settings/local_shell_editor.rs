@@ -15,7 +15,7 @@ use gpui_kit::*;
 
 use crate::app::CatalogIcon;
 use crate::i18n::{UiLocale, t};
-use crate::terminal::{default_shell_name, installed_shells, quote_word};
+use crate::terminal::{InstalledShell, default_shell_name, installed_shells, quote_word};
 
 use super::SettingsStore;
 
@@ -33,7 +33,7 @@ pub struct LocalShellEditor {
 
 struct FoundShells {
     default: String,
-    installed: Vec<String>,
+    installed: Vec<InstalledShell>,
 }
 
 impl LocalShellEditor {
@@ -196,7 +196,9 @@ pub(super) fn local_shell_field(
                 menu = menu.separator();
             }
             installed.iter().fold(menu, |menu, shell| {
-                menu.item(item(shell.clone().into(), Some(shell.clone())))
+                // What it puts in the field, which is the setting.
+                let command = shell.command.clone();
+                menu.item(item(command.clone().into(), Some(command)))
             })
         });
     h_flex()

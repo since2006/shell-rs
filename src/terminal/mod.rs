@@ -59,8 +59,8 @@ pub use input::{TerminalInput, TerminalInputEvent, character_count};
 pub use kept_output::KEPT_LINES;
 pub use local_pty::LocalPtyTransportProvider;
 pub use local_shell::{
-    LocalLaunch, LocalShell, command_words, default_shell_name, installed_shells, quote_word,
-    typed_paths,
+    InstalledShell, LocalLaunch, LocalShell, ShellName, command_words, default_shell_name,
+    installed_shells, quote_word, typed_paths,
 };
 pub use local_terminal_panel::{LocalTerminalPanel, LocalTerminalPanelEvent, SavedName};
 pub use login_commands::typing_on_login;

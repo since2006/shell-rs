@@ -37,9 +37,9 @@ use crate::app::{
     DuplicateTerminal, EditHost, ExpandAllGroups, ExplorerAction, ExplorerCommand,
     ExplorerShortcut, FindInTerminal, FindNextInTerminal, FindPreviousInTerminal,
     InstallAgentSkill, InstallCliCommand, MaximizeWindow, MoveHostNode, NewChildGroup, NewGroup,
-    NewHost, NewHostInGroup, NewLocalTerminal, NewTemporaryConnection, OpenExplorer,
-    OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal, PasteTerminal,
-    QuickConnect, ReconnectFrontTerminal, ReconnectTerminal, RefreshCliIntegration,
+    NewHost, NewHostInGroup, NewLocalTerminal, NewLocalTerminalWith, NewTemporaryConnection,
+    OpenExplorer, OpenFrontTerminalSftp, OpenSettings, OpenSftpFromExplorer, OpenSftpFromTerminal,
+    PasteTerminal, QuickConnect, ReconnectFrontTerminal, ReconnectTerminal, RefreshCliIntegration,
     RemoveAgentSkill, RemoveCliCommand, RenameExplorer, RenameGroup, RenameLocalTerminal,
     RenameTerminal, RestartLocalTerminal, RestoreWindow, RevealHost, ScrollTerminalPageDown,
     ScrollTerminalPageUp, SelectAllTerminal, SendBreak, SetFileSizeFormat, ShowOrHideApp,
@@ -83,7 +83,7 @@ use crate::ssh::{
 };
 use crate::sync::{SyncEvent, SyncService};
 use crate::terminal::{
-    DEFAULT_FONT_SIZE, HostTerminalTransports, LocalLaunch, LocalPtyTransportProvider,
+    DEFAULT_FONT_SIZE, HostTerminalTransports, LocalLaunch, LocalPtyTransportProvider, LocalShell,
     LocalTerminalId, LocalTerminalPanel, LocalTerminalPanelEvent, RemoteTerminalId, SavedName,
     SearchDirection, SharedLocalTerminalTransportProvider, SharedRemoteTerminalTransportProvider,
     SharedSerialTerminalTransportProvider, SharedTelnetTerminalTransportProvider,
@@ -96,6 +96,7 @@ use super::{
     compose::COMPOSE_HEIGHT,
     compose_pane::ComposePane,
     dock_skin::WorkspaceDockSkin,
+    local_shells::LocalShells,
     recent_hosts::RecentHosts,
     sidebar::{Sidebar, SidebarMode},
     sidebar_widths::opening_widths,
@@ -242,6 +243,8 @@ pub struct Workspace {
     /// one that only records.
     pub(super) analytics: Option<super::analytics::Reporting>,
     local_terminal_provider: SharedLocalTerminalTransportProvider,
+    /// What the title bar offers to open a local terminal with.
+    local_shells: Entity<LocalShells>,
     host_terminals: HostTerminalTransports,
     sftp_provider: SharedSftpTransportProvider,
     pub(super) local_directory_provider: SharedLocalDirectoryProvider,
@@ -884,6 +887,7 @@ impl Workspace {
             sync,
             analytics: None,
             network,
+            local_shells: cx.new(|_| LocalShells::new(local_terminal_provider.clone())),
             local_terminal_provider,
             host_terminals,
             sftp_provider,
@@ -1782,6 +1786,22 @@ impl Workspace {
         self.count(Counter::LocalTerminal);
     }
 
+    /// The shell chosen stays with the tab: it restarts with it.
+    fn on_new_local_terminal_with(
+        &mut self,
+        action: &NewLocalTerminalWith,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shell = LocalShell::new(&action.0);
+        let factory = self.local_terminal_factory(None, Some(&shell), false, cx);
+        let id = self.add_local_terminal(factory, None, window, cx);
+        if let Some(panel) = self.local_terminals.get(&id) {
+            panel.update(cx, |panel, _| panel.set_shell(shell));
+        }
+        self.count(Counter::LocalTerminal);
+    }
+
     /// Open a local terminal tab: in the home folder, or a saved terminal's
     /// in the folder it was last in, named as it is.
     pub(super) fn open_local_terminal(
@@ -1790,7 +1810,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> LocalTerminalId {
-        let factory = self.local_terminal_factory(saved, true, cx);
+        let factory = self.local_terminal_factory(saved, None, true, cx);
         self.add_local_terminal(factory, saved, window, cx)
     }
 
@@ -2540,18 +2560,20 @@ impl Workspace {
                 .get(&action.0)
                 .and_then(|id| self.store.read(cx).saved_terminal(*id))
                 .cloned();
-            let factory = self.local_terminal_factory(saved.as_ref(), false, cx);
+            let shell = panel.read(cx).shell().cloned();
+            let factory = self.local_terminal_factory(saved.as_ref(), shell.as_ref(), false, cx);
             panel.update(cx, |panel, cx| panel.restart(factory, window, cx));
         }
     }
 
-    /// A transport for a local terminal starting now: the shell
-    /// 设置 › 终端 › 本地终端 names at this moment, in the folder a saved
-    /// terminal was last in; opening (rather than restarting) it, drawing
-    /// what it kept first.
+    /// A transport for a local terminal starting now: the `shell` chosen
+    /// for it, or the one 设置 › 终端 › 本地终端 names at this moment, in the
+    /// folder a saved terminal was last in; opening (rather than restarting)
+    /// it, drawing what it kept first.
     fn local_terminal_factory(
         &self,
         saved: Option<&SavedTerminal>,
+        shell: Option<&LocalShell>,
         opening: bool,
         cx: &App,
     ) -> SharedTerminalTransportFactory {
@@ -2559,8 +2581,11 @@ impl Workspace {
         let replay = saved.filter(|_| opening).and_then(|saved| {
             super::projects::kept_replay(self.store.read(cx), &settings, saved.id)
         });
-        self.local_terminal_provider
-            .factory_for(&super::projects::local_launch(&settings, saved, replay))
+        let mut launch = super::projects::local_launch(&settings, saved, replay);
+        if let Some(shell) = shell {
+            launch.shell = shell.clone();
+        }
+        self.local_terminal_provider.factory_for(&launch)
     }
 
     /// The terminal of the center tab shown most recently, remote or local.
@@ -3596,6 +3621,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_new_temporary_connection))
             .on_action(cx.listener(Self::on_quick_connect))
             .on_action(cx.listener(Self::on_new_local_terminal))
+            .on_action(cx.listener(Self::on_new_local_terminal_with))
             .on_action(cx.listener(Self::on_toggle_terminal_broadcast))
             .on_action(cx.listener(Self::on_set_broadcast_target))
             .on_action(cx.listener(Self::on_toggle_compose_pane))
@@ -3846,6 +3872,7 @@ impl Render for Workspace {
                 sidebar,
                 running_forwards,
                 self.updater.read(cx).snapshot().badge(),
+                &self.local_shells,
                 &self.focus_handle,
                 cx,
             ))
