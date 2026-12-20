@@ -733,6 +733,47 @@ async fn a_plain_local_terminal_tab_can_be_renamed_and_go_back(cx: &mut TestAppC
     .unwrap();
 }
 
+/// Saved as it was, the title is still the shell's: the tab goes on
+/// following it.
+#[gpui_kit::test]
+async fn a_local_terminal_tab_saved_unchanged_still_follows_the_shell(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::default());
+    let (handle, _) = open_running_local_terminal(cx, factory).await;
+    let wait_for_title = async |cx: &mut TestAppContext, title: &str| {
+        cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+            window.render_frame(cx);
+            window.find(("local-terminal-tab", 1_u64)).label() == Some(title)
+        })
+        .await;
+    };
+    wait_for_title(cx, "测试终端 1").await;
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click(("local-terminal", 1_u64), cx);
+        window.dispatch_action(Box::new(RenameLocalTerminal(LocalTerminalId(1))), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("tab-name").value(), Some("测试终端 1"));
+        window.click("commit", cx);
+    })
+    .unwrap();
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("commit").is_none()
+    })
+    .await;
+
+    // Started again, the shell titles itself anew.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click(("local-terminal", 1_u64), cx);
+        window.dispatch_action(Box::new(RestartLocalTerminal(LocalTerminalId(1))), cx);
+    })
+    .unwrap();
+    wait_for_title(cx, "测试终端 2").await;
+}
+
 #[gpui_kit::test]
 async fn local_terminal_start_failure_is_kept_with_a_chinese_error(cx: &mut TestAppContext) {
     let factory = Arc::new(FakeTerminalFactory::fail_first());

@@ -1,6 +1,6 @@
-//! The 重命名标签 dialog of remote terminal and SFTP tabs: one title field,
-//! pre-filled with the tab's current label, selected. Titles live as long as the tab,
-//! like the rest of the dock layout.
+//! The 重命名标签 dialog of terminal and SFTP tabs: one title field,
+//! pre-filled with the tab's current label, selected. Titles live as long as
+//! the tab, like the rest of the dock layout.
 
 use gpui_kit::component::{
     Sizable as _, WindowExt as _,

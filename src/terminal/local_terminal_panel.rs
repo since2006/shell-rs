@@ -217,8 +217,12 @@ impl LocalTerminalPanel {
 
 /// Plain local terminals only: one of 项目 is renamed there.
 impl RenamableTab for LocalTerminalPanel {
-    fn default_title(&self, _: &App) -> SharedString {
-        LocalTerminalPanel::default_title(self)
+    /// What the tab goes back to: the shell's title as it is now, or the
+    /// numbered name before the shell has set one. Saving it unchanged
+    /// keeps the tab following the shell.
+    fn default_title(&self, cx: &App) -> SharedString {
+        self.shell_title(cx)
+            .unwrap_or_else(|| LocalTerminalPanel::default_title(self))
     }
     fn tab_title(&self, cx: &App) -> SharedString {
         self.display_title(cx)
