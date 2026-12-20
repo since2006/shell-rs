@@ -127,11 +127,7 @@ pub(super) fn card_part(
         .map(GpuReading::summary)
         .unwrap_or_default();
     let problems = problems(gpu);
-    let mut lines: Vec<(SharedString, bool)> = devices
-        .iter()
-        .map(|device| (device_line(device).into(), false))
-        .collect();
-    lines.extend(problems.iter().map(|line| (line.clone(), true)));
+    let lines = hover_lines(gpu);
     let mut aria = vec![SharedString::from(label.clone())];
     let dispatch = dispatch.clone();
     let row = h_flex()
@@ -207,6 +203,98 @@ pub(super) fn card_part(
         .tooltip(move |window, cx| tooltip(lines.clone()).build(window, cx))
         .on_click(move |_, window, cx| {
             // Not the card's click too.
+            cx.stop_propagation();
+            dispatch.dispatch_action(&ShowStatusGpu(host), window, cx)
+        })
+        .into_any_element()
+}
+
+/// Each device, then what is wrong: what hovering the card's part or the
+/// table's cell tells.
+fn hover_lines(gpu: &GpuStatus) -> Vec<(SharedString, bool)> {
+    let devices = devices(gpu)
+        .iter()
+        .map(|device| (device_line(device).into(), false));
+    let problems = problems(gpu).into_iter().map(|line| (line, true));
+    devices.chain(problems).collect()
+}
+
+/// How busy the devices are on average, which the table sorts by.
+pub(super) fn busy(gpu: &GpuStatus) -> Option<f32> {
+    if gpu.stopped {
+        return None;
+    }
+    gpu.reading.as_ref()?.summary().utilization
+}
+
+/// The parts of the table's cell: 「×8」, 「97%」, 「76 °C」; or that the
+/// readings stopped.
+fn cell_parts(gpu: &GpuStatus) -> Vec<SharedString> {
+    if gpu.stopped {
+        return vec![t!("status.gpu.stopped_short")];
+    }
+    let Some(reading) = gpu.reading.as_ref().filter(|r| !r.devices.is_empty()) else {
+        return vec!["—".into()];
+    };
+    let summary = reading.summary();
+    vec![
+        format!("×{}", reading.devices.len()).into(),
+        format_share(summary.utilization).into(),
+        format_temperature(summary.temperature).into(),
+    ]
+}
+
+pub(super) fn cell_label(gpu: &GpuStatus) -> SharedString {
+    cell_parts(gpu)
+        .into_iter()
+        .reduce(|list, next| t!("status.card.joined", list = list, next = next))
+        .unwrap_or_default()
+}
+
+/// The table's cell: 「⚠ ×8 97% 76 °C」, how many, how busy on average and
+/// the hottest; each device and what is wrong on hover. A click opens the
+/// details there.
+pub(super) fn table_cell(
+    host: HostId,
+    gpu: &GpuStatus,
+    dispatch: &FocusHandle,
+    cx: &App,
+) -> AnyElement {
+    let lines = hover_lines(gpu);
+    let dispatch = dispatch.clone();
+    let hottest = gpu
+        .reading
+        .as_ref()
+        .and_then(|reading| reading.summary().temperature);
+    h_flex()
+        .id(("status-row-gpu", host.0))
+        .test_support()
+        .aria_label(cell_label(gpu))
+        .w_full()
+        .justify_end()
+        .gap_2()
+        .cursor_pointer()
+        .when(gpu.alerting(), |cell| {
+            cell.child(
+                Icon::new(IconName::TriangleAlert)
+                    .xsmall()
+                    .text_color(cx.theme().danger),
+            )
+        })
+        .children(cell_parts(gpu).into_iter().enumerate().map(|(part, text)| {
+            let color = match part {
+                0 if gpu.stopped => Some(cx.theme().danger),
+                0 => Some(cx.theme().muted_foreground),
+                2 => heat_color(hottest, cx),
+                _ => None,
+            };
+            numeric(text, cx)
+                .flex_shrink_0()
+                .when_some(color, |text, color| text.text_color(color))
+        }))
+        .tooltip(move |window, cx| tooltip(lines.clone()).build(window, cx))
+        .on_click(move |_, window, cx| {
+            // Not the row's click too.
             cx.stop_propagation();
             dispatch.dispatch_action(&ShowStatusGpu(host), window, cx)
         })

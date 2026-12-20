@@ -785,7 +785,7 @@ impl Workspace {
         let status_tab = launch_settings.status.open.then(|| {
             let (store, settings, monitors) =
                 (store.clone(), settings.clone(), status_monitors.clone());
-            cx.new(|cx| crate::status::StatusPanel::new(store, settings, monitors, cx))
+            cx.new(|cx| crate::status::StatusPanel::new(store, settings, monitors, window, cx))
         });
         if let Some(panel) = &status_tab {
             center = center.panel_view(panel_handle(panel.clone()), cx);
@@ -3671,6 +3671,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::on_sort_status_processes))
             .on_action(cx.listener(Self::on_sort_status_containers))
             .on_action(cx.listener(Self::on_filter_status_hosts))
+            .on_action(cx.listener(Self::on_set_status_view))
             .on_action(cx.listener(Self::on_flip_status_ring))
             .on_action(cx.listener(Self::on_answer_status_prompt))
             .on_action(cx.listener(Self::on_reconnect_status_host))

@@ -25,7 +25,7 @@ pub use model::{
     AssistantSettings, BackgroundImageSettings, Choice, DEFAULT_BACKGROUND_OPACITY,
     DEFAULT_INTERFACE_FONT_SIZE, ExternalCliSettings, INTERFACE_FONT_SIZE_RANGE, InterfaceLanguage,
     InterfaceSettings, LocalTerminalSettings, NotificationSettings, SidebarTools, SidebarWidths,
-    StatusGroupFilter, StatusPageSettings, StatusRings, SyncLocation, SyncSettings,
+    StatusGroupFilter, StatusPageSettings, StatusRings, StatusView, SyncLocation, SyncSettings,
     TerminalBackgroundSettings, TerminalFontSettings, TerminalHighlightSettings,
     TerminalThemeSettings, UpdateSettings, WindowSettings,
 };

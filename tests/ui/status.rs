@@ -8,10 +8,10 @@ use std::collections::HashMap;
 use crate::support::*;
 use shellrs::app::{
     AnswerStatusPrompt, ChooseStatusHosts, CloseStatus, FilterStatusHosts, FlipStatusRing,
-    OpenStatus, OpenTerminalFromStatus, RemoveHostsFromStatus, ShowHostsOnStatus,
+    OpenStatus, OpenTerminalFromStatus, RemoveHostsFromStatus, SetStatusView, ShowHostsOnStatus,
     ShowStatusDetails, SortStatusContainers,
 };
-use shellrs::settings::StatusGroupFilter;
+use shellrs::settings::{StatusGroupFilter, StatusView};
 use shellrs::status::{
     ContainerOrder, HostReading, Phase, StatusCommand, StatusEvent, StatusRing, StatusTransport,
     StatusTransportProvider,
@@ -1011,4 +1011,272 @@ async fn the_details_step_from_host_to_host_of_the_tab_chosen(cx: &mut TestAppCo
     dispatch_from_workspace(cx, handle, ShowStatusDetails(HostId(WEB_02)));
     settle(cx);
     assert_eq!(details(cx), Some(HostId(WEB_02)));
+}
+
+/// Where the row of each of these hosts is in the table, from the top.
+fn rows_by_height(cx: &mut TestAppContext, handle: WindowHandle<Root>, hosts: &[u64]) -> Vec<u64> {
+    in_frame(cx, handle, |window, _| {
+        let mut rows: Vec<_> = hosts
+            .iter()
+            .map(|host| (window.find(("status-row", *host)).bounds().top(), *host))
+            .collect();
+        rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        rows.into_iter().map(|(_, host)| host).collect()
+    })
+}
+
+#[gpui_kit::test]
+async fn the_page_shows_its_hosts_in_sections_of_their_groups(cx: &mut TestAppContext) {
+    // web-01 and db-01 in 生产, their disks full; staging-api in 测试, fine.
+    let provider = FakeStatusProvider::with(&[("10.0.9.20", Script::Docker)]);
+    let (handle, workspace) = open_status_workspace(cx, settings_store(), provider);
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![HostId(WEB_01), HostId(DB_01), HostId(STAGING_API)]),
+    );
+    wait_for_line(cx, handle, DB_01, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, STAGING_API, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    // 测试 chosen on the tabs, which the grouped view has no use for.
+    in_frame(cx, handle, |window, cx| {
+        window.within("status-group-tabs").click(2usize, cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find(("status-section", 0usize)).is_none());
+        // Icons alone, which still have their names.
+        for (index, name) in ["紧凑", "分组", "表格"].into_iter().enumerate() {
+            assert_eq!(window.within("status-view").find(index).label(), Some(name));
+        }
+        window.within("status-view").click(1usize, cx)
+    });
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-group-tabs").is_none());
+        let first = window.find(("status-section", 0usize));
+        let second = window.find(("status-section", 1usize));
+        assert_eq!(first.label(), Some("生产，2 台 · 告警 2"));
+        assert_eq!(second.label(), Some("测试，1 台"));
+        assert!(window.try_find(("status-section", 2usize)).is_none());
+        // Each group's cards under its own heading, which says the group.
+        let top = |host: u64| window.find(("status-card", host)).bounds().top();
+        assert!(first.bounds().bottom() <= top(WEB_01));
+        assert_eq!(top(WEB_01), top(DB_01));
+        assert!(top(DB_01) < second.bounds().top());
+        assert!(second.bounds().bottom() <= top(STAGING_API));
+        assert!(window.try_find(("status-card-group", WEB_01)).is_none());
+        // Everyone is counted.
+        assert_eq!(window.find("status-summary-online").label(), Some("在线 3"));
+    });
+
+    // The details step through them all, section after section.
+    dispatch_from_workspace(cx, handle, ShowStatusDetails(HostId(DB_01)));
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-view").is_none());
+        assert_eq!(
+            window.find("status-details-position").label(),
+            Some("第 2 台，共 3 台")
+        );
+    });
+    cx.simulate_keystrokes(handle.into(), "right");
+    settle(cx);
+    workspace.read_with(cx, |workspace, cx| {
+        assert_eq!(
+            workspace.status_tab().unwrap().read(cx).details(),
+            Some(HostId(STAGING_API))
+        );
+        // Kept for the next launch.
+        assert_eq!(
+            workspace.settings().read(cx).settings().status.view,
+            StatusView::Group
+        );
+    });
+
+    // Back to the first view, the tab chosen there is as it was.
+    cx.simulate_keystrokes(handle.into(), "escape");
+    dispatch_from_workspace(cx, handle, SetStatusView(StatusView::Compact));
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(("status-section", 0usize)).is_none());
+        assert!(window.try_find(("status-card", STAGING_API)).is_some());
+        assert!(window.try_find(("status-card", WEB_01)).is_none());
+    });
+}
+
+#[gpui_kit::test]
+async fn the_page_shows_its_hosts_as_a_table_sorted_by_a_column(cx: &mut TestAppContext) {
+    // web-02's disk is not full, and it has containers; db-01 has no
+    // figures.
+    let provider = FakeStatusProvider::with(&[
+        ("10.0.1.13", Script::Docker),
+        ("10.0.2.5", Script::NotLinux),
+    ]);
+    let (handle, workspace) = open_status_workspace(cx, settings_store(), provider.clone());
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![
+            HostId(WEB_01),
+            HostId(WEB_02),
+            HostId(DB_01),
+            HostId(STAGING_API),
+        ]),
+    );
+    wait_for_line(cx, handle, WEB_01, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, WEB_02, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(cx, handle, STAGING_API, "在线 · 23 ms · 运行 3 天 2 小时").await;
+    wait_for_line(
+        cx,
+        handle,
+        DB_01,
+        "暂不支持 FreeBSD 的监控，目前只支持 Linux 主机。",
+    )
+    .await;
+    in_frame(cx, handle, |window, cx| {
+        window.within("status-view").click(2usize, cx)
+    });
+    settle(cx);
+    let all = [WEB_01, WEB_02, DB_01, STAGING_API];
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-cards").is_none());
+        // The tabs stay.
+        assert!(window.try_find("status-group-tabs").is_some());
+        let row = window.find(("status-row", WEB_01));
+        assert_eq!(
+            row.label(),
+            Some(
+                "web-01, 生产, 在线, 23 ms, 42.0%, 0.52, 25.0%, 95.0%, 1.00 MB/s, 2.00 KB/s, \
+                 3 天 2 小时"
+            )
+        );
+        assert_eq!(
+            window.find(("status-row", WEB_02)).label(),
+            Some(
+                "web-02, 生产, 在线, 23 ms, 42.0%, 0.52, 25.0%, 40.0%, 1.00 MB/s, 2.00 KB/s, \
+                 容器 3, 3 天 2 小时"
+            )
+        );
+        assert_eq!(
+            window.find(("status-row", DB_01)).label(),
+            Some("db-01, 生产, 暂不支持 FreeBSD 的监控，目前只支持 Linux 主机。")
+        );
+    });
+    // As the host list has them, then by the disk: the fullest first, then
+    // the emptiest; a host without figures last, either way round.
+    assert_eq!(rows_by_height(cx, handle, &all), all);
+    let sort = |cx: &mut TestAppContext| {
+        in_frame(cx, handle, |window, cx| {
+            window.click("status-column:disk", cx)
+        });
+        settle(cx);
+        rows_by_height(cx, handle, &all)
+    };
+    assert_eq!(sort(cx), [WEB_01, STAGING_API, WEB_02, DB_01]);
+    assert_eq!(sort(cx), [WEB_02, WEB_01, STAGING_API, DB_01]);
+
+    // A row opens its host's details, and ← → go through the rows as they
+    // stand. The page has the keyboard.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("status-row", WEB_02), cx)
+    });
+    settle(cx);
+    let details = |cx: &mut TestAppContext| {
+        workspace.read_with(cx, |workspace, cx| {
+            workspace.status_tab().unwrap().read(cx).details()
+        })
+    };
+    assert_eq!(details(cx), Some(HostId(WEB_02)));
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find("status-table").is_none());
+        assert_eq!(
+            window.find("status-details-position").label(),
+            Some("第 1 台，共 3 台")
+        );
+    });
+    cx.simulate_keystrokes(handle.into(), "right");
+    settle(cx);
+    assert_eq!(details(cx), Some(HostId(WEB_01)));
+    cx.simulate_keystrokes(handle.into(), "escape");
+    settle(cx);
+    assert_eq!(details(cx), None);
+    assert_eq!(
+        rows_by_height(cx, handle, &all),
+        [WEB_02, WEB_01, STAGING_API, DB_01]
+    );
+    // A host that is not Linux has no details here either.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("status-row", DB_01), cx)
+    });
+    settle(cx);
+    assert_eq!(details(cx), None);
+
+    // A third click on the title is back to the host list's order; a tab
+    // shows its hosts alone.
+    assert_eq!(sort(cx), all);
+    in_frame(cx, handle, |window, cx| {
+        window.within("status-group-tabs").click(2usize, cx)
+    });
+    settle(cx);
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(("status-row", WEB_01)).is_none());
+        assert_eq!(
+            window.find(("status-row", STAGING_API)).label(),
+            Some(
+                "staging-api, 在线, 23 ms, 42.0%, 0.52, 25.0%, 95.0%, 1.00 MB/s, 2.00 KB/s, \
+                 3 天 2 小时"
+            )
+        );
+        // The tab says the group.
+        assert!(window.try_find("status-column:group").is_none());
+    });
+    workspace.read_with(cx, |workspace, cx| {
+        assert_eq!(
+            workspace.settings().read(cx).settings().status.view,
+            StatusView::Table
+        );
+    });
+}
+
+#[gpui_kit::test]
+async fn a_row_of_the_table_asks_a_hosts_question(cx: &mut TestAppContext) {
+    let provider = FakeStatusProvider::with(&[("10.0.1.12", Script::AsksTrust)]);
+    let mut settings = settings_store();
+    settings.update_unnotified(|settings| settings.status.view = StatusView::Table);
+    let (handle, workspace) = open_status_workspace(cx, settings, provider);
+    dispatch_from_workspace(
+        cx,
+        handle,
+        ShowHostsOnStatus(vec![HostId(WEB_01), HostId(WEB_02)]),
+    );
+    let state = |cx: &mut TestAppContext| {
+        in_frame(cx, handle, |window, _| {
+            window
+                .find(("status-row-state", WEB_01))
+                .label()
+                .map(str::to_string)
+        })
+    };
+    for _ in 0..40 {
+        settle(cx);
+        if phase(cx, &workspace, WEB_01) == Some(Phase::Asking) {
+            break;
+        }
+    }
+    assert_eq!(state(cx).as_deref(), Some("首次连接，点击确认主机密钥"));
+    in_frame(cx, handle, |window, cx| {
+        window.click(("status-row", WEB_01), cx)
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("ok").is_some()
+    })
+    .await;
+    in_frame(cx, handle, |window, cx| window.click("ok", cx));
+    for _ in 0..40 {
+        settle(cx);
+        if phase(cx, &workspace, WEB_01) == Some(Phase::Connected) {
+            break;
+        }
+    }
+    settle(cx);
+    assert_eq!(state(cx).as_deref(), Some("在线"));
 }

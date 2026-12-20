@@ -1,14 +1,15 @@
-//! The tabs over 状态's cards: 全部, each top-level group with a host on the
-//! page, and 未分组 last; and which hosts the chosen one shows, each with the
-//! part of its group path the tab does not already say. The cards run on in
-//! one grid, not a section a group: a page of small groups would be mostly
-//! rows of one card.
+//! Which hosts 状态 shows, by their top-level groups. Under tabs, for the
+//! compact view and the table: 全部, each top-level group with a host on the
+//! page, and 未分组 last; and the hosts of the chosen one. Or all of them in
+//! sections, one a top-level group, for the grouped view. Each host comes
+//! with the part of its group path its tab or its section does not already
+//! say: a section a subgroup would be mostly rows of one card.
 
 use crate::host::{GroupId, HostData, HostId};
 use crate::settings::StatusGroupFilter;
 
-/// A tab, with how many of the page's hosts it shows and how many of them
-/// are alerting, so trouble in a group not shown is still told.
+/// A tab or a section, with how many of the page's hosts it has and how many
+/// of them are alerting, so trouble in a group not shown is still told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct GroupTab {
     pub filter: StatusGroupFilter,
@@ -18,48 +19,71 @@ pub(super) struct GroupTab {
     pub alerting: usize,
 }
 
-/// What the cards show for the chosen tab.
+/// What the page shows: the chosen tab's hosts, or every section's.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Shown {
-    /// None when the page's hosts are all in one top-level group, or none.
+    /// None in the grouped view, or when the page's hosts are all in one
+    /// top-level group, or none.
     pub tabs: Vec<GroupTab>,
     /// Which of `tabs` is chosen: the chosen filter, or 全部 if it is gone.
     pub selected: usize,
+    /// The sections `hosts` falls into, one after another. None outside the
+    /// grouped view, or when no host is in a group.
+    pub sections: Vec<GroupTab>,
     /// In the page's order, with the group to write on the card.
     pub hosts: Vec<(HostId, Option<String>)>,
 }
 
-/// Sorts the page's hosts (`hosts`, in the tree's order) under the tabs.
-pub(super) fn shown(
-    store: &HostData,
+/// A host of the page: its top-level group, and the names along its group's
+/// path.
+struct Placed<'a> {
+    host: HostId,
+    top: StatusGroupFilter,
+    names: Vec<&'a str>,
+}
+
+impl Placed<'_> {
+    /// The path from its `skip`th name on, to write on the card.
+    fn group(&self, skip: usize) -> Option<String> {
+        let names = self.names.get(skip..).unwrap_or_default();
+        (!names.is_empty()).then(|| names.join(" / "))
+    }
+}
+
+/// Where each of the page's hosts (`hosts`, in the tree's order) belongs, and
+/// the top-level groups they make, 未分组 last.
+fn place<'a>(
+    store: &'a HostData,
     hosts: &[HostId],
-    chosen: &StatusGroupFilter,
     alerting: impl Fn(HostId) -> bool,
-) -> Shown {
-    // Each host's tab and the names along its group's path.
-    let placed: Vec<(HostId, StatusGroupFilter, Vec<&str>)> = hosts
+) -> (Vec<Placed<'a>>, Vec<GroupTab>) {
+    let placed: Vec<Placed> = hosts
         .iter()
         .filter_map(|id| store.host(*id))
         .map(|host| {
-            let (filter, names) = match host.group {
+            let (top, names) = match host.group {
                 Some(group) => (
                     StatusGroupFilter::Group(store.group(top(store, group))?.sync_id.to_string()),
                     store.group_names(group),
                 ),
                 None => (StatusGroupFilter::Ungrouped, Vec::new()),
             };
-            Some((host.id, filter, names))
+            Some(Placed {
+                host: host.id,
+                top,
+                names,
+            })
         })
         .collect::<Option<_>>()
         .unwrap_or_default();
 
     let mut groups: Vec<GroupTab> = Vec::new();
-    for (host, filter, names) in &placed {
-        let index = match groups.iter().position(|tab| tab.filter == *filter) {
+    for Placed { host, top, names } in &placed {
+        let index = match groups.iter().position(|tab| tab.filter == *top) {
             Some(index) => index,
             None => {
                 groups.push(GroupTab {
-                    filter: filter.clone(),
+                    filter: top.clone(),
                     name: names.first().map(|name| name.to_string()),
                     hosts: 0,
                     alerting: 0,
@@ -72,7 +96,37 @@ pub(super) fn shown(
     }
     // 未分组 last, whatever the order the hosts came in.
     groups.sort_by_key(|tab| tab.filter == StatusGroupFilter::Ungrouped);
+    (placed, groups)
+}
 
+/// Sorts the page's hosts into sections of their top-level groups.
+pub(super) fn in_sections(
+    store: &HostData,
+    hosts: &[HostId],
+    alerting: impl Fn(HostId) -> bool,
+) -> Shown {
+    let (mut placed, groups) = place(store, hosts, alerting);
+    placed.sort_by_cached_key(|placed| groups.iter().position(|tab| tab.filter == placed.top));
+    let grouped = groups.iter().any(|tab| tab.name.is_some());
+    Shown {
+        tabs: Vec::new(),
+        selected: 0,
+        sections: if grouped { groups } else { Vec::new() },
+        hosts: placed
+            .into_iter()
+            .map(|placed| (placed.host, placed.group(1)))
+            .collect(),
+    }
+}
+
+/// Sorts the page's hosts under the tabs.
+pub(super) fn shown(
+    store: &HostData,
+    hosts: &[HostId],
+    chosen: &StatusGroupFilter,
+    alerting: impl Fn(HostId) -> bool,
+) -> Shown {
+    let (placed, groups) = place(store, hosts, alerting);
     let tabs = if groups.len() < 2 {
         Vec::new()
     } else {
@@ -95,18 +149,16 @@ pub(super) fn shown(
             .first()
             .map_or(StatusGroupFilter::All, |tab| tab.filter.clone()),
     };
+    let skip = usize::from(scope != StatusGroupFilter::All);
     let hosts = placed
         .into_iter()
-        .filter(|(_, filter, _)| scope == StatusGroupFilter::All || *filter == scope)
-        .map(|(host, _, names)| {
-            let skip = usize::from(scope != StatusGroupFilter::All);
-            let names = names.get(skip..).unwrap_or_default();
-            (host, (!names.is_empty()).then(|| names.join(" / ")))
-        })
+        .filter(|placed| scope == StatusGroupFilter::All || placed.top == scope)
+        .map(|placed| (placed.host, placed.group(skip)))
         .collect();
     Shown {
         tabs,
         selected,
+        sections: Vec::new(),
         hosts,
     }
 }
@@ -214,6 +266,59 @@ mod tests {
         let shown = shown(&store, &[WEB_01, DB_01], &chosen, |_| false);
         assert!(shown.tabs.is_empty());
         assert_eq!(shown.hosts, [(WEB_01, None), (DB_01, None)]);
+    }
+
+    #[test]
+    fn the_grouped_view_has_a_section_a_top_level_group_and_the_ungrouped_last() {
+        let mut store = HostData::seed();
+        let production = store.groups()[0].id;
+        let databases = store.insert_group_unnotified(GroupDraft::new("数据库", Some(production)));
+        let add = |store: &mut HostData, name: &str, group| {
+            store.insert_unnotified(HostDraft::new(
+                name,
+                "10.0.2.6",
+                22,
+                "root",
+                AuthKind::Password,
+                group,
+            ))
+        };
+        let db = add(&mut store, "db-02", Some(databases));
+        let loose = add(&mut store, "loose", None);
+        // Even out of the tree's order, a group's hosts come together.
+        let hosts = [loose, WEB_01, STAGING_API, db];
+        let shown = in_sections(&store, &hosts, |host| host == db);
+        assert!(shown.tabs.is_empty());
+        assert_eq!(
+            names(&shown.sections),
+            [(Some("生产"), 2, 1), (Some("测试"), 1, 0), (None, 1, 0)]
+        );
+        // The heading says 生产; the card the rest of the path.
+        assert_eq!(
+            shown.hosts,
+            [
+                (WEB_01, None),
+                (db, Some("数据库".into())),
+                (STAGING_API, None),
+                (loose, None)
+            ]
+        );
+    }
+
+    #[test]
+    fn hosts_in_no_group_at_all_have_no_sections() {
+        let mut store = HostData::empty();
+        let loose = store.insert_unnotified(HostDraft::new(
+            "loose",
+            "10.0.7.1",
+            22,
+            "root",
+            AuthKind::Password,
+            None,
+        ));
+        let shown = in_sections(&store, &[loose], |_| false);
+        assert!(shown.sections.is_empty());
+        assert_eq!(shown.hosts, [(loose, None)]);
     }
 
     #[test]

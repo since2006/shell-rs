@@ -30,17 +30,17 @@ use crate::i18n::t;
 use crate::settings::StatusRings;
 use crate::shared::{HostMark, format_percent, format_rate, load_color, numeric};
 
-/// What a card shows of a host: taken in the panel's render, so drawing it
-/// reads no entity.
+/// What a card, or a row of the table, shows of a host: taken by the panel,
+/// so drawing it reads no entity.
 pub(super) struct CardModel {
-    host: HostId,
-    name: SharedString,
-    address: SharedString,
-    os: Option<HostOs>,
+    pub host: HostId,
+    pub name: SharedString,
+    pub address: SharedString,
+    pub os: Option<HostOs>,
     /// The part of its group's path the page's tab does not say.
-    group: Option<SharedString>,
-    status: HostStatus,
-    prompt: Option<ConnectionPrompt>,
+    pub group: Option<SharedString>,
+    pub status: HostStatus,
+    pub prompt: Option<ConnectionPrompt>,
 }
 
 impl CardModel {
@@ -59,6 +59,21 @@ impl CardModel {
             status: status.clone(),
             prompt,
         }
+    }
+
+    /// What a click on the card or the row does: whatever it most needs.
+    pub fn click(&self) -> Option<Box<dyn Action>> {
+        match self.status.phase {
+            Phase::Asking => Some(Box::new(AnswerStatusPrompt(self.host))),
+            Phase::Failed(_) | Phase::Declined => Some(Box::new(ReconnectStatusHost(self.host))),
+            _ if opens_details(&self.status) => Some(Box::new(ShowStatusDetails(self.host))),
+            _ => None,
+        }
+    }
+
+    /// Whether the host is one whose load can be read at all.
+    pub fn has_figures(&self) -> bool {
+        !matches!(self.status.phase, Phase::Unsupported(_) | Phase::ShellOnly)
     }
 }
 
@@ -139,20 +154,13 @@ pub(super) fn render_card(
     cx: &App,
 ) -> AnyElement {
     let host = card.host;
-    let phase = &card.status.phase;
     let reading = card.status.reading.clone();
     let snapshot = reading
         .as_deref()
         .and_then(|reading| reading.snapshot.as_ref());
-    // What a click on the card does: whatever it most needs.
-    let click: Option<Box<dyn Action>> = match phase {
-        Phase::Asking => Some(Box::new(AnswerStatusPrompt(host))),
-        Phase::Failed(_) | Phase::Declined => Some(Box::new(ReconnectStatusHost(host))),
-        _ if opens_details(&card.status) => Some(Box::new(ShowStatusDetails(host))),
-        _ => None,
-    };
-    let figures = !matches!(phase, Phase::Unsupported(_) | Phase::ShellOnly);
-    let live = phase.is_live();
+    let click = card.click();
+    let figures = card.has_figures();
+    let live = card.status.phase.is_live();
     let pressed = right_clicked.clone();
     let terminal = dispatch.clone();
     let clicks = dispatch.clone();
@@ -292,32 +300,53 @@ fn gpu_row(card: &CardModel, dispatch: &FocusHandle, cx: &App) -> Option<AnyElem
     )
 }
 
-/// The dot and what it means: 「在线 · 23 ms · 运行 12 天」 while up, else
-/// where the connection stands.
-fn status_line(card: &CardModel, cx: &App) -> impl IntoElement {
+/// Where a host's connection stands: its dot or icon, and the words.
+pub(super) struct Standing {
+    pub text: SharedString,
+    color: Hsla,
+    icon: Option<Icon>,
+    /// Waits for the user, or failed: the words take the colour too.
+    pressing: bool,
+}
+
+impl Standing {
+    pub fn mark(&self) -> AnyElement {
+        match &self.icon {
+            Some(icon) => icon
+                .clone()
+                .xsmall()
+                .text_color(self.color)
+                .into_any_element(),
+            None => div()
+                .flex_shrink_0()
+                .size_2()
+                .rounded_full()
+                .bg(self.color)
+                .into_any_element(),
+        }
+    }
+
+    pub fn text_color(&self, cx: &App) -> Hsla {
+        if self.pressing {
+            self.color
+        } else {
+            cx.theme().muted_foreground
+        }
+    }
+}
+
+/// How `host` stands: 「在线」 while it is read.
+pub(super) fn standing(host: &CardModel, cx: &App) -> Standing {
     let theme = cx.theme();
-    let reading = card.status.reading.as_deref();
-    let (color, text, icon): (Hsla, SharedString, Option<Icon>) = match &card.status.phase {
-        Phase::Connected => match (&card.status.problem, reading) {
+    let status = &host.status;
+    let (color, text, icon): (Hsla, SharedString, Option<Icon>) = match &status.phase {
+        Phase::Connected => match (&status.problem, &status.reading) {
             (Some(problem), _) => (
                 theme.warning,
                 t!("status.card.read_failed", reason = problem),
                 Some(Icon::new(IconName::TriangleAlert)),
             ),
-            (None, Some(reading)) => {
-                let mut parts = vec![t!("status.card.online")];
-                if let Some(latency) = reading.latency {
-                    parts.push(t!("status.card.latency", ms = latency.as_millis()));
-                }
-                if let Some(uptime) = reading.snapshot.as_ref().and_then(|s| s.uptime) {
-                    parts.push(t!("status.card.uptime", uptime = format_uptime(uptime)));
-                }
-                let line = parts
-                    .into_iter()
-                    .reduce(|list, next| t!("status.card.joined", list = list, next = next))
-                    .unwrap_or_default();
-                (theme.success, line, None)
-            }
+            (None, Some(_)) => (theme.success, t!("status.card.online"), None),
             (None, None) => (theme.success, t!("status.card.reading"), None),
         },
         Phase::Idle => (theme.muted_foreground, t!("status.card.idle"), None),
@@ -325,7 +354,7 @@ fn status_line(card: &CardModel, cx: &App) -> impl IntoElement {
         Phase::Connecting => (theme.warning, t!("status.card.connecting"), None),
         Phase::Asking => (
             theme.warning,
-            asking(card.prompt.as_ref()),
+            asking(host.prompt.as_ref()),
             Some(Icon::new(CatalogIcon::KeyRound)),
         ),
         Phase::Reconnecting { attempt, reason } => (
@@ -351,6 +380,35 @@ fn status_line(card: &CardModel, cx: &App) -> impl IntoElement {
             Some(Icon::new(IconName::CircleX)),
         ),
     };
+    Standing {
+        text,
+        color,
+        icon,
+        pressing: matches!(status.phase, Phase::Asking | Phase::Failed(_)),
+    }
+}
+
+/// The dot and what it means: 「在线 · 23 ms · 运行 12 天」 while up, else
+/// where the connection stands.
+fn status_line(card: &CardModel, cx: &App) -> impl IntoElement {
+    let standing = standing(card, cx);
+    let mut parts = vec![standing.text.clone()];
+    if let (Phase::Connected, None, Some(reading)) = (
+        &card.status.phase,
+        &card.status.problem,
+        card.status.reading.as_deref(),
+    ) {
+        if let Some(latency) = reading.latency {
+            parts.push(t!("status.card.latency", ms = latency.as_millis()));
+        }
+        if let Some(uptime) = reading.snapshot.as_ref().and_then(|s| s.uptime) {
+            parts.push(t!("status.card.uptime", uptime = format_uptime(uptime)));
+        }
+    }
+    let text = parts
+        .into_iter()
+        .reduce(|list, next| t!("status.card.joined", list = list, next = next))
+        .unwrap_or_default();
     let tooltip = text.clone();
     h_flex()
         .id(("status-card-line", card.host.0))
@@ -359,19 +417,8 @@ fn status_line(card: &CardModel, cx: &App) -> impl IntoElement {
         .min_w_0()
         .gap_1p5()
         .text_xs()
-        .text_color(match &card.status.phase {
-            Phase::Asking | Phase::Failed(_) => color,
-            _ => theme.muted_foreground,
-        })
-        .child(match icon {
-            Some(icon) => icon.xsmall().text_color(color).into_any_element(),
-            None => div()
-                .flex_shrink_0()
-                .size_2()
-                .rounded_full()
-                .bg(color)
-                .into_any_element(),
-        })
+        .text_color(standing.text_color(cx))
+        .child(standing.mark())
         .child(div().min_w_0().truncate().child(text))
         .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
 }

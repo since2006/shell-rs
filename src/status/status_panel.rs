@@ -1,6 +1,6 @@
-//! The 状态 tab: a card for each host it shows, in the host tree's order,
-//! under tabs of its top-level groups; a host's details in place of the
-//! cards on a click.
+//! The 状态 tab: the hosts it shows, in the host tree's order, as cards
+//! under tabs of their top-level groups, as cards in a section a group, or
+//! as a table; a host's details in place of them on a click.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -13,6 +13,7 @@ use gpui_kit::component::{
     menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu},
     scroll::ScrollableElement as _,
     tab::{Tab, TabBar},
+    table::{DataTable, TableEvent, TableState},
     v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -20,18 +21,21 @@ use gpui_kit::*;
 
 use super::card::{CardModel, render_card};
 use super::details::{DetailsView, render_details};
-use super::groups::{GroupTab, Shown, shown};
-use super::{ContainerOrder, Phase, ProcessOrder, StatusMonitors, StatusSection};
+use super::groups::{GroupTab, Shown, in_sections, shown};
+use super::table::{Extras, HostTable};
+use super::{ContainerOrder, HostStatus, Phase, ProcessOrder, StatusMonitors, StatusSection};
 use crate::app::{
     CatalogIcon, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails, EditHost,
     FilterStatusHosts, OpenSftpFromStatus, OpenTerminalFromStatus, ReconnectStatusHost,
-    RemoveHostsFromStatus, RevealHost, STATUS_ICON, STATUS_PANEL_CONTEXT, ShowNextStatusHost,
-    ShowPreviousStatusHost, ShowStatusDetails,
+    RemoveHostsFromStatus, RevealHost, STATUS_ICON, STATUS_PANEL_CONTEXT, SetStatusView,
+    ShowNextStatusHost, ShowPreviousStatusHost, ShowStatusDetails,
 };
 use crate::host::{HostId, HostStore};
-use crate::i18n::{t, tn};
-use crate::settings::{SettingsStore, StatusGroupFilter};
-use crate::shared::{ClosableTabTitle, close_tab_items, numeric, tab_bar_suffix};
+use crate::i18n::{UiLocale, t, tn};
+use crate::settings::{SettingsStore, StatusGroupFilter, StatusView};
+use crate::shared::{
+    ClosableTabTitle, Segment, SegmentedControl, close_tab_items, numeric, tab_bar_suffix,
+};
 
 /// How narrow a card may get before the grid has one column fewer.
 const CARD_MIN_WIDTH: f32 = 20.;
@@ -63,8 +67,10 @@ pub struct StatusPanel {
     scroll_to: Rc<Cell<Option<StatusSection>>>,
     /// How wide the page was last frame: how many cards make a row.
     width: Rc<Cell<Option<Pixels>>>,
-    /// The card right-clicked last, for the menu the grid opens.
+    /// The card or the row right-clicked last, for the menu the page opens.
     right_clicked: Rc<Cell<Option<HostId>>>,
+    /// The table view, its rows kept up to date only while it is chosen.
+    table: Entity<TableState<HostTable>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -73,8 +79,19 @@ impl StatusPanel {
         store: Entity<HostStore>,
         settings: Entity<SettingsStore>,
         monitors: Entity<StatusMonitors>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let focus_handle = cx.focus_handle();
+        let right_clicked = Rc::new(Cell::new(None));
+        let rows = HostTable::new(focus_handle.clone(), right_clicked.clone());
+        // A row opens its host's details: there is nothing to select.
+        let table = cx.new(|cx| {
+            TableState::new(rows, window, cx)
+                .row_selectable(false)
+                .col_selectable(false)
+                .col_movable(false)
+        });
         let subscriptions = vec![
             cx.observe(&monitors, |this, monitors, cx| {
                 // Details of a host taken off the page have nothing to show.
@@ -83,16 +100,33 @@ impl StatusPanel {
                 {
                     this.close_details(cx);
                 }
+                this.sync_table(cx);
                 cx.notify();
             }),
-            cx.observe(&store, |_, _, cx| cx.notify()),
-            cx.observe(&settings, |_, _, cx| cx.notify()),
+            cx.observe(&store, |this, _, cx| {
+                this.sync_table(cx);
+                cx.notify();
+            }),
+            cx.observe(&settings, |this, _, cx| {
+                this.sync_table(cx);
+                cx.notify();
+            }),
+            cx.subscribe(&table, |_, table, event: &TableEvent, cx| {
+                if let TableEvent::ColumnWidthsChanged(widths) = event {
+                    table.update(cx, |table, _| table.delegate_mut().set_widths(widths));
+                }
+            }),
+            // The table keeps its columns' titles, so it takes them again in
+            // the new language.
+            cx.observe_global::<UiLocale>(|this, cx| {
+                this.table.update(cx, |table, cx| table.refresh(cx));
+            }),
         ];
-        Self {
+        let mut panel = Self {
             store,
             settings,
             monitors,
-            focus_handle: cx.focus_handle(),
+            focus_handle,
             tab_group: None,
             details: None,
             process_order: ProcessOrder::Cpu,
@@ -101,9 +135,12 @@ impl StatusPanel {
             details_scroll: ScrollHandle::new(),
             scroll_to: Rc::new(Cell::new(None)),
             width: Rc::new(Cell::new(None)),
-            right_clicked: Rc::new(Cell::new(None)),
+            right_clicked,
+            table,
             _subscriptions: subscriptions,
-        }
+        };
+        panel.sync_table(cx);
+        panel
     }
 
     pub fn tab_group(&self) -> Option<WeakEntity<TabGroup>> {
@@ -128,7 +165,7 @@ impl StatusPanel {
     }
 
     /// From the host whose details show to the previous or the next whose
-    /// card opens them, as the cards of the tab chosen are ordered.
+    /// card opens them, in the order the page shows them.
     pub fn step_details(&mut self, forward: bool, cx: &mut Context<Self>) {
         if let Some(host) = self
             .details
@@ -138,8 +175,8 @@ impl StatusPanel {
         }
     }
 
-    /// Where `host` stands among those of the tab chosen that have details
-    /// to show, from 1, and how many there are; none once it has none.
+    /// Where `host` stands among those shown that have details to show, from
+    /// 1, and how many there are; none once it has none.
     fn position(&self, host: HostId, cx: &App) -> Option<(usize, usize)> {
         let monitors = self.monitors.read(cx);
         let steps: Vec<HostId> = self
@@ -237,6 +274,7 @@ impl StatusPanel {
         if self.details.take().is_some() {
             self.monitors
                 .update(cx, |monitors, cx| monitors.set_details(None, cx));
+            self.sync_table(cx);
             cx.notify();
         }
     }
@@ -259,19 +297,91 @@ impl StatusPanel {
         cx.emit(StatusPanelEvent::Activated);
     }
 
-    /// The page's hosts under the tab chosen.
+    fn view(&self, cx: &App) -> StatusView {
+        self.settings.read(cx).settings().status.view
+    }
+
+    /// The hosts the page shows, in the order it shows them: those of the
+    /// tab chosen, or all in sections.
     fn shown(&self, cx: &App) -> Shown {
+        let mut shown = self.listed(cx);
+        if self.view(cx) == StatusView::Table {
+            let order = self.table.read(cx).delegate().order();
+            shown.hosts.sort_by_cached_key(|(host, _)| {
+                order
+                    .iter()
+                    .position(|row| row == host)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        shown
+    }
+
+    /// The same, in the host list's order, however the table is sorted.
+    fn listed(&self, cx: &App) -> Shown {
+        let store = self.store.read(cx);
         let monitors = self.monitors.read(cx);
-        shown(
-            self.store.read(cx),
-            monitors.hosts(),
-            &self.settings.read(cx).settings().status.group,
-            |host| {
-                monitors.status(host).is_some_and(|status| {
-                    status.phase == Phase::Connected && super::card::is_alerting(status)
-                })
-            },
-        )
+        let alerting = |host| {
+            monitors.status(host).is_some_and(|status| {
+                status.phase == Phase::Connected && super::card::is_alerting(status)
+            })
+        };
+        let status = &self.settings.read(cx).settings().status;
+        match status.view {
+            StatusView::Group => in_sections(store, monitors.hosts(), alerting),
+            StatusView::Compact | StatusView::Table => {
+                shown(store, monitors.hosts(), &status.group, alerting)
+            }
+        }
+    }
+
+    /// What the cards or the rows show of these hosts.
+    fn models(&self, hosts: Vec<(HostId, Option<String>)>, cx: &App) -> Vec<CardModel> {
+        let store = self.store.read(cx);
+        let monitors = self.monitors.read(cx);
+        hosts
+            .into_iter()
+            .filter_map(|(host, group)| {
+                let (host, status) = (store.host(host)?, monitors.status(host)?);
+                let prompt = monitors.prompt(host.id).map(|(_, prompt)| prompt);
+                Some(CardModel::new(host, status, prompt, group.map(Into::into)))
+            })
+            .collect()
+    }
+
+    /// Give the table the hosts as they are now. Not while a host's details
+    /// show: sorted by a figure, the rows would move under ← and →.
+    fn sync_table(&mut self, cx: &mut Context<Self>) {
+        if self.view(cx) != StatusView::Table || self.details.is_some() {
+            return;
+        }
+        let rows = self.models(self.listed(cx).hosts, cx);
+        // Of the whole page, so choosing a tab does not change the columns.
+        let monitors = self.monitors.read(cx);
+        let has = |part: fn(&HostStatus) -> bool| {
+            monitors
+                .hosts()
+                .iter()
+                .filter_map(|host| monitors.status(*host))
+                .any(part)
+        };
+        let extras = Extras {
+            gpu: has(|status| status.gpu.is_some()),
+            containers: has(|status| status.containers.is_some()),
+        };
+        self.table.update(cx, |table, cx| {
+            // The row right-clicked stays its host's when the rows move.
+            let marked = table.right_clicked_row();
+            let host = marked.and_then(|row| table.delegate().host(row));
+            if table.delegate_mut().set_rows(rows, extras) {
+                table.refresh(cx);
+            }
+            let moved = host.and_then(|host| table.delegate().position(host));
+            if moved != marked {
+                table.set_right_clicked_row(moved, cx);
+            }
+            cx.notify();
+        });
     }
 
     fn render_header(&self, shown: Option<&Shown>, cx: &mut Context<Self>) -> impl IntoElement {
@@ -302,8 +412,12 @@ impl StatusPanel {
             None => h_flex()
                 .gap_3()
                 .min_w_0()
+                // The controls keep their room in a narrow window.
+                .overflow_hidden()
+                .whitespace_nowrap()
                 .child(
                     div()
+                        .flex_shrink_0()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(t!("status.tab.title")),
                 )
@@ -329,16 +443,22 @@ impl StatusPanel {
             .when(
                 self.details.is_none() && !monitors.hosts().is_empty(),
                 |row| {
-                    let dispatch = dispatch.clone();
+                    let choose = dispatch.clone();
                     row.child(
-                        Button::new("status-choose-hosts")
-                            .outline()
-                            .small()
-                            .icon(Icon::new(IconName::Plus))
-                            .label(t!("status.choose_hosts.button"))
-                            .on_click(move |_, window, cx| {
-                                dispatch.dispatch_action(&ChooseStatusHosts, window, cx)
-                            }),
+                        h_flex()
+                            .flex_shrink_0()
+                            .gap_2()
+                            .child(view_switch(self.view(cx), &dispatch))
+                            .child(
+                                Button::new("status-choose-hosts")
+                                    .outline()
+                                    .small()
+                                    .icon(Icon::new(IconName::Plus))
+                                    .label(t!("status.choose_hosts.button"))
+                                    .on_click(move |_, window, cx| {
+                                        choose.dispatch_action(&ChooseStatusHosts, window, cx)
+                                    }),
+                            ),
                     )
                 },
             )
@@ -396,9 +516,9 @@ impl StatusPanel {
             )
     }
 
-    /// The cards of the tab chosen, in the tree's order, as many to a row as
-    /// fit at `CARD_MIN_WIDTH`; the cards of a row are as tall as its
-    /// tallest.
+    /// The cards, in the tree's order, as many to a row as fit at
+    /// `CARD_MIN_WIDTH`; the cards of a row are as tall as its tallest. Run
+    /// on in one grid, or in a grid a section under its heading.
     fn render_cards(
         &self,
         shown: Shown,
@@ -411,25 +531,40 @@ impl StatusPanel {
             (((width - gap * 2.) + gap) / (card + gap)).floor().max(1.) as usize
         });
         let rings = self.settings.read(cx).settings().status.rings;
-        let store = self.store.read(cx);
-        let monitors = self.monitors.read(cx);
-        let cards: Vec<CardModel> = shown
-            .hosts
-            .into_iter()
-            .filter_map(|(host, group)| {
-                let (Some(host), Some(status)) = (store.host(host), monitors.status(host)) else {
-                    return None;
-                };
-                let prompt = monitors.prompt(host.id).map(|(_, prompt)| prompt);
-                Some(CardModel::new(host, status, prompt, group.map(Into::into)))
-            })
-            .collect();
-        let dispatch = self.focus_handle.clone();
+        let Shown {
+            sections,
+            mut hosts,
+            ..
+        } = shown;
+        let grid = |hosts: Vec<(HostId, Option<String>)>| {
+            div()
+                .grid()
+                .grid_cols(columns as u16)
+                .gap(rems(GAP))
+                .children(self.models(hosts, cx).into_iter().map(|card| {
+                    render_card(card, rings, &self.focus_handle, &self.right_clicked, cx)
+                }))
+        };
+        let cards: Vec<AnyElement> = if sections.is_empty() {
+            vec![grid(hosts).into_any_element()]
+        } else {
+            sections
+                .into_iter()
+                .enumerate()
+                .map(|(index, section)| {
+                    let rest = hosts.split_off(section.hosts.min(hosts.len()));
+                    let own = std::mem::replace(&mut hosts, rest);
+                    v_flex()
+                        .gap_2()
+                        .child(section_heading(index, &section, cx))
+                        .child(grid(own))
+                        .into_any_element()
+                })
+                .collect()
+        };
         let (width, panel) = (self.width.clone(), cx.entity_id());
         let clicked_blank = self.right_clicked.clone();
-        let clicked_menu = self.right_clicked.clone();
-        let store_for_menu = self.store.clone();
-        let monitors_for_menu = self.monitors.clone();
+        let menu = self.host_menu();
         div()
             .id("status-cards")
             .test_support()
@@ -447,27 +582,8 @@ impl StatusPanel {
                             clicked_blank.set(None);
                         }
                     })
-                    .child(
-                        div()
-                            .p(rems(GAP))
-                            .grid()
-                            .grid_cols(columns as u16)
-                            .gap(rems(GAP))
-                            .children(cards.into_iter().map(|card| {
-                                render_card(card, rings, &dispatch, &self.right_clicked, cx)
-                            })),
-                    )
-                    .context_menu(move |menu, _, cx| {
-                        let Some(host) = clicked_menu.get() else {
-                            return menu;
-                        };
-                        card_menu(
-                            menu,
-                            host,
-                            store_for_menu.read(cx),
-                            monitors_for_menu.read(cx),
-                        )
-                    }),
+                    .child(v_flex().p(rems(GAP)).gap_4().children(cards))
+                    .context_menu(menu),
             )
             .vertical_scrollbar(&self.cards_scroll)
             .child(
@@ -486,6 +602,144 @@ impl StatusPanel {
                 .size_full(),
             )
     }
+
+    /// The hosts of the tab chosen as a table. The page keeps the keyboard,
+    /// as with the cards: a click opens the details, which Esc and ← → are
+    /// for.
+    fn render_table(&self) -> impl IntoElement {
+        let focus = self.focus_handle.clone();
+        let right_clicked = self.right_clicked.clone();
+        let table = self.table.clone();
+        div()
+            .id("status-table")
+            .test_support()
+            .flex_1()
+            .min_h_0()
+            // As the press goes down, before a row says it is the one.
+            .capture_any_mouse_down(move |event, window, cx| {
+                if event.button == MouseButton::Right {
+                    right_clicked.set(None);
+                    return;
+                }
+                table.update(cx, |table, cx| table.set_right_clicked_row(None, cx));
+                window.focus(&focus, cx);
+                window.prevent_default();
+            })
+            .child(
+                DataTable::new(&self.table)
+                    .small()
+                    .bordered(false)
+                    .accessibility_label(t!("status.tab.title")),
+            )
+            .context_menu(self.host_menu())
+    }
+
+    /// The menu of the card or the row right-clicked last; none on empty
+    /// space.
+    fn host_menu(
+        &self,
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+        let right_clicked = self.right_clicked.clone();
+        let (store, monitors) = (self.store.clone(), self.monitors.clone());
+        move |menu, _, cx| match right_clicked.get() {
+            Some(host) => card_menu(menu, host, store.read(cx), monitors.read(cx)),
+            None => menu,
+        }
+    }
+}
+
+/// 紧凑 / 分组 / 表格, an icon each, as tall as the button beside it.
+fn view_switch(view: StatusView, dispatch: &FocusHandle) -> impl IntoElement {
+    let dispatch = dispatch.clone();
+    SegmentedControl::new("status-view")
+        .compact()
+        .xsmall()
+        .selected_index(StatusView::ALL.iter().position(|other| *other == view))
+        .on_change(move |index, window, cx| {
+            if let Some(view) = StatusView::ALL.get(*index) {
+                dispatch.dispatch_action(&SetStatusView(*view), window, cx)
+            }
+        })
+        .segments(StatusView::ALL.map(|view| {
+            let (icon, name, hint) = match view {
+                StatusView::Compact => (
+                    CatalogIcon::LayoutGrid,
+                    t!("status.view.compact"),
+                    t!("status.view.compact_hint"),
+                ),
+                // A heading over cards.
+                StatusView::Group => (
+                    CatalogIcon::LayoutPanelTop,
+                    t!("status.view.group"),
+                    t!("status.view.group_hint"),
+                ),
+                StatusView::Table => (
+                    CatalogIcon::Table,
+                    t!("status.view.table"),
+                    t!("status.view.table_hint"),
+                ),
+            };
+            Segment::icon(name, Icon::new(icon).size_4()).tooltip(hint)
+        }))
+}
+
+/// A section's group, how many hosts are in it and how many are alerting,
+/// as its tab says in the other views.
+fn section_heading(index: usize, section: &GroupTab, cx: &App) -> impl IntoElement {
+    let name = group_name(section);
+    h_flex()
+        .id(("status-section", index))
+        .test_support()
+        .aria_label(group_label(&name, section.hosts, section.alerting))
+        .gap_2()
+        .text_sm()
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM)
+                .child(name),
+        )
+        .child(
+            div()
+                .flex_shrink_0()
+                .text_color(cx.theme().muted_foreground)
+                .child(section.hosts.to_string()),
+        )
+        .children(alert_count(section.alerting, cx))
+}
+
+fn group_name(tab: &GroupTab) -> SharedString {
+    match (&tab.filter, &tab.name) {
+        (StatusGroupFilter::All, _) => t!("status.filter.all"),
+        (_, Some(name)) => name.clone().into(),
+        (_, None) => t!("status.section.ungrouped"),
+    }
+}
+
+/// 「生产，3 台 · 告警 1」.
+fn group_label(name: &SharedString, hosts: usize, alerting: usize) -> SharedString {
+    let label = t!("status.filter.tab", group = name, count = hosts);
+    if alerting == 0 {
+        return label;
+    }
+    t!(
+        "status.card.joined",
+        list = label,
+        next = t!("status.summary.alerting", count = alerting)
+    )
+}
+
+/// 「⚠ 1」, how many of a group's hosts are alerting; nothing when none is.
+fn alert_count(alerting: usize, cx: &App) -> Option<Div> {
+    (alerting > 0).then(|| {
+        h_flex()
+            .flex_shrink_0()
+            .gap_0p5()
+            .text_color(cx.theme().danger)
+            .child(Icon::new(IconName::TriangleAlert).xsmall())
+            .child(alerting.to_string())
+    })
 }
 
 /// ‹ 3 / 12 ›: to the previous and the next host's details, as ← and → do.
@@ -564,19 +818,8 @@ fn group_tabs(shown: &Shown, dispatch: &FocusHandle, cx: &App) -> impl IntoEleme
 }
 
 fn group_tab(tab: &GroupTab, cx: &App) -> Tab {
-    let name: SharedString = match (&tab.filter, &tab.name) {
-        (StatusGroupFilter::All, _) => t!("status.filter.all"),
-        (_, Some(name)) => name.clone().into(),
-        (_, None) => t!("status.section.ungrouped"),
-    };
-    let mut aria = t!("status.filter.tab", group = name, count = tab.hosts);
-    if tab.alerting > 0 {
-        aria = t!(
-            "status.card.joined",
-            list = aria,
-            next = t!("status.summary.alerting", count = tab.alerting)
-        );
-    }
+    let name = group_name(tab);
+    let aria = group_label(&name, tab.hosts, tab.alerting);
     Tab::new()
         .label(name)
         .aria_label(aria)
@@ -587,15 +830,8 @@ fn group_tab(tab: &GroupTab, cx: &App) -> Tab {
                 .text_color(cx.theme().muted_foreground)
                 .child(tab.hosts.to_string()),
         )
-        .when(tab.alerting > 0, |tab_| {
-            tab_.child(
-                h_flex()
-                    .ml_1p5()
-                    .gap_0p5()
-                    .text_color(cx.theme().danger)
-                    .child(Icon::new(IconName::TriangleAlert).xsmall())
-                    .child(tab.alerting.to_string()),
-            )
+        .when_some(alert_count(tab.alerting, cx), |tab, count| {
+            tab.child(count.ml_1p5())
         })
 }
 
@@ -667,7 +903,7 @@ fn summary(
         })
 }
 
-/// The menu of a card: what its host offers from here.
+/// The menu of a card or a row: what its host offers from here.
 fn card_menu(
     menu: PopupMenu,
     host: HostId,
@@ -804,6 +1040,7 @@ fn tab_menu(
 impl Render for StatusPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let empty = self.monitors.read(cx).hosts().is_empty();
+        let tabular = !empty && self.details.is_none() && self.view(cx) == StatusView::Table;
         let shown = (!empty).then(|| self.shown(cx));
         let header = self.render_header(shown.as_ref(), cx).into_any_element();
         let body = match self.details {
@@ -828,6 +1065,7 @@ impl Render for StatusPanel {
                     _ => div().into_any_element(),
                 }
             }
+            None if tabular => self.render_table().into_any_element(),
             None => self
                 .render_cards(shown.unwrap_or_else(|| self.shown(cx)), window, cx)
                 .into_any_element(),

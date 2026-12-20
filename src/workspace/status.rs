@@ -9,9 +9,9 @@ use super::workspace_view::{PromptOwner, Workspace};
 use crate::app::{
     AnswerStatusPrompt, CenterTab, ChooseStatusHosts, CloseStatus, CloseStatusDetails,
     FilterStatusHosts, FlipStatusRing, OpenSftpFromStatus, OpenStatus, OpenTerminalFromStatus,
-    ReconnectStatusHost, RemoveHostsFromStatus, ShowHostsOnStatus, ShowNextStatusHost,
-    ShowPreviousStatusHost, ShowStatusContainers, ShowStatusDetails, ShowStatusGpu,
-    SortStatusContainers, SortStatusProcesses,
+    ReconnectStatusHost, RemoveHostsFromStatus, SetStatusView, ShowHostsOnStatus,
+    ShowNextStatusHost, ShowPreviousStatusHost, ShowStatusContainers, ShowStatusDetails,
+    ShowStatusGpu, SortStatusContainers, SortStatusProcesses,
 };
 use crate::host::{HostId, HostStore};
 use crate::i18n::t;
@@ -80,7 +80,7 @@ impl Workspace {
             self.settings().clone(),
             self.status_monitors.clone(),
         );
-        let panel = cx.new(|cx| StatusPanel::new(store, settings, monitors, cx));
+        let panel = cx.new(|cx| StatusPanel::new(store, settings, monitors, window, cx));
         self.follow_status_panel(panel.clone(), window, cx);
         panel
     }
@@ -270,7 +270,7 @@ impl Workspace {
         }
     }
 
-    /// Turn a ring of every card over, for this launch and the next.
+    /// Show one tab's hosts, for this launch and the next.
     pub(super) fn on_filter_status_hosts(
         &mut self,
         action: &FilterStatusHosts,
@@ -283,6 +283,26 @@ impl Workspace {
         });
     }
 
+    /// Lay the hosts out another way, for this launch and the next.
+    pub(super) fn on_set_status_view(
+        &mut self,
+        action: &SetStatusView,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = action.0;
+        self.settings().update(cx, |settings, cx| {
+            settings.update(|settings| settings.status.view = view, cx)
+        });
+        // What had the keyboard, a group's tab, may go with the last view.
+        if self.active_tab == Some(CenterTab::Status)
+            && let Some(panel) = &self.status_tab
+        {
+            window.focus(&panel.read(cx).focus_handle(cx), cx);
+        }
+    }
+
+    /// Turn a ring of every card over, for this launch and the next.
     pub(super) fn on_flip_status_ring(
         &mut self,
         action: &FlipStatusRing,

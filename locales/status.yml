@@ -23,6 +23,59 @@ status.section.ungrouped:
   zh-CN: 未分组
   en: Ungrouped
   ja: グループなし
+status.view.compact:
+  zh-CN: 紧凑
+  en: Compact
+  ja: コンパクト
+status.view.compact_hint:
+  zh-CN: 紧凑：卡片连续排列
+  en: "Compact: all cards in one grid"
+  ja: コンパクト：カードを続けて並べる
+status.view.group:
+  zh-CN: 分组
+  en: Group
+  ja: グループ
+status.view.group_hint:
+  zh-CN: 分组：每个一级分组单独一节
+  en: "Group: a section for each top-level group"
+  ja: グループ：最上位のグループごとに区切る
+status.view.table:
+  zh-CN: 表格
+  en: Table
+  ja: テーブル
+status.view.table_hint:
+  zh-CN: 表格：每台主机一行
+  en: "Table: one row per host"
+  ja: テーブル：1 行に 1 台
+
+status.column.host:
+  zh-CN: 主机
+  en: Host
+  ja: ホスト
+status.column.group:
+  zh-CN: 分组
+  en: Group
+  ja: グループ
+status.column.state:
+  zh-CN: 状态
+  en: State
+  ja: 状態
+status.column.latency:
+  zh-CN: 延迟
+  en: Latency
+  ja: 遅延
+status.column.disk:
+  zh-CN: 磁盘
+  en: Disk
+  ja: ディスク
+status.column.received:
+  zh-CN: 接收
+  en: Received
+  ja: 受信
+status.column.sent:
+  zh-CN: 发送
+  en: Sent
+  ja: 送信
 
 status.empty.title:
   zh-CN: 还没有要显示的主机

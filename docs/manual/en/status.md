@@ -24,9 +24,25 @@ The page starts empty. Add hosts from either location.
 
 To take a host off, right-click its card or the host and choose “Remove from Status”, or untick it in “Choose hosts”.
 
+## Switching views
+
+Switch views with the three icons to the left of “Choose hosts…”. Point to an icon to see what it does. ShellRS remembers your choice.
+
+| View | Layout |
+| --- | --- |
+| Compact | The default. Cards run on in one grid regardless of group. |
+| Group | A section for each top-level group including its subgroups. Its heading shows the host count and any alerts, with the group’s cards below. Subgroups appear beside host names. Ungrouped hosts come last. |
+| Table | One row per host, for viewing and comparing many hosts. |
+
+Hosts and groups follow the order of the host list. Drag them there to rearrange them.
+
+The table shows latency, CPU, load, memory, disk, receive and send rates and uptime. Columns for GPUs or NPUs and for containers appear only if a host has them. Click a column title to sort from highest to lowest, again for lowest to highest, and a third time to return to host list order. Sorting “State” from highest to lowest puts failed connections and hosts awaiting input first. Hosts without a reading always come last. Closing Status clears the sorting.
+
+Drag the edge of a column title to resize the column. In a narrow window the table scrolls sideways while host names stay in view. Clicking a row does the same as clicking a card, and the right-click menu is the same. Point to a row to show an “Open terminal” button beside the host’s name.
+
 ## Cards
 
-Cards follow host list order and wrap to fit the window regardless of group. With multiple groups, select “All”, a top-level group including its subgroups, or “Ungrouped”. ShellRS remembers this choice.
+Cards follow host list order and wrap to fit the window. In the Compact and Table views, with multiple groups, select “All”, a top-level group including its subgroups, or “Ungrouped”. ShellRS remembers this choice.
 
 Each tab shows its host count and any alerts in red. “All” shows each card’s group beside its name. Within a group you see only subgroups.
 
@@ -41,7 +57,7 @@ Each tab shows its host count and any alerts in red. “All” shows each card�
 
 Clicking a ring switches that metric on all cards. ShellRS remembers your selection.
 
-Usage of 70% or more is shown in yellow, and 90% or more in red with a warning icon. The top of the page tells, for the tab chosen, how many hosts there are, how many are online, how many are alerting (the CPU, memory or disk at 90% or more, or a GPU in trouble) and how many aren’t connected.
+Usage of 70% or more is shown in yellow, and 90% or more in red with a warning icon. The top of the page tells, for the hosts shown, how many there are, how many are online, how many are alerting (the CPU, memory or disk at 90% or more, or a GPU in trouble) and how many aren’t connected.
 
 Right-click a card to open a terminal or SFTP, reconnect, reveal the host in the host list, edit it or remove it from Status. A terminal or SFTP opened from a card doesn’t ask again for a password you entered for the card.
 
@@ -66,7 +82,7 @@ Click the GPUs or the containers on a card to open the details at that part.
 
 ## Host details
 
-Click a card for details. Pick a host in the title to switch within the current tab. Use ‹ › or ← → for the previous or next host. The number between the arrows shows your position. Press Esc or click the top-left back button to return.
+Click a card for details. Pick a host in the title to switch to another in the current view. Use ‹ › or ← → for the previous or next host. The number between the arrows shows your position. The order is that of the view you came from, including a table’s sorting. Press Esc or click the top-left back button to return.
 
 Unavailable hosts, failed connections and hosts awaiting input are dimmed and skipped because details aren’t available.
 

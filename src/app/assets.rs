@@ -85,6 +85,10 @@ icon_assets!(
         ArrowUpRight,
         ListFilter,
         LayoutList,
+        // 状态's views (issue #229).
+        LayoutGrid,
+        LayoutPanelTop,
+        Table,
         CircleStop,
         OctagonX,
         ServerCog,

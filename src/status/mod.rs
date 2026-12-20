@@ -1,7 +1,7 @@
-//! 状态 (issue #220): a card for each host chosen to be watched, with its
-//! CPU, memory, disk and network, read over a connection of the page's own;
-//! a host's details in place of the cards on a click. The reading itself is
-//! `shellrs-monitor`'s, as on the phones.
+//! 状态 (issue #220): a card, or a row of a table, for each host chosen to
+//! be watched, with its CPU, memory, disk and network, read over a
+//! connection of the page's own; a host's details in place of them on a
+//! click. The reading itself is `shellrs-monitor`'s, as on the phones.
 
 mod accelerators;
 mod card;
@@ -11,6 +11,7 @@ mod groups;
 mod monitors;
 mod picker;
 mod status_panel;
+mod table;
 mod transport;
 mod worker;
 

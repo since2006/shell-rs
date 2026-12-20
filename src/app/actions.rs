@@ -24,7 +24,7 @@ use crate::{
     network::ProxyMode,
     processes::ProcessSort,
     services::ServiceCommand,
-    settings::{AssistantApproval, AssistantRunIn, StatusGroupFilter},
+    settings::{AssistantApproval, AssistantRunIn, StatusGroupFilter, StatusView},
     status::{ContainerOrder, ProcessOrder, StatusRing},
     terminal::{LocalTerminalId, RemoteTerminalId},
 };
@@ -473,6 +473,9 @@ id_actions! {
     SortStatusContainers(ContainerOrder);
     /// 状态: show every host's cards, or one top-level group's.
     FilterStatusHosts(StatusGroupFilter);
+    /// 状态: lay the hosts out as cards in one grid, as cards under their
+    /// groups, or as a table.
+    SetStatusView(StatusView);
 
     /// Open a terminal connection for every host in this group's subtree.
     ConnectGroup(GroupId);

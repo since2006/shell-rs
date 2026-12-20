@@ -105,7 +105,7 @@ pub struct AppSettings {
     /// AI 助手: this device's own choices; the model services sync, these
     /// do not.
     pub assistant: AssistantSettings,
-    /// 状态: whether its tab was open, and how its cards were turned.
+    /// 状态: whether its tab was open, and how it shows its hosts.
     pub status: StatusPageSettings,
 }
 
@@ -119,6 +119,26 @@ pub struct StatusPageSettings {
     pub rings: StatusRings,
     /// Whose cards show: every host's, or one top-level group's.
     pub group: StatusGroupFilter,
+    /// How the hosts are laid out.
+    pub view: StatusView,
+}
+
+/// How 状态 lays its hosts out (issue #229).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StatusView {
+    /// The cards run on in one grid, under tabs of the top-level groups.
+    #[default]
+    Compact,
+    /// The cards of each top-level group under a heading of its own.
+    Group,
+    /// A row a host, for a page of many, under the same tabs.
+    Table,
+}
+
+impl StatusView {
+    /// In the order the page offers them.
+    pub const ALL: [Self; 3] = [Self::Compact, Self::Group, Self::Table];
 }
 
 /// The tabs over 状态's cards: all of them, the hosts of one top-level group

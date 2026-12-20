@@ -30,8 +30,10 @@ pub struct SegmentedControl {
 pub struct Segment {
     label: SharedString,
     prefix: Option<AnyElement>,
+    icon_only: bool,
     disabled: bool,
-    /// Why a disabled segment cannot be chosen.
+    /// What an icon alone does not say, or why a disabled segment cannot be
+    /// chosen.
     tooltip: Option<SharedString>,
 }
 
@@ -40,8 +42,18 @@ impl Segment {
         Self {
             label: label.into(),
             prefix: None,
+            icon_only: false,
             disabled: false,
             tooltip: None,
+        }
+    }
+
+    /// A segment that shows `icon` alone. `label` is its accessible name;
+    /// give it a tooltip too.
+    pub fn icon(label: impl Into<SharedString>, icon: impl IntoElement) -> Self {
+        Self {
+            icon_only: true,
+            ..Self::new(label).prefix(icon)
         }
     }
 
@@ -100,8 +112,8 @@ impl SegmentedControl {
     }
 }
 
-/// Medium, as tall as a form's other controls; small (or less) as a
-/// right-sidebar tool's tabs.
+/// Medium, as tall as a form's other controls; small as a right-sidebar
+/// tool's tabs; extra small as a small button, beside one, for icons.
 impl Sizable for SegmentedControl {
     fn with_size(mut self, size: impl Into<Size>) -> Self {
         self.size = size.into();
@@ -132,7 +144,8 @@ impl RenderOnce for SegmentedControl {
             .flex()
             .when(!compact, |track| track.w_full())
             .map(|track| match self.size {
-                Size::XSmall | Size::Small => track.h_7(),
+                Size::XSmall => track.h_6(),
+                Size::Small => track.h_7(),
                 _ => track.h_8(),
             })
             .p(inset)
@@ -202,7 +215,9 @@ impl RenderOnce for SegmentedControl {
                         })
                     })
                     .when_some(segment.prefix, |radio, prefix| radio.child(prefix))
-                    .child(div().truncate().child(segment.label))
+                    .when(!segment.icon_only, |radio| {
+                        radio.child(div().truncate().child(segment.label))
+                    })
             }))
     }
 }

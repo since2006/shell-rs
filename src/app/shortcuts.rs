@@ -1039,6 +1039,9 @@ fn fixed_context_bindings() -> Vec<KeyBinding> {
         // From host to host there, as a viewer steps through its pictures.
         KeyBinding::new("left", ShowPreviousStatusHost, Some(STATUS_PANEL_CONTEXT)),
         KeyBinding::new("right", ShowNextStatusHost, Some(STATUS_PANEL_CONTEXT)),
+        // Its table has no columns to select.
+        KeyBinding::new("left", NoAction {}, Some("StatusPanel > DataTable")),
+        KeyBinding::new("right", NoAction {}, Some("StatusPanel > DataTable")),
         // The 查找文件 window closes as a dialog would, and as a window does.
         KeyBinding::new("escape", CloseFindFiles, Some(FIND_FILES_CONTEXT)),
         KeyBinding::new(primary!("w"), CloseFindFiles, Some(FIND_FILES_CONTEXT)),
