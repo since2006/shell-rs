@@ -348,9 +348,8 @@ impl RecentHosts {
                     h_flex()
                         .gap_1p5()
                         .min_w_0()
-                        // A size above the body's, to be seen beside the
-                        // pictures.
-                        .text_lg()
+                        // The body's size, as the hosts' names.
+                        .text_base()
                         .text_color(color)
                         .when_some(link.icon, |row, icon| {
                             row.child(Icon::new(icon).text_color(color))
