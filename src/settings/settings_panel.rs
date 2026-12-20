@@ -811,8 +811,8 @@ fn notification_group(store: &Entity<SettingsStore>) -> SettingGroup {
 /// when the lists show them.
 const FILE_ICON_PREVIEW: &[&str] = &[
     ".bashrc",
-    "deploy.sh",
     "app.py",
+    "docker-compose.yml",
     "nginx.conf",
     "backup.tar.gz",
     "logo.png",

@@ -12,18 +12,14 @@ use super::{FileEntry, FileKind};
 use crate::app::CatalogIcon;
 
 /// 图标风格: color, as in WinSCP and Xftp, until the user picks
-/// another. A global, set from the settings like `FileSizeFormat`.
+/// monochrome, like every other icon in the app. A global, set from the
+/// settings like `FileSizeFormat`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileIconStyle {
-    /// Like every other icon in the app.
     Monochrome,
-    /// A flat icon for each type, in one color of its own.
     #[default]
     Color,
-    /// 彩色经典: Windows's folder, and files as sheets of paper with a mark
-    /// for the type, as Xftp shows them (issue #227).
-    Classic,
 }
 
 impl Global for FileIconStyle {}
@@ -34,7 +30,7 @@ impl FileIconStyle {
     }
 }
 
-/// What the color styles tell apart. A few types on purpose: with an icon
+/// What the color icons tell apart. A few types on purpose: with an icon
 /// for every language, tool and common folder name, as in an editor, a list
 /// was so colorful that folders no longer stood out (issue #227).
 macro_rules! file_types {
@@ -45,32 +41,20 @@ macro_rules! file_types {
         }
 
         impl FileType {
-            /// The icon's asset in the Color style.
-            fn color_icon(self) -> &'static str {
+            /// The icon's asset.
+            fn icon(self) -> &'static str {
                 match self {
-                    $(Self::$kind => concat!("icons/files/color/", $file, ".svg"),)*
-                }
-            }
-
-            /// The icon's asset in the Classic style.
-            fn classic_icon(self) -> &'static str {
-                match self {
-                    $(Self::$kind => concat!("icons/files/classic/", $file, ".svg"),)*
+                    $(Self::$kind => concat!("icons/files/", $file, ".svg"),)*
                 }
             }
         }
 
-        /// The color icons, for the application's asset source: the Color
-        /// style's are drawn from Material Icon Theme (MIT), the Classic
-        /// style's after Win11 Icon Theme (GPL-3.0).
+        /// The color icons, for the application's asset source, drawn from
+        /// Material Icon Theme (MIT).
         pub const FILE_ICON_ASSETS: &[(&str, &[u8])] = &[$(
             (
-                concat!("icons/files/color/", $file, ".svg"),
-                include_bytes!(concat!("../../assets/icons/files/color/", $file, ".svg")),
-            ),
-            (
-                concat!("icons/files/classic/", $file, ".svg"),
-                include_bytes!(concat!("../../assets/icons/files/classic/", $file, ".svg")),
+                concat!("icons/files/", $file, ".svg"),
+                include_bytes!(concat!("../../assets/icons/files/", $file, ".svg")),
             ),
         )*];
     };
@@ -84,6 +68,9 @@ file_types! {
     Code => "code",
     /// Settings, and data written like them (JSON, YAML).
     Config => "config",
+    /// Docker's files, the one tool with an icon of its own: its whale is
+    /// known at a glance, and a server's projects are often found by it.
+    Docker => "docker",
     /// Archives, packages and disk images.
     Archive => "archive",
     Image => "image",
@@ -183,12 +170,8 @@ impl RenderOnce for FileIcon {
             .text_color(cx.theme().muted_foreground)
             .when(self.dimmed, |icon| icon.opacity(0.6))
             .into_any_element(),
-            style @ (FileIconStyle::Color | FileIconStyle::Classic) => {
-                let file_type = file_type(&self.name, kind);
-                let path = match style {
-                    FileIconStyle::Classic => file_type.classic_icon(),
-                    _ => file_type.color_icon(),
-                };
+            FileIconStyle::Color => {
+                let path = file_type(&self.name, kind).icon();
                 div()
                     .id("color-icon")
                     .relative()
@@ -266,8 +249,10 @@ mod tests {
             (".env", Config),
             ("config.yaml", Config),
             ("package.json", Config),
-            ("Dockerfile", Config),
-            ("docker-compose.yml", Config),
+            ("Dockerfile", Docker),
+            ("docker-compose.yml", Docker),
+            ("compose.yaml", Docker),
+            (".dockerignore", Docker),
             ("nginx.conf", Config),
             ("php.ini", Config),
             ("shellrs.service", Config),
@@ -308,7 +293,7 @@ mod tests {
     #[test]
     fn every_folder_is_just_a_folder() {
         use FileIconKind::{Folder as Dir, FolderLink, Parent};
-        for name in ["..", ".config", ".ssh", "logs", "node_modules", "app.py"] {
+        for name in ["..", ".config", ".ssh", "logs", "docker", "app.py"] {
             for kind in [Parent, Dir, FolderLink] {
                 assert_eq!(file_type(name, kind), Folder, "{name}");
             }

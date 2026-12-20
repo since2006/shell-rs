@@ -323,7 +323,7 @@ pub struct Snapshot {
     pub update_channel: &'static str,
     /// Whether any keyboard shortcut was changed.
     pub custom_shortcuts: bool,
-    /// The SFTP lists' 图标风格: `monochrome`, `color` or `classic`.
+    /// The SFTP lists' 图标风格: `monochrome` or `color`.
     pub file_icons: &'static str,
     /// How this copy was installed: `setup`, `portable`, `bundle`,
     /// `appimage` or `other` (`InstallKind::install_type`).

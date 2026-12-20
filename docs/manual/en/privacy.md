@@ -35,7 +35,7 @@ Every event includes the ShellRS version and OS name and version, such as macOS 
 The first three events also include the following fixed choices and ranges.
 
 - CPU architecture and installation type (installer, portable, macOS app bundle, AppImage or other).
-- Appearance, language, built-in light and dark theme names, whether the interface follows the theme and SFTP icon style (monochrome, color or classic color).
+- Appearance, language, built-in light and dark theme names, whether the interface follows the theme and SFTP icon style (color or monochrome).
 - Keyword highlighting, external CLI and automatic update switches, update channel and whether shortcuts have changed.
 - Counts of hosts, credentials, port forwards and snippets, each grouped as 0, 1–5, 6–20, 21–100 or 100+.
 

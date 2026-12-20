@@ -223,7 +223,6 @@ If ShellRS is useful to you, consider [sponsoring its development on GitHub](htt
 - [Lucide](https://lucide.dev): the interface icons (ISC)
 - [Simple Icons](https://simpleicons.org): the OS logos on host badges and the Docker logo in the right sidebar (CC0)
 - [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme): the SFTP lists' color icons (MIT)
-- [Win11 Icon Theme](https://github.com/yeyushengfan258/Win11-icon-theme): the SFTP lists' Classic color icons, adapted (GPL-3.0)
 - [Termark](https://www.termark.app/), [WinSCP](https://winscp.net) and Xshell: the interaction designs ShellRS follows
 
 ## License
