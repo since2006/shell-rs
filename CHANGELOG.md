@@ -4,6 +4,23 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.25]
+
+### Added
+
+- “Idle keepalive” in a host’s Advanced settings, for bastion hosts that go by what is typed, such as JumpServer, and servers that set `TMOUT`: once nothing has been typed in the terminal for 1, 5, 10, 20 or 30 minutes, ShellRS sends something, then again after each interval until you type. Choose Enter, a null character (NUL), `uptime` or a command of your own. It’s sent only at an empty prompt, so it never runs a half-typed command or answers a question for you. bash’s `TMOUT` goes only by Enter and commands. For SSH, Telnet and serial hosts; off by default. ([#128](https://github.com/since2006/shell-rs/issues/128))
+- An arrow beside “New local terminal” in the title bar lists the shells on this computer and opens a terminal with the one you choose, without changing the setting: on Windows, PowerShell, Command Prompt, Git Bash and each WSL distribution. The icon itself and ⌘T (Ctrl+Shift+T on Windows and Linux) still use the shell in Settings, whose list now has Git Bash and WSL too. ([#82](https://github.com/since2006/shell-rs/issues/82), [#203](https://github.com/since2006/shell-rs/issues/203), [#232](https://github.com/since2006/shell-rs/issues/232))
+- Status has three views: Compact, as before; Group, with a section for each top-level group; and Table, with one row per host, for viewing and comparing many hosts. Click a column title to sort. ([#229](https://github.com/since2006/shell-rs/issues/229))
+- Shift+click in a terminal extends the selection to where you click. To copy a long stretch of a log, select its first few characters, scroll to the end and Shift+click there. ([#233](https://github.com/since2006/shell-rs/issues/233))
+- Local terminal tabs can be renamed: right-click the tab and choose “Rename tab…”. ([#230](https://github.com/since2006/shell-rs/pull/230))
+- On macOS, Look Up works on the text in terminals: tap a word with three fingers or force click it to see its definition beside it. ([#230](https://github.com/since2006/shell-rs/pull/230))
+
+### Improved
+
+- The color icons in file lists are simpler, so folders and files are easy to tell apart: every folder has the same yellow icon, and files are told apart only by kind (scripts and programs, code, configuration, Docker files, archives, images and so on), not by each language and tool. ([#227](https://github.com/since2006/shell-rs/issues/227))
+- The descriptions shown when creating or editing a host are shorter, with the details in the manual.
+- “Rename tab” opens with the current title selected, so you can type over it. ([#230](https://github.com/since2006/shell-rs/pull/230))
+
 ## [0.1.24]
 
 ### Added

@@ -4,6 +4,23 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.25]
+
+### 新增
+
+- 主机的「高级设置」新增「空闲保活」，给按输入判断空闲的堡垒机（如 JumpServer）和设置了 `TMOUT` 的服务器用：终端 1、5、10、20 或 30 分钟没有输入时自动发送一次，之后每隔同样时间再发，直到重新输入。发送内容可选回车、空字符（NUL）、`uptime` 或自定义命令，只在空的提示符后发送，不会执行输入到一半的命令，也不会替你回答提问。bash 的 `TMOUT` 只认回车和命令。SSH、Telnet、串口主机都有，默认关闭。([#128](https://github.com/since2006/shell-rs/issues/128))
+- 标题栏「新建本地终端」右边多了一个箭头，列出本机装着的 shell，选哪个就用哪个开一个，不用去改设置：Windows 上有 PowerShell、命令提示符、Git Bash 和每个 WSL 系统。图标本身和 ⌘T（其他平台 Ctrl+Shift+T）照旧用设置里的 shell，设置的 shell 下拉里也多了 Git Bash 和 WSL。([#82](https://github.com/since2006/shell-rs/issues/82)、[#203](https://github.com/since2006/shell-rs/issues/203)、[#232](https://github.com/since2006/shell-rs/issues/232))
+- 状态页可以切换三种视图：「紧凑」是原来的样子；「分组」每个一级分组单独一节；「表格」每台主机一行，适合主机多的时候查看和比较，点列标题排序。([#229](https://github.com/since2006/shell-rs/issues/229))
+- 终端里按住 Shift 单击，选区延伸到点击处：先选中开头几个字，滚动或翻页到结尾，再 Shift+单击，中间的内容全部选中，方便复制大段日志。([#233](https://github.com/since2006/shell-rs/issues/233))
+- 本地终端的标签也能重命名：在标签的右键菜单里选「重命名标签…」。([#230](https://github.com/since2006/shell-rs/pull/230))
+- macOS 上可以在终端里「查询」文字：用三指轻点或用力点按一个词，在旁边显示词典等结果。([#230](https://github.com/since2006/shell-rs/pull/230))
+
+### 改进
+
+- 文件列表的彩色图标更简洁，文件夹和文件一眼就能分清：所有文件夹都是同一个黄色图标，文件只按类型分（脚本和程序、代码、配置、Docker 文件、压缩包、图片等），不再给每种语言和工具各画一个。([#227](https://github.com/since2006/shell-rs/issues/227))
+- 新建和编辑主机时的说明文字更短，细节在使用手册里。
+- 「重命名标签」对话框打开时选中现有的标题，直接输入就能替换。([#230](https://github.com/since2006/shell-rs/pull/230))
+
 ## [0.1.24]
 
 ### 新增
