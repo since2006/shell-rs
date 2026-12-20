@@ -27,7 +27,7 @@ Each pane has two toolbar rows above the path. In a narrow pane, buttons disappe
 | Second | Transfer | Choose “Upload…” or “Choose files to upload…” locally, or “Download…” remotely. |
 | Second | File operations | Delete, rename, view properties or create a folder, file or remote symbolic link. |
 
-Hidden files start hidden on both sides. Each side’s setting is saved across all SFTP tabs. The pane shows “N hidden” or displays hidden names in lighter text. Change color icons to monochrome in [Settings](settings.md#sftp).
+Hidden files start hidden on both sides. Each side’s setting is saved across all SFTP tabs. The pane shows “N hidden” or displays hidden names in lighter text. Change the color icons to classic color or monochrome in [Settings](settings.md#sftp).
 
 ## Path label
 

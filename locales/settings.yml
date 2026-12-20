@@ -600,9 +600,9 @@ settings.sftp.icon_style:
   en: Icon style
   ja: アイコンのスタイル
 settings.sftp.icon_style_description:
-  zh-CN: 彩色图标按文件类型和常见的文件夹名区分。
-  en: Color icons tell file types and common folder names apart.
-  ja: カラーアイコンでは、ファイルの種類やよくあるフォルダー名ごとにアイコンが分かれます。
+  zh-CN: 彩色图标区分文件夹和几类常见文件。「彩色经典」是 Windows 风格的文件夹和纸张。
+  en: Color icons tell folders and common types of files apart. Classic color has Windows-style folders and sheets of paper.
+  ja: カラーアイコンでは、フォルダーとよくあるファイルの種類を見分けられます。「クラシックカラー」は Windows 風のフォルダーと用紙のアイコンです。
 settings.sftp.preview_folder:
   zh-CN: 文件夹
   en: Folder
@@ -612,9 +612,9 @@ settings.sftp.preview_file:
   en: File
   ja: 通常のファイル
 settings.sftp.keywords:
-  zh-CN: 图标,彩色,单色,文件,文件夹,预览
-  en: icons,color,monochrome,files,folders,preview
-  ja: アイコン,カラー,モノクロ,ファイル,フォルダー,プレビュー
+  zh-CN: 图标,彩色,经典,单色,文件,文件夹,预览
+  en: icons,color,classic,monochrome,Windows,Xftp,files,folders,preview
+  ja: アイコン,カラー,クラシック,モノクロ,ファイル,フォルダー,プレビュー
 settings.file_icons.monochrome:
   zh-CN: 单色
   en: Monochrome
@@ -623,6 +623,10 @@ settings.file_icons.color:
   zh-CN: 彩色
   en: Color
   ja: カラー
+settings.file_icons.classic:
+  zh-CN: 彩色经典
+  en: Classic color
+  ja: クラシックカラー
 settings.sftp.pane_layout:
   zh-CN: 左右分栏顺序
   en: Pane order

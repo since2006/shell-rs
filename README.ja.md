@@ -225,6 +225,7 @@ ShellRS が役に立ったら、[GitHub Sponsors で開発を支援](https://git
 - [Lucide](https://lucide.dev)：UI のアイコン（ISC）
 - [Simple Icons](https://simpleicons.org)：OS バッジと右サイドバーの Docker ツールのロゴ（CC0）
 - [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)：SFTP ファイル一覧のカラーアイコン（MIT）
+- [Win11 Icon Theme](https://github.com/yeyushengfan258/Win11-icon-theme)：SFTP ファイル一覧の「クラシックカラー」アイコン、変更あり（GPL-3.0）
 - [Termark](https://www.termark.app/)、[WinSCP](https://winscp.net)、Xshell：操作設計の手本
 
 ## ライセンス

@@ -1,0 +1,8 @@
+The Classic style's icons, after Win11 Icon Theme by yeyushengfan258
+(https://github.com/yeyushengfan258/Win11-icon-theme, commit a5b460a), which
+builds on Yaru (https://github.com/ubuntu/yaru). GPL-3.0, as ShellRS itself
+(LICENSE at the root of this repository).
+
+Changed for ShellRS in 2026: the folder is the theme's, without what does not
+show; the files are drawn anew on a 16-px grid, with an outline and larger
+marks, so that they can be read at the size of a list and on white.

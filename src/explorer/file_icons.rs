@@ -1,28 +1,29 @@
 //! The icon before a name in the SFTP lists, in the style chosen in
-//! 设置 › SFTP: the interface's own monochrome glyphs, or Material Icon
-//! Theme's colored ones, told apart by type and by common folder names.
+//! 设置 › SFTP: the interface's own monochrome glyphs, or color ones that
+//! tell folders from files and a few types of files apart.
 
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use serde::{Deserialize, Serialize};
 
-use super::file_icons_table::{
-    DEFAULT_FILE, DEFAULT_FOLDER, FILE_EXTENSIONS, FILE_EXTENSIONS_LIGHT, FILE_NAMES,
-    FILE_NAMES_LIGHT, FOLDER_NAMES, FOLDER_NAMES_LIGHT,
-};
+use super::file_icons_table::{FILE_EXTENSIONS, FILE_NAMES};
 use super::{FileEntry, FileKind};
 use crate::app::CatalogIcon;
 
 /// 图标风格: color, as in WinSCP and Xftp, until the user picks
-/// monochrome, like every other icon in the app. A global, set from the
-/// settings like `FileSizeFormat`.
+/// another. A global, set from the settings like `FileSizeFormat`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileIconStyle {
+    /// Like every other icon in the app.
     Monochrome,
+    /// A flat icon for each type, in one color of its own.
     #[default]
     Color,
+    /// 彩色经典: Windows's folder, and files as sheets of paper with a mark
+    /// for the type, as Xftp shows them (issue #227).
+    Classic,
 }
 
 impl Global for FileIconStyle {}
@@ -31,6 +32,69 @@ impl FileIconStyle {
     pub fn current(cx: &App) -> Self {
         cx.try_global::<Self>().copied().unwrap_or_default()
     }
+}
+
+/// What the color styles tell apart. A few types on purpose: with an icon
+/// for every language, tool and common folder name, as in an editor, a list
+/// was so colorful that folders no longer stood out (issue #227).
+macro_rules! file_types {
+    ($($(#[$doc:meta])* $kind:ident => $file:literal,)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub(super) enum FileType {
+            $($(#[$doc])* $kind,)*
+        }
+
+        impl FileType {
+            /// The icon's asset in the Color style.
+            fn color_icon(self) -> &'static str {
+                match self {
+                    $(Self::$kind => concat!("icons/files/color/", $file, ".svg"),)*
+                }
+            }
+
+            /// The icon's asset in the Classic style.
+            fn classic_icon(self) -> &'static str {
+                match self {
+                    $(Self::$kind => concat!("icons/files/classic/", $file, ".svg"),)*
+                }
+            }
+        }
+
+        /// The color icons, for the application's asset source: the Color
+        /// style's are drawn from Material Icon Theme (MIT), the Classic
+        /// style's after Win11 Icon Theme (GPL-3.0).
+        pub const FILE_ICON_ASSETS: &[(&str, &[u8])] = &[$(
+            (
+                concat!("icons/files/color/", $file, ".svg"),
+                include_bytes!(concat!("../../assets/icons/files/color/", $file, ".svg")),
+            ),
+            (
+                concat!("icons/files/classic/", $file, ".svg"),
+                include_bytes!(concat!("../../assets/icons/files/classic/", $file, ".svg")),
+            ),
+        )*];
+    };
+}
+
+file_types! {
+    /// Every folder, whatever its name.
+    Folder => "folder",
+    /// Shell scripts, and programs and their libraries.
+    Script => "script",
+    Code => "code",
+    /// Settings, and data written like them (JSON, YAML).
+    Config => "config",
+    /// Archives, packages and disk images.
+    Archive => "archive",
+    Image => "image",
+    /// Sound and video.
+    Media => "media",
+    Document => "document",
+    /// Keys and certificates.
+    Key => "key",
+    Database => "database",
+    /// Anything else: logs, plain text, files nothing is known of.
+    Other => "other",
 }
 
 /// What a row names, as far as its icon goes.
@@ -119,8 +183,12 @@ impl RenderOnce for FileIcon {
             .text_color(cx.theme().muted_foreground)
             .when(self.dimmed, |icon| icon.opacity(0.6))
             .into_any_element(),
-            FileIconStyle::Color => {
-                let path = color_icon(&self.name, kind, !cx.theme().is_dark());
+            style @ (FileIconStyle::Color | FileIconStyle::Classic) => {
+                let file_type = file_type(&self.name, kind);
+                let path = match style {
+                    FileIconStyle::Classic => file_type.classic_icon(),
+                    _ => file_type.color_icon(),
+                };
                 div()
                     .id("color-icon")
                     .relative()
@@ -155,139 +223,112 @@ impl RenderOnce for FileIcon {
     }
 }
 
-/// The asset of the color icon Material Icon Theme gives a row in VS Code:
-/// a folder by its name; a file by its name, then by its extensions, the
-/// longest first (`tar.gz` before `gz`; a dot file's name counts as one, so
-/// `.bashrc` is `bashrc`); case aside. On a light background, the theme's
-/// light variant where it has one. `..` is a plain folder, as in Xftp.
-fn color_icon(name: &str, kind: FileIconKind, light: bool) -> &'static str {
-    if kind == FileIconKind::Parent {
-        return DEFAULT_FOLDER;
+/// What a row holds, as far as its color icon goes: a folder, or a file's
+/// type by its name, then by its extensions, the longest first (`tar.gz`
+/// before `gz`; a dot file's name counts as one, so `.bashrc` is `bashrc`);
+/// case aside.
+fn file_type(name: &str, kind: FileIconKind) -> FileType {
+    if kind.is_folder() {
+        return FileType::Folder;
     }
     let name = name.to_lowercase();
-    let find = |light_table: &'static [(&'static str, &'static str)],
-                table: &'static [(&'static str, &'static str)],
-                key: &str| {
-        let search = |table: &'static [(&'static str, &'static str)]| {
-            table
-                .binary_search_by(|(entry, _)| (*entry).cmp(key))
-                .ok()
-                .map(|ix| table[ix].1)
-        };
-        light
-            .then(|| search(light_table))
-            .flatten()
-            .or_else(|| search(table))
+    let find = |table: &[(&str, FileType)], key: &str| {
+        table
+            .binary_search_by(|(entry, _)| (*entry).cmp(key))
+            .ok()
+            .map(|ix| table[ix].1)
     };
-    if kind.is_folder() {
-        return find(FOLDER_NAMES_LIGHT, FOLDER_NAMES, &name).unwrap_or(DEFAULT_FOLDER);
-    }
-    find(FILE_NAMES_LIGHT, FILE_NAMES, &name)
+    find(FILE_NAMES, &name)
         .or_else(|| {
             name.match_indices('.')
                 .map(|(ix, _)| &name[ix + 1..])
                 .filter(|extension| !extension.is_empty())
-                .find_map(|extension| find(FILE_EXTENSIONS_LIGHT, FILE_EXTENSIONS, extension))
+                .find_map(|extension| find(FILE_EXTENSIONS, extension))
         })
-        .unwrap_or(DEFAULT_FILE)
+        .unwrap_or(FileType::Other)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::file_icons_table::*;
-    use super::{FileIconKind, color_icon};
-
-    fn icon(name: &str, kind: FileIconKind) -> &'static str {
-        color_icon(name, kind, false)
-            .strip_prefix("icons/files/")
-            .and_then(|file| file.strip_suffix(".svg"))
-            .unwrap()
-    }
+    use super::FileType::{self, *};
+    use super::{FILE_EXTENSIONS, FILE_ICON_ASSETS, FILE_NAMES, FileIconKind, file_type};
 
     #[test]
     fn files_are_known_by_name_then_by_their_longest_extension() {
-        use FileIconKind::{File, FileLink};
-        assert_eq!(icon(".bashrc", File), "console");
-        assert_eq!(icon("deploy.sh", File), "console");
-        assert_eq!(icon("Dockerfile", File), "docker");
-        assert_eq!(icon("docker-compose.yml", File), "docker");
-        assert_eq!(icon("config.yaml", File), "yaml");
-        assert_eq!(icon("nginx.conf", File), "nginx");
-        assert_eq!(icon("php.ini", File), "settings");
-        assert_eq!(icon("README.md", File), "readme");
-        assert_eq!(icon("notes.MD", File), "markdown");
-        assert_eq!(icon("backup.tar.gz", File), "zip");
-        assert_eq!(icon(".env", File), "tune");
-        assert_eq!(icon("shellrs.service", File), "systemd");
-        assert_eq!(icon("id_ed25519", File), "key");
-        assert_eq!(icon("server.key", File), "key");
-        assert_eq!(icon(".vimrc", File), "vim");
-        assert_eq!(icon("sshd_config", File), "lock");
-        // A link is known by its own name.
-        assert_eq!(icon("python3.py", FileLink), "python");
-        // Nothing the theme knows: the plain file.
-        assert_eq!(icon(".lesshst", File), "file");
-        assert_eq!(icon("notes", File), "file");
-        assert_eq!(icon("archive.", File), "file");
-    }
-
-    #[test]
-    fn folders_are_known_by_name() {
-        use FileIconKind::{Folder, FolderLink, Parent};
-        assert_eq!(icon(".config", Folder), "folder-config");
-        assert_eq!(icon(".ssh", Folder), "folder-secure");
-        assert_eq!(icon("Downloads", Folder), "folder-download");
-        assert_eq!(icon("node_modules", Folder), "folder-node");
-        assert_eq!(icon("logs", FolderLink), "folder-log");
-        // A folder has no extension.
-        assert_eq!(icon("app.py", Folder), "folder");
-        // On a server, /dev holds devices and /media mount points.
-        assert_eq!(icon("dev", Folder), "folder");
-        assert_eq!(icon("media", Folder), "folder");
-        assert_eq!(icon("..", Parent), "folder");
-        assert_eq!(icon("AppData", Folder), "folder");
-    }
-
-    #[test]
-    fn a_light_background_takes_the_light_variant() {
-        let kind = FileIconKind::File;
-        assert_eq!(
-            color_icon("hosts", kind, true),
-            "icons/files/hosts_light.svg"
-        );
-        assert_eq!(color_icon("hosts", kind, false), "icons/files/hosts.svg");
-        assert_eq!(
-            color_icon("Cargo.toml", kind, true),
-            "icons/files/toml_light.svg"
-        );
-        // Most have one icon for both.
-        assert_eq!(
-            color_icon("a.sh", kind, true),
-            color_icon("a.sh", kind, false)
-        );
-    }
-
-    #[test]
-    fn the_tables_can_be_searched_and_every_icon_is_in_the_bundle() {
-        let tables = [
-            FOLDER_NAMES,
-            FOLDER_NAMES_LIGHT,
-            FILE_NAMES,
-            FILE_NAMES_LIGHT,
-            FILE_EXTENSIONS,
-            FILE_EXTENSIONS_LIGHT,
+        let files: &[(&str, FileType)] = &[
+            (".bashrc", Script),
+            ("deploy.sh", Script),
+            ("setup.exe", Script),
+            ("gradlew", Script),
+            ("app.py", Code),
+            ("index.js", Code),
+            ("fix.patch", Code),
+            (".env", Config),
+            ("config.yaml", Config),
+            ("package.json", Config),
+            ("Dockerfile", Config),
+            ("docker-compose.yml", Config),
+            ("nginx.conf", Config),
+            ("php.ini", Config),
+            ("shellrs.service", Config),
+            ("sshd_config", Config),
+            (".vimrc", Config),
+            (".gitignore", Config),
+            ("backup.tar.gz", Archive),
+            ("app.jar", Archive),
+            ("debian.iso", Archive),
+            ("raspios.img", Archive),
+            ("logo.png", Image),
+            ("intro.mp4", Media),
+            ("README.md", Document),
+            ("notes.MD", Document),
+            ("LICENSE", Document),
+            ("report.xlsx", Document),
+            ("id_ed25519", Key),
+            ("server.key", Key),
+            ("fullchain.pem", Key),
+            ("dump.sql", Database),
+            ("app.sqlite3", Database),
+            // Plain text, and what nothing is known of.
+            ("error.log", Other),
+            ("notes.txt", Other),
+            (".lesshst", Other),
+            ("notes", Other),
+            ("archive.", Other),
+            // A copy kept aside is not a database, as it is for SQL Server.
+            ("nginx.conf.bak", Other),
         ];
-        let bundled = |path: &str| FILE_ICON_ASSETS.iter().any(|(asset, _)| *asset == path);
-        for table in tables {
+        for &(name, expected) in files {
+            assert_eq!(file_type(name, FileIconKind::File), expected, "{name}");
+            assert_eq!(file_type(name, FileIconKind::FileLink), expected, "{name}");
+        }
+    }
+
+    /// Issue #227: one icon for all of them, whatever their names.
+    #[test]
+    fn every_folder_is_just_a_folder() {
+        use FileIconKind::{Folder as Dir, FolderLink, Parent};
+        for name in ["..", ".config", ".ssh", "logs", "node_modules", "app.py"] {
+            for kind in [Parent, Dir, FolderLink] {
+                assert_eq!(file_type(name, kind), Folder, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_tables_can_be_searched() {
+        for table in [FILE_NAMES, FILE_EXTENSIONS] {
             for pair in table.windows(2) {
                 assert!(pair[0].0 < pair[1].0, "未排序或重复：{pair:?}");
             }
-            for (key, path) in table {
+            for (key, _) in table {
                 assert_eq!(*key, key.to_lowercase(), "键要小写：{key}");
-                assert!(bundled(path), "{path} 不在资源包里");
             }
         }
-        assert!(bundled(DEFAULT_FILE) && bundled(DEFAULT_FOLDER));
+    }
+
+    #[test]
+    fn the_icons_are_drawn_at_16_pixels() {
         for (path, bytes) in FILE_ICON_ASSETS {
             let svg = std::str::from_utf8(bytes).unwrap();
             assert!(

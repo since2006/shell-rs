@@ -221,6 +221,7 @@ cargo test
 - [Lucide](https://lucide.dev)：界面图标（ISC）
 - [Simple Icons](https://simpleicons.org)：系统徽章和右侧栏 Docker 工具使用的 logo（CC0）
 - [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)：SFTP 文件列表的彩色图标（MIT）
+- [Win11 Icon Theme](https://github.com/yeyushengfan258/Win11-icon-theme)：SFTP 文件列表的「彩色经典」图标，有修改（GPL-3.0）
 - [Termark](https://www.termark.app/)、[WinSCP](https://winscp.net) 和 Xshell：交互设计的参照
 
 ## 许可证

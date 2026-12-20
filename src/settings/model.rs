@@ -857,12 +857,13 @@ impl Choice for Channel {
 }
 
 impl Choice for FileIconStyle {
-    const ALL: &'static [Self] = &[Self::Monochrome, Self::Color];
+    const ALL: &'static [Self] = &[Self::Monochrome, Self::Color, Self::Classic];
 
     fn key(self) -> &'static str {
         match self {
             Self::Monochrome => "monochrome",
             Self::Color => "color",
+            Self::Classic => "classic",
         }
     }
 
@@ -870,6 +871,7 @@ impl Choice for FileIconStyle {
         match self {
             Self::Monochrome => t!("settings.file_icons.monochrome"),
             Self::Color => t!("settings.file_icons.color"),
+            Self::Classic => t!("settings.file_icons.classic"),
         }
     }
 }

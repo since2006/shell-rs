@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Pick the SFTP list's color icons out of Material Icon Theme (MIT).
+"""Sort the file names Material Icon Theme (MIT) knows into the few types the
+SFTP lists' color icons tell apart, and draw the Color style's icons.
 
-ShellRS ships a part of the theme: the icons in ICONS below, each with every
-file name, extension and folder name the theme gives it. This writes them to
-assets/icons/files/ (with the theme's license) and the lookup tables to
-src/explorer/file_icons_table.rs, then formats the tables with rustfmt.
+The theme has an icon for every language and tool. ShellRS takes what it
+knows of names and extensions, not its variety: a dozen of them in one list
+say less than a few kinds do (issue #227). TYPES below says which of the
+theme's icons stand for which type; anything else is a plain file. This
+writes the lookup tables to src/explorer/file_icons_table.rs, formatted with
+rustfmt, and the Color style's icons to assets/icons/files/color/, with the
+theme's license. `code.svg` there is ShellRS's own, as is the Classic
+style's folder (see its AUTHORS): neither is touched.
 
     npm pack material-icon-theme@<version>
     mkdir material && tar xzf material-icon-theme-<version>.tgz -C material
@@ -19,139 +24,131 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The icons ShellRS ships: what is common on servers, in projects deployed to
-# them and in home folders. A name or extension the theme gives an icon not
-# listed here gets the plain file or folder.
-ICONS = [
-    # Files.
-    "file", "document", "log", "console", "settings", "tune", "json", "yaml",
-    "xml", "toml", "markdown", "readme", "license", "changelog", "authors",
-    "contributing", "table", "pdf", "word", "powerpoint", "epub", "email",
-    "zip", "jar", "javaclass", "image", "svg", "audio", "video", "subtitles",
-    "font", "key", "certificate", "lock", "database", "exe", "dll", "lib",
-    "hex", "disc", "docker", "git", "diff", "nginx", "hosts", "systemd", "vim",
-    "python", "python-misc", "jupyter", "javascript", "typescript", "react",
-    "react_ts", "nodejs", "npm", "yarn", "vue", "html", "css", "sass", "less",
-    "java", "kotlin", "scala", "gradle", "maven", "go", "go-mod", "rust", "c",
-    "cpp", "h", "hpp", "csharp", "php", "ruby", "gemfile", "lua", "perl", "r",
-    "swift", "dart", "powershell", "makefile", "cmake", "terraform", "hcl",
-    "nix", "proto", "graphql", "android", "jinja", "editorconfig", "vagrant",
-    "jenkins", "robots", "favicon",
-    # Folders.
-    "folder", "folder-config", "folder-scripts", "folder-secure", "folder-keys",
-    "folder-private", "folder-git", "folder-github", "folder-home",
-    "folder-temp", "folder-log", "folder-src", "folder-lib", "folder-dist",
-    "folder-target", "folder-test", "folder-docs", "folder-images",
-    "folder-audio", "folder-video", "folder-download", "folder-upload",
-    "folder-desktop", "folder-public", "folder-database", "folder-backup",
-    "folder-archive", "folder-trash", "folder-node", "folder-python",
-    "folder-environment", "folder-docker", "folder-kubernetes", "folder-helm",
-    "folder-ansible", "folder-terraform", "folder-nginx", "folder-redis",
-    "folder-server", "folder-client", "folder-api", "folder-app",
-    "folder-packages", "folder-plugin", "folder-include", "folder-resource",
-    "folder-views", "folder-template", "folder-font", "folder-mail",
-    "folder-tools", "folder-utils", "folder-vscode", "folder-intellij",
-    "folder-go", "folder-rust", "folder-gradle", "folder-project",
-    "folder-link", "folder-other",
-]
+# The theme's icons standing for each type (`FileType`).
+TYPES = {
+    "Script": ["console", "powershell", "exe", "dll", "lib"],
+    "Code": [
+        "python", "jupyter", "javascript", "typescript", "react", "react_ts",
+        "vue", "html", "css", "sass", "less", "java", "javaclass", "kotlin",
+        "scala", "go", "rust", "c", "cpp", "h", "hpp", "csharp", "php", "ruby",
+        "lua", "perl", "r", "swift", "dart", "proto", "graphql", "jinja",
+        "diff",
+    ],
+    "Config": [
+        "settings", "tune", "json", "yaml", "toml", "xml", "lock", "hosts",
+        "nginx", "systemd", "docker", "git", "vim", "editorconfig", "makefile",
+        "cmake", "gradle", "maven", "nodejs", "npm", "yarn", "go-mod",
+        "python-misc", "gemfile", "terraform", "hcl", "nix", "vagrant",
+        "jenkins",
+    ],
+    "Archive": ["zip", "jar", "disc", "android"],
+    "Image": ["image", "svg", "favicon"],
+    "Media": ["audio", "video"],
+    "Document": [
+        "markdown", "readme", "license", "changelog", "authors",
+        "contributing", "pdf", "word", "table", "powerpoint", "epub", "email",
+    ],
+    "Key": ["key", "certificate"],
+    "Database": ["database"],
+}
 
-# What VS Code finds by a file's language rather than the theme's tables, for
-# the files a server has: systemd units (the systemd extension's language)
-# and the SSH and vim files. The theme's own entries win over these.
-EXTRA_FILE_EXTENSIONS = {
-    **{ext: "systemd" for ext in [
+# What the theme leaves to VS Code's languages, and what it knows under an
+# icon of another type. These win over the theme's own.
+EXTRA_EXTENSIONS = {
+    **{ext: "Config" for ext in [
         "service", "socket", "timer", "mount", "automount", "slice", "target",
     ]},
+    "appimage": "Script",
+    "class": "Code",
+    "dex": "Code",
+    "patch": "Code",
+    "pyc": "Code",
+    "smali": "Code",
+    "egg": "Archive",
+    # On a server, a disk image rather than a picture.
+    "img": "Archive",
+    "whl": "Archive",
 }
-EXTRA_FILE_NAMES = {
-    "ssh_config": "lock",
-    "sshd_config": "lock",
-    **{name: "key" for name in [
+EXTRA_NAMES = {
+    "androidmanifest.xml": "Config",
+    "gradlew": "Script",
+    "gradlew.bat": "Script",
+    "security": "Document",
+    "security.md": "Document",
+    "ssh_config": "Config",
+    "sshd_config": "Config",
+    **{name: "Key" for name in [
         "authorized_keys", "known_hosts", "id_rsa", "id_dsa", "id_ecdsa",
         "id_ed25519",
     ]},
-    **{name: "vim" for name in [".vimrc", "_vimrc", ".gvimrc", ".exrc", ".viminfo"]},
-}
-EXTRA_FOLDER_NAMES = {
-    ".ssh": "folder-secure",
-    ".gnupg": "folder-secure",
+    **{name: "Config" for name in [".vimrc", "_vimrc", ".gvimrc", ".exrc", ".viminfo"]},
 }
 
-# The plain folder's color: yellow, as in Windows, WinSCP and Xftp, rather
-# than the theme's blue-grey, which reads as one more grey icon in a list that
-# is mostly plain folders. The theme offers the same choice in VS Code
-# (material-icon-theme.folders.color); folders with a motif keep theirs.
-FOLDER_COLOR = "#ffca28"
-THEME_FOLDER_COLOR = "#90a4ae"
+# What the theme takes for something it seldom is on a server: a copy kept
+# aside (.bak), a capture of network traffic (.cap), bytes of any kind.
+EXCLUDED_EXTENSIONS = {"bak", "cap", "data", "enc", "raw"}
+EXCLUDED_NAMES = {"celerybeat.pid", "cdp.pid", "security.txt", "yarn-error.log"}
 
-# Folder names whose meaning in a project misleads on a server: /dev holds
-# devices, not development, and /media mount points, not videos.
-EXCLUDED_FOLDER_NAMES = {"dev", "media"}
+# The Color style: for each icon's file, the theme's icon it is drawn from
+# and its one color. Yellow is the folder's alone, as in Windows, WinSCP and
+# Xftp, so that folders and files are told apart at a glance.
+COLOR_ICONS = {
+    "folder": ("folder", "#ffca28"),
+    "script": ("console", "#43a047"),
+    "config": ("settings", "#78909c"),
+    "archive": ("zip", "#e0662f"),
+    "image": ("image", "#26a69a"),
+    "media": ("video", "#ab47bc"),
+    "document": ("document", "#42a5f5"),
+    "key": ("key", "#ef5350"),
+    "database": ("database", "#7e57c2"),
+    "other": ("file", "#90a4ae"),
+}
 
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "assets" / "icons" / "files"
+ASSETS = ROOT / "assets" / "icons" / "files" / "color"
 TABLE = ROOT / "src" / "explorer" / "file_icons_table.rs"
-ASSET_PREFIX = "icons/files/"
 
 
 def main(package: Path) -> None:
     manifest = json.loads((package / "dist" / "material-icons.json").read_text())
     version = json.loads((package / "package.json").read_text())["version"]
     definitions = manifest["iconDefinitions"]
-    missing = [icon for icon in ICONS if icon not in definitions]
+    type_of = {icon: kind for kind, icons in TYPES.items() for icon in icons}
+    drawn = {icon for icon, _ in COLOR_ICONS.values()}
+    missing = sorted((type_of.keys() | drawn) - definitions.keys())
     if missing:
         sys.exit(f"not in the theme: {', '.join(missing)}")
-    shipped = set(ICONS)
 
-    def base(icon: str) -> str:
-        return icon.removesuffix("_light")
-
-    def associations(table: dict, extra: dict, excluded=frozenset()) -> dict:
-        found = {
-            key.lower(): icon
-            for key, icon in table.items()
-            if base(icon) in shipped and "/" not in key and key.lower() not in excluded
-        }
-        for key, icon in extra.items():
-            found.setdefault(key, icon)
-        return dict(sorted(found.items()))
-
-    light = manifest["light"]
-    tables = {
-        "FOLDER_NAMES": associations(
-            manifest["folderNames"], EXTRA_FOLDER_NAMES, EXCLUDED_FOLDER_NAMES
-        ),
-        "FOLDER_NAMES_LIGHT": associations(
-            light.get("folderNames", {}), {}, EXCLUDED_FOLDER_NAMES
-        ),
-        "FILE_NAMES": associations(manifest["fileNames"], EXTRA_FILE_NAMES),
-        "FILE_NAMES_LIGHT": associations(light.get("fileNames", {}), {}),
-        "FILE_EXTENSIONS": associations(
-            manifest["fileExtensions"], EXTRA_FILE_EXTENSIONS
-        ),
-        "FILE_EXTENSIONS_LIGHT": associations(light.get("fileExtensions", {}), {}),
+    names = {}
+    for key, icon in manifest["fileNames"].items():
+        key = key.lower()
+        if icon in type_of and "/" not in key and key not in EXCLUDED_NAMES:
+            kind = type_of[icon]
+            # A language's own dot file (.luacheckrc) holds its settings.
+            names[key] = "Config" if kind == "Code" and key.startswith(".") else kind
+    extensions = {
+        key.lower(): type_of[icon]
+        for key, icon in manifest["fileExtensions"].items()
+        if icon in type_of and "/" not in key and key.lower() not in EXCLUDED_EXTENSIONS
     }
-    used = sorted(
-        {manifest["file"], manifest["folder"]}
-        | {icon for table in tables.values() for icon in table.values()}
-    )
+    tables = {
+        "FILE_NAMES": names | EXTRA_NAMES,
+        "FILE_EXTENSIONS": extensions | EXTRA_EXTENSIONS,
+    }
 
     ASSETS.mkdir(parents=True, exist_ok=True)
-    for old in ASSETS.glob("*.svg"):
-        old.unlink()
-    for icon in used:
+    for name, (icon, color) in COLOR_ICONS.items():
         source = (package / "dist" / definitions[icon]["iconPath"]).resolve()
-        svg = sized(source.read_text())
-        if icon == manifest["folder"]:
-            if THEME_FOLDER_COLOR not in svg:
-                sys.exit("the plain folder's color has changed")
-            svg = svg.replace(THEME_FOLDER_COLOR, FOLDER_COLOR)
-        (ASSETS / f"{icon}.svg").write_text(svg)
+        (ASSETS / f"{name}.svg").write_text(drawn_in(color, sized(source.read_text())))
     (ASSETS / "LICENSE").write_text((package / "LICENSE").read_text())
 
-    TABLE.write_text(rust_tables(version, manifest, tables, used))
+    TABLE.write_text(rust_tables(version, tables))
     subprocess.run(["rustfmt", "--edition", "2024", str(TABLE)], check=True)
-    print(f"{len(used)} icons from Material Icon Theme {version}")
+    print(
+        f"{len(COLOR_ICONS)} icons, {len(tables['FILE_NAMES'])} names and "
+        f"{len(tables['FILE_EXTENSIONS'])} extensions from Material Icon Theme {version}"
+    )
 
 
 def sized(svg: str) -> str:
@@ -166,32 +163,32 @@ def sized(svg: str) -> str:
     return f'<svg width="16" height="16"{attributes}>{svg[match.end():]}\n'
 
 
-def rust_tables(version: str, manifest: dict, tables: dict, used: list) -> str:
-    def path(icon: str) -> str:
-        return f'"{ASSET_PREFIX}{icon}.svg"'
+def drawn_in(color: str, svg: str) -> str:
+    """The icon in `color` alone."""
+    svg, count = re.subn(r'fill="#[0-9a-fA-F]{3,8}"', f'fill="{color}"', svg)
+    if count == 0:
+        sys.exit("an icon has no color to change")
+    return svg
 
+
+def rust_tables(version: str, tables: dict) -> str:
     lines = [
         f"//! Generated by `scripts/file_icons.py` from Material Icon Theme {version}",
-        "//! (MIT, assets/icons/files/LICENSE). Do not edit by hand.",
+        "//! (MIT, assets/icons/files/color/LICENSE). Do not edit by hand.",
         "//!",
-        "//! Keys are lowercase, sorted for a binary search. A `_LIGHT` table",
-        "//! holds the icons that change on a light background.",
+        "//! Keys are lowercase, sorted for a binary search. What is in neither",
+        "//! table is a plain file.",
         "",
-        f"pub(super) const DEFAULT_FILE: &str = {path(manifest['file'])};",
-        f"pub(super) const DEFAULT_FOLDER: &str = {path(manifest['folder'])};",
+        "use super::file_icons::FileType::{self, *};",
         "",
     ]
     for name, table in tables.items():
-        lines.append(f"pub(super) const {name}: &[(&str, &str)] = &[")
-        lines += [f"    ({json.dumps(key, ensure_ascii=False)}, {path(icon)})," for key, icon in table.items()]
+        lines.append(f"pub(super) const {name}: &[(&str, FileType)] = &[")
+        lines += [
+            f"    ({json.dumps(key, ensure_ascii=False)}, {kind}),"
+            for key, kind in sorted(table.items())
+        ]
         lines += ["];", ""]
-    lines.append("/// The icons, for the application's asset source.")
-    lines.append("pub const FILE_ICON_ASSETS: &[(&str, &[u8])] = &[")
-    for icon in used:
-        lines.append(
-            f'    ({path(icon)}, include_bytes!("../../assets/icons/files/{icon}.svg")),'
-        )
-    lines += ["];", ""]
     return "\n".join(lines)
 
 

@@ -806,18 +806,20 @@ fn notification_group(store: &Entity<SettingsStore>) -> SettingGroup {
         ])
 }
 
-/// What the SFTP preview lists after a plain folder and a plain file: what a
-/// server's home folder and a project deployed on it hold, each with a color
-/// icon of its own, dot files lighter as when the lists show them.
-const FILE_ICON_PREVIEW: &[(&str, FileIconKind)] = &[
-    (".config", FileIconKind::Folder),
-    ("logs", FileIconKind::Folder),
-    ("scripts", FileIconKind::Folder),
-    (".bashrc", FileIconKind::File),
-    ("deploy.sh", FileIconKind::File),
-    ("docker-compose.yml", FileIconKind::File),
-    ("nginx.conf", FileIconKind::File),
-    ("backup.tar.gz", FileIconKind::File),
+/// What the SFTP preview lists after a plain folder and a plain file: a file
+/// of each type the color icons tell apart, a dot file first, lighter as
+/// when the lists show them.
+const FILE_ICON_PREVIEW: &[&str] = &[
+    ".bashrc",
+    "deploy.sh",
+    "app.py",
+    "nginx.conf",
+    "backup.tar.gz",
+    "logo.png",
+    "video.mp4",
+    "README.md",
+    "server.key",
+    "dump.sql",
 ];
 
 /// SFTP: how many files move at once, where the local side opens, the
@@ -989,11 +991,11 @@ fn sftp_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
                     ]
                     .into_iter()
                     .map(|(id, label, kind)| row(id, label, FileIcon::new("", kind), false));
-                    let named = FILE_ICON_PREVIEW.iter().map(|&(name, kind)| {
+                    let named = FILE_ICON_PREVIEW.iter().map(|&name| {
                         row(
                             name,
                             name.into(),
-                            FileIcon::new(name, kind),
+                            FileIcon::new(name, FileIconKind::File),
                             name.starts_with('.'),
                         )
                     });

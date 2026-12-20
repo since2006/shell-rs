@@ -335,8 +335,8 @@ async fn sftp_size_column_shows_kilobytes_until_another_format_is_chosen(cx: &mu
 }
 
 /// 设置 › SFTP › 图标风格: color icons in the lists, links included, until
-/// monochrome is chosen, then the app's own; and color ones in the page's
-/// preview. Menus are not driven here: the dropdown's item writes the
+/// monochrome is chosen, then the app's own, and color ones again in the
+/// Classic style; and color ones in the page's preview. Menus are not driven here: the dropdown's item writes the
 /// settings store, so the test writes it the same way.
 #[gpui_kit::test]
 async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestAppContext) {
@@ -361,6 +361,7 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
     let settings = cx.update(|cx| workspace.read(cx).settings().clone());
     for (style, color) in [
         (FileIconStyle::Monochrome, false),
+        (FileIconStyle::Classic, true),
         (FileIconStyle::Color, true),
     ] {
         cx.update(|cx| {
@@ -403,7 +404,7 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
         let (folder, file) = (origin(window, "folder"), origin(window, "file"));
         assert_eq!(folder.y, file.y);
         assert!(folder.x < file.x);
-        assert!(folder.y < origin(window, ".config").y);
+        assert!(folder.y < origin(window, ".bashrc").y);
         for id in ["folder", "file", ".bashrc"] {
             assert!(
                 window
