@@ -464,6 +464,14 @@ host.dialog.shell_only_note:
   zh-CN: 只打开终端，不开其他通道。
   en: Opens only the terminal and no other channels.
   ja: ターミナルだけを開き、ほかのチャネルは開きません。
+host.dialog.x11_forwarding:
+  zh-CN: 启用 X11 转发
+  en: Enable X11 forwarding
+  ja: X11 転送を有効にする
+host.dialog.x11_forwarding_note:
+  zh-CN: 需要在本地运行 X 服务器（macOS 用 XQuartz，Windows 用 VcXsrv）。
+  en: Needs a local X server (XQuartz on macOS, VcXsrv on Windows).
+  ja: ローカル X サーバーが必要です（macOS では XQuartz、Windows では VcXsrv）。
 host.dialog.login_commands:
   zh-CN: 登录后执行的命令
   en: Commands after login
