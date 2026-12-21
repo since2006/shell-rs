@@ -65,6 +65,46 @@ pub async fn open_shell(
     Ok(channel)
 }
 
+/// Like [`open_shell`], but the terminal asks the server to forward X11 to
+/// this machine under `cookie` (see [`super::connection::X11Tunnel`]): the
+/// graphical programs the shell starts then reach the user's display
+/// through the channels the tunnel yields. A server that forwards no X11
+/// refuses the request and the shell does not start.
+pub async fn open_shell_x11(
+    handle: &SshHandle,
+    term: &str,
+    size: PtySize,
+    cookie: &str,
+) -> Result<Channel<client::Msg>> {
+    let channel = handle
+        .channel_open_session()
+        .await
+        .map_err(|_| anyhow!(ChannelError::SessionFailed))?;
+    // The screen number says nothing here: the server returns its display
+    // to the session, and the machine that shows windows is our own.
+    channel
+        .request_x11(true, false, "MIT-MAGIC-COOKIE-1", cookie, 0)
+        .await
+        .map_err(|_| anyhow!(ChannelError::X11Refused))?;
+    channel
+        .request_pty(
+            true,
+            term,
+            size.columns,
+            size.rows,
+            size.width,
+            size.height,
+            &[],
+        )
+        .await
+        .map_err(|_| anyhow!(ChannelError::PtyRefused))?;
+    channel
+        .request_shell(true)
+        .await
+        .map_err(|_| anyhow!(ChannelError::ShellRefused))?;
+    Ok(channel)
+}
+
 /// Tell the shell its terminal changed size.
 pub async fn resize_pty(channel: &Channel<client::Msg>, size: PtySize) -> Result<()> {
     channel

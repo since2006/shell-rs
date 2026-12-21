@@ -798,6 +798,8 @@ pub enum ChannelError {
     /// A bastion host's link carries the shell and nothing else.
     ShellOnly,
     ShellOnlySftp,
+    /// The server refused X11 forwarding.
+    X11Refused,
 }
 
 impl From<&ssh::ChannelError> for ChannelError {
@@ -817,6 +819,7 @@ impl From<&ssh::ChannelError> for ChannelError {
             ssh::ChannelError::SftpTimeout => Self::SftpTimeout,
             ssh::ChannelError::ShellOnly => Self::ShellOnly,
             ssh::ChannelError::ShellOnlySftp => Self::ShellOnlySftp,
+            ssh::ChannelError::X11Refused => Self::X11Refused,
         }
     }
 }

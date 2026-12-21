@@ -33,7 +33,7 @@ pub mod totp;
 pub use algorithms::{host_needs_legacy_algorithms, legacy_algorithms_would_help};
 pub use connection::{
     AgentLocation, ForwardedTcpip, SshConnectionConfig, SshConnector, SshHandle, SshPrompts,
-    Tunnel, is_network_error, timeout_excluding_prompts,
+    Tunnel, X11Tunnel, is_network_error, timeout_excluding_prompts,
 };
 pub use ending::{hang_up, why_lost};
 pub use error::{
@@ -59,5 +59,6 @@ pub use proxy_command::program_search_path;
 pub use secret::{RememberedSecrets, SecretRef, SecretSource, SharedSecretSource, read_secret};
 pub use session::{
     ChannelStream, ExecChannel, ExecEnd, ExecLimits, ExecOutcome, KeptBytes, PtySize, SftpChannel,
-    open_exec, open_probe, open_sftp_channel, open_shell, resize_pty, run_exec, write_shell,
+    open_exec, open_probe, open_sftp_channel, open_shell, open_shell_x11, resize_pty, run_exec,
+    write_shell,
 };

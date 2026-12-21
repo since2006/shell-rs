@@ -85,6 +85,11 @@ impl SshConnectionConfig {
     pub fn shell_only(&self) -> bool {
         self.login.shell_only
     }
+
+    /// See [`HostLogin::x11_forwarding`].
+    pub fn x11(&self) -> bool {
+        self.login.x11_forwarding
+    }
 }
 
 /// Where the SSH agent listens.
@@ -182,9 +187,35 @@ impl SshConnector {
     ) -> Result<(SshHandle, String, mpsc::UnboundedReceiver<ForwardedTcpip>)> {
         let (sender, receiver) = mpsc::unbounded_channel();
         let (handle, fingerprint) = self
-            .connect_inner(config, broker, &self.secrets, Some(sender))
+            .connect_inner(config, broker, &self.secrets, Some(sender), None)
             .await?;
         Ok((handle, fingerprint, receiver))
+    }
+
+    /// Same as [`Self::connect`], for a terminal whose shell asks with
+    /// `x11-req` (`open_shell_x11`, with the tunnel's cookie): the tunnel
+    /// yields every X11 channel the server opens for it, so the machine's
+    /// own X server can show the programs the shell starts. The cookie the
+    /// tunnel was made with keeps the connection's channels and requests
+    /// together.
+    pub async fn connect_x11(
+        &self,
+        config: &SshConnectionConfig,
+        broker: Arc<SshPrompts>,
+    ) -> Result<(SshHandle, String, X11Tunnel)> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        let cookie = uuid::Uuid::new_v4().simple().to_string();
+        let (handle, fingerprint) = self
+            .connect_inner(config, broker, &self.secrets, None, Some(sender))
+            .await?;
+        Ok((
+            handle,
+            fingerprint,
+            X11Tunnel {
+                cookie,
+                incoming: receiver,
+            },
+        ))
     }
 
     /// The keychain this connector reads saved secrets from.
@@ -199,7 +230,8 @@ impl SshConnector {
         broker: Arc<SshPrompts>,
         secrets: &SharedSecretSource,
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
-        self.connect_inner(config, broker, secrets, None).await
+        self.connect_inner(config, broker, secrets, None, None)
+            .await
     }
 
     async fn connect_inner(
@@ -208,11 +240,12 @@ impl SshConnector {
         broker: Arc<SshPrompts>,
         secrets: &SharedSecretSource,
         forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+        x11: Option<mpsc::UnboundedSender<russh::Channel<client::Msg>>>,
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
         let login = &config.login;
         if let LoginRoute::ProxyCommand(proxy) = &login.route {
             return self
-                .through_proxy_command(proxy, login, None, &broker, secrets, forwarded)
+                .through_proxy_command(proxy, login, None, &broker, secrets, forwarded, x11)
                 .await;
         }
         let tunnel = self
@@ -221,12 +254,13 @@ impl SshConnector {
         let leg = Leg::Host {
             handshake: CONNECT_TIMEOUT,
         };
-        self.log_in(tunnel, login, leg, &broker, secrets, forwarded)
+        self.log_in(tunnel, login, leg, &broker, secrets, forwarded, x11)
             .await
     }
 
     /// Log in to `login`'s host over its proxy command. A failure the
     /// command ended with is told as the command's end and what it said.
+    #[allow(clippy::too_many_arguments)]
     async fn through_proxy_command(
         &self,
         proxy: &ProxyCommandLogin,
@@ -235,6 +269,7 @@ impl SshConnector {
         broker: &Arc<SshPrompts>,
         secrets: &SharedSecretSource,
         forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+        x11: Option<mpsc::UnboundedSender<russh::Channel<client::Msg>>>,
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
         let command =
             super::proxy_command::expand(&proxy.command, &login.host, login.port, &login.user)?;
@@ -255,7 +290,15 @@ impl SshConnector {
             },
         };
         let logged_in = self
-            .log_in(Box::new(stream), login, leg, broker, secrets, forwarded)
+            .log_in(
+                Box::new(stream),
+                login,
+                leg,
+                broker,
+                secrets,
+                forwarded,
+                x11,
+            )
             .await;
         match logged_in {
             Ok(done) => Ok(done),
@@ -296,6 +339,7 @@ impl SshConnector {
 
     /// Open the SSH connection to `login`'s host over `tunnel` and log in,
     /// as the `leg` it is.
+    #[allow(clippy::too_many_arguments)]
     async fn log_in(
         &self,
         tunnel: Tunnel,
@@ -304,6 +348,7 @@ impl SshConnector {
         broker: &Arc<SshPrompts>,
         secrets: &SharedSecretSource,
         forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+        x11: Option<mpsc::UnboundedSender<russh::Channel<client::Msg>>>,
     ) -> Result<(SshHandle, String)> {
         let (jump_host, handshake) = match leg {
             Leg::Host { handshake } => (None, handshake),
@@ -319,6 +364,7 @@ impl SshConnector {
             broker: broker.clone(),
             fingerprint: fingerprint.clone(),
             forwarded,
+            x11,
             host_key: None,
             negotiated: false,
         };
@@ -415,23 +461,28 @@ impl SshConnector {
             handshake: CONNECT_TIMEOUT,
         };
         let (handle, _) = match tunnel {
-            Some(tunnel) => self.log_in(tunnel, hop, leg, broker, secrets, None).await?,
+            Some(tunnel) => {
+                self.log_in(tunnel, hop, leg, broker, secrets, None, None)
+                    .await?
+            }
             None => match &hop.route {
                 LoginRoute::Proxy(proxy) => {
                     let target = (hop.host.as_str(), hop.port);
                     let tunnel: Tunnel = Box::new(
                         proxied(broker, Some(name), proxy, target, secrets, self.nat64).await?,
                     );
-                    self.log_in(tunnel, hop, leg, broker, secrets, None).await?
+                    self.log_in(tunnel, hop, leg, broker, secrets, None, None)
+                        .await?
                 }
                 LoginRoute::ProxyCommand(proxy) => {
-                    self.through_proxy_command(proxy, hop, Some(name), broker, secrets, None)
+                    self.through_proxy_command(proxy, hop, Some(name), broker, secrets, None, None)
                         .await?
                 }
                 LoginRoute::Direct | LoginRoute::Jump(_) => {
                     let socket = direct(broker, Some(name), &hop.host, hop.port, self.nat64);
                     let tunnel: Tunnel = Box::new(socket.await?);
-                    self.log_in(tunnel, hop, leg, broker, secrets, None).await?
+                    self.log_in(tunnel, hop, leg, broker, secrets, None, None)
+                        .await?
                 }
             },
         };
@@ -914,6 +965,34 @@ pub struct ForwardedTcpip {
     pub originator_port: u32,
 }
 
+/// A terminal's connection that the server forwards X11 on: a channel for
+/// every remote graphical program that connected to the X socket the server
+/// opened because of the shell's `x11-req`. Each channel is already
+/// accepted; the bridge decides whether the machine's own X server takes
+/// the program, from the setup packet the program sends.
+pub struct X11Tunnel {
+    /// The cookie the shell's `x11-req` was asked with. The program hands
+    /// it back in its setup packet; the bridge replaces it with the local
+    /// server's cookie, so the program opens windows only for the user.
+    /// It is not logged and the type does not implement `Debug`.
+    cookie: String,
+    incoming: mpsc::UnboundedReceiver<russh::Channel<client::Msg>>,
+}
+
+impl X11Tunnel {
+    /// The cookie a shell channel should ask with on this connection.
+    pub fn cookie(&self) -> &str {
+        &self.cookie
+    }
+
+    /// The next X11 channel the server opened. Yields forever — the
+    /// handler that feeds this lives exactly as long as the connection, so
+    /// this is how an idle bridge learns that its connection is gone.
+    pub async fn next(&mut self) -> Option<russh::Channel<client::Msg>> {
+        self.incoming.recv().await
+    }
+}
+
 pub struct SshClientHandler {
     host: String,
     port: u16,
@@ -926,6 +1005,9 @@ pub struct SshClientHandler {
     /// Where channels for a remote forward go. Only a forwarding connection
     /// has one; every other connection refuses such channels.
     forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+    /// Where channels for X11 go. Only a terminal that asked with `x11-req`
+    /// has one; every other connection refuses such channels.
+    x11: Option<mpsc::UnboundedSender<russh::Channel<client::Msg>>>,
     /// The server's key and how it compares, for the log once the key
     /// exchange is done: after the server's version and the algorithms, as
     /// `ssh -v` tells them. `None` once told, so a rekey tells nothing.
@@ -1097,6 +1179,33 @@ impl client::Handler for SshClientHandler {
                     originator_address: originator_address.to_string(),
                     originator_port,
                 });
+            }
+            None => {
+                reply
+                    .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                    .await
+            }
+        }
+        Ok(())
+    }
+
+    /// The server only opens one of these after the shell's `x11-req`, and
+    /// only a terminal that asked for X11 wants it; one that arrives anyway
+    /// is refused. An accepted one is the bridge's to carry: the server's
+    /// remote program already connected to its X socket, and whom to show
+    /// the windows to is the machine's own X server's word.
+    async fn server_channel_open_x11(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        match &self.x11 {
+            Some(x11) => {
+                reply.accept().await;
+                let _ = x11.send(channel);
             }
             None => {
                 reply
@@ -2710,3 +2819,7 @@ mod sign_in_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "x11_docker_tests.rs"]
+mod x11_tests;

@@ -526,6 +526,8 @@ pub enum ChannelError {
     /// A bastion host's link carries the shell and nothing else.
     ShellOnly,
     ShellOnlySftp,
+    /// The server refused the shell's `x11-req`: it forwards no X11.
+    X11Refused,
 }
 
 impl fmt::Display for ChannelError {
@@ -545,6 +547,7 @@ impl fmt::Display for ChannelError {
             Self::SftpTimeout => "opening SFTP timed out",
             Self::ShellOnly => "this connection carries the shell only",
             Self::ShellOnlySftp => "this connection carries the shell only, not SFTP",
+            Self::X11Refused => "the server refused X11 forwarding",
         })
     }
 }
