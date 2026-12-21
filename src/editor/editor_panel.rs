@@ -727,6 +727,12 @@ impl Render for EditorPanel {
                             .bordered(false)
                             .rounded_none()
                             .h_full()
+                            // The terminals' theme's text, on its background
+                            // (issue #231); gpui-kit writes in the app's.
+                            .when_some(
+                                cx.theme().highlight_theme.style.editor_foreground,
+                                |editor, color| editor.text_color(color),
+                            )
                             .readonly(self.phase == Phase::Reloading)
                             .aria_label(t!("editor.text_label", name = self.name())),
                     ),

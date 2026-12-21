@@ -32,8 +32,11 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     let mode = settings.appearance.theme_mode(window.appearance());
     let chosen = settings.terminal_theme.theme(mode);
     let app = settings.terminal_theme.app_theme(mode);
-    if cx.theme().mode != mode || *cx.theme().theme_name() != ui_theme_name(app, cx) {
-        let config = ui_theme(app, cx);
+    // The editors' colors are the terminals' theme, whatever the app's
+    // (issue #231).
+    let code = chosen;
+    if cx.theme().mode != mode || *cx.theme().theme_name() != ui_theme_name(app, code, cx) {
+        let config = ui_theme(app, code, cx);
         let theme = Theme::global_mut(cx);
         match mode {
             ThemeMode::Light => theme.light_theme = config,

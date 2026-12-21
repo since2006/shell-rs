@@ -5,6 +5,15 @@
 //! gpui-kit derives from these (hover, active, tab bar, status bar …)
 //! follows. ShellRS Light is gpui-kit's light theme unchanged, ShellRS Dark
 //! its dark theme with the grays lifted off black.
+//!
+//! The code's colors (the editor's background and text, and the syntax
+//! highlighting) come from the terminals' theme even while the app keeps
+//! its own (issue #231): a file opened beside a Solarized terminal is
+//! Solarized, a light one light while the app is dark. gpui-kit keeps them
+//! apart from the rest (`highlight`), one set for every code editor and code
+//! block, so they are built the same way from the terminals' theme and put
+//! in the app's. Its editor writes in the app's text color: the editors set
+//! the code's (`editor.foreground`) on themselves.
 
 use std::rc::Rc;
 
@@ -13,18 +22,45 @@ use gpui_kit::*;
 
 use crate::terminal::TerminalTheme;
 
-/// The name the app's theme has while `theme` is chosen, to tell whether it
-/// is already in effect without building it again.
-pub(super) fn ui_theme_name(theme: &'static TerminalTheme, cx: &App) -> SharedString {
-    if is_gpui_kits(theme) {
-        default_config(theme.mode(), cx).name.clone()
+/// The name the app's theme has while its colors come from `app` and its
+/// code's from `code`, to tell whether it is already in effect without
+/// building it again.
+pub(super) fn ui_theme_name(
+    app: &'static TerminalTheme,
+    code: &'static TerminalTheme,
+    cx: &App,
+) -> SharedString {
+    let name = if is_gpui_kits(app) {
+        default_config(app.mode(), cx).name.clone()
     } else {
-        theme.name().into()
+        app.name().into()
+    };
+    if code == app {
+        name
+    } else {
+        format!("{name} · {}", code.name()).into()
     }
 }
 
-/// The app's theme while `theme` is chosen.
-pub(super) fn ui_theme(theme: &'static TerminalTheme, cx: &App) -> Rc<ThemeConfig> {
+/// The app's theme with its colors from `app` and its code's from `code`,
+/// each in the colors made for its own appearance.
+pub(super) fn ui_theme(
+    app: &'static TerminalTheme,
+    code: &'static TerminalTheme,
+    cx: &App,
+) -> Rc<ThemeConfig> {
+    let config = colored(app, cx);
+    if code == app {
+        return config;
+    }
+    let mut config = (*config).clone();
+    config.highlight = colored(code, cx).highlight.clone();
+    config.name = ui_theme_name(app, code, cx);
+    Rc::new(config)
+}
+
+/// gpui-kit's theme for `theme`'s appearance, in `theme`'s colors.
+fn colored(theme: &'static TerminalTheme, cx: &App) -> Rc<ThemeConfig> {
     let default = default_config(theme.mode(), cx);
     if is_gpui_kits(theme) {
         default.clone()
@@ -68,7 +104,8 @@ const SOFT_DARK: [(u8, u32); 13] = [
 ];
 
 /// ShellRS Dark: gpui-kit's dark theme with its grays moved onto
-/// `SOFT_DARK`. Its colors (selection, success, danger …) stay gpui-kit's.
+/// `SOFT_DARK`, the editor's too. Its colors (selection, success, danger,
+/// the syntax highlighting …) stay gpui-kit's, made for these grays.
 fn soften(default: &ThemeConfig, theme: &TerminalTheme) -> ThemeConfig {
     let mut config = serde_json::to_value(default).expect("a theme is plain data");
     config["name"] = theme.name().into();
@@ -84,6 +121,9 @@ fn soften(default: &ThemeConfig, theme: &TerminalTheme) -> ThemeConfig {
             }
         }
     }
+    recolor_highlight(&mut config, |key, color| {
+        editor_color(key, theme).or_else(|| is_gray(color).then(|| soft_gray(color)))
+    });
     serde_json::from_value(config).expect("written from a theme")
 }
 
@@ -108,41 +148,94 @@ fn default_config(mode: ThemeMode, cx: &App) -> &Rc<ThemeConfig> {
     }
 }
 
-/// `default` with its colors moved onto `theme`. Everything else (radius,
-/// shadow, syntax highlighting) stays the default's.
+/// `default` with its colors moved onto `theme`, the editor's and the
+/// syntax highlighting's too. Everything else (radius, shadow, fonts)
+/// stays the default's.
 fn recolor(default: &ThemeConfig, theme: &TerminalTheme) -> ThemeConfig {
     let mut config = serde_json::to_value(default).expect("a theme is plain data");
     config["name"] = theme.name().into();
     config["is_default"] = false.into();
-    if let Some(colors) = config["colors"].as_object_mut() {
-        let color = |key: &str| {
-            colors
-                .get(key)
-                .and_then(|value| value.as_str())
-                .and_then(|value| try_parse_color(value).ok())
-                .map(|color| color.to_rgb())
+    let Some(colors) = config["colors"].as_object_mut() else {
+        return serde_json::from_value(config).expect("written from a theme");
+    };
+    let color = |key: &str| {
+        colors
+            .get(key)
+            .and_then(|value| value.as_str())
+            .and_then(|value| try_parse_color(value).ok())
+            .map(|color| color.to_rgb())
+    };
+    let (Some(background), Some(foreground)) = (color("background"), color("foreground")) else {
+        return serde_json::from_value(config).expect("written from a theme");
+    };
+    let line = Line {
+        from: (background, foreground),
+        to: (theme.background().to_rgb(), theme.foreground().to_rgb()),
+    };
+    colors.retain(|key, value| {
+        let Some(color) = value.as_str().and_then(|text| try_parse_color(text).ok()) else {
+            return true;
         };
-        if let (Some(background), Some(foreground)) = (color("background"), color("foreground")) {
-            let line = Line {
-                from: (background, foreground),
-                to: (theme.background().to_rgb(), theme.foreground().to_rgb()),
-            };
-            colors.retain(|key, value| {
-                let Some(color) = value.as_str().and_then(|text| try_parse_color(text).ok()) else {
-                    return true;
-                };
-                match recolor_one(key, color.to_rgb(), &line, theme) {
-                    Some(color) => {
-                        *value = hex(color).into();
-                        true
-                    }
-                    // Left to what gpui-kit derives in its place.
-                    None => false,
+        match recolor_one(key, color.to_rgb(), &line, theme) {
+            Some(color) => {
+                *value = hex(color).into();
+                true
+            }
+            // Left to what gpui-kit derives in its place.
+            None => false,
+        }
+    });
+    // The editor's grays fall on the same line, its background the app's;
+    // each syntax color becomes the theme's ANSI color of its hue, as a
+    // program's output in the terminal beside it is colored.
+    recolor_highlight(&mut config, |key, color| {
+        editor_color(key, theme).or_else(|| recolor_one(key, color, &line, theme))
+    });
+    serde_json::from_value(config).expect("written from a theme")
+}
+
+/// The editor's background and text: the terminal's own, so a file reads
+/// as the terminal beside it does.
+fn editor_color(key: &str, theme: &TerminalTheme) -> Option<Rgba> {
+    match key {
+        "editor.background" => Some(theme.background().to_rgb()),
+        "editor.foreground" => Some(theme.foreground().to_rgb()),
+        _ => None,
+    }
+}
+
+/// Each color of the theme's `highlight`: the editor's own (background,
+/// text, line numbers, the current line, diff and diagnostic marks), then
+/// every syntax style's, through `change`. What it gives `None` for stays.
+fn recolor_highlight(
+    config: &mut serde_json::Value,
+    mut change: impl FnMut(&str, Rgba) -> Option<Rgba>,
+) {
+    let Some(highlight) = config
+        .get_mut("highlight")
+        .and_then(|highlight| highlight.as_object_mut())
+    else {
+        return;
+    };
+    let mut one = |key: &str, value: &mut serde_json::Value| {
+        let Some(color) = value.as_str().and_then(|text| try_parse_color(text).ok()) else {
+            return;
+        };
+        if let Some(color) = change(key, color.to_rgb()) {
+            *value = hex(color).into();
+        }
+    };
+    for (key, value) in highlight.iter_mut() {
+        if key == "syntax" {
+            for (name, style) in value.as_object_mut().into_iter().flatten() {
+                if let Some(color) = style.get_mut("color") {
+                    one(name, color);
                 }
-            });
+            }
+        } else {
+            one(key, value);
         }
     }
-    serde_json::from_value(config).expect("written from a theme")
 }
 
 /// The line from background to text, in the default and in the theme.
@@ -326,8 +419,13 @@ mod tests {
     }
 
     fn apply(theme: &'static TerminalTheme, cx: &mut App) {
-        let config = ui_theme(theme, cx);
-        assert_eq!(config.name, ui_theme_name(theme, cx));
+        apply_both(theme, theme, cx);
+    }
+
+    fn apply_both(app: &'static TerminalTheme, code: &'static TerminalTheme, cx: &mut App) {
+        let theme = app;
+        let config = ui_theme(app, code, cx);
+        assert_eq!(config.name, ui_theme_name(app, code, cx));
         let global = Theme::global_mut(cx);
         match theme.mode() {
             ThemeMode::Light => global.light_theme = config,
@@ -354,11 +452,52 @@ mod tests {
                     "{}: secondary text {muted:.2}",
                     theme.name()
                 );
+                // The editor sits in the app's background, its text as
+                // readable as the app's (issue #231).
+                let editor = &app.highlight_theme.style;
+                let editor_background = editor.editor_background.expect("set").to_rgb();
+                assert_close(editor_background, app.background.to_rgb(), name);
+                let editor_text = editor.editor_foreground.expect("set").to_rgb();
+                assert!(
+                    contrast(editor_text, editor_background)
+                        >= (text * 0.8).min(READABLE_CONTRAST) - 0.05,
+                    "{name}: editor text"
+                );
                 // The default keeps gpui-kit's own colors; the rest are the
-                // theme's.
+                // theme's, the syntax highlighting's too.
                 if theme != TerminalTheme::default_for(theme.mode()) {
                     assert_close(app.danger.to_rgb(), theme.indexed(1).to_rgb(), name);
                     assert_close(app.success.to_rgb(), theme.indexed(2).to_rgb(), name);
+                    let syntax = |token: &str| {
+                        editor
+                            .syntax
+                            .style(token)
+                            .and_then(|style| style.color)
+                            .map(|color| color.to_rgb())
+                    };
+                    assert_close(
+                        syntax("string").expect("string"),
+                        theme.indexed(2).to_rgb(),
+                        name,
+                    );
+                    assert_close(
+                        syntax("keyword").expect("keyword"),
+                        theme.indexed(4).to_rgb(),
+                        name,
+                    );
+                    // Every colored token takes one of the theme's colors.
+                    for token in ["number", "function", "type", "constant", "tag"] {
+                        let color = syntax(token).expect(token);
+                        let near = |ansi: Rgba| {
+                            [ansi.r - color.r, ansi.g - color.g, ansi.b - color.b]
+                                .iter()
+                                .all(|delta| delta.abs() <= 1.5 / 255.)
+                        };
+                        assert!(
+                            (1..=6).any(|index| near(theme.indexed(index).to_rgb())),
+                            "{name}: {token} {color:?}"
+                        );
+                    }
                 }
             }
         });
@@ -391,6 +530,62 @@ mod tests {
             assert_close(app.foreground.to_rgb(), color(0xe0e0e4), "text");
             assert_close(app.selection.to_rgb(), color(0x1d4ed8), "selection");
             assert_close(app.danger.to_rgb(), color(0xf87171), "danger");
+            // The editor in the same charcoal, not gpui-kit's near black,
+            // with gpui-kit's syntax colors (issue #231).
+            let editor = &app.highlight_theme.style;
+            let background = editor.editor_background.expect("set").to_rgb();
+            assert_close(background, color(0x1e1e1f), "editor");
+            let string = editor.syntax.style("string").and_then(|style| style.color);
+            assert_close(string.expect("string").to_rgb(), color(0xa3e09f), "string");
+        });
+    }
+
+    /// The app in its own charcoal, a file in the terminals' Solarized
+    /// (issue #231).
+    #[gpui_kit::test]
+    fn the_code_takes_the_terminals_theme_when_the_app_does_not(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            let solarized = TerminalTheme::all()
+                .iter()
+                .find(|theme| theme.name() == "Solarized Dark")
+                .expect("built in");
+            apply_both(TerminalTheme::default_for(ThemeMode::Dark), solarized, cx);
+            let app = cx.theme();
+            assert_close(app.background.to_rgb(), color(0x1e1e1f), "the app");
+            let code = &app.highlight_theme.style;
+            let background = code.editor_background.expect("set").to_rgb();
+            assert_close(background, solarized.background().to_rgb(), "the editor");
+            let string = code.syntax.style("string").and_then(|style| style.color);
+            assert_close(
+                string.expect("string").to_rgb(),
+                solarized.indexed(2).to_rgb(),
+                "string",
+            );
+            // A light theme for the code while the app is dark: light.
+            let light = TerminalTheme::all()
+                .iter()
+                .find(|theme| theme.name() == "Solarized Light")
+                .expect("built in");
+            apply_both(TerminalTheme::default_for(ThemeMode::Dark), light, cx);
+            let app = cx.theme();
+            assert!(app.is_dark());
+            let code = &app.highlight_theme.style;
+            let background = code.editor_background.expect("set").to_rgb();
+            assert_close(background, light.background().to_rgb(), "light editor");
+            let text = code.editor_foreground.expect("set").to_rgb();
+            assert_close(text, light.foreground().to_rgb(), "light editor text");
+            apply_both(TerminalTheme::default_for(ThemeMode::Dark), solarized, cx);
+            let app = cx.theme();
+            // Another theme for the code is another app theme.
+            assert_ne!(
+                app.theme_name().clone(),
+                ui_theme_name(
+                    TerminalTheme::default_for(ThemeMode::Dark),
+                    TerminalTheme::default_for(ThemeMode::Dark),
+                    cx
+                )
+            );
         });
     }
 }

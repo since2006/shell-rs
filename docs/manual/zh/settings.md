@@ -37,9 +37,9 @@ sidebar:
 | 浅色 | ShellRS Light | Solarized Light、Tokyo Day、Catppuccin Latte、Flexoki Light、One Half Light、Gruvbox Light、Kanagawa Lotus、Rosé Pine Dawn、Everforest Light |
 | 深色 | ShellRS Dark | Solarized Dark、Tokyo Night、Catppuccin Mocha、Flexoki Dark、One Half Dark、Gruvbox Dark、Kanagawa Wave、Dracula、Nord |
 
-每种外观有 10 套内置主题。默认只有终端使用主题配色，界面保持中性灰色，深色外观使用炭灰色。启用「界面跟随主题」后，侧栏、标签栏和对话框等使用主题的背景色和文字色，成功、警告和错误分别使用主题的绿、黄、红色。
+每种外观有 10 套内置主题。默认只有终端和内置编辑器使用主题配色（编辑器包括语法高亮），界面保持中性灰色，深色外观使用炭灰色。启用「界面跟随主题」后，侧栏、标签栏和对话框等使用主题的背景色和文字色，成功、警告和错误分别使用主题的绿、黄、红色。
 
-如果给浅色外观选择深色主题，或给深色外观选择浅色主题，即使开启「界面跟随主题」，也只有终端采用所选配色。
+如果给浅色外观选择深色主题，或给深色外观选择浅色主题，即使开启「界面跟随主题」，也只有终端和内置编辑器采用所选配色。
 
 通过系统或标题栏切换外观时，主题随之切换。修改立即应用于所有已打开的终端、字体预览和关键字高亮预览。vim 等程序查询终端背景色时也会得到当前主题的颜色。目前不支持自定义主题、导入配色或按主机指定主题。
 

@@ -404,12 +404,16 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
         )
     });
     // The light column is the one in effect, so the terminals change now.
-    // The app stays neutral until 界面跟随主题 is on.
+    // The app stays neutral until 界面跟随主题 is on; the code's colors (the
+    // editor's) are the theme's either way (issue #231).
     assert_eq!(in_effect(cx), light.key());
     let neutral = |cx: &mut TestAppContext| {
         cx.update(|cx| {
-            let name = cx.theme().theme_name().clone();
-            name == "Default Light" || name == "ShellRS Dark"
+            let theme = cx.theme();
+            let name = theme.theme_name().clone();
+            let code = theme.highlight_theme.style.editor_background;
+            (name.starts_with("Default Light") || name.starts_with("ShellRS Dark"))
+                && code.is_some_and(|code| code.to_rgb() != theme.background.to_rgb())
         })
     };
     assert!(neutral(cx));
@@ -545,7 +549,8 @@ fn a_dark_theme_can_be_chosen_for_the_light_appearance(cx: &mut TestAppContext) 
         );
     });
 
-    // Following the theme, the app stays light: Nord is the terminals'.
+    // Following the theme, the app stays light: Nord is the terminals', and
+    // the editors' (issue #231).
     cx.update(|cx| {
         settings.update(cx, |settings, cx| {
             settings.update(|settings| settings.terminal_theme.app_follows = true, cx)
@@ -553,9 +558,13 @@ fn a_dark_theme_can_be_chosen_for_the_light_appearance(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
     assert_eq!(in_effect(cx), "nord");
+    let nord = shellrs::terminal::TerminalTheme::find("nord").unwrap();
     cx.update(|cx| {
-        assert!(!cx.theme().is_dark());
-        assert_eq!(cx.theme().theme_name().as_ref(), "Default Light");
+        let theme = cx.theme();
+        assert!(!theme.is_dark());
+        assert!(theme.theme_name().starts_with("Default Light"));
+        let editor = theme.highlight_theme.style.editor_background.unwrap();
+        assert_eq!(editor.to_rgb(), nord.background().to_rgb());
     });
 }
 

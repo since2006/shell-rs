@@ -2346,6 +2346,11 @@ impl KubernetesDetails {
                         })
                         .readonly(!self.editing || self.operation_busy)
                         .h(rems(24.))
+                        // The terminals' theme's text, as in the editor.
+                        .when_some(
+                            cx.theme().highlight_theme.style.editor_foreground,
+                            |editor, color| editor.text_color(color),
+                        )
                         .font_family(cx.theme().mono_font_family.clone())
                         .text_xs(),
                 ),

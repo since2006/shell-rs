@@ -37,9 +37,9 @@ In “Appearance › Theme”, pick a theme for light mode on the left and dark 
 | Light | ShellRS Light | Solarized Light, Tokyo Day, Catppuccin Latte, Flexoki Light, One Half Light, Gruvbox Light, Kanagawa Lotus, Rosé Pine Dawn, Everforest Light |
 | Dark | ShellRS Dark | Solarized Dark, Tokyo Night, Catppuccin Mocha, Flexoki Dark, One Half Dark, Gruvbox Dark, Kanagawa Wave, Dracula, Nord |
 
-Each mode has 10 themes. By default only terminals use the theme. The interface stays neutral gray or charcoal. “Match interface to theme” applies the background and text colors to sidebars, tabs and dialogs, plus green, yellow and red for success, warnings and errors.
+Each mode has 10 themes. By default only terminals and the built-in editor use the theme, syntax highlighting included. The interface stays neutral gray or charcoal. “Match interface to theme” applies the background and text colors to sidebars, tabs and dialogs, plus green, yellow and red for success, warnings and errors.
 
-When a light interface uses a dark theme or vice versa, only the terminal changes colors even with this option enabled.
+When a light interface uses a dark theme or vice versa, only terminals and the built-in editor change colors even with this option enabled.
 
 Changing appearance from the system or title bar switches themes. All terminals and font and highlighting previews update immediately. Programs like vim receive the current theme’s background color. Custom themes, imports and per-host themes aren’t available.
 
