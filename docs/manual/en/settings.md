@@ -28,6 +28,14 @@ Enable “Use system title bar” on Linux if moving, resizing or snapping windo
 - When enabled, the desktop draws the title bar and buttons in system colors. The ShellRS toolbar moves below it without window buttons.
 - X11 without a compositor always uses desktop decorations. GNOME provides no system title bar, so enabling this has no effect there.
 
+**Title bar buttons**
+
+The title bar’s buttons sit in two rows, “In the title bar” and “Not shown”, in title bar order. Click an icon to move it to the other row; the title bar changes at once. “Restore defaults” in this group shows every button again.
+
+- You can hide Hosts, Port forwarding, Credentials, System status, New local terminal, More local terminals (the ⌄ beside New local terminal), Find a host, Temporary connection and the light / dark switch. Settings always shows, and so does the update button when an update is ready.
+- Hidden commands are still reachable: ⌘B (Ctrl+Shift+B on Windows and Linux) opens the left sidebar with the last list, ⌘T (Ctrl+Shift+T on Windows and Linux) opens a local terminal, ⌘P (Ctrl+Shift+P on Windows and Linux) opens Find a host, “Show on Status” in a host’s context menu opens the status page, and “Appearance” above switches between light and dark.
+- Temporary connections and More local terminals open only from the title bar. With a list’s button hidden, you can’t switch to that list; show the button here again when you need it.
+
 **Themes**
 
 In “Appearance › Theme”, pick a theme for light mode on the left and dark mode on the right. Matching themes appear first, followed by “Dark themes” or “Light themes”. Paired variants share a row in the first lists. Each card previews the theme. A blue check marks the selection.

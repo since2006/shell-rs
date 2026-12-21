@@ -366,9 +366,14 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
     set_appearance(Appearance::Light, cx);
     assert_eq!(in_effect(cx), "shellrs-light");
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
-    // 外观 is the first category; its second group holds both columns.
+    // 外观 is the first category; its third group holds both columns,
+    // below 常规 and 标题栏功能, under the fold: the group's entry in the left
+    // column scrolls to it.
     in_frame(cx, handle, |window, cx| {
         window.within("settings").click("0-0", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-0-2", cx)
     });
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
@@ -380,21 +385,6 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
             Some(true)
         );
         assert_eq!(window.find(card(light)).checked(), Some(false));
-        // The cards come below 外观 › 常规, under the fold since 紧凑模式.
-        let page = window.find("settings").bounds();
-        window.dispatch_event(
-            gpui_kit::ScrollEvent {
-                position: point(page.right() - px(6.), page.top() + px(60.)),
-                delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(-200.))),
-                modifiers: gpui_kit::Modifiers::default(),
-                touch_phase: gpui_kit::TouchPhase::Moved,
-                source: gpui_kit::ScrollSource::Pointer,
-            }
-            .to_platform_input(),
-            cx,
-        );
-    });
-    in_frame(cx, handle, |window, cx| {
         window.click(card(light), cx);
     });
     cx.update(|cx| {
@@ -429,18 +419,18 @@ fn terminal_themes_follow_the_appearance_and_a_card_chooses_one(cx: &mut TestApp
     cx.update(|cx| assert_eq!(settings.read(cx).settings().terminal_theme.dark, dark.key()));
     assert_eq!(in_effect(cx), light.key());
 
-    // 主题 is the second group, the switch its first item.
+    // 主题 is the third group, the switch its first item.
     let switch = |window: &mut gpui_kit::Window, cx: &mut App| {
         window
             .within("settings")
-            .within("group-1")
+            .within("group-2")
             .within("item-0")
             .click("check", cx)
     };
     in_frame(cx, handle, |window, cx| {
         let on = window
             .within("settings")
-            .within("group-1")
+            .within("group-2")
             .within("item-0")
             .find("check")
             .checked();
@@ -512,16 +502,10 @@ fn a_dark_theme_can_be_chosen_for_the_light_appearance(cx: &mut TestAppContext) 
             cx,
         );
     };
-    // The cards below the fold, then the light column to its end, where
-    // the dark themes are.
+    // The cards below the fold, by the group's entry in the left column,
+    // then the light column to its end, where the dark themes are.
     in_frame(cx, handle, |window, cx| {
-        let page = window.find("settings").bounds();
-        scroll(
-            window,
-            point(page.right() - px(6.), page.top() + px(60.)),
-            -200.,
-            cx,
-        );
+        window.within("settings").click("0-0-2", cx)
     });
     in_frame(cx, handle, |window, cx| {
         assert_eq!(
@@ -667,7 +651,7 @@ fn a_background_image_is_chosen_for_one_appearance(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, cx| {
         window
             .within("settings")
-            .within("group-3")
+            .within("group-4")
             .within("item-0")
             .click("check", cx)
     });

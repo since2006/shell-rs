@@ -41,6 +41,8 @@ pub struct AppSettings {
     pub terminal_interaction: TerminalInteraction,
     /// 终端 → 侧栏功能: which tools the right sidebar offers.
     pub sidebar_tools: SidebarTools,
+    /// 外观 → 标题栏功能: which buttons the title bar leaves out.
+    pub title_bar: TitleBarButtons,
     /// The left sidebar's visibility, restored on the next launch.
     pub sidebar_collapsed: bool,
     /// How wide the two sidebars were dragged, for the next launch to open
@@ -383,6 +385,105 @@ impl Default for FileSidebarSettings {
         Self {
             detect_directory_follow: true,
         }
+    }
+}
+
+/// A button of the title bar that 外观 → 标题栏功能 can hide (issue #228).
+/// 设置 always shows, as the way back here, and so does the update's while
+/// one waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleBarButton {
+    Hosts,
+    Forwards,
+    Credentials,
+    Status,
+    LocalTerminal,
+    /// The ⌄ beside 新建本地终端: a terminal with another shell.
+    LocalShells,
+    QuickConnect,
+    TemporaryConnection,
+    Theme,
+}
+
+impl TitleBarButton {
+    /// In the title bar's order: the left side, then the right.
+    pub const ALL: [Self; 9] = [
+        Self::Hosts,
+        Self::Forwards,
+        Self::Credentials,
+        Self::Status,
+        Self::LocalTerminal,
+        Self::LocalShells,
+        Self::QuickConnect,
+        Self::TemporaryConnection,
+        Self::Theme,
+    ];
+
+    /// Its name in `settings.json`, which a release can't change.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Hosts => "hosts",
+            Self::Forwards => "forwards",
+            Self::Credentials => "credentials",
+            Self::Status => "status",
+            Self::LocalTerminal => "local-terminal",
+            Self::LocalShells => "local-shells",
+            Self::QuickConnect => "quick-connect",
+            Self::TemporaryConnection => "temporary-connection",
+            Self::Theme => "theme",
+        }
+    }
+}
+
+/// 外观 → 标题栏功能 (issue #228): the title bar's buttons the user took out,
+/// by `TitleBarButton::key`. Every button shows until taken out, so one added
+/// later shows too; a key this version doesn't know, a newer one's button,
+/// is kept for the version that does, and a value that isn't a name is
+/// dropped on its own. `settings::apply` puts it where the title bar reads
+/// it, as with 紧凑模式.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct TitleBarButtons {
+    hidden: Vec<String>,
+}
+
+impl gpui_kit::Global for TitleBarButtons {}
+
+impl<'de> Deserialize<'de> for TitleBarButtons {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let mut hidden: Vec<String> = Vec::new();
+        for key in value["hidden"].as_array().into_iter().flatten() {
+            if let Some(key) = key.as_str()
+                && !hidden.iter().any(|known| known == key)
+            {
+                hidden.push(key.to_owned());
+            }
+        }
+        Ok(Self { hidden })
+    }
+}
+
+impl TitleBarButtons {
+    pub fn shows(&self, button: TitleBarButton) -> bool {
+        !self.hidden.iter().any(|key| key == button.key())
+    }
+
+    /// Show `button`, or take it out.
+    pub fn set(&mut self, button: TitleBarButton, shown: bool) {
+        self.hidden.retain(|key| key != button.key());
+        if !shown {
+            self.hidden.push(button.key().to_owned());
+        }
+    }
+
+    /// Whether every button shows, a newer version's included.
+    pub fn is_default(&self) -> bool {
+        self.hidden.is_empty()
+    }
+
+    /// Every button back.
+    pub fn reset(&mut self) {
+        self.hidden.clear();
     }
 }
 
@@ -1353,6 +1454,51 @@ mod tests {
             serde_json::json!({"k8s": true}),
             "not this version's to reset"
         );
+    }
+
+    /// 外观 → 标题栏功能 (issue #228): every button shows until taken out,
+    /// and a newer version's button it doesn't know stays out.
+    #[test]
+    fn the_title_bar_shows_every_button_until_one_is_taken_out() {
+        let settings = AppSettings::default();
+        assert!(
+            TitleBarButton::ALL
+                .iter()
+                .all(|button| settings.title_bar.shows(*button))
+        );
+        assert!(settings.title_bar.is_default());
+
+        let mut buttons = TitleBarButtons::default();
+        buttons.set(TitleBarButton::Forwards, false);
+        buttons.set(TitleBarButton::LocalShells, false);
+        buttons.set(TitleBarButton::LocalShells, false);
+        assert!(!buttons.shows(TitleBarButton::Forwards));
+        assert!(!buttons.shows(TitleBarButton::LocalShells));
+        assert!(buttons.shows(TitleBarButton::LocalTerminal));
+        assert_eq!(
+            serde_json::to_value(&buttons).unwrap(),
+            serde_json::json!({"hidden": ["forwards", "local-shells"]})
+        );
+        buttons.set(TitleBarButton::Forwards, true);
+        assert!(buttons.shows(TitleBarButton::Forwards));
+
+        // A key it doesn't know is kept, a value that is no name dropped,
+        // and the rest of the settings read as ever.
+        let settings: AppSettings = serde_json::from_str(
+            r#"{"title_bar":{"hidden":["theme","clock",3,"theme"]},"compose_pane":true}"#,
+        )
+        .unwrap();
+        assert!(settings.compose_pane);
+        assert!(!settings.title_bar.shows(TitleBarButton::Theme));
+        assert_eq!(
+            serde_json::to_value(&settings.title_bar).unwrap(),
+            serde_json::json!({"hidden": ["theme", "clock"]})
+        );
+        let mut buttons = settings.title_bar;
+        buttons.reset();
+        assert!(buttons.is_default());
+        let settings: AppSettings = serde_json::from_str(r#"{"title_bar":7}"#).unwrap();
+        assert!(settings.title_bar.is_default());
     }
 
     /// 侧栏功能: dragging the icons lines them up, and dragging them back

@@ -647,6 +647,118 @@ fn compact_mode_shortens_the_bars_and_narrows_the_tool_switch(cx: &mut TestAppCo
     assert_eq!(measure(cx), usual);
 }
 
+/// 设置 › 外观 › 标题栏功能 (issue #228), the page's second group: a click on
+/// a button's icon takes it out of the title bar, and the lists left keep
+/// their own; 恢复默认 brings them all back. 设置 is never among them.
+#[gpui_kit::test]
+fn the_settings_take_buttons_out_of_the_title_bar(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx);
+    cx.simulate_window_resize(handle.into(), size(px(1280.), px(1400.)));
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(OpenSettings), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-0", cx)
+    });
+    // The group's entry under 外观 in the left column, which scrolls to it.
+    in_frame(cx, handle, |window, cx| {
+        window.within("settings").click("0-0-1", cx)
+    });
+    let hidden = |cx: &mut TestAppContext| {
+        workspace.read_with(cx, |workspace, cx| {
+            serde_json::to_value(workspace.settings().read(cx).settings().title_bar).unwrap()
+        })
+    };
+    in_frame(cx, handle, |window, cx| {
+        assert!(
+            window
+                .within("title-bar-buttons-shown")
+                .try_find("title-bar-button-forwards")
+                .is_some()
+        );
+        assert!(window.try_find("title-bar-button-settings").is_none());
+        assert!(!enabled(&window.find("title-bar-buttons-reset")));
+        assert_eq!(
+            window.find("title-bar-button-local-shells").label(),
+            Some("更多本地终端")
+        );
+        window.click("title-bar-button-forwards", cx);
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click("title-bar-button-local-shells", cx)
+    });
+    assert_eq!(
+        hidden(cx),
+        serde_json::json!({"hidden": ["forwards", "local-shells"]})
+    );
+    in_frame(cx, handle, |window, cx| {
+        assert!(
+            window
+                .within("title-bar-buttons-hidden")
+                .try_find("title-bar-button-forwards")
+                .is_some()
+        );
+        // Out of the title bar; its neighbours stay.
+        assert!(window.try_find("show-forwards").is_none());
+        assert!(window.try_find("choose-local-shell").is_none());
+        assert!(window.find("new-local-terminal").visible());
+        assert!(window.find("open-settings").visible());
+        // The lists left are told apart by what they are, not where.
+        window.click("show-credentials", cx);
+    });
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find("show-credentials").checked(), Some(true));
+        assert_eq!(window.find("show-hosts").checked(), Some(false));
+        assert!(window.find("credential-search").visible());
+    });
+
+    // All of them out, the title bar keeps 设置.
+    for button in [
+        "hosts",
+        "credentials",
+        "status",
+        "local-terminal",
+        "quick-connect",
+        "temporary-connection",
+        "theme",
+    ] {
+        in_frame(cx, handle, |window, cx| {
+            window.click(format!("title-bar-button-{button}"), cx)
+        });
+    }
+    in_frame(cx, handle, |window, _| {
+        for id in [
+            "sidebar-mode",
+            "show-hosts",
+            "open-status",
+            "new-local-terminal",
+            "title-quick-connect",
+            "temporary-connection",
+            "theme-toggle",
+        ] {
+            assert!(window.try_find(id).is_none(), "{id}");
+        }
+        assert!(window.find("open-settings").visible());
+        assert!(
+            window
+                .within("title-bar-buttons-shown")
+                .try_find("title-bar-button-hosts")
+                .is_none()
+        );
+    });
+
+    // 恢复默认.
+    in_frame(cx, handle, |window, cx| {
+        window.click("title-bar-buttons-reset", cx)
+    });
+    assert_eq!(hidden(cx), serde_json::json!({"hidden": []}));
+    in_frame(cx, handle, |window, _| {
+        for id in ["show-forwards", "choose-local-shell", "theme-toggle"] {
+            assert!(window.find(id).visible(), "{id}");
+        }
+    });
+}
+
 /// The window chrome, the title bar's and the tool switch's controls, is laid
 /// out at a rem of its own (issue #170, PR #182): the same 32-pixel buttons
 /// on every platform and at every 界面字号, inside the bar, while the rest of

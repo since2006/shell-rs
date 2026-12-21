@@ -308,6 +308,50 @@ settings.cursor_style.beam:
   en: Bar
   ja: 縦線
 
+settings.title_bar.title:
+  zh-CN: 标题栏功能
+  en: Title bar buttons
+  ja: タイトルバーのボタン
+settings.title_bar.description:
+  zh-CN: 点击图标即可显示或隐藏。「设置」按钮总是显示。
+  en: Click an icon to show or hide it. Settings always shows.
+  ja: アイコンをクリックすると、表示・非表示を切り替えられます。「設定」ボタンは常に表示されます。
+settings.title_bar.shown:
+  zh-CN: 显示在标题栏
+  en: In the title bar
+  ja: タイトルバーに表示
+settings.title_bar.shown_empty:
+  zh-CN: 标题栏只显示「设置」。点一下下面的图标即可显示。
+  en: The title bar shows only Settings. Click an icon below to show it.
+  ja: タイトルバーには「設定」だけが表示されます。表示するには、下のアイコンをクリックしてください。
+settings.title_bar.hidden_empty:
+  zh-CN: 不用的按钮点一下图标即可隐藏。
+  en: Click a button you don’t use to hide it.
+  ja: 使わないボタンは、アイコンをクリックすると非表示になります。
+settings.title_bar.click_to_hide:
+  zh-CN: 点击即可从标题栏隐藏
+  en: Click to hide it from the title bar
+  ja: クリックするとタイトルバーから非表示になります
+settings.title_bar.click_to_show:
+  zh-CN: 点击即可在标题栏显示
+  en: Click to show it in the title bar
+  ja: クリックするとタイトルバーに表示されます
+settings.title_bar.quick_connect:
+  zh-CN: 快速连接
+  en: Find a host
+  ja: ホストを検索
+settings.title_bar.temporary_connection:
+  zh-CN: 临时连接
+  en: Temporary connection
+  ja: クイック接続
+settings.title_bar.theme:
+  zh-CN: 浅色 / 深色
+  en: Light / dark
+  ja: ライト / ダーク
+settings.title_bar.keywords:
+  zh-CN: 标题栏,工具栏,按钮,图标,显示,隐藏
+  en: title bar,toolbar,buttons,icons,show,hide
+  ja: タイトルバー,ツールバー,ボタン,アイコン,表示,非表示
 settings.sidebar_tools.title:
   zh-CN: 侧栏功能
   en: Sidebar tools

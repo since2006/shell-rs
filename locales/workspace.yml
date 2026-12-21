@@ -129,9 +129,9 @@ workspace.title_bar.new_local_terminal:
   ja: 新しいローカルターミナル
 # The menu beside it: the shells of this computer.
 workspace.title_bar.choose_shell:
-  zh-CN: 选择 shell 新建本地终端
-  en: New local terminal with another shell
-  ja: シェルを選んで新しいローカルターミナルを開く
+  zh-CN: 更多本地终端
+  en: More local terminals
+  ja: その他のローカルターミナル
 workspace.title_bar.looking_for_shells:
   zh-CN: 正在查找 shell…
   en: Looking for shells…

@@ -13,9 +13,9 @@ use crate::terminal::{
     TerminalInteraction, is_font_installed,
 };
 
-use super::AppSettings;
 use super::app_theme::{ui_theme, ui_theme_name};
 use super::compact::CompactMode;
+use super::{AppSettings, TitleBarButtons};
 
 /// Bring the window in line with the settings: the theme chosen for the
 /// appearance, in the app and its terminals, and the terminals' background
@@ -53,6 +53,12 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     if cx.theme().font_size != font_size {
         Theme::global_mut(cx).font_size = font_size;
         Theme::sync_base(cx);
+        window.refresh();
+    }
+
+    // 标题栏功能: the title bar reads this global when it renders.
+    if cx.try_global::<TitleBarButtons>() != Some(&settings.title_bar) {
+        cx.set_global(settings.title_bar.clone());
         window.refresh();
     }
 

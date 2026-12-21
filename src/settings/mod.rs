@@ -17,6 +17,7 @@ mod sidebar_tools;
 mod store;
 mod sync_page;
 mod terminal_themes;
+mod title_bar_buttons;
 
 pub use apply::apply;
 pub use compact::CompactMode;
@@ -27,7 +28,7 @@ pub use model::{
     InterfaceSettings, LocalTerminalSettings, NotificationSettings, SidebarTools, SidebarWidths,
     StatusGroupFilter, StatusPageSettings, StatusRings, StatusView, SyncLocation, SyncSettings,
     TerminalBackgroundSettings, TerminalFontSettings, TerminalHighlightSettings,
-    TerminalThemeSettings, UpdateSettings, WindowSettings,
+    TerminalThemeSettings, TitleBarButton, TitleBarButtons, UpdateSettings, WindowSettings,
 };
 pub use settings_panel::{SettingsPanel, SettingsPanelEvent};
 pub use store::{SettingsProblem, SettingsStore, SettingsStoreEvent};

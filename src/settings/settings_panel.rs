@@ -46,6 +46,7 @@ use super::local_shell_editor::{LocalShellEditor, local_shell_field};
 use super::shortcuts_editor::{ShortcutsEditor, shortcut_groups};
 use super::sidebar_tools::{DragLanding, sidebar_tools_group};
 use super::terminal_themes::{app_follows_item, terminal_theme_item};
+use super::title_bar_buttons::title_bar_group;
 use super::{
     AppSettings, Choice, INTERFACE_FONT_SIZE_RANGE, NotificationSettings, SettingsStore,
     WindowSettings,
@@ -452,6 +453,7 @@ fn appearance_groups(panel: &SettingsPanel, _: &App) -> Vec<SettingGroup> {
     };
     vec![
         interface,
+        title_bar_group(store),
         SettingGroup::new()
             .title(t!("settings.appearance.theme"))
             .description(t!("settings.appearance.theme_description"))

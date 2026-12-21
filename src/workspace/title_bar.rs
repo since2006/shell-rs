@@ -13,7 +13,7 @@ use crate::app::{
     ToggleHostPanel, ToggleTheme,
 };
 use crate::i18n::t;
-use crate::settings::CompactMode;
+use crate::settings::{CompactMode, TitleBarButton, TitleBarButtons};
 use crate::shared::tinted;
 use crate::update::UpdateBadge;
 
@@ -51,6 +51,8 @@ pub fn traffic_light_position(compact: bool) -> Point<Pixels> {
 /// that need no saved host, the update when one waits, the theme and
 /// 设置. Every button dispatches an action on `target` (the workspace's
 /// focus handle) so the workspace handles it even when nothing is focused.
+/// Those 外观 → 标题栏功能 took out are left out (issue #228); 设置 and the
+/// update always show.
 ///
 /// The buttons keep their default, medium size, as the right sidebar's
 /// tool switch does: small ones drew the icons too small. 紧凑模式, which the
@@ -73,9 +75,14 @@ pub fn render_title_bar(
 ) -> impl IntoElement {
     let dark = cx.theme().is_dark();
     let compact = CompactMode::get(cx);
+    let buttons = cx
+        .try_global::<TitleBarButtons>()
+        .cloned()
+        .unwrap_or_default();
+    let shows = |button| buttons.shows(button);
     let status = target.clone();
     let (shells, shell_target) = (shells.clone(), target.clone());
-    let (lists, new_local, quick, temporary, theme, show_update, settings) = (
+    let (lists_target, new_local, quick, temporary, theme, show_update, settings) = (
         target.clone(),
         target.clone(),
         target.clone(),
@@ -102,6 +109,66 @@ pub fn render_title_bar(
                 button.tooltip(name)
             }
         };
+    // The lists 标题栏功能 leaves in, in order: the group tells a click by
+    // the place of the button in it.
+    let lists: Vec<_> = [
+        (TitleBarButton::Hosts, SidebarMode::Hosts),
+        (TitleBarButton::Forwards, SidebarMode::Forwards),
+        (TitleBarButton::Credentials, SidebarMode::Credentials),
+    ]
+    .into_iter()
+    .filter(|(button, _)| shows(*button))
+    .map(|(_, mode)| mode)
+    .collect();
+    let list_buttons: Vec<Button> = lists
+        .iter()
+        .map(|mode| match mode {
+            SidebarMode::Hosts => list_button(
+                "show-hosts",
+                CatalogIcon::Server,
+                SidebarMode::Hosts,
+                t!("workspace.title_bar.hosts"),
+            )
+            .accessibility_label(t!("workspace.title_bar.hosts")),
+            SidebarMode::Forwards => list_button(
+                "show-forwards",
+                CatalogIcon::ArrowLeftRight,
+                SidebarMode::Forwards,
+                t!("workspace.title_bar.forwards"),
+            )
+            // An icon like the others, no count beside it (issue #170).
+            // Forwards run whether or not their list is showing, so assistive
+            // technology still hears how many.
+            .accessibility_label(match forwards {
+                0 => t!("workspace.title_bar.forwards"),
+                running => t!("workspace.title_bar.forwards_running", count = running),
+            }),
+            SidebarMode::Credentials => list_button(
+                "show-credentials",
+                CatalogIcon::KeyRound,
+                SidebarMode::Credentials,
+                t!("workspace.title_bar.credentials"),
+            )
+            .accessibility_label(t!("workspace.title_bar.credentials")),
+        })
+        .collect();
+    let list_group = (!lists.is_empty()).then(|| {
+        // Which list the sidebar shows. The choice stays marked while that
+        // list is up, and a hidden sidebar marks none.
+        ButtonGroup::new("sidebar-mode")
+            .when(compact, |group| group.small())
+            .ghost()
+            .children(list_buttons)
+            .on_click(move |picked: &Vec<usize>, window, cx| {
+                let action: Box<dyn Action> = match picked.first().and_then(|ix| lists.get(*ix)) {
+                    Some(SidebarMode::Hosts) => Box::new(ToggleHostList),
+                    Some(SidebarMode::Forwards) => Box::new(ToggleForwardList),
+                    Some(SidebarMode::Credentials) => Box::new(ToggleCredentialList),
+                    None => return,
+                };
+                lists_target.dispatch_action(action.as_ref(), window, cx);
+            })
+    });
     // The title bar drags the window on mouse down; keep clicks on its
     // controls from starting a drag.
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
@@ -123,134 +190,82 @@ pub fn render_title_bar(
                         h_flex()
                             .gap_1()
                             .on_mouse_down(MouseButton::Left, no_drag)
-                            .child(
-                                // Which list the sidebar shows. The choice stays
-                                // marked while that list is up, and a hidden
-                                // sidebar marks none.
-                                ButtonGroup::new("sidebar-mode")
-                                    .when(compact, |group| group.small())
-                                    .ghost()
-                                    .child(
-                                        list_button(
-                                            "show-hosts",
-                                            CatalogIcon::Server,
-                                            SidebarMode::Hosts,
-                                            t!("workspace.title_bar.hosts"),
-                                        )
-                                        .accessibility_label(t!("workspace.title_bar.hosts")),
-                                    )
-                                    .child(
-                                        list_button(
-                                            "show-forwards",
-                                            CatalogIcon::ArrowLeftRight,
-                                            SidebarMode::Forwards,
-                                            t!("workspace.title_bar.forwards"),
-                                        )
-                                        // An icon like the others, no count beside
-                                        // it (issue #170). Forwards run whether or
-                                        // not their list is showing, so assistive
-                                        // technology still hears how many.
-                                        .accessibility_label(match forwards {
-                                            0 => t!("workspace.title_bar.forwards"),
-                                            running => t!(
-                                                "workspace.title_bar.forwards_running",
-                                                count = running
-                                            ),
-                                        }),
-                                    )
-                                    .child(
-                                        list_button(
-                                            "show-credentials",
-                                            CatalogIcon::KeyRound,
-                                            SidebarMode::Credentials,
-                                            t!("workspace.title_bar.credentials"),
-                                        )
-                                        .accessibility_label(t!("workspace.title_bar.credentials")),
-                                    )
-                                    .on_click(move |picked: &Vec<usize>, window, cx| match picked
-                                        .first()
-                                    {
-                                        Some(0) => {
-                                            lists.dispatch_action(&ToggleHostList, window, cx)
-                                        }
-                                        Some(1) => {
-                                            lists.dispatch_action(&ToggleForwardList, window, cx)
-                                        }
-                                        Some(2) => {
-                                            lists.dispatch_action(&ToggleCredentialList, window, cx)
-                                        }
-                                        _ => {}
-                                    }),
-                            )
-                            .child(
+                            .children(list_group)
+                            .when(shows(TitleBarButton::Status), |bar| {
                                 // Commands beside the lists, not among them:
                                 // outside their group, so never marked. 状态
                                 // (issue #220), a tab like the settings, then
                                 // the new local terminal, last (user's call).
-                                Button::new("open-status")
-                                    .when(compact, |button| button.small())
-                                    .ghost()
-                                    .icon(Icon::default().path(STATUS_ICON))
-                                    .accessibility_label(t!("workspace.title_bar.status"))
-                                    .tooltip_with_action(
-                                        t!("workspace.title_bar.status"),
-                                        &OpenStatus,
-                                        None,
-                                    )
-                                    .on_click(move |_, window, cx| {
-                                        status.dispatch_action(&OpenStatus, window, cx)
-                                    }),
-                            )
+                                bar.child(
+                                    Button::new("open-status")
+                                        .when(compact, |button| button.small())
+                                        .ghost()
+                                        .icon(Icon::default().path(STATUS_ICON))
+                                        .accessibility_label(t!("workspace.title_bar.status"))
+                                        .tooltip_with_action(
+                                            t!("workspace.title_bar.status"),
+                                            &OpenStatus,
+                                            None,
+                                        )
+                                        .on_click(move |_, window, cx| {
+                                            status.dispatch_action(&OpenStatus, window, cx)
+                                        }),
+                                )
+                            })
                             .child(
                                 // The shell the settings name, or, from
                                 // the menu, any installed here. Not a
                                 // `DropdownButton`: its arrow is as wide as
                                 // the button, and reads as one more command.
                                 h_flex()
-                                    .child(
-                                        Button::new("new-local-terminal")
-                                            .when(compact, |button| button.small())
-                                            .ghost()
-                                            .icon(CatalogIcon::Terminal)
-                                            .accessibility_label(t!(
-                                                "workspace.title_bar.local_terminal"
-                                            ))
-                                            .tooltip_with_action(
-                                                t!("workspace.title_bar.new_local_terminal"),
-                                                &NewLocalTerminal,
-                                                None,
-                                            )
-                                            .on_click(move |_, window, cx| {
-                                                new_local.dispatch_action(
+                                    .when(shows(TitleBarButton::LocalTerminal), |pair| {
+                                        pair.child(
+                                            Button::new("new-local-terminal")
+                                                .when(compact, |button| button.small())
+                                                .ghost()
+                                                .icon(CatalogIcon::Terminal)
+                                                .accessibility_label(t!(
+                                                    "workspace.title_bar.local_terminal"
+                                                ))
+                                                .tooltip_with_action(
+                                                    t!("workspace.title_bar.new_local_terminal"),
                                                     &NewLocalTerminal,
-                                                    window,
-                                                    cx,
+                                                    None,
                                                 )
-                                            }),
-                                    )
-                                    .child(
-                                        Button::new("choose-local-shell")
-                                            .when(compact, |button| button.small())
-                                            .ghost()
-                                            // A child rather than `icon`, which
-                                            // the button sizes to its own size.
-                                            .child(Icon::new(IconName::ChevronDown).size_4())
-                                            .w_5()
-                                            .px_0()
-                                            .accessibility_label(t!(
-                                                "workspace.title_bar.choose_shell"
-                                            ))
-                                            .tooltip(t!("workspace.title_bar.choose_shell"))
-                                            .dropdown_menu_with_anchor(
-                                                Anchor::TopLeft,
-                                                move |menu, window, cx| {
-                                                    let target = shell_target.clone();
-                                                    LocalShells::menu(
-                                                        &shells, target, menu, window, cx,
+                                                .on_click(move |_, window, cx| {
+                                                    new_local.dispatch_action(
+                                                        &NewLocalTerminal,
+                                                        window,
+                                                        cx,
                                                     )
-                                                },
-                                            ),
-                                    ),
+                                                }),
+                                        )
+                                    })
+                                    .when(shows(TitleBarButton::LocalShells), |pair| {
+                                        pair.child(
+                                            Button::new("choose-local-shell")
+                                                .when(compact, |button| button.small())
+                                                .ghost()
+                                                // A child rather than `icon`, which
+                                                // the button sizes to its own size.
+                                                .child(Icon::new(IconName::ChevronDown).size_4())
+                                                .w_5()
+                                                .px_0()
+                                                .accessibility_label(t!(
+                                                    "workspace.title_bar.choose_shell"
+                                                ))
+                                                .tooltip(t!("workspace.title_bar.choose_shell"))
+                                                .dropdown_menu_with_anchor(
+                                                    Anchor::TopLeft,
+                                                    move |menu, window, cx| {
+                                                        let target = shell_target.clone();
+                                                        LocalShells::menu(
+                                                            &shells, target, menu, window, cx,
+                                                        )
+                                                    },
+                                                ),
+                                        )
+                                    }),
                             ),
                     ),
             )
@@ -261,30 +276,34 @@ pub fn render_title_bar(
                     .when(!compact, |flex| flex.px_2())
                     .gap_1()
                     .on_mouse_down(MouseButton::Left, no_drag)
-                    .child(
-                        Button::new("title-quick-connect")
-                            .when(compact, |button| button.small())
-                            .ghost()
-                            .icon(IconName::Search)
-                            .tooltip(t!("workspace.title_bar.quick_connect"))
-                            .accessibility_label(t!("workspace.title_bar.quick_connect"))
-                            .on_click(move |_, window, cx| {
-                                quick.dispatch_action(&QuickConnect, window, cx)
-                            }),
-                    )
-                    .child(
+                    .when(shows(TitleBarButton::QuickConnect), |bar| {
+                        bar.child(
+                            Button::new("title-quick-connect")
+                                .when(compact, |button| button.small())
+                                .ghost()
+                                .icon(IconName::Search)
+                                .tooltip(t!("workspace.title_bar.quick_connect"))
+                                .accessibility_label(t!("workspace.title_bar.quick_connect"))
+                                .on_click(move |_, window, cx| {
+                                    quick.dispatch_action(&QuickConnect, window, cx)
+                                }),
+                        )
+                    })
+                    .when(shows(TitleBarButton::TemporaryConnection), |bar| {
                         // Saved hosts are made in the host list; up here is the
                         // quick way in, to a host that is not saved.
-                        Button::new("temporary-connection")
-                            .when(compact, |button| button.small())
-                            .ghost()
-                            .icon(CatalogIcon::Zap)
-                            .accessibility_label(t!("workspace.title_bar.temporary_connection"))
-                            .tooltip(t!("workspace.title_bar.temporary_connection_tooltip"))
-                            .on_click(move |_, window, cx| {
-                                temporary.dispatch_action(&NewTemporaryConnection, window, cx)
-                            }),
-                    )
+                        bar.child(
+                            Button::new("temporary-connection")
+                                .when(compact, |button| button.small())
+                                .ghost()
+                                .icon(CatalogIcon::Zap)
+                                .accessibility_label(t!("workspace.title_bar.temporary_connection"))
+                                .tooltip(t!("workspace.title_bar.temporary_connection_tooltip"))
+                                .on_click(move |_, window, cx| {
+                                    temporary.dispatch_action(&NewTemporaryConnection, window, cx)
+                                }),
+                        )
+                    })
                     .children(update.map(|update| {
                         // The one coloured button up here, in the colour of
                         // what it says: the only sign that an update waits.
@@ -305,20 +324,22 @@ pub fn render_title_bar(
                                 show_update.dispatch_action(&ShowUpdate, window, cx)
                             })
                     }))
-                    .child(
-                        Button::new("theme-toggle")
-                            .when(compact, |button| button.small())
-                            .ghost()
-                            .icon(if dark { IconName::Sun } else { IconName::Moon })
-                            .tooltip(if dark {
-                                t!("workspace.title_bar.to_light")
-                            } else {
-                                t!("workspace.title_bar.to_dark")
-                            })
-                            .on_click(move |_, window, cx| {
-                                theme.dispatch_action(&ToggleTheme, window, cx)
-                            }),
-                    )
+                    .when(shows(TitleBarButton::Theme), |bar| {
+                        bar.child(
+                            Button::new("theme-toggle")
+                                .when(compact, |button| button.small())
+                                .ghost()
+                                .icon(if dark { IconName::Sun } else { IconName::Moon })
+                                .tooltip(if dark {
+                                    t!("workspace.title_bar.to_light")
+                                } else {
+                                    t!("workspace.title_bar.to_dark")
+                                })
+                                .on_click(move |_, window, cx| {
+                                    theme.dispatch_action(&ToggleTheme, window, cx)
+                                }),
+                        )
+                    })
                     .child(
                         Button::new("open-settings")
                             .when(compact, |button| button.small())

@@ -26,7 +26,7 @@ Start by [installing ShellRS](download-and-updates.md). For a one-time login, cl
 | Switch light and dark modes | Click the theme button on the right of the title bar. |
 | Change preferences | Click the gear at the top right to open [Settings](settings.md). |
 
-Hover over a title bar icon to see its purpose. Click the highlighted icon to hide the left sidebar or any list icon to show that list. ⌘B (Ctrl+Shift+B on Windows and Linux) toggles the last list you used.
+Hover over a title bar icon to see its purpose. Click the highlighted icon to hide the left sidebar or any list icon to show that list. ⌘B (Ctrl+Shift+B on Windows and Linux) toggles the last list you used. Hide buttons you don’t use under “Settings › Appearance › [Title bar buttons](settings.md#appearance)”.
 
 The sidebar starts open at 280 pixels. Drag its right edge to resize it down to 180 pixels. Visibility and width carry over to the next launch. See “Settings › General › Window”.
 
