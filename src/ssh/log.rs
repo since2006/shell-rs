@@ -131,6 +131,16 @@ fn describe_log_event(event: &LogEvent) -> String {
             t!("ssh.log.rejected_with", methods = methods.join(", "))
         }
         LogEvent::LoggedIn => t!("ssh.log.logged_in"),
+        LogEvent::X11Forwarding { display } => t!("ssh.log.x11_forwarding", display = display),
+        LogEvent::X11Refused => t!("ssh.log.x11_refused"),
+        LogEvent::X11NoDisplay => t!("ssh.log.x11_no_display"),
+        LogEvent::X11Channel { from } => t!("ssh.log.x11_channel", from = from),
+        LogEvent::X11DisplayUnreachable { display, error } => t!(
+            "ssh.log.x11_display_unreachable",
+            display = display,
+            error = error
+        ),
+        LogEvent::X11WrongCookie => t!("ssh.log.x11_wrong_cookie"),
     }
     .to_string()
 }

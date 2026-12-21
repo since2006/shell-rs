@@ -77,6 +77,23 @@ pub enum LogEvent {
     Answer(AuthAnswer),
     /// Logged in.
     LoggedIn,
+    /// The server forwards X11 from the shell to `display`, this computer's
+    /// X server (`DISPLAY`).
+    X11Forwarding { display: String },
+    /// The server would not forward X11 (`X11Forwarding no`, no `xauth`),
+    /// or did not answer: the shell runs without.
+    X11Refused,
+    /// X11 is to be forwarded, but this computer names no X server
+    /// (`DISPLAY`): nothing was asked.
+    X11NoDisplay,
+    /// A program on the server, connected from `from`, opens a window.
+    X11Channel { from: String },
+    /// This computer's X server at `display` could not be reached, as
+    /// `error` says: the program's window is refused.
+    X11DisplayUnreachable { display: String, error: String },
+    /// A program came with another cookie than the one the server was
+    /// given, and was refused.
+    X11WrongCookie,
 }
 
 /// How the server's key compares with the ones trusted before.

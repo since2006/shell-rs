@@ -665,3 +665,27 @@ ssh.log.logged_in:
   zh-CN: 登录成功
   en: Logged in
   ja: ログインしました
+ssh.log.x11_forwarding:
+  zh-CN: X11 转发已启用，显示到本机的 %{display}
+  en: X11 forwarding on, to this computer’s %{display}
+  ja: X11 転送が有効です。このコンピューターの %{display} に表示します
+ssh.log.x11_refused:
+  zh-CN: 服务器没有接受 X11 转发，终端照常打开
+  en: The server didn’t accept X11 forwarding; the terminal opens without it
+  ja: サーバーが X11 転送を受け付けませんでした。ターミナルは X11 転送なしで開きます
+ssh.log.x11_no_display:
+  zh-CN: 本机没有设置 DISPLAY，没有请求 X11 转发
+  en: DISPLAY isn’t set on this computer, so X11 forwarding wasn’t requested
+  ja: このコンピューターに DISPLAY が設定されていないため、X11 転送を要求しませんでした
+ssh.log.x11_channel:
+  zh-CN: X11 连接来自 %{from}
+  en: X11 connection from %{from}
+  ja: "%{from} からの X11 接続"
+ssh.log.x11_display_unreachable:
+  zh-CN: 连不上本机的 X 服务器 %{display}：%{error}
+  en: "Couldn’t connect to the X server %{display} on this computer: %{error}"
+  ja: このコンピューターの X サーバー %{display} に接続できませんでした：%{error}
+ssh.log.x11_wrong_cookie:
+  zh-CN: 拒绝了一个认证不对的 X11 连接
+  en: Refused an X11 connection with the wrong authentication
+  ja: 認証が正しくない X11 接続を拒否しました

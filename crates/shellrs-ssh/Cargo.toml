@@ -22,6 +22,8 @@ dunce = "1"
 # Built for reqwest already; see chardetng.
 encoding_rs = "0.8"
 futures = "0.3"
+# The cookie a terminal's X11 forwarding makes up: the version uuid builds.
+getrandom = "0.4"
 # One-time codes (RFC 6238) are HMAC-SHA1; russh builds both already.
 hmac = "0.13"
 russh = "0.65"

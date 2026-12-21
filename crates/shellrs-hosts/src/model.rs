@@ -417,6 +417,10 @@ pub struct Host {
     /// sidebar, for a switch or firewall that hangs or hangs up on another
     /// channel (issue #102). Never another host.
     pub shell_only: bool,
+    /// 启用 X11 转发: an SSH host's terminal asks its server to forward X11,
+    /// so a program run in it shows its windows on this computer's X
+    /// server, as `ssh -Y` does. Never another host.
+    pub x11_forwarding: bool,
     /// Order among hosts in the same group.
     pub sort_order: i64,
     /// Detected on every successful connection and persisted, so the tree can
@@ -489,6 +493,7 @@ impl Host {
             send_delay: draft.send_delay,
             idle_keepalive: draft.idle_keepalive,
             shell_only: draft.shell_only,
+            x11_forwarding: draft.x11_forwarding,
             sort_order: 0,
             os: None,
             sidebar_tool: None,
@@ -584,6 +589,7 @@ impl Host {
             send_delay: self.send_delay,
             idle_keepalive: self.idle_keepalive.clone(),
             shell_only: self.shell_only,
+            x11_forwarding: self.x11_forwarding,
         }
     }
 
@@ -943,6 +949,8 @@ pub struct HostDraft {
     pub idle_keepalive: Option<IdleKeepalive>,
     /// See [`Host::shell_only`].
     pub shell_only: bool,
+    /// See [`Host::x11_forwarding`].
+    pub x11_forwarding: bool,
 }
 
 impl HostDraft {
@@ -974,6 +982,7 @@ impl HostDraft {
             send_delay: SendDelay::default(),
             idle_keepalive: None,
             shell_only: false,
+            x11_forwarding: false,
         }
     }
 
@@ -1076,6 +1085,12 @@ impl HostDraft {
         self
     }
 
+    /// Forward X11 from the terminal, for an SSH host.
+    pub fn with_x11_forwarding(mut self, forwarding: bool) -> Self {
+        self.x11_forwarding = forwarding;
+        self
+    }
+
     /// The keychain entry this draft would log in with. Matches
     /// [`Host::password_secret`] once the draft is applied.
     pub fn password_secret(&self) -> SecretRef {
@@ -1100,12 +1115,13 @@ impl HostDraft {
             settings.password_prompt = settings.password_prompt.trim().to_string().into();
             // The codes are asked in SSH's questions only, only an SSH
             // host's terminal types what it is told to, and only SSH has
-            // algorithms to agree on. A Telnet host's jump hosts have their
-            // own.
+            // algorithms to agree on and X11 to forward. A Telnet host's
+            // jump hosts have their own.
             self.totp = None;
             self.login_commands = SharedString::default();
             self.legacy_algorithms = false;
             self.shell_only = false;
+            self.x11_forwarding = false;
         } else {
             // Only a Telnet host logs in by what its terminal shows.
             self.login_rules = Vec::new();
@@ -1338,6 +1354,26 @@ mod tests {
             .validated()
             .unwrap();
         assert!(!serial.legacy_algorithms);
+    }
+
+    #[test]
+    fn only_an_ssh_host_forwards_x11() {
+        let ssh = HostDraft::new("web", "10.0.0.1", 22, "root", AuthKind::Password, None)
+            .with_x11_forwarding(true)
+            .validated()
+            .unwrap();
+        assert!(ssh.x11_forwarding);
+        assert!(Host::new(HostId(1), ssh.clone()).draft().x11_forwarding);
+        let telnet = HostDraft::telnet("switch", "10.0.0.5", 23, None)
+            .with_x11_forwarding(true)
+            .validated()
+            .unwrap();
+        assert!(!telnet.x11_forwarding);
+        let serial = HostDraft::serial("console", "COM3", SerialSettings::default(), None)
+            .with_x11_forwarding(true)
+            .validated()
+            .unwrap();
+        assert!(!serial.x11_forwarding);
     }
 
     #[test]

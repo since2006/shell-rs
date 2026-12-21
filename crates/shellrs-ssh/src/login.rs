@@ -58,6 +58,10 @@ pub struct HostLogin {
     /// dropped, last, for a server that has nothing newer (issue #4). One
     /// that has still agrees on a newer one ([`crate::algorithms`]).
     pub legacy_algorithms: bool,
+    /// Ask the server to forward X11 from the terminal's shell to this
+    /// computer's X server, as `ssh -Y` does ([`crate::x11`]). Only the
+    /// shell asks; the other channels of the connection never do.
+    pub x11_forwarding: bool,
 }
 
 /// A host that answers the server's one-time code questions itself, with
@@ -95,6 +99,7 @@ impl HostLogin {
             shell_only: false,
             totp: None,
             legacy_algorithms: false,
+            x11_forwarding: false,
         }
     }
 

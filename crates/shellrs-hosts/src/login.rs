@@ -274,6 +274,7 @@ impl HostLoginExt for HostLogin {
                 })
             }),
             legacy_algorithms: host.legacy_algorithms && host.is_ssh(),
+            x11_forwarding: host.x11_forwarding && host.is_ssh(),
             ..login
         }
     }

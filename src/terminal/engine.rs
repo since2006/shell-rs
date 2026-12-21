@@ -142,6 +142,9 @@ pub struct TerminalEngine {
     event_task: Option<gpui_kit::Task<()>>,
     /// What each connection told on its way (连接日志, issue #212).
     connection_log: gpui_kit::Entity<ConnectionLog>,
+    /// The connection (its generation) that told the user its X11
+    /// forwarding does not work: once a connection, the log has the rest.
+    x11_told: u64,
 }
 
 /// A recording going on: which one, and the file it goes into.
@@ -222,6 +225,7 @@ impl TerminalEngine {
             event_sender,
             event_task: None,
             connection_log,
+            x11_told: 0,
         };
         this.event_task = Some(Self::listen(event_receiver, cx));
         this
@@ -287,7 +291,16 @@ impl TerminalEngine {
                 self.log(LogLineKind::ShellOpened, cx);
                 return Some(TerminalEvent::Started);
             }
-            TerminalUiEventKind::Log(entry) => self.log(LogLineKind::Step(entry), cx),
+            TerminalUiEventKind::Log(entry) => {
+                let trouble = X11Trouble::of(&entry.event);
+                self.log(LogLineKind::Step(entry), cx);
+                if let Some(trouble) = trouble
+                    && self.x11_told != self.generation
+                {
+                    self.x11_told = self.generation;
+                    return Some(TerminalEvent::X11Unavailable(trouble));
+                }
+            }
             TerminalUiEventKind::Wakeup => {
                 self.runtime.wakeup_pending.store(false, Ordering::Release);
             }
@@ -1089,6 +1102,9 @@ pub enum TerminalEvent {
     /// The connection failed on a server of old algorithms only, which
     /// the login did not offer (issue #4); the failure follows.
     NeedsLegacyAlgorithms,
+    /// X11 is to be forwarded but does not work on this connection: told
+    /// once a connection, the first time.
+    X11Unavailable(X11Trouble),
     /// Something to show the user while they look elsewhere.
     Notice(TerminalNotice),
     /// The shell reported another folder than the last one.
@@ -1103,6 +1119,32 @@ pub enum TerminalEvent {
     /// Files were dropped on a terminal that takes them (a remote one),
     /// for [`TerminalEngine::upload_dropped`]. The view sends it.
     FilesDropped(Vec<PathBuf>),
+}
+
+/// Why a terminal's X11 forwarding does not work.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum X11Trouble {
+    /// The server would not forward it.
+    Refused,
+    /// This computer names no X server (`DISPLAY`).
+    NoDisplay,
+    /// The X server `display` named could not be reached.
+    Unreachable { display: String },
+}
+
+impl X11Trouble {
+    /// What `event` of the connection log says is wrong with X11, if
+    /// anything the user can fix.
+    fn of(event: &LogEvent) -> Option<Self> {
+        match event {
+            LogEvent::X11Refused => Some(Self::Refused),
+            LogEvent::X11NoDisplay => Some(Self::NoDisplay),
+            LogEvent::X11DisplayUnreachable { display, .. } => Some(Self::Unreachable {
+                display: display.clone(),
+            }),
+            _ => None,
+        }
+    }
 }
 
 struct TerminalRuntime {

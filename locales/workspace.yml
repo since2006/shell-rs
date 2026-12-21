@@ -291,6 +291,22 @@ workspace.legacy_algorithms.allow:
   zh-CN: 允许旧算法并重新连接
   en: Allow and reconnect
   ja: 古いアルゴリズムを許可して再接続
+workspace.x11.title:
+  zh-CN: X11 转发不可用
+  en: X11 forwarding isn’t working
+  ja: X11 転送を使用できません
+workspace.x11.refused:
+  zh-CN: 「%{name}」的服务器没有接受 X11 转发。服务器要在 sshd_config 里开启 X11Forwarding，并装有 xauth。
+  en: The server of “%{name}” didn’t accept X11 forwarding. The server needs X11Forwarding turned on in sshd_config, and xauth installed.
+  ja: 「%{name}」のサーバーが X11 転送を受け付けませんでした。サーバーの sshd_config で X11Forwarding を有効にし、xauth をインストールする必要があります。
+workspace.x11.no_display:
+  zh-CN: 本机没有 X 服务器（没有设置 DISPLAY），「%{name}」没有请求 X11 转发。装好 X 服务器后重新连接。
+  en: This computer has no X server (DISPLAY isn’t set), so “%{name}” didn’t request X11 forwarding. Install an X server, then reconnect.
+  ja: このコンピューターに X サーバーがない（DISPLAY が設定されていない）ため、「%{name}」は X11 転送を要求しませんでした。X サーバーをインストールしてから再接続してください。
+workspace.x11.unreachable:
+  zh-CN: 连不上本机的 X 服务器 %{display}，「%{name}」里的图形程序打不开窗口。先启动 X 服务器。
+  en: Couldn’t connect to the X server %{display} on this computer, so programs in “%{name}” can’t open windows. Start the X server first.
+  ja: このコンピューターの X サーバー %{display} に接続できないため、「%{name}」のプログラムはウィンドウを開けません。先に X サーバーを起動してください。
 workspace.link.open_failed:
   zh-CN: 无法打开链接
   en: Couldn’t open the link

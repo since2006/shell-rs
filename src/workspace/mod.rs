@@ -46,6 +46,7 @@ mod tools;
 mod updates;
 mod window_state;
 mod workspace_view;
+mod x11;
 mod zmodem;
 
 pub use links::open_link_once_open;

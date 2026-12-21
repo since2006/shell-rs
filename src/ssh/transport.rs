@@ -105,8 +105,11 @@ impl SshTerminalTransport {
         events: Sender<TerminalTransportEvent>,
     ) -> Result<()> {
         // Said in the terminal: down to the cause, which says what to fix.
-        let (handle, fingerprint) = match self.connector.connect(&self.config, broker.clone()).await
-        {
+        let connected = self
+            .connector
+            .connect_terminal(&self.config, broker.clone())
+            .await;
+        let (handle, fingerprint, x11) = match connected {
             Ok(connected) => connected,
             Err(error) => {
                 // The fix is a click away.
@@ -120,7 +123,7 @@ impl SshTerminalTransport {
         };
         let mut shutdown = broker.shutdown_receiver();
         let mut channel = tokio::select! {
-            result = open_shell(&handle, "xterm-256color", pty_size(initial_size)) => {
+            result = open_shell(&handle, "xterm-256color", pty_size(initial_size), x11.as_deref()) => {
                 result.map_err(|error| anyhow!(describe_error(&error)))?
             }
             _ = shutdown.changed() => bail!(describe_error(&ConnectError::Cancelled.into())),

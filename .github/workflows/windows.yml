@@ -36,6 +36,7 @@ on:
       - "crates/shellrs-ssh/src/connection.rs"
       - "crates/shellrs-ssh/src/proxy_command.rs"
       - "crates/shellrs-ssh/src/probe.rs"
+      - "crates/shellrs-ssh/src/x11.rs"
       - "src/ssh/transport.rs"
       - "tests/ui/connection.rs"
       - "tests/ui/settings.rs"

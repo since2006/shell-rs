@@ -536,6 +536,7 @@ impl HostData {
                             },
                         }
                     }),
+                    x11_forwarding: host.x11_forwarding && host.is_ssh(),
                 }),
                 edited_ms: host.edited_ms,
             });
@@ -1258,6 +1259,7 @@ impl HostData {
                     draft.login_commands = data.login_commands.as_str().into();
                     draft.legacy_algorithms = data.legacy_algorithms;
                     draft.shell_only = data.shell_only;
+                    draft.x11_forwarding = data.x11_forwarding;
                 } else {
                     draft.login_rules = data
                         .login_rules
@@ -2265,6 +2267,28 @@ mod tests {
     }
 
     #[test]
+    fn a_host_forwarding_x11_syncs() {
+        let (vault, keys) = vault();
+        let mut a = Device::new('a');
+        let mut b = Device::new('b');
+        let web = a.store.insert(
+            HostDraft::new("web", "10.0.0.1", 22, "root", AuthKind::Password, None)
+                .with_x11_forwarding(true),
+        );
+        a.sync(&vault, &keys);
+        b.sync(&vault, &keys);
+        assert_eq!(b.held(), a.held());
+        let id = b.store.hosts()[0].id;
+        assert!(b.store.host(id).unwrap().x11_forwarding);
+        let off = b.store.host(id).unwrap().draft().with_x11_forwarding(false);
+        b.store.update(id, off);
+        b.sync(&vault, &keys);
+        a.sync(&vault, &keys);
+        assert!(!a.store.host(web).unwrap().x11_forwarding);
+        assert_eq!(b.held(), a.held());
+    }
+
+    #[test]
     fn the_history_file_picked_for_a_host_syncs() {
         let (vault, keys) = vault();
         let mut a = Device::new('a');
@@ -2618,6 +2642,7 @@ mod tests {
                 history_file: None,
                 charset: sync::Charset::Utf8,
                 idle_keepalive: None,
+                x11_forwarding: false,
             }),
         };
         let export = store.sync_export();

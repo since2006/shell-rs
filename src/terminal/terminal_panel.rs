@@ -26,7 +26,8 @@ use crate::shared::{
 use super::{
     HostTerminalTransports, RemoteTerminalId, ReportedDirectory, SharedTerminalTransportFactory,
     TerminalEvent, TerminalLifecycle, TerminalMenuItems, TerminalNotice, TerminalStatus,
-    TerminalView, TransferDirection, ZmodemReply, in_charset, keeping_alive, typing_on_login,
+    TerminalView, TransferDirection, X11Trouble, ZmodemReply, in_charset, keeping_alive,
+    typing_on_login,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +50,8 @@ pub enum TerminalPanelEvent {
     /// tab's login did not offer: [`TerminalPanel::reconnect_allowing_legacy_algorithms`]
     /// gets past it (issue #4).
     NeedsLegacyAlgorithms(RemoteTerminalId, HostId),
+    /// The host forwards X11, but it does not work on this connection.
+    X11Unavailable(RemoteTerminalId, X11Trouble),
     Notice(RemoteTerminalId, TerminalNotice),
     /// The shell reported another folder; the right sidebar's 文件 follows.
     DirectoryChanged(RemoteTerminalId, ReportedDirectory),
@@ -304,6 +307,9 @@ impl TerminalPanel {
                             this.id,
                             this.host_id,
                         ));
+                    }
+                    TerminalEvent::X11Unavailable(trouble) => {
+                        cx.emit(TerminalPanelEvent::X11Unavailable(this.id, trouble.clone()));
                     }
                     TerminalEvent::Notice(notice) => {
                         cx.emit(TerminalPanelEvent::Notice(this.id, notice.clone()));

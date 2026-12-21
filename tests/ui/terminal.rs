@@ -887,6 +887,82 @@ async fn local_terminal_start_failure_is_kept_with_a_chinese_error(cx: &mut Test
     });
 }
 
+/// 启用 X11 转发 without an X server to reach: the user hears once a
+/// connection, the log has every time.
+#[gpui_kit::test]
+async fn x11_without_an_x_server_is_told_once_a_connection(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory {
+        behavior: FakeBehavior::X11Unreachable,
+        ..Default::default()
+    });
+    let (handle, workspace) =
+        open_workspace_with_remote_factory(cx, HostStore::seed(), factory.clone());
+    let id = RemoteTerminalId(INITIAL_WEB_TERMINAL);
+    let log = |cx: &mut TestAppContext| -> String {
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find("connection-log")
+                .and_then(|log| log.label().map(str::to_owned))
+                .unwrap_or_default()
+        })
+        .unwrap()
+    };
+    cx.wait_for(handle.into(), Duration::from_secs(2), |_, cx| {
+        matches!(
+            remote_lifecycle(&workspace, id, cx),
+            TerminalLifecycle::Running
+        )
+    })
+    .await;
+    dispatch_from_workspace(cx, handle, ShowConnectionLog(CenterTab::Terminal(id)));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window
+            .find("connection-log")
+            .label()
+            .is_some_and(|text| text.matches("Connection refused").count() == 2)
+    })
+    .await;
+    let told = log(cx);
+    assert!(told.contains("X11 转发已启用，显示到本机的 :0"), "{told}");
+    assert_eq!(
+        told.matches("连不上本机的 X 服务器 :0：Connection refused")
+            .count(),
+        2,
+        "{told}"
+    );
+    // One for each terminal open on the host, however often it failed.
+    let terminals = factory.starts.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(terminals >= 1);
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window.notifications(cx).len() == terminals
+    })
+    .await;
+
+    // Connected again, it is told again, in the same place.
+    cx.update(|cx| {
+        workspace.update(cx, |workspace, cx| {
+            let panel = workspace.remote_terminal(id).unwrap().clone();
+            panel.update(cx, |panel, cx| panel.disconnect(cx));
+        })
+    });
+    dispatch_from_workspace(cx, handle, ReconnectTerminal(id));
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+        window.render_frame(cx);
+        window
+            .find("connection-log")
+            .label()
+            .is_some_and(|text| text.matches("Connection refused").count() == 4)
+    })
+    .await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        assert_eq!(window.notifications(cx).len(), terminals);
+    })
+    .unwrap();
+}
+
 /// Issue #212: what the server says before the login shows in the
 /// terminal, and 连接日志 tells each connection's steps, the next one's
 /// below.

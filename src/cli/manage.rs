@@ -1001,6 +1001,28 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_keeps_x11_forwarding() {
+        let (mut store, web, _) = store();
+        let forwarding = store.host(web).unwrap().draft().with_x11_forwarding(true);
+        store.update_unnotified(web, forwarding);
+        // The CLI has no field for it.
+        let plan = plan_host(
+            fields(serde_json::json!({ "name": "web-01" })),
+            Some(web),
+            &store,
+        )
+        .unwrap();
+        assert!(plan.draft.x11_forwarding);
+        let plan = plan_host(
+            fields(serde_json::json!({ "protocol": "telnet" })),
+            Some(web),
+            &store,
+        )
+        .unwrap();
+        assert!(!plan.draft.validated().unwrap().x11_forwarding);
+    }
+
+    #[test]
     fn an_edit_keeps_what_the_host_types_once_logged_in() {
         let (mut store, web, _) = store();
         let typing = store

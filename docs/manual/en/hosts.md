@@ -91,7 +91,7 @@ Use “Notes” to record the purpose, owner or expiry date. Press Enter for a n
 
 | Protocol | Options |
 | --- | --- |
-| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, Backspace, encoding, send delays and idle keepalive. |
+| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, X11 forwarding, Backspace, encoding, send delays and idle keepalive. |
 | Telnet | Commands after login ([rules](#telnet-hosts)), Backspace, encoding, send delays and idle keepalive. |
 | Serial | Backspace, encoding, send delays and idle keepalive. |
 
@@ -137,6 +137,22 @@ When ShellRS reports that only old algorithms are supported, “Allow and reconn
 If a switch, router or firewall hangs or disconnects when a second channel opens, select “Network device / restricted shell”. As with [external connections](opening-from-a-bastion-host.md#external-connections), the terminal skips the separate OS detection channel.
 
 Only Snippets and the AI assistant remain in the sidebar. Assistant commands run in the terminal. An SFTP tab and the external CLI’s `exec` have connections of their own and aren’t affected. With this option off, an unanswered detection probe leaves the terminal usable but the system unidentified.
+
+### X11 forwarding
+
+With “Enable X11 forwarding” selected, graphical programs run in the terminal, such as `xclock`, `xterm` or `virt-manager`, show their windows on this computer. This computer needs an X server:
+
+- macOS: install [XQuartz](https://www.xquartz.org/).
+- Windows: install VcXsrv or Xming, and keep the default display number 0.
+- Linux: the desktop has one (through XWayland on Wayland desktops).
+
+ShellRS connects to the X server `DISPLAY` names on this computer, or `localhost:0` on Windows when it isn’t set. The server’s sshd needs `X11Forwarding yes`, and `xauth` installed.
+
+If the server doesn’t accept it, or this computer has no X server or can’t reach it, the terminal opens as usual and ShellRS tells you once per connection. The [connection log](terminal.md#login-banner-and-connection-log) has the details.
+
+**Turn it on only for servers you trust.** As with `ssh -Y`, programs on the server get full use of your X server, including reading keystrokes and capturing the screen. ShellRS gives the server a random credential made for the connection, swaps in your X server’s own (from `~/.Xauthority` or `XAUTHORITY`) only when a program connects back, and refuses connections with the wrong one.
+
+Only terminal tabs forward X11. SFTP, Status, port forwarding and the external CLI don’t, and quick connections don’t have the option. Forwarded windows close when the terminal disconnects or closes.
 
 ### Backspace key
 

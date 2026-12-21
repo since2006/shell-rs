@@ -29,6 +29,7 @@ pub mod sftp;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod totp;
+mod x11;
 
 pub use algorithms::{host_needs_legacy_algorithms, legacy_algorithms_would_help};
 pub use connection::{
@@ -61,3 +62,4 @@ pub use session::{
     ChannelStream, ExecChannel, ExecEnd, ExecLimits, ExecOutcome, KeptBytes, PtySize, SftpChannel,
     open_exec, open_probe, open_sftp_channel, open_shell, resize_pty, run_exec, write_shell,
 };
+pub use x11::{X11Forwarding, X11Location};

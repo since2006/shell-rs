@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -71,11 +72,20 @@ pub struct TestServer {
     seen: Arc<Mutex<Seen>>,
     replies: Replies,
     banner: Banner,
+    x11: X11,
     task: JoinHandle<()>,
 }
 
 /// What the server sends before the login, if anything.
 type Banner = Arc<Mutex<Option<String>>>;
+
+/// Whether the server refuses X11 forwarding, and the connection of the
+/// last shell that asked for it, to open its X11 channels on.
+#[derive(Clone, Default)]
+struct X11 {
+    refused: Arc<AtomicBool>,
+    asked_on: Arc<Mutex<Option<server::Handle>>>,
+}
 
 /// How commands answer, when not by printing themselves.
 type Replies = Arc<Mutex<HashMap<String, ExecReply>>>;
@@ -111,6 +121,9 @@ pub struct Seen {
     /// The ways the client tried to sign in, in order: `password` and
     /// `keyboard-interactive`, each exchange of the latter once.
     pub sign_ins: Vec<&'static str>,
+    /// What the last X11 request said: the authentication protocol, the
+    /// cookie in hex and the screen.
+    pub x11: Option<(String, String, u32)>,
 }
 
 impl TestServer {
@@ -183,12 +196,14 @@ impl TestServer {
         });
         let replies = Replies::default();
         let banner = Banner::default();
+        let x11 = X11::default();
         let mut server = Listener {
             by,
             directory,
             seen: seen.clone(),
             replies: replies.clone(),
             banner: banner.clone(),
+            x11: x11.clone(),
         };
         let task = tokio::spawn(async move {
             let _ = server.run_on_socket(config, &listener).await;
@@ -198,6 +213,7 @@ impl TestServer {
             seen,
             replies,
             banner,
+            x11,
             task,
         })
     }
@@ -227,6 +243,21 @@ impl TestServer {
     pub fn banner(&self, banner: &str) {
         *lock(&self.banner) = Some(banner.into());
     }
+
+    /// From now on X11 forwarding is refused, as by `X11Forwarding no`.
+    pub fn refuse_x11(&self) {
+        self.x11.refused.store(true, Ordering::Relaxed);
+    }
+
+    /// Open an X11 channel to the client, as for a program at
+    /// `127.0.0.1:from` opening a window, on the connection of the last
+    /// shell that asked for X11 forwarding, refused or not; `None` when
+    /// none has, or the client refuses the channel.
+    pub async fn open_x11(&self, from: u32) -> Option<russh::ChannelStream<server::Msg>> {
+        let handle = lock(&self.x11.asked_on).clone()?;
+        let channel = handle.channel_open_x11("127.0.0.1", from).await.ok()?;
+        Some(channel.into_stream())
+    }
 }
 
 impl Drop for TestServer {
@@ -241,6 +272,7 @@ struct Listener {
     seen: Arc<Mutex<Seen>>,
     replies: Replies,
     banner: Banner,
+    x11: X11,
 }
 
 impl server::Server for Listener {
@@ -253,6 +285,7 @@ impl server::Server for Listener {
             seen: self.seen.clone(),
             replies: self.replies.clone(),
             banner: self.banner.clone(),
+            x11: self.x11.clone(),
             channels: HashMap::new(),
             shells: HashSet::new(),
             running: HashSet::new(),
@@ -266,6 +299,7 @@ struct Handler {
     seen: Arc<Mutex<Seen>>,
     replies: Replies,
     banner: Banner,
+    x11: X11,
     channels: HashMap<ChannelId, russh::Channel<server::Msg>>,
     /// The channels running the shell: russh hands every channel's data to
     /// `data`, SFTP's too.
@@ -353,6 +387,26 @@ impl server::Handler for Handler {
     ) -> anyhow::Result<()> {
         lock(&self.seen).size = Some((columns, rows));
         session.channel_success(channel)?;
+        Ok(())
+    }
+
+    async fn x11_request(
+        &mut self,
+        channel: ChannelId,
+        _: bool,
+        protocol: &str,
+        cookie: &str,
+        screen: u32,
+        session: &mut server::Session,
+    ) -> anyhow::Result<()> {
+        lock(&self.seen).x11 = Some((protocol.into(), cookie.into(), screen));
+        // Kept either way: a client must refuse channels it did not get.
+        *lock(&self.x11.asked_on) = Some(session.handle());
+        if self.x11.refused.load(Ordering::Relaxed) {
+            session.channel_failure(channel)?;
+        } else {
+            session.channel_success(channel)?;
+        }
         Ok(())
     }
 

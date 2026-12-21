@@ -3319,6 +3319,9 @@ fn new_terminal_panel(
             TerminalPanelEvent::NeedsLegacyAlgorithms(terminal_id, _) => {
                 this.offer_legacy_algorithms(LegacyTab::Terminal(*terminal_id), window, cx)
             }
+            TerminalPanelEvent::X11Unavailable(terminal_id, trouble) => {
+                this.tell_x11_unavailable(*terminal_id, trouble, window, cx)
+            }
         },
     );
     (panel, subscription)

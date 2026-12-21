@@ -766,8 +766,9 @@ pub(crate) fn checked_host(
         draft.user = Default::default();
     }
     // Nor have they the one-time codes the desktop fills in, what its
-    // terminal types once logged in, or 允许旧算法: an edit keeps them as
-    // they were, while the host stays SSH.
+    // terminal types once logged in, 允许旧算法, or 启用 X11 转发 (a phone
+    // has no X server): an edit keeps them as they were, while the host
+    // stays SSH.
     draft.totp = old
         .filter(|_| draft.protocol.is_ssh())
         .and_then(|old| old.totp.clone());
@@ -781,6 +782,9 @@ pub(crate) fn checked_host(
     draft.shell_only = old
         .filter(|_| draft.protocol.is_ssh())
         .is_some_and(|old| old.shell_only);
+    draft.x11_forwarding = old
+        .filter(|_| draft.protocol.is_ssh())
+        .is_some_and(|old| old.x11_forwarding);
     // Nor a Telnet host's login rules, what Backspace sends, how long
     // pasting waits, the terminal's 编码格式 or what it sends once idle.
     draft.login_rules = old
@@ -1168,6 +1172,18 @@ mod tests {
         assert!(!alone(None, draft()));
         let telnet = HostDraft::telnet("switch", "10.0.0.5", 23, None);
         assert!(!alone(Some(switch), telnet));
+    }
+
+    #[test]
+    fn an_edit_on_the_phone_keeps_x11_forwarding() {
+        let mut data = HostData::empty();
+        let draft = || HostDraft::new("web", "10.0.0.1", 22, "root", AuthKind::Password, None);
+        let web = data.insert_unnotified(draft().with_x11_forwarding(true));
+        let forwarding = |id, draft| checked_host(&data, id, draft).unwrap().x11_forwarding;
+        assert!(forwarding(Some(web), draft()));
+        assert!(!forwarding(None, draft()));
+        let telnet = HostDraft::telnet("web", "10.0.0.1", 23, None);
+        assert!(!forwarding(Some(web), telnet));
     }
 
     #[test]

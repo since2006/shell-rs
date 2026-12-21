@@ -45,7 +45,7 @@ pub use directory_setup::{
     install_command as directory_install_command, installed as directory_installed,
     parse_check as parse_directory_check,
 };
-pub use engine::{TerminalCell, TerminalEngine, TerminalEvent, TerminalSnapshot};
+pub use engine::{TerminalCell, TerminalEngine, TerminalEvent, TerminalSnapshot, X11Trouble};
 pub(crate) use environment::strip_launcher_vars;
 pub use exec::{ExecTarget, exec_answer, exec_output};
 pub use font::{

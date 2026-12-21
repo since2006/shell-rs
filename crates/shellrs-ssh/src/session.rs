@@ -12,6 +12,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use super::connection::SshHandle;
 use super::error::ChannelError;
 use super::exec::ExecExit;
+use super::x11::X11Forwarding;
 
 /// A byte stream on a connection, for a protocol beside the shell, or the
 /// way through a jump host or proxy.
@@ -36,13 +37,16 @@ pub struct PtySize {
 }
 
 /// Open a session channel and start the user's shell on a pseudo-terminal
-/// of type `term`.
+/// of type `term`, forwarding X11 as `x11` says (see
+/// [`crate::SshConnector::connect_terminal`]): a server that will not
+/// starts the shell without.
 pub async fn open_shell(
     handle: &SshHandle,
     term: &str,
     size: PtySize,
+    x11: Option<&X11Forwarding>,
 ) -> Result<Channel<client::Msg>> {
-    let channel = handle
+    let mut channel = handle
         .channel_open_session()
         .await
         .map_err(|_| anyhow!(ChannelError::SessionFailed))?;
@@ -58,6 +62,9 @@ pub async fn open_shell(
         )
         .await
         .map_err(|_| anyhow!(ChannelError::PtyRefused))?;
+    if let Some(x11) = x11 {
+        x11.ask(&mut channel).await;
+    }
     channel
         .request_shell(true)
         .await

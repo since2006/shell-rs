@@ -144,7 +144,7 @@ impl Connection {
         let size = options.size();
         let term = options.term;
         let channel = task::run(&self.inner.runtime, async move {
-            ssh::open_shell(&handle, &term, size)
+            ssh::open_shell(&handle, &term, size, None)
                 .await
                 .map_err(|error| SshError::ssh(&error))
         })

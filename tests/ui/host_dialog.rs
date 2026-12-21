@@ -1482,6 +1482,11 @@ async fn advanced_settings_are_the_protocol_s(cx: &mut TestAppContext) {
                 rules,
                 "{protocol}"
             );
+            assert_eq!(
+                window.try_find("host-x11-forwarding").is_some(),
+                codes,
+                "{protocol}"
+            );
         });
         in_frame(cx, handle, |window, cx| window.press("escape", cx));
         wait_for_dialog_to_close(cx, handle).await;
@@ -1756,6 +1761,55 @@ async fn a_network_device_opens_its_shell_alone(cx: &mut TestAppContext) {
     in_frame(cx, handle, |window, _| {
         assert_eq!(window.find("host-shell-only").checked(), Some(true));
     });
+}
+
+/// 启用 X11 转发 under 「高级设置」, below 网络设备 / 受限 Shell: kept and
+/// told to the host's connections.
+#[gpui_kit::test]
+async fn x11_forwarding_is_kept_and_told_to_the_connections(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace_with_store(cx, HostStore::empty());
+    in_frame(cx, handle, |window, cx| window.click("new-host-panel", cx));
+    in_frame(cx, handle, |window, cx| {
+        assert!(window.try_find("host-x11-forwarding").is_none());
+        window.click("host-address", cx);
+        window.input("10.0.0.7", cx);
+        scroll_dialog_down(window, "host-notes", cx);
+    });
+    in_frame(cx, handle, |window, cx| window.click("host-advanced", cx));
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        let shell_only = window.find("host-shell-only").bounds();
+        let x11 = window.find("host-x11-forwarding");
+        assert!(x11.bounds().origin.y > shell_only.origin.y);
+        assert_eq!(x11.checked(), Some(false));
+        window.click("host-x11-forwarding", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    assert!(host.x11_forwarding);
+    assert!(!host.shell_only);
+    let login = cx.update(|cx| workspace.read(cx).store().read(cx).login(host.id).unwrap());
+    assert!(login.x11_forwarding);
+
+    // It opens unfolded, ticked.
+    in_frame(cx, handle, |window, cx| {
+        window.click(("host-row", host.id.0), cx);
+        window.dispatch_action(Box::new(EditHost(host.id)), cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        scroll_dialog_down(window, "host-notes", cx)
+    });
+    in_frame(cx, handle, |window, cx| {
+        assert_eq!(window.find("host-x11-forwarding").checked(), Some(true));
+        window.click("host-x11-forwarding", cx);
+        window.click("commit", cx);
+    });
+    wait_for_dialog_to_close(cx, handle).await;
+    let host = cx.update(|cx| workspace.read(cx).store().read(cx).hosts()[0].clone());
+    assert!(!host.x11_forwarding);
 }
 
 #[gpui_kit::test]

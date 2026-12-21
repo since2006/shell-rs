@@ -35,6 +35,8 @@ pub enum FakeBehavior {
     /// Ends as a shell does when a line of `exit` is typed, or when the
     /// server logs it out (`TMOUT`): exited with 0, its run over.
     Exits,
+    /// Forwards X11 to `:0`, which two programs then find no X server at.
+    X11Unreachable,
 }
 
 /// What lrzsz's `rz` prints first: its greeting, then ZRINIT.
@@ -244,6 +246,28 @@ impl TerminalTransport for FakeTerminalTransport {
             }
         }
         events.send_blocking(TerminalTransportEvent::Started)?;
+        if matches!(self.behavior, FakeBehavior::X11Unreachable) {
+            use shellrs::connection::{LogEntry, LogEvent};
+            let mut told = vec![LogEvent::X11Forwarding {
+                display: ":0".into(),
+            }];
+            for port in [50001, 50002] {
+                told.push(LogEvent::X11Channel {
+                    from: format!("127.0.0.1:{port}"),
+                });
+                told.push(LogEvent::X11DisplayUnreachable {
+                    display: ":0".into(),
+                    error: "Connection refused".into(),
+                });
+            }
+            for event in told {
+                events.send_blocking(TerminalTransportEvent::Log(LogEntry {
+                    at: std::time::SystemTime::now(),
+                    jump_host: None,
+                    event,
+                }))?;
+            }
+        }
         if let FakeBehavior::ReportsOs(os) = self.behavior {
             events.send_blocking(TerminalTransportEvent::HostOsDetected(os))?;
         }

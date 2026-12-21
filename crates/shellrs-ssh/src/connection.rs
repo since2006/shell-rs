@@ -14,6 +14,7 @@ use super::prompt::{
 };
 use super::session::ChannelStream;
 use super::totp;
+use super::x11::{X11Forwarding, X11Location};
 use anyhow::{Result, anyhow, bail};
 use russh::keys::{
     HashAlg, PrivateKeyWithHashAlg, PublicKey,
@@ -114,6 +115,8 @@ pub struct SshConnector {
     key_dir: Option<PathBuf>,
     /// See [`Self::with_nat64`].
     nat64: bool,
+    /// Where a terminal's X11 goes ([`Self::connect_terminal`]).
+    x11: X11Location,
 }
 impl SshConnector {
     /// Trusts the host keys in the file at `path`, reads saved secrets from
@@ -127,7 +130,15 @@ impl SshConnector {
             agent: AgentLocation::System,
             key_dir: dirs::home_dir().map(|home| home.join(".ssh")),
             nat64: false,
+            x11: X11Location::System,
         }
+    }
+
+    /// Forward a terminal's X11 to the X server at `x11` rather than the
+    /// one `DISPLAY` names.
+    pub fn with_x11(mut self, x11: X11Location) -> Self {
+        self.x11 = x11;
+        self
     }
 
     /// Use the agent at `agent` instead of the user's own.
@@ -181,10 +192,38 @@ impl SshConnector {
         broker: Arc<SshPrompts>,
     ) -> Result<(SshHandle, String, mpsc::UnboundedReceiver<ForwardedTcpip>)> {
         let (sender, receiver) = mpsc::unbounded_channel();
+        let channels = Opened {
+            forwarded: Some(sender),
+            x11: None,
+        };
         let (handle, fingerprint) = self
-            .connect_inner(config, broker, &self.secrets, Some(sender))
+            .connect_inner(config, broker, &self.secrets, channels)
             .await?;
         Ok((handle, fingerprint, receiver))
+    }
+
+    /// Same as [`Self::connect`], for a connection that carries a terminal:
+    /// when its login forwards X11, with what the shell asks for it with
+    /// ([`crate::open_shell`]). Only the host's own connection takes X11
+    /// channels, never a jump host's.
+    pub async fn connect_terminal(
+        &self,
+        config: &SshConnectionConfig,
+        broker: Arc<SshPrompts>,
+    ) -> Result<(SshHandle, String, Option<Arc<X11Forwarding>>)> {
+        let x11 = config
+            .login
+            .x11_forwarding
+            .then(|| X11Forwarding::new(&self.x11, broker.clone()))
+            .flatten();
+        let channels = Opened {
+            forwarded: None,
+            x11: x11.clone(),
+        };
+        let (handle, fingerprint) = self
+            .connect_inner(config, broker, &self.secrets, channels)
+            .await?;
+        Ok((handle, fingerprint, x11))
     }
 
     /// The keychain this connector reads saved secrets from.
@@ -199,7 +238,8 @@ impl SshConnector {
         broker: Arc<SshPrompts>,
         secrets: &SharedSecretSource,
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
-        self.connect_inner(config, broker, secrets, None).await
+        self.connect_inner(config, broker, secrets, Opened::none())
+            .await
     }
 
     async fn connect_inner(
@@ -207,12 +247,12 @@ impl SshConnector {
         config: &SshConnectionConfig,
         broker: Arc<SshPrompts>,
         secrets: &SharedSecretSource,
-        forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+        channels: Opened,
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
         let login = &config.login;
         if let LoginRoute::ProxyCommand(proxy) = &login.route {
             return self
-                .through_proxy_command(proxy, login, None, &broker, secrets, forwarded)
+                .through_proxy_command(proxy, login, None, &broker, secrets, channels)
                 .await;
         }
         let tunnel = self
@@ -221,7 +261,7 @@ impl SshConnector {
         let leg = Leg::Host {
             handshake: CONNECT_TIMEOUT,
         };
-        self.log_in(tunnel, login, leg, &broker, secrets, forwarded)
+        self.log_in(tunnel, login, leg, &broker, secrets, channels)
             .await
     }
 
@@ -234,7 +274,7 @@ impl SshConnector {
         jump_name: Option<&str>,
         broker: &Arc<SshPrompts>,
         secrets: &SharedSecretSource,
-        forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+        channels: Opened,
     ) -> Result<(client::Handle<SshClientHandler>, String)> {
         let command =
             super::proxy_command::expand(&proxy.command, &login.host, login.port, &login.user)?;
@@ -255,7 +295,7 @@ impl SshConnector {
             },
         };
         let logged_in = self
-            .log_in(Box::new(stream), login, leg, broker, secrets, forwarded)
+            .log_in(Box::new(stream), login, leg, broker, secrets, channels)
             .await;
         match logged_in {
             Ok(done) => Ok(done),
@@ -303,7 +343,7 @@ impl SshConnector {
         leg: Leg<'_>,
         broker: &Arc<SshPrompts>,
         secrets: &SharedSecretSource,
-        forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+        channels: Opened,
     ) -> Result<(SshHandle, String)> {
         let (jump_host, handshake) = match leg {
             Leg::Host { handshake } => (None, handshake),
@@ -318,7 +358,8 @@ impl SshConnector {
             known_hosts_lock: self.known_hosts_lock.clone(),
             broker: broker.clone(),
             fingerprint: fingerprint.clone(),
-            forwarded,
+            forwarded: channels.forwarded,
+            x11: channels.x11,
             host_key: None,
             negotiated: false,
         };
@@ -415,23 +456,35 @@ impl SshConnector {
             handshake: CONNECT_TIMEOUT,
         };
         let (handle, _) = match tunnel {
-            Some(tunnel) => self.log_in(tunnel, hop, leg, broker, secrets, None).await?,
+            Some(tunnel) => {
+                self.log_in(tunnel, hop, leg, broker, secrets, Opened::none())
+                    .await?
+            }
             None => match &hop.route {
                 LoginRoute::Proxy(proxy) => {
                     let target = (hop.host.as_str(), hop.port);
                     let tunnel: Tunnel = Box::new(
                         proxied(broker, Some(name), proxy, target, secrets, self.nat64).await?,
                     );
-                    self.log_in(tunnel, hop, leg, broker, secrets, None).await?
+                    self.log_in(tunnel, hop, leg, broker, secrets, Opened::none())
+                        .await?
                 }
                 LoginRoute::ProxyCommand(proxy) => {
-                    self.through_proxy_command(proxy, hop, Some(name), broker, secrets, None)
-                        .await?
+                    self.through_proxy_command(
+                        proxy,
+                        hop,
+                        Some(name),
+                        broker,
+                        secrets,
+                        Opened::none(),
+                    )
+                    .await?
                 }
                 LoginRoute::Direct | LoginRoute::Jump(_) => {
                     let socket = direct(broker, Some(name), &hop.host, hop.port, self.nat64);
                     let tunnel: Tunnel = Box::new(socket.await?);
-                    self.log_in(tunnel, hop, leg, broker, secrets, None).await?
+                    self.log_in(tunnel, hop, leg, broker, secrets, Opened::none())
+                        .await?
                 }
             },
         };
@@ -926,12 +979,32 @@ pub struct SshClientHandler {
     /// Where channels for a remote forward go. Only a forwarding connection
     /// has one; every other connection refuses such channels.
     forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+    /// Where X11 channels go. Only a terminal's connection that forwards
+    /// X11 has it; every other connection refuses such channels, and so
+    /// does this one until its shell has asked.
+    x11: Option<Arc<X11Forwarding>>,
     /// The server's key and how it compares, for the log once the key
     /// exchange is done: after the server's version and the algorithms, as
     /// `ssh -v` tells them. `None` once told, so a rekey tells nothing.
     host_key: Option<LogEvent>,
     /// The first key exchange is done and told.
     negotiated: bool,
+}
+
+/// The channels the server may open back on a connection: none but on the
+/// connections that ask for them.
+struct Opened {
+    forwarded: Option<mpsc::UnboundedSender<ForwardedTcpip>>,
+    x11: Option<Arc<X11Forwarding>>,
+}
+
+impl Opened {
+    fn none() -> Self {
+        Self {
+            forwarded: None,
+            x11: None,
+        }
+    }
 }
 
 /// The server's `key` for the log, `trust` as it compares.
@@ -1097,6 +1170,37 @@ impl client::Handler for SshClientHandler {
                     originator_address: originator_address.to_string(),
                     originator_port,
                 });
+            }
+            None => {
+                reply
+                    .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                    .await
+            }
+        }
+        Ok(())
+    }
+
+    /// The server opens these for a program that connects to the display
+    /// it set up once the shell asked for X11. Served apart, so the
+    /// connection goes on while the X server is reached; refused on a
+    /// connection that never asked, rather than accepted and left dangling
+    /// as russh would.
+    async fn server_channel_open_x11(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        originator_address: &str,
+        originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        match self.x11.as_ref().filter(|x11| x11.asked()) {
+            Some(x11) => {
+                let from = if originator_address.contains(':') {
+                    format!("[{originator_address}]:{originator_port}")
+                } else {
+                    format!("{originator_address}:{originator_port}")
+                };
+                tokio::spawn(x11.clone().serve(channel, reply, from));
             }
             None => {
                 reply

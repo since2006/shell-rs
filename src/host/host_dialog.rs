@@ -400,6 +400,8 @@ pub struct HostForm {
     legacy_algorithms: bool,
     /// 网络设备 / 受限 Shell: an SSH host's terminal opens its shell alone.
     shell_only: bool,
+    /// 启用 X11 转发: an SSH host's terminal forwards X11 to this computer.
+    x11_forwarding: bool,
     /// What a Telnet host types once logged in, a row per rule.
     login_rules: Vec<RuleRow>,
     /// Names the next rule row.
@@ -1063,7 +1065,8 @@ impl HostForm {
                 || draft.charset != Charset::Utf8
                 || !draft.send_delay.is_none()
                 || draft.idle_keepalive.is_some()
-                || draft.shell_only,
+                || draft.shell_only
+                || draft.x11_forwarding,
             totp: draft.totp.is_some(),
             totp_secret,
             saved_totp,
@@ -1071,6 +1074,7 @@ impl HostForm {
             login_commands,
             legacy_algorithms: draft.legacy_algorithms,
             shell_only: draft.shell_only,
+            x11_forwarding: draft.x11_forwarding,
             login_rules,
             next_rule_row,
             backspace,
@@ -1435,6 +1439,10 @@ impl HostForm {
 
     fn committed_shell_only(&self) -> bool {
         self.shell_only && !self.temporary && self.protocol == ProtocolKind::Ssh
+    }
+
+    fn committed_x11_forwarding(&self) -> bool {
+        self.x11_forwarding && !self.temporary && self.protocol == ProtocolKind::Ssh
     }
 
     /// The one-time codes the form has an SSH host fill in, `None` for
@@ -1826,7 +1834,8 @@ impl HostForm {
             .with_totp(totp)
             .with_login_commands(&login_commands)
             .with_legacy_algorithms(self.committed_legacy_algorithms())
-            .with_shell_only(self.committed_shell_only());
+            .with_shell_only(self.committed_shell_only())
+            .with_x11_forwarding(self.committed_x11_forwarding());
         let draft = typing.put_in(draft);
 
         let editing = self.editing;
@@ -3283,6 +3292,22 @@ impl HostForm {
                         .text_xs()
                         .text_color(muted)
                         .child(t!("host.dialog.shell_only_note")),
+                ),
+        )
+        .child(
+            Checkbox::new("host-x11-forwarding")
+                .label(t!("host.dialog.x11_forwarding"))
+                .checked(self.x11_forwarding)
+                .small()
+                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                    this.x11_forwarding = *checked;
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(t!("host.dialog.x11_forwarding_note")),
                 ),
         )
     }

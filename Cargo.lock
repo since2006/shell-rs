@@ -8522,6 +8522,7 @@ dependencies = [
  "dunce",
  "encoding_rs",
  "futures",
+ "getrandom 0.4.3",
  "hmac 0.13.0",
  "libc",
  "russh",
