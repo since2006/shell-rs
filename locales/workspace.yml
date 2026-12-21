@@ -207,6 +207,17 @@ workspace.status.terminal_size:
   zh-CN: 终端尺寸：%{columns} 列，%{rows} 行
   en: "Terminal size: %{columns} columns, %{rows} rows"
   ja: ターミナルのサイズ：%{columns} 列、%{rows} 行
+# A forwarded window appears outside this window, so the bar says the
+# forwarding is up, where it carries programs to, and how many connections
+# it carries now: a window the user does not see says nothing of its own.
+workspace.status.x11:
+  zh-CN: X11 转发已开启，远程图形程序显示在本机的 %{display}
+  en: "X11 forwarding is on: remote graphical programs appear on this computer’s %{display}"
+  ja: X11 転送が有効です。リモートのグラフィカルプログラムはこのコンピューターの %{display} に表示されます
+workspace.status.x11_channels:
+  zh-CN: X11 转发已开启，远程图形程序显示在本机的 %{display}；正在转发 %{channels} 个连接
+  en: "X11 forwarding is on: remote graphical programs appear on this computer’s %{display}; %{channels} connections carried now"
+  ja: X11 転送が有効です。リモートのグラフィカルプログラムはこのコンピューターの %{display} に表示されます。現在 %{channels} 件の接続を転送中
 # For a few seconds after a paste into a terminal, so a password pasted
 # into a prompt that doesn't echo still shows that it went in. Counted in
 # characters; only the count, never the pasted text.

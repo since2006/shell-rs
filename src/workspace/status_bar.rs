@@ -220,6 +220,12 @@ impl RenderOnce for WorkspaceStatusBar {
             }
         };
 
+        // A forwarded window appears outside this one, so a user who does
+        // not see it needs the bar to say it was carried, and where to.
+        let x11 = terminal
+            .as_ref()
+            .and_then(|terminal| terminal.x11().cloned());
+
         let danger = cx.theme().danger;
         // 紧凑模式: a pixel of padding above and below rather than 4, 22.5
         // pixels at the default 界面字号 rather than 28.5, and still following
@@ -291,6 +297,33 @@ impl RenderOnce for WorkspaceStatusBar {
                             Tooltip::new(explained.clone()).build(window, cx)
                         })
                         .child(size),
+                )
+            })
+            .when_some(x11, |bar, x11| {
+                let (display, channels) = (x11.display(), x11.channels());
+                let label = if channels == 0 {
+                    format!("X11 {display}")
+                } else {
+                    format!("X11 {display} · {channels}")
+                };
+                let explained = if channels == 0 {
+                    t!("workspace.status.x11", display = display.to_string())
+                } else {
+                    t!(
+                        "workspace.status.x11_channels",
+                        display = display.to_string(),
+                        channels = channels
+                    )
+                };
+                bar.right(Separator::vertical()).right(
+                    div()
+                        .id("status-x11")
+                        .test_support()
+                        .aria_label(label.clone())
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(explained.clone()).build(window, cx)
+                        })
+                        .child(label),
                 )
             })
     }
