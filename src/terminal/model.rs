@@ -120,6 +120,7 @@ pub struct TerminalStatus {
     lifecycle: TerminalLifecycle,
     columns: usize,
     rows: usize,
+    x11: Option<X11Forwarding>,
 }
 
 impl TerminalStatus {
@@ -128,7 +129,15 @@ impl TerminalStatus {
             lifecycle,
             columns,
             rows,
+            x11: None,
         }
+    }
+
+    /// The same, with what the terminal's X11 forwarding does now. A local
+    /// terminal forwards nothing, so only a remote one ever sets this.
+    pub fn with_x11(mut self, x11: Option<X11Forwarding>) -> Self {
+        self.x11 = x11;
+        self
     }
 
     pub fn lifecycle(&self) -> &TerminalLifecycle {
@@ -141,6 +150,38 @@ impl TerminalStatus {
 
     pub fn rows(&self) -> usize {
         self.rows
+    }
+
+    pub fn x11(&self) -> Option<&X11Forwarding> {
+        self.x11.as_ref()
+    }
+}
+
+/// X11 forwarding's state as the status bar shows it: the display remote
+/// programs are carried to, and how many of them are being carried now. A
+/// forwarded program holds its channel for as long as it runs, so the
+/// number is also the number of windows this machine owes the user — one
+/// that never appears says nothing of its own, and this says it is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct X11Forwarding {
+    display: SharedString,
+    channels: usize,
+}
+
+impl X11Forwarding {
+    pub fn new(display: impl Into<SharedString>, channels: usize) -> Self {
+        Self {
+            display: display.into(),
+            channels,
+        }
+    }
+
+    pub fn display(&self) -> &SharedString {
+        &self.display
+    }
+
+    pub fn channels(&self) -> usize {
+        self.channels
     }
 }
 

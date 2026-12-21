@@ -49,7 +49,7 @@ use super::zmodem::{Fed, Shown, TransferDirection, Zmodem, ZmodemControl, Zmodem
 use super::{
     ExecOutput, ExecRequest, SharedTerminalTransportFactory, TerminalChannels, TerminalColors,
     TerminalInteraction, TerminalLifecycle, TerminalSize, TerminalStatus, TerminalTheme,
-    TerminalTransportCommand, TerminalTransportEvent,
+    TerminalTransportCommand, TerminalTransportEvent, X11Forwarding,
 };
 
 pub type AlacrittyTerm = Term<TerminalEventProxy>;
@@ -109,6 +109,8 @@ pub struct TerminalEngine {
     title: Option<String>,
     /// The connection's latest round trip, while one is running.
     latency: Option<Latency>,
+    /// What this terminal's X11 forwarding does now, while it forwards.
+    x11: Option<X11Forwarding>,
     /// The open find, if any. Rendering reads it through `&self` and still
     /// has to advance the search engine's cache, hence the `RefCell`.
     search: RefCell<Option<TerminalSearch>>,
@@ -204,6 +206,7 @@ impl TerminalEngine {
             lifecycle: TerminalLifecycle::Starting,
             title: None,
             latency: None,
+            x11: None,
             search: RefCell::new(None),
             url_search: RefCell::new(url_search()),
             highlights,
@@ -304,6 +307,7 @@ impl TerminalEngine {
                 );
                 self.lifecycle = TerminalLifecycle::Exited { code, signal };
                 self.latency = None;
+                self.x11 = None;
                 self.directory = None;
                 return Some(TerminalEvent::Exited);
             }
@@ -318,6 +322,7 @@ impl TerminalEngine {
                 self.log(line, cx);
                 self.lifecycle = TerminalLifecycle::Failed(error);
                 self.latency = None;
+                self.x11 = None;
                 self.directory = None;
             }
             // Each prompt reports the folder again: only a change is news.
@@ -328,6 +333,7 @@ impl TerminalEngine {
                 }
             }
             TerminalUiEventKind::Latency(latency) => self.latency = Some(latency),
+            TerminalUiEventKind::X11Forwarding(x11) => self.x11 = Some(x11),
             TerminalUiEventKind::WorkingDirectory(folder) => {
                 return Some(TerminalEvent::WorkingDirectory(folder));
             }
@@ -403,6 +409,7 @@ impl TerminalEngine {
         self.lifecycle = TerminalLifecycle::Starting;
         self.title = None;
         self.latency = None;
+        self.x11 = None;
         self.directory = None;
         self.log(LogLineKind::Connecting { again: true }, cx);
         // Matches in the old emulator mean nothing in the new one.
@@ -917,6 +924,7 @@ impl TerminalEngine {
             self.size.columns(),
             self.size.rows(),
         )
+        .with_x11(self.x11.clone())
     }
 
     /// Whether the cursor blinks: the program may say. Cheaper than a
@@ -1345,6 +1353,19 @@ impl TerminalRuntime {
                                 .proxy
                                 .send(TerminalUiEventKind::NeedsLegacyAlgorithms);
                         }
+                        TerminalTransportEvent::X11Unavailable(reason) => {
+                            // In the terminal, where the user is watching for
+                            // the window that did not appear.
+                            append_message_with_processor(
+                                &parser.term,
+                                &mut parser.processor,
+                                &reason,
+                            );
+                            parser.proxy.wakeup();
+                        }
+                        TerminalTransportEvent::X11Forwarding(x11) => {
+                            parser.proxy.send(TerminalUiEventKind::X11Forwarding(x11));
+                        }
                         TerminalTransportEvent::Exited { code, signal } => {
                             let fed = parser.zmodem.disconnected();
                             parser.transfer(fed);
@@ -1628,6 +1649,7 @@ enum TerminalUiEventKind {
     Prompt(ConnectionPrompt),
     HostOs(HostOs),
     Latency(Latency),
+    X11Forwarding(X11Forwarding),
     /// A program's copy, by OSC 52.
     ClipboardStore(String),
     /// A notification a program asked for, by OSC 9 or 777.

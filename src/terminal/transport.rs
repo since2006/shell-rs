@@ -6,7 +6,7 @@ use async_channel::Sender;
 use futures::future::BoxFuture;
 use tokio::sync::oneshot;
 
-use super::{InstalledShell, LocalLaunch, LocalShell, TerminalSize};
+use super::{InstalledShell, LocalLaunch, LocalShell, TerminalSize, X11Forwarding};
 use crate::connection::Latency;
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, LogEntry, RememberedSecrets};
 use crate::host::{HostConnection, HostLogin, HostOs, SerialLine, TelnetLogin};
@@ -242,6 +242,17 @@ pub enum TerminalTransportEvent {
     /// not offer, which allowed would get past it (issue #4). Sent just
     /// before the `Failed` that says so.
     NeedsLegacyAlgorithms,
+    /// Something the connection was to do for the user could not be done,
+    /// worded already, and the shell goes on without it: a remote graphical
+    /// program with no local X server to be shown on. Drawn in the terminal,
+    /// where the user is looking for the window that did not appear.
+    X11Unavailable(String),
+    /// What the terminal's X11 forwarding does now: the display its
+    /// programs are carried to, and how many of them are being carried.
+    /// Sent when the bridge starts and whenever that count changes, so the
+    /// status bar can say forwarding is there and what it is doing — a
+    /// window that never appears says nothing of its own.
+    X11Forwarding(X11Forwarding),
 }
 
 /// One running transport. Implementations may block because ShellRS always

@@ -383,6 +383,8 @@ mod tests {
                     | TerminalTransportEvent::Latency(_)
                     | TerminalTransportEvent::WorkingDirectory(_)
                     | TerminalTransportEvent::Replay(_)
+                    | TerminalTransportEvent::X11Unavailable(_)
+                    | TerminalTransportEvent::X11Forwarding(_)
                     | TerminalTransportEvent::NeedsLegacyAlgorithms,
                 ) => {}
                 Err(async_channel::TryRecvError::Empty) => thread::sleep(Duration::from_millis(5)),
