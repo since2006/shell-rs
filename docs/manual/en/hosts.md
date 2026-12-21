@@ -91,7 +91,7 @@ Use “Notes” to record the purpose, owner or expiry date. Press Enter for a n
 
 | Protocol | Options |
 | --- | --- |
-| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, Backspace, encoding, send delays and idle keepalive. |
+| SSH | One-time codes, commands after login, old algorithms, network device / restricted shell, X11 forwarding, Backspace, encoding, send delays and idle keepalive. |
 | Telnet | Commands after login ([rules](#telnet-hosts)), Backspace, encoding, send delays and idle keepalive. |
 | Serial | Backspace, encoding, send delays and idle keepalive. |
 
@@ -185,6 +185,10 @@ ShellRS sends your choice only at an empty prompt. In these cases it sends input
 Full-screen programs such as less and old versions of vim take any input as a key, so nothing is sent to them. Nothing is sent during file transfers or `exec --terminal` either.
 
 Programs with a prompt of their own, such as mysql and python, take `uptime` or a custom command as their input. If you leave the terminal in one of them for long, choose “Enter (CR)”.
+
+### X11 forwarding
+
+With “Enable X11 forwarding” on, this host's SSH terminal asks its server to forward X11 connections, and a graphical program running there draws its window on this computer. This computer needs an X server (XQuartz on macOS, VcXsrv on Windows), and the server's sshd has to allow forwarding. Forwarding belongs to the terminal tab, and a change takes effect on the next connection. See [X11 forwarding](x11-forwarding.md).
 
 ## Host tree
 
