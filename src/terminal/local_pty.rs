@@ -381,6 +381,7 @@ mod tests {
                     | TerminalTransportEvent::Log(_)
                     | TerminalTransportEvent::HostOsDetected(_)
                     | TerminalTransportEvent::Latency(_)
+                    | TerminalTransportEvent::X11(_)
                     | TerminalTransportEvent::WorkingDirectory(_)
                     | TerminalTransportEvent::Replay(_)
                     | TerminalTransportEvent::NeedsLegacyAlgorithms,

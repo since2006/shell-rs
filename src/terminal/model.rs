@@ -120,6 +120,7 @@ pub struct TerminalStatus {
     lifecycle: TerminalLifecycle,
     columns: usize,
     rows: usize,
+    x11: Option<X11Status>,
 }
 
 impl TerminalStatus {
@@ -128,7 +129,15 @@ impl TerminalStatus {
             lifecycle,
             columns,
             rows,
+            x11: None,
         }
+    }
+
+    /// The same, with what the terminal's X11 forwarding does now. Only a
+    /// remote terminal whose server took the request has one.
+    pub fn with_x11(mut self, x11: Option<X11Status>) -> Self {
+        self.x11 = x11;
+        self
     }
 
     pub fn lifecycle(&self) -> &TerminalLifecycle {
@@ -141,6 +150,38 @@ impl TerminalStatus {
 
     pub fn rows(&self) -> usize {
         self.rows
+    }
+
+    pub fn x11(&self) -> Option<&X11Status> {
+        self.x11.as_ref()
+    }
+}
+
+/// 启用 X11 转发, as the status bar shows it (PR #235): the display remote
+/// programs are carried to, and how many are carried now. A forwarded
+/// window opens outside ShellRS, so one that does not show up says nothing
+/// of its own; this says the forwarding is there and whether anything came
+/// over it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct X11Status {
+    display: SharedString,
+    programs: usize,
+}
+
+impl X11Status {
+    pub fn new(display: impl Into<SharedString>, programs: usize) -> Self {
+        Self {
+            display: display.into(),
+            programs,
+        }
+    }
+
+    pub fn display(&self) -> &SharedString {
+        &self.display
+    }
+
+    pub fn programs(&self) -> usize {
+        self.programs
     }
 }
 

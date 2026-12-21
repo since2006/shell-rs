@@ -22,6 +22,7 @@ use std::time::Duration;
 
 use russh::{Channel, ChannelMsg, client};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::sync::watch;
 use zeroize::Zeroizing;
 
 use super::connection::SshPrompts;
@@ -386,6 +387,32 @@ fn padded(length: usize) -> usize {
     length.div_ceil(4) * 4
 }
 
+/// A program [`X11Forwarding::carrying`] counts, for as long as it is
+/// carried: however its bytes stop, or its task is dropped with the
+/// connection.
+struct Carried<'a>(&'a watch::Sender<Option<usize>>);
+
+impl<'a> Carried<'a> {
+    fn new(carrying: &'a watch::Sender<Option<usize>>) -> Self {
+        carrying.send_modify(|programs| {
+            if let Some(programs) = programs {
+                *programs += 1;
+            }
+        });
+        Self(carrying)
+    }
+}
+
+impl Drop for Carried<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|programs| {
+            if let Some(programs) = programs {
+                *programs = programs.saturating_sub(1);
+            }
+        });
+    }
+}
+
 /// Whether `a` and `b` are the same, taking as long whatever differs.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |diff, (a, b)| diff | (a ^ b)) == 0
@@ -403,6 +430,8 @@ pub struct X11Forwarding {
     cookie: Zeroizing<[u8; 16]>,
     /// The shell asked, and the server did not say no.
     asked: AtomicBool,
+    /// What it does now ([`Self::carrying`]).
+    carrying: watch::Sender<Option<usize>>,
     broker: Arc<SshPrompts>,
 }
 
@@ -418,8 +447,23 @@ impl X11Forwarding {
             authority,
             cookie,
             asked: AtomicBool::new(false),
+            carrying: watch::Sender::new(None),
             broker,
         }))
+    }
+
+    /// The X server windows go to, as `DISPLAY` names it; `None` when
+    /// there is none.
+    pub fn display(&self) -> Option<&str> {
+        self.display.as_ref().map(|display| display.name.as_str())
+    }
+
+    /// What the forwarding does now, for a status bar: `None` until the
+    /// server takes the shell's request, and for good if it does not; then
+    /// how many programs it carries to the X server, changing as they come
+    /// and go. A program counts once its cookie was right.
+    pub fn carrying(&self) -> watch::Receiver<Option<usize>> {
+        self.carrying.subscribe()
     }
 
     /// Ask the server, on the shell's `channel` before the shell starts, to
@@ -464,12 +508,15 @@ impl X11Forwarding {
             None
         };
         match tokio::time::timeout(REPLY_TIMEOUT, replies).await {
-            Ok(Some(true)) => self.broker.log(
-                None,
-                LogEvent::X11Forwarding {
-                    display: display.name.clone(),
-                },
-            ),
+            Ok(Some(true)) => {
+                self.carrying.send_replace(Some(0));
+                self.broker.log(
+                    None,
+                    LogEvent::X11Forwarding {
+                        display: display.name.clone(),
+                    },
+                );
+            }
             Ok(None) => self.asked.store(false, Ordering::Release),
             Ok(Some(false)) | Err(_) => {
                 self.asked.store(false, Ordering::Release);
@@ -530,6 +577,7 @@ impl X11Forwarding {
             let _ = remote.shutdown().await;
             return;
         }
+        let _carried = Carried::new(&self.carrying);
         let cookie = self.cookie_for(display, address).await;
         if local
             .write_all(&setup.with_cookie(cookie.as_deref().map(Vec::as_slice)))
@@ -557,6 +605,10 @@ impl X11Forwarding {
         )
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "x11_docker_tests.rs"]
+mod docker_tests;
 
 #[cfg(test)]
 mod tests {
@@ -779,7 +831,7 @@ mod tests {
             server: &TestServer,
             data: &std::path::Path,
             x11: X11Location,
-        ) -> (SshHandle, Channel<client::Msg>, Log) {
+        ) -> (SshHandle, Channel<client::Msg>, Log, Arc<X11Forwarding>) {
             let connector =
                 SshConnector::new(data.join("known_hosts"), Arc::new(Saved)).with_x11(x11);
             let mut login =
@@ -820,7 +872,20 @@ mod tests {
             let channel = open_shell(&handle, "xterm", size, x11.as_deref())
                 .await
                 .unwrap();
-            (handle, channel, log)
+            (handle, channel, log, x11.expect("forwarding"))
+        }
+
+        /// Wait until `x11` carries `programs`.
+        #[cfg(unix)]
+        async fn carrying(x11: &X11Forwarding, programs: Option<usize>) {
+            let mut carrying = x11.carrying();
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                carrying.wait_for(|now| *now == programs),
+            )
+            .await
+            .expect("in time")
+            .unwrap();
         }
 
         /// The X11 events told so far.
@@ -893,7 +958,7 @@ mod tests {
                 display: display.clone(),
                 authority: Some(authority),
             };
-            let (handle, _shell, log) = shell(&server, data.path(), x11).await;
+            let (handle, _shell, log, x11) = shell(&server, data.path(), x11).await;
             assert_eq!(
                 told(&log, 1).await,
                 [LogEvent::X11Forwarding {
@@ -916,8 +981,10 @@ mod tests {
             let mut world = [0; 5];
             program.read_exact(&mut world).await.unwrap();
             assert_eq!(&world, b"world");
+            carrying(&x11, Some(1)).await;
 
-            // Another cookie is refused, as an X server would.
+            // Another cookie is refused, as an X server would, and not
+            // counted.
             let mut stranger = server.open_x11(4243).await.expect("accepted");
             stranger
                 .write_all(&super::setup(b'l', COOKIE_PROTOCOL.as_bytes(), &[0; 16]))
@@ -938,6 +1005,10 @@ mod tests {
                     LogEvent::X11WrongCookie,
                 ]
             );
+            assert_eq!(*x11.carrying().borrow(), Some(1));
+            // The program's end is the count's.
+            drop((program, x));
+            carrying(&x11, Some(0)).await;
             crate::hang_up(handle, "test finished").await;
         }
 
@@ -951,7 +1022,7 @@ mod tests {
                 display: display.clone(),
                 authority: None,
             };
-            let (handle, _shell, log) = shell(&server, data.path(), x11).await;
+            let (handle, _shell, log, _) = shell(&server, data.path(), x11).await;
             assert!(server.open_x11(4242).await.is_none());
             let events = told(&log, 3).await;
             assert!(
@@ -973,8 +1044,9 @@ mod tests {
                 display: "localhost:0".into(),
                 authority: None,
             };
-            let (handle, mut shell, log) = shell(&server, data.path(), x11).await;
+            let (handle, mut shell, log, x11) = shell(&server, data.path(), x11).await;
             assert_eq!(told(&log, 1).await, [LogEvent::X11Refused]);
+            assert_eq!(*x11.carrying().borrow(), None);
             // Nor are its channels taken.
             assert!(server.open_x11(4242).await.is_none());
             shell.data(&b"exit\n"[..]).await.unwrap();
@@ -996,8 +1068,9 @@ mod tests {
                 display: String::new(),
                 authority: None,
             };
-            let (handle, _shell, log) = shell(&server, data.path(), x11).await;
+            let (handle, _shell, log, x11) = shell(&server, data.path(), x11).await;
             assert_eq!(told(&log, 1).await, [LogEvent::X11NoDisplay]);
+            assert_eq!((x11.display(), *x11.carrying().borrow()), (None, None));
             assert_eq!(server.seen().x11, None);
             crate::hang_up(handle, "test finished").await;
         }

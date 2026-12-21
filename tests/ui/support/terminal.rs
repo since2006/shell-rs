@@ -12,6 +12,9 @@ pub enum FakeBehavior {
     FailFirst,
     ReportsOs(HostOs),
     ReportsLatency(Latency),
+    /// Forwards X11 to this display, carrying this many programs, as a
+    /// connection whose server took `x11-req` (PR #235).
+    ReportsX11(&'static str, usize),
     /// Prints this after its prompt line, as a program would.
     Prints(&'static str),
     /// The same, bytes that need not be UTF-8: a server in another
@@ -159,6 +162,13 @@ impl FakeTerminalFactory {
             .concat()
     }
 
+    pub fn reports_x11(display: &'static str, programs: usize) -> Self {
+        Self {
+            behavior: FakeBehavior::ReportsX11(display, programs),
+            ..Self::default()
+        }
+    }
+
     pub fn reports_latency(latency: Latency) -> Self {
         Self {
             behavior: FakeBehavior::ReportsLatency(latency),
@@ -270,6 +280,11 @@ impl TerminalTransport for FakeTerminalTransport {
         }
         if let FakeBehavior::ReportsOs(os) = self.behavior {
             events.send_blocking(TerminalTransportEvent::HostOsDetected(os))?;
+        }
+        if let FakeBehavior::ReportsX11(display, programs) = self.behavior {
+            events.send_blocking(TerminalTransportEvent::X11(X11Status::new(
+                display, programs,
+            )))?;
         }
         if let FakeBehavior::ReportsLatency(latency) = self.behavior {
             events.send_blocking(TerminalTransportEvent::Latency(latency))?;

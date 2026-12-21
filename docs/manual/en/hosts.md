@@ -148,7 +148,12 @@ With “Enable X11 forwarding” selected, graphical programs run in the termina
 
 ShellRS connects to the X server `DISPLAY` names on this computer, or `localhost:0` on Windows when it isn’t set. The server’s sshd needs `X11Forwarding yes`, and `xauth` installed.
 
-If the server doesn’t accept it, or this computer has no X server or can’t reach it, the terminal opens as usual and ShellRS tells you once per connection. The [connection log](terminal.md#login-banner-and-connection-log) has the details.
+Once the server accepts, the status bar shows “X11” on the right, or “X11 · 2” while programs are showing, with the number of programs. Hover over it to see this computer’s display. If the server doesn’t accept it, or this computer has no X server or can’t reach it, the terminal opens as usual and ShellRS tells you once per connection. The [connection log](terminal.md#login-banner-and-connection-log) has the details.
+
+If a window doesn’t appear:
+
+- If the number in the status bar went up, the window is probably behind ShellRS. This computer’s window manager places forwarded windows and may put them under the current one. Switch to it with Alt+Tab, the taskbar or the Dock.
+- If the program says `cannot open display` or `Authorization required`, it was probably started as another user with `su` or `sudo -u`, which leaves out `DISPLAY` or the credential. Run it as the user you logged in as.
 
 **Turn it on only for servers you trust.** As with `ssh -Y`, programs on the server get full use of your X server, including reading keystrokes and capturing the screen. ShellRS gives the server a random credential made for the connection, swaps in your X server’s own (from `~/.Xauthority` or `XAUTHORITY`) only when a program connects back, and refuses connections with the wrong one.
 

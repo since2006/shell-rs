@@ -6,7 +6,7 @@ use async_channel::Sender;
 use futures::future::BoxFuture;
 use tokio::sync::oneshot;
 
-use super::{InstalledShell, LocalLaunch, LocalShell, TerminalSize};
+use super::{InstalledShell, LocalLaunch, LocalShell, TerminalSize, X11Status};
 use crate::connection::Latency;
 use crate::connection::{ConnectionPrompt, ConnectionPromptReply, LogEntry, RememberedSecrets};
 use crate::host::{HostConnection, HostLogin, HostOs, SerialLine, TelnetLogin};
@@ -223,6 +223,10 @@ pub enum TerminalTransportEvent {
     /// A round trip measured on the live connection. Sent periodically while
     /// the shell runs; transports without a network hop never send it.
     Latency(Latency),
+    /// What the terminal's X11 forwarding does now, once the server took
+    /// it, and again whenever the number of programs it carries changes.
+    /// Only an SSH transport that asked sends it.
+    X11(X11Status),
     /// The folder a local terminal's shell is in now, sent when it changes;
     /// only a local transport of a system that tells sends it.
     WorkingDirectory(PathBuf),

@@ -68,7 +68,7 @@ pub use local_terminal_panel::{LocalTerminalPanel, LocalTerminalPanelEvent, Save
 pub use login_commands::typing_on_login;
 pub use model::{
     ClickAction, LocalTerminalId, RemoteTerminalId, TerminalCursorStyle, TerminalInteraction,
-    TerminalLifecycle, TerminalSize, TerminalStatus,
+    TerminalLifecycle, TerminalSize, TerminalStatus, X11Status,
 };
 pub use notices::TerminalNotice;
 pub use plain_text::TerminalText;

@@ -220,6 +220,13 @@ impl RenderOnce for WorkspaceStatusBar {
             }
         };
 
+        // 启用 X11 转发 (PR #235): a forwarded window opens outside this one,
+        // so the bar says the forwarding is up and how many programs it
+        // carries. The display is in the tip: XQuartz's is a long path.
+        let x11 = terminal
+            .as_ref()
+            .and_then(|terminal| terminal.x11().cloned());
+
         let danger = cx.theme().danger;
         // 紧凑模式: a pixel of padding above and below rather than 4, 22.5
         // pixels at the default 界面字号 rather than 28.5, and still following
@@ -251,6 +258,31 @@ impl RenderOnce for WorkspaceStatusBar {
                         .aria_label(label.clone())
                         .child(h_flex().gap_1().child(note.icon().small()).child(label)),
                 )
+            })
+            .when_some(x11, |bar, x11| {
+                let (display, programs) = (x11.display().to_string(), x11.programs());
+                let (label, explained) = if programs == 0 {
+                    (
+                        SharedString::new_static("X11"),
+                        t!("workspace.status.x11", display = display),
+                    )
+                } else {
+                    (
+                        SharedString::from(format!("X11 · {programs}")),
+                        tn!("workspace.status.x11_programs", programs, display = display),
+                    )
+                };
+                bar.right(
+                    div()
+                        .id("status-x11")
+                        .test_support()
+                        .aria_label(label.clone())
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(explained.clone()).build(window, cx)
+                        })
+                        .child(label),
+                )
+                .right(Separator::vertical())
             })
             .map(|bar| match editor {
                 Some((cursor, format)) => bar

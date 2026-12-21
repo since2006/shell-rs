@@ -207,6 +207,19 @@ workspace.status.terminal_size:
   zh-CN: 终端尺寸：%{columns} 列，%{rows} 行
   en: "Terminal size: %{columns} columns, %{rows} rows"
   ja: ターミナルのサイズ：%{columns} 列、%{rows} 行
+# 启用 X11 转发, in the status bar's tip (PR #235): a forwarded window
+# opens outside ShellRS, so the bar says the forwarding is up, where it
+# goes, and how many programs it carries now.
+workspace.status.x11:
+  zh-CN: X11 转发已开启，远程图形程序显示在本机的 %{display}
+  en: "X11 forwarding is on: remote graphical programs show on this computer’s %{display}"
+  ja: X11 転送が有効です。リモートのグラフィカルなプログラムはこのコンピューターの %{display} に表示されます
+workspace.status.x11_programs.one:
+  en: "X11 forwarding is on: %{count} remote program shows on this computer’s %{display}"
+workspace.status.x11_programs.other:
+  zh-CN: X11 转发已开启，正在把 %{count} 个远程程序显示到本机的 %{display}
+  en: "X11 forwarding is on: %{count} remote programs show on this computer’s %{display}"
+  ja: X11 転送が有効です。%{count} 個のリモートプログラムをこのコンピューターの %{display} に表示しています
 # For a few seconds after a paste into a terminal, so a password pasted
 # into a prompt that doesn't echo still shows that it went in. Counted in
 # characters; only the count, never the pasted text.
