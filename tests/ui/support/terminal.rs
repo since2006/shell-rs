@@ -12,6 +12,9 @@ pub enum FakeBehavior {
     FailFirst,
     ReportsOs(HostOs),
     ReportsLatency(Latency),
+    /// Carries remote graphical programs to this display, `channels` of
+    /// them at once, as a connection whose server accepted `x11-req`.
+    ReportsX11(&'static str, usize),
     /// Prints this after its prompt line, as a program would.
     Prints(&'static str),
     /// The same, bytes that need not be UTF-8: a server in another
@@ -164,6 +167,13 @@ impl FakeTerminalFactory {
         }
     }
 
+    pub fn reports_x11(display: &'static str, channels: usize) -> Self {
+        Self {
+            behavior: FakeBehavior::ReportsX11(display, channels),
+            ..Self::default()
+        }
+    }
+
     pub fn written_text(&self) -> String {
         let bytes: Vec<_> = self
             .writes
@@ -249,6 +259,11 @@ impl TerminalTransport for FakeTerminalTransport {
         }
         if let FakeBehavior::ReportsLatency(latency) = self.behavior {
             events.send_blocking(TerminalTransportEvent::Latency(latency))?;
+        }
+        if let FakeBehavior::ReportsX11(display, channels) = self.behavior {
+            events.send_blocking(TerminalTransportEvent::X11Forwarding(X11Forwarding::new(
+                display, channels,
+            )))?;
         }
         if let FakeBehavior::InFolder(folder) = self.behavior {
             events.send_blocking(TerminalTransportEvent::WorkingDirectory(folder.into()))?;

@@ -1796,6 +1796,34 @@ async fn the_status_bar_shows_the_size_of_the_terminal_in_front(cx: &mut TestApp
     .await;
 }
 
+/// A forwarded window appears outside this one, so the bar says the
+/// forwarding is up: where programs are carried to, and how many are being
+/// carried. A local terminal forwards nothing, and shows none.
+#[gpui_kit::test]
+async fn the_status_bar_shows_the_x11_forwarding_of_the_terminal_in_front(cx: &mut TestAppContext) {
+    let (handle, _) = open_workspace_with_remote_factory(
+        cx,
+        HostStore::seed(),
+        Arc::new(FakeTerminalFactory::reports_x11(":1", 2)),
+    );
+    in_frame(cx, handle, |window, cx| {
+        window.click(("terminal-tab", INITIAL_WEB_TERMINAL), cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window
+            .try_find("status-x11")
+            .is_some_and(|element| element.label() == Some("X11 :1 · 2"))
+    })
+    .await;
+    in_frame(cx, handle, |window, cx| {
+        window.click("new-local-terminal", cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("status-x11").is_none()
+    })
+    .await;
+}
+
 /// Where the cell `(column, row)` of the first local terminal is, by the cell
 /// size the fake shell was told of.
 fn cell_center(

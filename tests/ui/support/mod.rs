@@ -52,7 +52,7 @@ pub use shellrs::terminal::{
     FixedTelnetTerminalTransportProvider, LocalShell, LocalTerminalId, RemoteTerminalId,
     RemoteTerminalTransportProvider, SftpChannel, SharedTerminalTransportFactory, TerminalFont,
     TerminalLifecycle, TerminalSize, TerminalTransport, TerminalTransportCommand,
-    TerminalTransportEvent, TerminalTransportFactory,
+    TerminalTransportEvent, TerminalTransportFactory, X11Forwarding,
 };
 pub use shellrs::update::{
     Channel, InstallKind, Installer, Relaunch, Release, Staged, TrustedKeys, Unsupported,
