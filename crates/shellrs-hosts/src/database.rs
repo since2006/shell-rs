@@ -50,8 +50,9 @@ fn from_sql(id: i64) -> u64 {
 /// host, 30 a model service's context size, 31 whether an SSH host offers
 /// the old algorithms too, 32 login rules and what Backspace sends, 33
 /// 网络设备 / 受限 Shell, 34 行延迟 and 字符延迟, 35 历史命令's file, 36 a
-/// host's 编码格式, 37 whether 状态 shows the host.
-const SCHEMA_VERSION: i64 = 38;
+/// host's 编码格式, 37 whether 状态 shows the host, 38 空闲保活, 39
+/// 启用 X11 转发.
+const SCHEMA_VERSION: i64 = 39;
 
 /// The whole schema, as a new database gets it.
 ///
@@ -104,6 +105,8 @@ const SCHEMA_VERSION: i64 = 38;
 ///     `delete` (DEL) or `control-h`.
 ///   - `shell_only` is set for an SSH host whose terminal opens its shell
 ///     and nothing beside it (网络设备 / 受限 Shell).
+///   - `x11_forwarding` is set for an SSH host that asks its server to
+///     forward X11 connections over the SSH tunnel (启用 X11 转发).
 ///   - `line_delay_ms` and `character_delay_ms` are how the host's terminal
 ///     spreads out text sent in one go (行延迟, 字符延迟): milliseconds
 ///     after each line and between characters, 0 for none.
@@ -259,6 +262,8 @@ CREATE TABLE hosts (
         CHECK ((idle_minutes IS NULL) = (idle_send IS NULL)),
     idle_command      TEXT CHECK (idle_command <> '')
         CHECK ((idle_send IS 'command') = (idle_command IS NOT NULL)),
+    x11_forwarding    INTEGER NOT NULL DEFAULT 0 CHECK (x11_forwarding IN (0, 1))
+        CHECK (protocol = 'ssh' OR x11_forwarding = 0),
     CHECK ((auth = 'credential') = (credential_id IS NOT NULL)),
     CHECK ((auth = 'credential') = (username IS NULL)),
     CHECK ((route = 'proxy') = (proxy_kind IS NOT NULL)),
@@ -410,7 +415,7 @@ enum Step {
 ///
 /// A step is history: it says what that version's change was, and stays as
 /// written when `SCHEMA` changes again.
-const STEPS: [(i64, Step); 25] = [
+const STEPS: [(i64, Step); 26] = [
     (
     13,
     // The command snippets.
@@ -747,6 +752,17 @@ ALTER TABLE hosts ADD COLUMN idle_send         TEXT CHECK (idle_send IN ('enter'
 ALTER TABLE hosts ADD COLUMN idle_command      TEXT CHECK (idle_command <> '')
         CHECK ((idle_send IS 'command') = (idle_command IS NOT NULL));
 PRAGMA user_version = 38;
+COMMIT;",
+        ),
+    ),
+    (
+        38,
+        // 启用 X11 转发: no host has it yet.
+        Step::Sql(
+            "BEGIN;
+ALTER TABLE hosts ADD COLUMN x11_forwarding    INTEGER NOT NULL DEFAULT 0 CHECK (x11_forwarding IN (0, 1))
+        CHECK (protocol = 'ssh' OR x11_forwarding = 0);
+PRAGMA user_version = 39;
 COMMIT;",
         ),
     ),
@@ -1222,7 +1238,7 @@ impl HostDatabase {
                  one_time_code, one_time_code_prompt, login_commands, proxy_command, \
                  sync_browsing, legacy_algorithms, backspace, shell_only, line_delay_ms, \
                  character_delay_ms, history_file, charset, status_shown, idle_minutes, \
-                 idle_send, idle_command \
+                 idle_send, idle_command, x11_forwarding \
                  FROM hosts ORDER BY id",
             )?
             .query_map([], |row| {
@@ -1328,6 +1344,7 @@ impl HostDatabase {
                     idle_send.as_deref().unwrap_or_default(),
                     idle_command.as_deref().unwrap_or_default(),
                 );
+                host.x11_forwarding = row.get(45)?;
                 match protocol.as_str() {
                     "serial" => host.protocol = Protocol::Serial(serial.settings()),
                     "telnet" => host.protocol = Protocol::Telnet(telnet),
@@ -1875,11 +1892,11 @@ impl HostDatabase {
              telnet_pass_prompt, sidebar_tool, edited_ms, directory_follow, \
              credential_username, one_time_code, one_time_code_prompt, login_commands, \
              proxy_command, sync_browsing, legacy_algorithms, backspace, shell_only, \
-             line_delay_ms, character_delay_ms, history_file, charset, status_shown, \
-             idle_minutes, idle_send, idle_command) \
+             x11_forwarding, line_delay_ms, character_delay_ms, history_file, charset, \
+             status_shown, idle_minutes, idle_send, idle_command) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
              ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, \
-             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45)",
+             ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44, ?45, ?46)",
             params![
                 to_sql(host.id.0),
                 host.public_id.as_str(),
@@ -1918,6 +1935,7 @@ impl HostDatabase {
                 row.legacy_algorithms,
                 host.backspace.as_str(),
                 host.shell_only && host.is_ssh(),
+                host.x11_forwarding && host.is_ssh(),
                 host.send_delay.line_ms,
                 host.send_delay.character_ms,
                 history_file(host),
@@ -1954,9 +1972,10 @@ impl HostDatabase {
              telnet_pass_prompt = ?22, protocol = ?23, edited_ms = ?24, \
              credential_username = ?25, one_time_code = ?26, one_time_code_prompt = ?27, \
              login_commands = ?28, proxy_command = ?29, legacy_algorithms = ?30, \
-             backspace = ?31, shell_only = ?32, line_delay_ms = ?33, \
-             character_delay_ms = ?34, history_file = ?35, charset = ?36, \
-             idle_minutes = ?37, idle_send = ?38, idle_command = ?39 WHERE id = ?1",
+             backspace = ?31, shell_only = ?32, x11_forwarding = ?33, \
+             line_delay_ms = ?34, character_delay_ms = ?35, history_file = ?36, \
+             charset = ?37, idle_minutes = ?38, idle_send = ?39, \
+             idle_command = ?40 WHERE id = ?1",
                 params![
                     to_sql(host.id.0),
                     host.group.map(|group| to_sql(group.0)),
@@ -1990,6 +2009,7 @@ impl HostDatabase {
                     row.legacy_algorithms,
                     host.backspace.as_str(),
                     host.shell_only && host.is_ssh(),
+                    host.x11_forwarding && host.is_ssh(),
                     host.send_delay.line_ms,
                     host.send_delay.character_ms,
                     history_file(host),
@@ -3905,12 +3925,18 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
     }
 
     /// The schema of version 37, as files of that version have it: today's
-    /// without 空闲保活.
+    /// without 空闲保活 and 启用 X11 转发.
     fn schema_37() -> String {
         let start = SCHEMA.find("    idle_minutes ").unwrap();
         let last = "CHECK ((idle_send IS 'command') = (idle_command IS NOT NULL)),\n";
         let end = SCHEMA.find(last).unwrap() + last.len();
-        format!("{}{}", &SCHEMA[..start], &SCHEMA[end..])
+        let schema = format!("{}{}", &SCHEMA[..start], &SCHEMA[end..]);
+        // The X11 column came last, after the 空闲保活 ones.
+        let column = "    x11_forwarding    INTEGER NOT NULL DEFAULT 0 \
+                      CHECK (x11_forwarding IN (0, 1))\n        \
+                      CHECK (protocol = 'ssh' OR x11_forwarding = 0),\n";
+        assert!(schema.contains(column));
+        schema.replace(column, "")
     }
 
     #[test]
@@ -3947,6 +3973,37 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
                 web.edited_ms
             ),
             (None, Charset::Gbk, true, 5)
+        );
+    }
+
+    #[test]
+    fn a_version_37_file_gets_the_x11_column_and_keeps_its_hosts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shellrs.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(&format!(
+                "BEGIN;\n{}\nPRAGMA user_version = 37;\nCOMMIT;",
+                schema_37()
+            ))
+            .unwrap();
+            old.execute(
+                "INSERT INTO hosts (id, name, address, port, auth, username, status_shown, \
+                 edited_ms) VALUES (1, 'web', '10.0.0.1', 22, 'password', 'root', 1, 5)",
+                [],
+            )
+            .unwrap();
+        }
+
+        let db = HostDatabase::open(&path).unwrap();
+        assert!(dir.path().join("shellrs.db.v37.bak").exists());
+        let fresh = HostDatabase::in_memory().unwrap();
+        assert_eq!(schema_of(&db.connection), schema_of(&fresh.connection));
+        // Off until the user puts it on; nothing else touched.
+        let web = &db.load().unwrap().hosts[0];
+        assert_eq!(
+            (web.x11_forwarding, web.status_shown, web.edited_ms),
+            (false, true, 5)
         );
     }
 
@@ -4002,6 +4059,23 @@ INSERT INTO hosts (id, name, address, port, auth, credential_id, edited_ms) \
         ] {
             assert!(db.connection.execute(wrong, []).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn a_host_keeps_its_x11_forwarding_and_only_an_ssh_one_has_it() {
+        let db = HostDatabase::in_memory().unwrap();
+        let mut web = host(1, "web", None);
+        web.x11_forwarding = true;
+        db.insert_host(&web).unwrap();
+        assert!(db.load().unwrap().hosts[0].x11_forwarding);
+        web.x11_forwarding = false;
+        db.update_host(&web).unwrap();
+        assert!(!db.load().unwrap().hosts[0].x11_forwarding);
+        // Whatever reaches the database, a Telnet host stores none.
+        let mut telnet = Host::new(HostId(2), HostDraft::telnet("switch", "10.0.0.5", 23, None));
+        telnet.x11_forwarding = true;
+        db.insert_host(&telnet).unwrap();
+        assert!(!db.load().unwrap().hosts[1].x11_forwarding);
     }
 
     /// The schema of version 36: 37's without 状态's hosts.

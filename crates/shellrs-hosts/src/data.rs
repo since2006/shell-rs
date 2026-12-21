@@ -1583,6 +1583,7 @@ impl HostData {
             login.password = SecretRef::temporary(host.id.0);
         }
         login.shell_only = self.is_external(host.id) || (host.shell_only && host.is_ssh());
+        login.x11_forwarding = host.x11_forwarding && host.is_ssh();
         login
     }
 

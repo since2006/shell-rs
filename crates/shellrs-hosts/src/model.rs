@@ -399,6 +399,12 @@ pub struct Host {
     /// key exchanges OpenSSH has dropped, last (issue #4). Never another
     /// host.
     pub legacy_algorithms: bool,
+    /// 启用 X11 转发: an SSH host asks its server to forward X11
+    /// connections over the SSH tunnel, so a remote graphical program's
+    /// window appears on this computer's X server. Needs a local X server
+    /// (XQuartz on macOS, an X server on Windows, native on Linux). Never
+    /// another host.
+    pub x11_forwarding: bool,
     /// What a Telnet host types once logged in, as rules (issue #188), in
     /// order; empty for nothing, and always for every other host. What a
     /// hidden rule sends is in the keychain ([`Self::login_rule_secret`]).
@@ -489,6 +495,7 @@ impl Host {
             send_delay: draft.send_delay,
             idle_keepalive: draft.idle_keepalive,
             shell_only: draft.shell_only,
+            x11_forwarding: draft.x11_forwarding,
             sort_order: 0,
             os: None,
             sidebar_tool: None,
@@ -584,6 +591,7 @@ impl Host {
             send_delay: self.send_delay,
             idle_keepalive: self.idle_keepalive.clone(),
             shell_only: self.shell_only,
+            x11_forwarding: self.x11_forwarding,
         }
     }
 
@@ -943,6 +951,8 @@ pub struct HostDraft {
     pub idle_keepalive: Option<IdleKeepalive>,
     /// See [`Host::shell_only`].
     pub shell_only: bool,
+    /// See [`Host::x11_forwarding`].
+    pub x11_forwarding: bool,
 }
 
 impl HostDraft {
@@ -974,6 +984,7 @@ impl HostDraft {
             send_delay: SendDelay::default(),
             idle_keepalive: None,
             shell_only: false,
+            x11_forwarding: false,
         }
     }
 
@@ -1073,6 +1084,12 @@ impl HostDraft {
     /// Open the shell alone, for an SSH host.
     pub fn with_shell_only(mut self, shell_only: bool) -> Self {
         self.shell_only = shell_only;
+        self
+    }
+
+    /// Forward X11 connections over the SSH tunnel, for an SSH host.
+    pub fn with_x11_forwarding(mut self, enabled: bool) -> Self {
+        self.x11_forwarding = enabled;
         self
     }
 
