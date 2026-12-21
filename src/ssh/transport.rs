@@ -4,8 +4,8 @@ use super::describe::{
 use super::{
     ChannelError, ConnectError, HostOsProbe, LATENCY_INTERVAL, ProbeOutcome, PtySize,
     SshConnectionConfig, SshConnector, SshHandle, SshPrompts, hang_up,
-    host_needs_legacy_algorithms, open_exec, open_probe, open_sftp_channel, open_shell, resize_pty,
-    round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
+    host_needs_legacy_algorithms, open_exec, open_probe, open_sftp_channel, open_shell,
+    open_shell_x11, resize_pty, round_trip, run_exec, run_terminal_worker, why_lost, write_shell,
 };
 use crate::{
     connection::{Latency, RememberedSecrets},
@@ -105,8 +105,23 @@ impl SshTerminalTransport {
         events: Sender<TerminalTransportEvent>,
     ) -> Result<()> {
         // Said in the terminal: down to the cause, which says what to fix.
-        let (handle, fingerprint) = match self.connector.connect(&self.config, broker.clone()).await
-        {
+        // X11 forwarding (the host's setting "forward X11") connects the
+        // same way, the tunnel in hand taking the X11 channels the server
+        // opens for the shell below.
+        let connect = async {
+            if self.config.x11() {
+                let (handle, fingerprint, tunnel) = self
+                    .connector
+                    .connect_x11(&self.config, broker.clone())
+                    .await?;
+                Ok((handle, fingerprint, Some(tunnel)))
+            } else {
+                let (handle, fingerprint) =
+                    self.connector.connect(&self.config, broker.clone()).await?;
+                Ok((handle, fingerprint, None))
+            }
+        };
+        let (handle, fingerprint, x11) = match connect.await {
             Ok(connected) => connected,
             Err(error) => {
                 // The fix is a click away.
@@ -119,16 +134,51 @@ impl SshTerminalTransport {
             }
         };
         let mut shutdown = broker.shutdown_receiver();
-        let mut channel = tokio::select! {
-            result = open_shell(&handle, "xterm-256color", pty_size(initial_size)) => {
-                result.map_err(|error| anyhow!(describe_error(&error)))?
+        // The shell's opening is bounded by the shutdown, so a host that
+        // never answers the `x11-req` (the setting "forward X11" on, but no
+        // X11Forwarding on the server) cannot hold the terminal forever; the
+        // select ends the future the moment it returns.
+        let mut channel = {
+            let shell = async {
+                match x11.as_ref() {
+                    Some(tunnel) => {
+                        open_shell_x11(
+                            &handle,
+                            "xterm-256color",
+                            pty_size(initial_size),
+                            tunnel.cookie(),
+                        )
+                        .await
+                    }
+                    None => open_shell(&handle, "xterm-256color", pty_size(initial_size)).await,
+                }
+            };
+            tokio::pin!(shell);
+            tokio::select! {
+                result = &mut shell => {
+                    result.map_err(|error| anyhow!(describe_error(&error)))?
+                }
+                _ = shutdown.changed() => bail!(describe_error(&ConnectError::Cancelled.into())),
             }
-            _ = shutdown.changed() => bail!(describe_error(&ConnectError::Cancelled.into())),
         };
         events
             .send(TerminalTransportEvent::Started)
             .await
             .map_err(|_| anyhow!(t!("ssh.terminal.tab_closed")))?;
+
+        // X11 programs cross to the machine's own X server on a bridge of
+        // their own, its lifetime the terminal's: each channel the server
+        // opens for a graphical program is carried to the display the
+        // environment names, its setup packet rewritten with this machine's
+        // cookie. It never fails the terminal: a display that is gone means
+        // the program fails, not the connection. What the terminal is told,
+        // once, is that there was no X server to go to — a window that does
+        // not appear says nothing of its own.
+        if let Some(tunnel) = x11 {
+            let display = std::env::var("DISPLAY").unwrap_or_default();
+            let events = events.clone();
+            tokio::spawn(async move { crate::ssh::x11::run(tunnel, &display, events).await });
+        }
 
         // Ask what the host is running on a channel of its own, opened and
         // read by the loop below alongside the shell's output: a host that
@@ -1196,6 +1246,8 @@ mod tests {
                 | TerminalTransportEvent::Latency(_)
                 | TerminalTransportEvent::WorkingDirectory(_)
                 | TerminalTransportEvent::Replay(_)
+                | TerminalTransportEvent::X11Unavailable(_)
+                | TerminalTransportEvent::X11Forwarding(_)
                 | TerminalTransportEvent::Output(_) => {}
             }
         }
@@ -1339,7 +1391,9 @@ mod tests {
                 TerminalTransportEvent::HostOsDetected(_)
                 | TerminalTransportEvent::Latency(_)
                 | TerminalTransportEvent::WorkingDirectory(_)
-                | TerminalTransportEvent::Replay(_) => {}
+                | TerminalTransportEvent::Replay(_)
+                | TerminalTransportEvent::X11Unavailable(_)
+                | TerminalTransportEvent::X11Forwarding(_) => {}
                 TerminalTransportEvent::Output(bytes) => {
                     ready |= String::from_utf8_lossy(&bytes).contains("ready")
                 }

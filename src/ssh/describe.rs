@@ -7,6 +7,7 @@
 
 use std::error::Error;
 
+use super::x11::X11Problem;
 use super::{
     AgentProblem, AgentUnreachable, AuthError, AuthenticationPrompt, AuthenticationRequest,
     ChannelError, ConnectError, ConnectionPromptField, ExecError, ExecErrorKind, ExecFailure,
@@ -533,8 +534,21 @@ pub fn describe_channel_error(error: &ChannelError) -> String {
         ChannelError::ExecLost => t!("ssh.exec.lost"),
         ChannelError::SftpRefused => t!("ssh.terminal.sftp_refused"),
         ChannelError::SftpTimeout => t!("ssh.terminal.sftp_timeout"),
+        ChannelError::X11Refused => t!("ssh.terminal.x11_refused"),
         ChannelError::ShellOnly => t!("ssh.terminal.shell_only"),
         ChannelError::ShellOnlySftp => t!("ssh.terminal.shell_only_sftp"),
+    }
+    .into()
+}
+
+/// Why a remote graphical program had nowhere to be shown, in words: the
+/// terminal says it where the program's own silence cannot.
+pub fn describe_x11_problem(problem: X11Problem) -> String {
+    match problem {
+        X11Problem::NoDisplay => t!("ssh.terminal.x11_no_display"),
+        X11Problem::Unreachable { display } => {
+            t!("ssh.terminal.x11_unreachable", display = display)
+        }
     }
     .into()
 }

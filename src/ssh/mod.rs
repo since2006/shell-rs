@@ -9,6 +9,7 @@ mod route_tests;
 mod tester;
 mod transport;
 mod worker;
+mod x11;
 pub use describe::{
     authentication_fields, authentication_instructions, authentication_title, describe_chain,
     describe_channel_error, describe_error, describe_exec_error, describe_link,

@@ -495,6 +495,18 @@ ssh.terminal.resize_failed:
   zh-CN: 调整远程终端尺寸失败
   en: Couldn’t resize the remote terminal
   ja: リモートターミナルのサイズを変更できませんでした
+ssh.terminal.x11_refused:
+  zh-CN: 服务器拒绝 X11 转发，请在对端 sshd_config 里打开 X11Forwarding
+  en: The server refused X11 forwarding. Turn on X11Forwarding in its sshd_config
+  ja: サーバーが X11 転送を拒否しました。サーバーの sshd_config で X11Forwarding を有効にしてください
+ssh.terminal.x11_no_display:
+  zh-CN: 本机没有可用的 X 显示（DISPLAY 未设置或无法识别），远程图形程序无法显示；请先启动 X 服务器（macOS 用 XQuartz，Windows 用 VcXsrv）再重连
+  en: "This computer has no X display to show on (DISPLAY is unset or unrecognised), so remote graphical programs cannot appear. Start an X server first (XQuartz on macOS, VcXsrv on Windows), then connect again"
+  ja: "ローカルに利用可能な X ディスプレイがないため（DISPLAY が未設定または認識できません）、リモートのグラフィカルプログラムを表示できません。先に X サーバーを起動（macOS は XQuartz、Windows は VcXsrv）してから再接続してください"
+ssh.terminal.x11_unreachable:
+  zh-CN: 连不上本机的 X 服务器（%{display}），远程图形程序无法显示；请确认 X 服务器正在运行
+  en: "Couldn’t reach this computer’s X server (%{display}), so remote graphical programs cannot appear. Make sure the X server is running"
+  ja: "ローカルの X サーバー（%{display}）に接続できないため、リモートのグラフィカルプログラムを表示できません。X サーバーが動作しているか確認してください"
 
 # Commands: beside the shell, and the external CLI’s exec
 ssh.exec.channel_failed:
