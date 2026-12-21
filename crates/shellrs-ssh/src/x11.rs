@@ -860,6 +860,7 @@ mod tests {
         }
 
         /// The cookie the server was given, as bytes.
+        #[cfg(unix)]
         fn given_cookie(server: &TestServer) -> Vec<u8> {
             let (protocol, cookie, screen) = server.seen().x11.expect("asked");
             assert_eq!((protocol.as_str(), screen), (COOKIE_PROTOCOL, 0));
