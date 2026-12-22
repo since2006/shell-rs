@@ -36,6 +36,7 @@ impl ExplorerPanel {
         &mut self,
         paths: Vec<PathBuf>,
         target: String,
+        delete_source: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -47,11 +48,20 @@ impl ExplorerPanel {
             paths.iter().map(|path| path.to_string_lossy().into_owned()),
             cx,
         );
-        let job = move |target| TransferJob::Upload {
+        let job = move |target, delete_source| TransferJob::Upload {
             paths: paths.clone(),
             target,
+            delete_source,
         };
-        self.open_transfer(TransferDirection::Upload, sources, target, job, window, cx);
+        self.open_transfer(
+            TransferDirection::Upload,
+            sources,
+            target,
+            delete_source,
+            job,
+            window,
+            cx,
+        );
     }
     /// 下载: confirm the remote items and choose the local directory, which
     /// starts as `target`.
@@ -59,6 +69,7 @@ impl ExplorerPanel {
         &mut self,
         paths: Vec<String>,
         target: String,
+        delete_source: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -66,14 +77,16 @@ impl ExplorerPanel {
             return;
         }
         let sources = self.transfer_sources(true, paths.iter().cloned(), cx);
-        let job = move |target| TransferJob::Download {
+        let job = move |target, delete_source| TransferJob::Download {
             paths: paths.clone(),
             target,
+            delete_source,
         };
         self.open_transfer(
             TransferDirection::Download,
             sources,
             target,
+            delete_source,
             job,
             window,
             cx,
@@ -83,13 +96,15 @@ impl ExplorerPanel {
         self.connection_state() == ConnectionState::Connected && !window.has_active_dialog(cx)
     }
     /// The confirmation both directions share. `job` makes the batch out of
-    /// the directory the user settled on.
+    /// the directory and options the user settled on.
+    #[allow(clippy::too_many_arguments)]
     fn open_transfer(
         &mut self,
         direction: TransferDirection,
         sources: TransferSources,
         target: String,
-        job: impl Fn(String) -> TransferJob + 'static,
+        delete_source: bool,
+        job: impl Fn(String, bool) -> TransferJob + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -101,6 +116,7 @@ impl ExplorerPanel {
             target: input,
             offered: Some(target.clone()),
             endpoint: self.endpoint().into(),
+            delete_source,
             error: None,
         });
         if direction == TransferDirection::Download {
@@ -165,7 +181,12 @@ impl ExplorerPanel {
                                 cx,
                             );
                         }
-                        sender.send(ExplorerCommand::Enqueue(job(target)), window, cx);
+                        let delete_source = form.read(cx).delete_source;
+                        sender.send(
+                            ExplorerCommand::Enqueue(job(target, delete_source)),
+                            window,
+                            cx,
+                        );
                         true
                     }
                 })
@@ -506,6 +527,7 @@ struct TransferForm {
     /// choice, and so is one picked with 浏览…, after which this is `None`.
     offered: Option<String>,
     endpoint: String,
+    delete_source: bool,
     error: Option<String>,
 }
 impl TransferForm {
@@ -612,6 +634,15 @@ impl Render for TransferForm {
             .child(self.sources.render(list_id, cx))
             .when(self.queued, |this| this.child(queued_note(cx)))
             .child(Form::new().child(Field::new().label(label).required(true).child(target)))
+            .child(
+                Checkbox::new("transfer-delete-source")
+                    .label(t!("explorer.transfer.delete_source"))
+                    .checked(self.delete_source)
+                    .on_change(cx.listener(|this, value, _, cx| {
+                        this.delete_source = *value;
+                        cx.notify();
+                    })),
+            )
             .when_some(self.error.clone(), |this, error| {
                 this.child(
                     div()

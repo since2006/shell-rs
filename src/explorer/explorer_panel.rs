@@ -1002,6 +1002,10 @@ impl ExplorerPanel {
             SftpEvent::Progress(progress) => {
                 let complete = progress.phase() == TransferPhase::Completed;
                 let direction = progress.direction();
+                let delete_source = self
+                    .queue
+                    .head()
+                    .is_some_and(|head| head.job().deletes_source());
                 self.queue.on_progress(progress);
                 // A question outlives nothing: once the batch stops or ends,
                 // one on screen goes, and one not shown yet never will be.
@@ -1016,9 +1020,13 @@ impl ExplorerPanel {
                     self.question = None;
                 }
                 // Show what arrived: the remote pane after an upload, the local
-                // one after a download.
+                // one after a download. When source files were deleted, reload
+                // the source pane too.
                 if complete {
                     self.reload(direction == TransferDirection::Upload, window, cx);
+                    if delete_source {
+                        self.reload(direction == TransferDirection::Download, window, cx);
+                    }
                 }
             }
             SftpEvent::Question(question) => {
@@ -1348,7 +1356,7 @@ impl ExplorerPanel {
             ExplorerCommand::Transfer { remote: false } => {
                 let paths = self.local.read(cx).upload_sources(cx);
                 let target = self.remote.read(cx).path();
-                self.open_upload(paths, target, window, cx);
+                self.open_upload(paths, target, false, window, cx);
             }
             ExplorerCommand::Transfer { remote: true } => {
                 let remote = self.remote.read(cx);
@@ -1358,10 +1366,25 @@ impl ExplorerPanel {
                     .map(|name| remote.child_path_of(name))
                     .collect();
                 let target = self.download_target(cx);
-                self.open_download(paths, target, window, cx);
+                self.open_download(paths, target, false, window, cx);
+            }
+            ExplorerCommand::TransferAndDelete { remote: false } => {
+                let paths = self.local.read(cx).upload_sources(cx);
+                let target = self.remote.read(cx).path();
+                self.open_upload(paths, target, true, window, cx);
+            }
+            ExplorerCommand::TransferAndDelete { remote: true } => {
+                let remote = self.remote.read(cx);
+                let paths = remote
+                    .selected_names(cx)
+                    .iter()
+                    .map(|name| remote.child_path_of(name))
+                    .collect();
+                let target = self.download_target(cx);
+                self.open_download(paths, target, true, window, cx);
             }
             ExplorerCommand::DownloadPaths { paths, target } => {
-                self.open_download(paths.clone(), target.clone(), window, cx)
+                self.open_download(paths.clone(), target.clone(), false, window, cx)
             }
             // The workspace keeps the folder; here it outdoes the pane's.
             ExplorerCommand::RememberDownloadFolder { .. } => self.local_moved = false,
@@ -1407,7 +1430,7 @@ impl ExplorerPanel {
                 .detach();
             }
             ExplorerCommand::UploadPaths { paths, target } => {
-                self.open_upload(paths.clone(), target.clone(), window, cx)
+                self.open_upload(paths.clone(), target.clone(), false, window, cx)
             }
             ExplorerCommand::PasteFiles => {
                 if self.state != ConnectionState::Connected {
@@ -1419,7 +1442,7 @@ impl ExplorerPanel {
                     return;
                 }
                 let target = self.remote.read(cx).path();
-                self.open_upload(paths, target, window, cx);
+                self.open_upload(paths, target, false, window, cx);
             }
             ExplorerCommand::Answer { request_id, answer } => {
                 if self
@@ -1617,6 +1640,7 @@ fn needs_connection(command: &ExplorerCommand) -> bool {
         | C::Reveal { .. }
         | C::DeletePaths { .. }
         | C::Transfer { .. }
+        | C::TransferAndDelete { .. }
         | C::DownloadPaths { .. }
         | C::ChooseFiles
         | C::UploadPaths { .. }
@@ -1896,15 +1920,23 @@ fn transfer_tab_indicator(
 /// The engine's command for a queued batch; fails for paths it cannot take.
 fn transfer_command(job: &TransferJob) -> anyhow::Result<SftpCommand> {
     match job {
-        TransferJob::Upload { paths, target } => RemotePath::new(target.clone())
+        TransferJob::Upload {
+            paths,
+            target,
+            delete_source,
+        } => RemotePath::new(target.clone())
             .and_then(|target| UploadRequest::new(paths.clone(), target))
-            .map(SftpCommand::Upload),
-        TransferJob::Download { paths, target } => paths
+            .map(|request| SftpCommand::Upload(request.with_delete_source(*delete_source))),
+        TransferJob::Download {
+            paths,
+            target,
+            delete_source,
+        } => paths
             .iter()
             .map(|path| RemotePath::new(path.clone()))
             .collect::<anyhow::Result<Vec<_>>>()
             .and_then(|paths| DownloadRequest::new(paths, target.into()))
-            .map(SftpCommand::Download),
+            .map(|request| SftpCommand::Download(request.with_delete_source(*delete_source))),
     }
 }
 
@@ -1925,6 +1957,9 @@ mod tests {
         }));
         // Either way a transfer goes over it.
         assert!(needs_connection(&ExplorerCommand::Transfer {
+            remote: false
+        }));
+        assert!(needs_connection(&ExplorerCommand::TransferAndDelete {
             remote: false
         }));
         assert!(needs_connection(&ExplorerCommand::ChooseFiles));

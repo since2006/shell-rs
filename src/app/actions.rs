@@ -1121,6 +1121,10 @@ pub enum ExplorerCommand {
     Transfer {
         remote: bool,
     },
+    /// Like `Transfer`, with deleting source items pre-checked in the dialog.
+    TransferAndDelete {
+        remote: bool,
+    },
     /// Ask where to download these remote paths, starting from `target`.
     DownloadPaths {
         paths: Vec<String>,

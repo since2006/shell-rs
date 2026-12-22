@@ -25,8 +25,16 @@ pub struct QueueId(pub u64);
 /// What a batch copies, as the user confirmed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransferJob {
-    Upload { paths: Vec<PathBuf>, target: String },
-    Download { paths: Vec<String>, target: String },
+    Upload {
+        paths: Vec<PathBuf>,
+        target: String,
+        delete_source: bool,
+    },
+    Download {
+        paths: Vec<String>,
+        target: String,
+        delete_source: bool,
+    },
 }
 
 impl TransferJob {
@@ -34,6 +42,13 @@ impl TransferJob {
         match self {
             TransferJob::Upload { .. } => TransferDirection::Upload,
             TransferJob::Download { .. } => TransferDirection::Download,
+        }
+    }
+
+    pub fn deletes_source(&self) -> bool {
+        match self {
+            TransferJob::Upload { delete_source, .. }
+            | TransferJob::Download { delete_source, .. } => *delete_source,
         }
     }
 
@@ -478,6 +493,7 @@ mod tests {
         TransferJob::Upload {
             paths: vec![PathBuf::from(format!("/local/{name}"))],
             target: "/srv".into(),
+            delete_source: false,
         }
     }
 
@@ -595,6 +611,7 @@ mod tests {
         let upload = |paths: &[&str]| TransferJob::Upload {
             paths: paths.iter().map(PathBuf::from).collect(),
             target: "/srv".into(),
+            delete_source: false,
         };
         assert_eq!(upload(&["/data/a.zip"]).source_label(), "/data/a.zip");
         assert_eq!(upload(&["/data/a.zip", "/data/b"]).source_label(), "/data");
@@ -602,11 +619,13 @@ mod tests {
         let download = TransferJob::Download {
             paths: vec!["/var/log".into(), "/var/tmp".into()],
             target: "/local".into(),
+            delete_source: false,
         };
         assert_eq!(download.source_label(), "/var");
         let root = TransferJob::Download {
             paths: vec!["/boot".into(), "/etc".into()],
             target: "/local".into(),
+            delete_source: false,
         };
         assert_eq!(root.source_label(), "/");
     }

@@ -160,11 +160,20 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
         menu
     };
     let menu = if opens { menu.separator() } else { menu };
-    let (verb, icon) = if remote {
-        (t!("explorer.command.download"), CatalogIcon::Download)
+    let (verb, verb_and_delete, icon) = if remote {
+        (
+            t!("explorer.command.download"),
+            t!("explorer.command.download_and_delete"),
+            CatalogIcon::Download,
+        )
     } else {
-        (t!("explorer.command.upload"), CatalogIcon::Upload)
+        (
+            t!("explorer.command.upload"),
+            t!("explorer.command.upload_and_delete"),
+            CatalogIcon::Upload,
+        )
     };
+    let transfer_disabled = state.targets.is_empty() || !state.can_transfer;
     let menu = if state.alone {
         menu
     } else {
@@ -172,7 +181,13 @@ pub(super) fn item_menu(menu: PopupMenu, state: &PaneMenuState) -> PopupMenu {
             verb,
             Icon::new(icon),
             state.action(ExplorerCommand::Transfer { remote }),
-            state.targets.is_empty() || !state.can_transfer,
+            transfer_disabled,
+        )
+        .menu_with_icon_and_disabled(
+            verb_and_delete,
+            Icon::new(icon),
+            state.action(ExplorerCommand::TransferAndDelete { remote }),
+            transfer_disabled,
         )
     };
     let menu = menu

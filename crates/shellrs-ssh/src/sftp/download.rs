@@ -54,6 +54,25 @@ pub(crate) struct DownloadBatch {
     /// A new local file takes the remote file's execute bits, as scp keeps
     /// them; otherwise it gets this machine's defaults.
     preserve_mode: bool,
+    /// Remove each remote source after it finishes downloading; emptied
+    /// remote folders are removed deepest-first once the batch completes.
+    delete_source: bool,
+    /// Remote paths that were skipped, failed, or could not be removed;
+    /// neither they nor any of their ancestor folders are removed.
+    retained_sources: Vec<RemotePath>,
+}
+
+/// True when `path` is `ancestor` itself or inside it.
+fn remote_is_same_or_descendant(path: &RemotePath, ancestor: &RemotePath) -> bool {
+    let path = path.as_str();
+    let ancestor = ancestor.as_str().trim_end_matches('/');
+    if ancestor.is_empty() {
+        return true;
+    }
+    path == ancestor
+        || path
+            .strip_prefix(ancestor)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// A name that cannot be created on this machine gets a clear error instead
@@ -186,6 +205,8 @@ impl DownloadBatch {
             approved_resumes: HashSet::new(),
             blocked_directories: Vec::new(),
             preserve_mode: request.is_scp(),
+            delete_source: request.deletes_source(),
+            retained_sources: Vec::new(),
         })
     }
 
@@ -211,11 +232,13 @@ impl DownloadBatch {
                 host_key: &self.host_key,
                 journal: &self.journal,
                 preserve_mode: self.preserve_mode,
+                delete_source: self.delete_source,
                 items: RefCell::new(&mut self.items),
                 meter: RefCell::new(&mut self.meter),
                 all_conflicts: RefCell::new(&mut self.all_conflicts),
                 approved_resumes: RefCell::new(&mut self.approved_resumes),
                 blocked_directories: RefCell::new(&mut self.blocked_directories),
+                retained_sources: RefCell::new(&mut self.retained_sources),
                 asking: tokio::sync::Mutex::new(()),
             };
             parallel::run(
@@ -228,7 +251,47 @@ impl DownloadBatch {
         };
         self.meter.abandon();
         result?;
+        if self.delete_source {
+            self.cleanup_empty_directories(fs, control).await?;
+        }
         self.meter.phase(TransferPhase::Completed, control);
+        Ok(())
+    }
+
+    async fn cleanup_empty_directories<F: RemoteFs>(
+        &self,
+        fs: &F,
+        control: &TransferControl,
+    ) -> Result<()> {
+        let mut dirs: Vec<&RemotePath> = self
+            .items
+            .iter()
+            .filter(|item| {
+                item.metadata.kind() == EntryKind::Directory
+                    && item.error.is_none()
+                    && !self
+                        .retained_sources
+                        .iter()
+                        .any(|kept| remote_is_same_or_descendant(kept, &item.source))
+            })
+            .map(|item| &item.source)
+            .collect();
+        dirs.sort_by(|a, b| {
+            b.as_str()
+                .len()
+                .cmp(&a.as_str().len())
+                .then_with(|| a.as_str().cmp(b.as_str()))
+        });
+        dirs.dedup();
+        for dir in dirs {
+            match control.run(fs.rmdir(dir)).await {
+                Ok(()) => {}
+                Err(error) if error.is::<Cancelled>() || is_network_error(&error) => {
+                    return Err(error);
+                }
+                Err(_) => {}
+            }
+        }
         Ok(())
     }
 
@@ -257,11 +320,13 @@ struct Download<'a, R> {
     host_key: &'a str,
     journal: &'a DownloadJournal,
     preserve_mode: bool,
+    delete_source: bool,
     items: RefCell<&'a mut Vec<DownloadItem>>,
     meter: RefCell<&'a mut TransferMeter>,
     all_conflicts: RefCell<&'a mut Option<TransferChoice>>,
     approved_resumes: RefCell<&'a mut HashSet<PathBuf>>,
     blocked_directories: RefCell<&'a mut Vec<PathBuf>>,
+    retained_sources: RefCell<&'a mut Vec<RemotePath>>,
     /// One question at a time: the other items with one wait their turn.
     asking: tokio::sync::Mutex<()>,
 }
@@ -307,6 +372,29 @@ impl<R: RemoteFs> Download<'_, R> {
             } else {
                 match self.download_item(&item, file).await {
                     Ok(true) => {
+                        if self.delete_source && item.metadata.kind() != EntryKind::Directory {
+                            match self.control.run(self.fs.remove(&item.source)).await {
+                                Ok(()) => {}
+                                Err(error)
+                                    if error.is::<Cancelled>() || is_network_error(&error) =>
+                                {
+                                    return Err(error);
+                                }
+                                Err(error) => {
+                                    self.retained_sources.borrow_mut().push(item.source.clone());
+                                    self.meter.borrow_mut().settle(
+                                        file,
+                                        TransferDetail::failed(
+                                            target,
+                                            Reason::from(error).under(SftpError::DeleteFailed),
+                                        ),
+                                        size,
+                                        self.control,
+                                    );
+                                    return Ok(Vec::new());
+                                }
+                            }
+                        }
                         self.meter.borrow_mut().settle(
                             file,
                             TransferDetail::done(target),
@@ -316,6 +404,9 @@ impl<R: RemoteFs> Download<'_, R> {
                         return Ok(Vec::new());
                     }
                     Ok(false) => {
+                        if self.delete_source {
+                            self.retained_sources.borrow_mut().push(item.source.clone());
+                        }
                         self.meter.borrow_mut().settle(
                             file,
                             TransferDetail::skipped(target),
@@ -374,6 +465,9 @@ impl<R: RemoteFs> Download<'_, R> {
                 let first = items.len();
                 items.extend(scanned.items);
                 return Ok((first..items.len()).collect());
+            }
+            if self.delete_source {
+                self.retained_sources.borrow_mut().push(item.source.clone());
             }
             self.meter.borrow_mut().settle(
                 file,

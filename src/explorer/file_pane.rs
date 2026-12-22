@@ -1343,8 +1343,25 @@ impl Render for FilePane {
                     )
                 }
             });
+        let transfer_disabled = selected == 0 || !state.can_transfer;
         let transfer = if remote {
-            transfer.ghost().small().into_any_element()
+            DropdownButton::new("download-menu")
+                .ghost()
+                .small()
+                .button(transfer)
+                .disabled(transfer_disabled)
+                .dropdown_menu(move |menu, _, _| {
+                    menu.menu_with_icon_and_disabled(
+                        t!("explorer.command.download_and_delete"),
+                        Icon::new(CatalogIcon::Download),
+                        Box::new(ExplorerAction::new(
+                            sid,
+                            ExplorerCommand::TransferAndDelete { remote: true },
+                        )),
+                        transfer_disabled,
+                    )
+                })
+                .into_any_element()
         } else {
             DropdownButton::new("upload-menu")
                 .ghost()
@@ -1352,7 +1369,17 @@ impl Render for FilePane {
                 .button(transfer)
                 .disabled(!state.can_transfer)
                 .dropdown_menu(move |menu, _, _| {
-                    menu.menu(
+                    menu.menu_with_icon_and_disabled(
+                        t!("explorer.command.upload_and_delete"),
+                        Icon::new(CatalogIcon::Upload),
+                        Box::new(ExplorerAction::new(
+                            sid,
+                            ExplorerCommand::TransferAndDelete { remote: false },
+                        )),
+                        transfer_disabled,
+                    )
+                    .separator()
+                    .menu(
                         t!("explorer.toolbar.choose_files"),
                         Box::new(ExplorerAction::new(sid, ExplorerCommand::ChooseFiles)),
                     )
