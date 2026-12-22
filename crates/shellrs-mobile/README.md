@@ -116,8 +116,8 @@ Task {
 
 ## Saved hosts
 
-`core.store()` holds the hosts, groups and credentials, the same as the
-desktop's and synced with it. Serial hosts stay on the computer they were
+`core.store()` holds the hosts, groups, credentials and 命令片段, the same
+as the desktop's and synced with it. Serial hosts stay on the computer they were
 made on and never show here; Telnet hosts do, but connect only on the
 desktop for now (`connectHost` fails with `notSsh`). So do hosts whose route
 is a proxy command (`HostRoute.proxyCommand`, OpenSSH's `ProxyCommand`): a
@@ -157,6 +157,43 @@ phone runs no other programs, so connecting fails with the route failure
   does, for what the app reads on its own (`exec`) rather than a terminal
   the user opened: the host does not go to the front of the recent ones,
   and its mark is not asked again.
+
+## 命令片段
+
+`store.snippets()` and `store.snippetCategories()` are the desktop's
+命令片段, in the same database and synced with it: categories nest as host
+groups do. Both come in the desktop's order (`snippetCategories` as its
+tree lists them, each followed by those in it; `snippets` the top's first,
+then each category's), so the app only groups them.
+
+- **Editing** is the desktop's forms': `addSnippet` / `updateSnippet` take a
+  name, a command of one line or several (tidied as the desktop tidies it),
+  a category and `runOnClick`; categories take a name and a parent, unique
+  beside each other. What is wrong comes as `StoreError`
+  (`snippetName`, `snippetCategoryNameTaken`, …), nothing changed. A new
+  one goes last; an edited one keeps its place. The order itself is set by
+  dragging on the desktop, which the apps do not do.
+- **Deleting a category** deletes those in it and every snippet in them:
+  `snippetsInCategory` says how many first.
+- **Typing one in** is the app's: on the terminal's line in place of what
+  is typed there, and with `runOnClick` run, as the desktop's terminal does.
+
+## 历史命令
+
+The commands a host's shell (bash, zsh or fish) kept, read as the
+desktop's 历史命令 reads them (`crates/shellrs-monitor`'s `history`): run
+`historyCommand(picked:)` with `Connection.exec` and hand what it printed
+to `parseHistory`. It gives the history, each command once and the newest
+first, the file it read and every history file the host has; `missing`
+when there is none the login can read, `unsupported` with no `sh`.
+
+- **The file to read.** When the host has several, the user may pick one:
+  `store.setHistoryFile(host:file:)` keeps it with the host and syncs it,
+  as the desktop does; `store.historyFile(host:)` is the one to pass to
+  `historyCommand`. Only files a reading found are taken (`historyFile`
+  otherwise); one no longer there reads as if none were picked.
+- **Long files** are read for their last `historyLimit()` bytes:
+  `truncated` says older commands are left out.
 
 ## Sync
 

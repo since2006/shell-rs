@@ -1,9 +1,32 @@
-//! Reading a host's history file: one command that finds the history files
-//! the host has and prints the end of the one to read, and the parsers for
-//! what it prints, one for each shell's way of writing its file.
+//! 历史命令's reading of a host's history file: one command that finds the
+//! history files the host has and prints the end of the one to read, the
+//! parsers for what it prints, one for each shell's way of writing its
+//! file, and the history they give, each command once. The desktop's right
+//! sidebar and the mobile apps' 历史命令 read hosts with it.
+//!
+//! The file to read may be one the user picked, kept with the host and
+//! synced: it goes into the command only as [`is_history_file`] takes it.
 
-use super::model::History;
-use crate::host::is_history_file;
+use std::collections::HashMap;
+
+/// A history file 历史命令 may be told to read: `~/` and a path in the
+/// login's home folder, or a path from `/`; letters, digits, `.`, `_`, `-`
+/// and `/` only, no part empty, `.` or `..`, at most 255 bytes. Every file
+/// the app looks for is one (`~/.zsh_history`,
+/// `~/.local/share/fish/fish_history`), and none says anything to the
+/// shell on the host that the app's command runs in.
+pub fn is_history_file(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix('/')) else {
+        return false;
+    };
+    path.len() <= 255
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'/'))
+        && rest
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
 
 /// The most of the history file a reading takes, from its end: thousands
 /// of commands, well within what a reading's output may hold. A file kept
@@ -344,6 +367,70 @@ fn fish_unescape(command: &str) -> String {
     text
 }
 
+/// A command of the history, listed once however often it ran.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub command: String,
+    /// When it last ran, in seconds since 1970, when bash kept the time
+    /// (`HISTTIMEFORMAT` set).
+    pub last_run: Option<i64>,
+    /// How many times the history holds it.
+    pub runs: usize,
+}
+
+/// A host's history: each command once, the newest first.
+#[derive(Debug, PartialEq)]
+pub struct History {
+    entries: Vec<Entry>,
+    /// Whether the file was longer than a reading takes, so older commands
+    /// are left out.
+    truncated: bool,
+}
+
+impl History {
+    /// From the commands of the history file, the oldest first.
+    pub fn new(commands: Vec<(String, Option<i64>)>, truncated: bool) -> Self {
+        let mut entries: Vec<Entry> = Vec::new();
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for (command, at) in commands.into_iter().rev() {
+            if let Some(&index) = seen.get(&command) {
+                entries[index].runs += 1;
+                continue;
+            }
+            seen.insert(command.clone(), entries.len());
+            entries.push(Entry {
+                command,
+                last_run: at,
+                runs: 1,
+            });
+        }
+        Self { entries, truncated }
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    pub fn truncated(&self) -> bool {
+        self.truncated
+    }
+
+    /// The entries holding every word of `query`, regardless of case: their
+    /// indexes, the newest first.
+    pub fn matching(&self, query: &str) -> Vec<usize> {
+        let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+        self.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                let command = entry.command.to_lowercase();
+                words.iter().all(|word| command.contains(word.as_str()))
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,14 +693,12 @@ mod tests {
     fn the_command_survives_any_login_shell() {
         for picked in [None, Some("~/.zhistory"), Some("/var/lib/me/.histfile")] {
             let command = command(picked);
-            let script = command
-                .strip_prefix("sh -c '")
-                .and_then(|rest| rest.strip_suffix('\''))
-                .expect("one sh -c in single quotes");
+            let script = crate::testing::script(&command);
             assert!(!script.contains('\''));
             assert!(!script.contains('!'));
             assert!(!script.contains('\n'));
             assert!(!script.contains('\\'));
+            #[cfg(unix)]
             assert!(crate::testing::sh_accepts(script));
         }
         assert!(command(Some("~/.zhistory")).contains("w=\"$HOME/.zhistory\";"));
@@ -636,20 +721,21 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_script_reads_the_login_shells_file() {
-        use std::time::{Duration, SystemTime};
+        use std::time::{Duration, UNIX_EPOCH};
 
         let home = tempfile::tempdir().expect("temp dir");
         let run_picked = |shell: &str, picked: Option<&str>| {
             let command = command(picked);
-            let script = command
-                .strip_prefix("sh -c '")
-                .and_then(|rest| rest.strip_suffix('\''))
-                .unwrap();
+            let script = crate::testing::script(&command);
             let script = format!(
                 "HOME={home}; SHELL={shell}; unset ZDOTDIR XDG_DATA_HOME; {script}",
                 home = home.path().display(),
             );
-            let output = crate::testing::sh(&script, None);
+            // The history may not be UTF-8: zsh's is metafied.
+            let output = std::process::Command::new("sh")
+                .args(["-c", &script])
+                .output()
+                .expect("sh runs");
             assert!(output.status.success(), "{output:?}");
             parse(&output.stdout)
         };
@@ -660,7 +746,8 @@ mod tests {
             other => panic!("no history: {other:?}"),
         };
         let age = |path: &std::path::Path, seconds: u64| {
-            let time = SystemTime::now() - Duration::from_secs(seconds);
+            // Long before the files written and not aged, which are newer.
+            let time = UNIX_EPOCH + Duration::from_secs(1_700_000_000 - seconds);
             std::fs::File::options()
                 .write(true)
                 .open(path)
@@ -751,5 +838,76 @@ mod tests {
             "cargo build --release"
         );
         assert_eq!(reading.history.entries()[1].command, "make");
+    }
+
+    fn history(commands: &[&str]) -> History {
+        History::new(
+            commands
+                .iter()
+                .map(|command| (command.to_string(), None))
+                .collect(),
+            false,
+        )
+    }
+
+    #[test]
+    fn a_command_run_again_moves_up_and_counts() {
+        let history = history(&["ls", "top", "ls", "df -h", "ls"]);
+        let listed: Vec<(&str, usize)> = history
+            .entries()
+            .iter()
+            .map(|entry| (entry.command.as_str(), entry.runs))
+            .collect();
+        assert_eq!(listed, [("ls", 3), ("df -h", 1), ("top", 1)]);
+    }
+
+    #[test]
+    fn the_search_wants_every_word_in_any_case() {
+        let history = history(&[
+            "docker run -d --name web nginx",
+            "docker ps",
+            "systemctl restart Nginx",
+        ]);
+        assert_eq!(history.matching(""), [0, 1, 2]);
+        assert_eq!(history.matching("nginx"), [0, 2]);
+        assert_eq!(history.matching("docker  NGINX"), [2]);
+        assert_eq!(history.matching("kubectl"), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_history_file_says_nothing_to_a_shell() {
+        for path in [
+            "~/.bash_history",
+            "~/.zsh_history",
+            "~/.config/zsh/.zsh_history",
+            "~/.local/share/fish/fish_history",
+            "/var/lib/me/.histfile",
+        ] {
+            assert!(is_history_file(path), "{path}");
+        }
+        for path in [
+            "",
+            "~",
+            "~/",
+            "/",
+            ".zsh_history",
+            "~me/.zsh_history",
+            "~/./.zsh_history",
+            "~/a/../.zsh_history",
+            "~//.zsh_history",
+            "~/.zsh_history/",
+            "~/a b",
+            "~/a'b",
+            "~/a\"b",
+            "~/$HOME",
+            "~/`id`",
+            "~/a\\b",
+            "~/a!b",
+            "~/历史",
+        ] {
+            assert!(!is_history_file(path), "{path}");
+        }
+        assert!(is_history_file(&format!("~/{}", "a".repeat(253))));
+        assert!(!is_history_file(&format!("~/{}", "a".repeat(254))));
     }
 }

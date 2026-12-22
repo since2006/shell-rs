@@ -9,12 +9,14 @@ use std::time::Duration;
 use shellrs_hosts as hosts;
 use shellrs_mobile::{
     ConnectError, Connection, ConnectionEvent, Core, CoreConfig, CoreError, CredentialDraft,
-    CredentialKind, Dependents, EntryKind, FailureLink, GroupDraft, HostAuth, HostDraft,
-    HostProblem, HostProtocol, HostRoute, HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem,
-    Keychain, KeychainError, Login, LoginMethod, ProcessState, PromptKind, PromptReply, Route,
-    SavedSecret, SecretChange, SecretProblem, SecretRef, SftpEvent, SshError, StatusOutcome,
-    StatusParts, StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent,
+    CredentialKind, Dependents, EntryKind, FailureLink, GroupDraft, HistoryEntry, HistoryFile,
+    HistoryReading, HistoryShell, HostAuth, HostDraft, HostProblem, HostProtocol, HostRoute,
+    HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem, Keychain, KeychainError, Login,
+    LoginMethod, ProcessState, PromptKind, PromptReply, Route, SavedSecret, SecretChange,
+    SecretProblem, SecretRef, SftpEvent, SnippetCategoryDraft, SnippetDraft, SshError,
+    StatusOutcome, StatusParts, StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent,
     TerminalOptions, TransferPhase, TreeDrop, TreeNode, account_for, check_private_key,
+    history_command, parse_history,
 };
 use shellrs_ssh::testing::{TEST_PASSWORD, TEST_USER, TestServer, closed_port, has_sftp_server};
 use shellrs_ssh::{PROBE_COMMAND, WINDOWS_PROBE_COMMAND};
@@ -1280,4 +1282,246 @@ fn status_says_when_a_host_is_not_linux() {
         }
     );
     assert_eq!(reader.status().snapshot, None);
+}
+
+fn snippet(name: &str, command: &str, category: Option<u64>) -> SnippetDraft {
+    SnippetDraft {
+        name: name.into(),
+        command: command.into(),
+        category,
+        run_on_click: false,
+    }
+}
+
+fn category(name: &str, parent: Option<u64>) -> SnippetCategoryDraft {
+    SnippetCategoryDraft {
+        name: name.into(),
+        parent,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn snippets_are_kept_and_checked_as_the_desktop_keeps_them() {
+    let data = tempfile::tempdir().unwrap();
+    let keychain = Arc::new(TestKeychain::default());
+    let core = core_with(data.path(), &keychain);
+    let store = core.store();
+
+    let ops = store
+        .add_snippet_category(category(" 运维 ", None))
+        .unwrap();
+    let docker = store
+        .add_snippet_category(category("Docker", Some(ops)))
+        .unwrap();
+    let web = store.add_snippet_category(category("Web", None)).unwrap();
+    assert_eq!(
+        event(&store, |event| matches!(event, StoreEvent::Changed)).await,
+        StoreEvent::Changed
+    );
+    // The tree's order: each category followed by those in it, a new one
+    // last beside the others.
+    let tree: Vec<_> = store
+        .snippet_categories()
+        .into_iter()
+        .map(|category| (category.name, category.parent))
+        .collect();
+    assert_eq!(
+        tree,
+        [
+            ("运维".into(), None),
+            ("Docker".into(), Some(ops)),
+            ("Web".into(), None),
+        ]
+    );
+
+    let ps = store
+        .add_snippet(SnippetDraft {
+            run_on_click: true,
+            ..snippet(" 容器 ", "\n\ndocker ps -a  \n", Some(docker))
+        })
+        .unwrap();
+    let logs = store
+        .add_snippet(snippet("日志", "for f in *.log\ndo tail -1 $f\ndone", None))
+        .unwrap();
+    let saved = store.snippet(ps).unwrap();
+    // Tidied as the desktop's form tidies it.
+    assert_eq!(
+        (
+            saved.name.as_str(),
+            saved.command.as_str(),
+            saved.run_on_click
+        ),
+        ("容器", "docker ps -a", true)
+    );
+    assert_eq!(
+        store.snippet(logs).unwrap().command,
+        "for f in *.log\ndo tail -1 $f\ndone"
+    );
+    let listed: Vec<_> = store.snippets().into_iter().map(|s| s.id).collect();
+    assert_eq!(listed, [logs, ps], "the top's first");
+
+    // What the forms are told, nothing changed.
+    let wrong = [
+        (snippet(" ", "ls", None), StoreError::SnippetName),
+        (snippet("ls", " \n ", None), StoreError::SnippetCommand),
+        (
+            snippet("ls", "ls", Some(99)),
+            StoreError::SnippetCategoryNotFound,
+        ),
+    ];
+    for (draft, error) in wrong {
+        assert_eq!(store.add_snippet(draft.clone()).unwrap_err(), error);
+        assert_eq!(store.update_snippet(logs, draft).unwrap_err(), error);
+    }
+    assert_eq!(
+        store.update_snippet(99, snippet("ls", "ls", None)),
+        Err(StoreError::NotFound)
+    );
+    assert_eq!(
+        store.add_snippet_category(category("", None)),
+        Err(StoreError::SnippetCategoryName)
+    );
+    assert_eq!(
+        store.add_snippet_category(category("Docker", Some(ops))),
+        Err(StoreError::SnippetCategoryNameTaken)
+    );
+    assert_eq!(
+        store.update_snippet_category(web, category("运维", None)),
+        Err(StoreError::SnippetCategoryNameTaken)
+    );
+    assert_eq!(
+        store.update_snippet_category(ops, category("运维", Some(docker))),
+        Err(StoreError::SnippetCategoryIntoItself)
+    );
+    assert_eq!(
+        store.add_snippet_category(category("x", Some(99))),
+        Err(StoreError::SnippetCategoryNotFound)
+    );
+    assert_eq!(store.snippets().len(), 2);
+    assert_eq!(store.snippet_categories().len(), 3);
+
+    // Moved to another category; the same name in another is fine.
+    store
+        .update_snippet(ps, snippet("容器", "docker ps", Some(web)))
+        .unwrap();
+    store
+        .add_snippet_category(category("Docker", Some(web)))
+        .unwrap();
+    assert_eq!(store.snippet(ps).unwrap().category, Some(web));
+    assert!(!store.snippet(ps).unwrap().run_on_click);
+
+    // All of it there when the app starts again: the desktop's database.
+    drop(store);
+    drop(core);
+    let core = core_with(data.path(), &keychain);
+    let store = core.store();
+    assert_eq!(store.snippet(ps).unwrap().command, "docker ps");
+    assert_eq!(store.snippet_categories().len(), 4);
+
+    // Deleting a category takes the categories and snippets in it along.
+    assert_eq!(store.snippets_in_category(web), 1);
+    assert_eq!(store.snippets_in_category(ops), 0);
+    store.delete_snippet_category(web).unwrap();
+    assert_eq!(store.snippet(ps), None);
+    assert_eq!(store.snippet_categories().len(), 2);
+    store.delete_snippet(logs).unwrap();
+    assert_eq!(store.delete_snippet(logs), Err(StoreError::NotFound));
+    assert!(store.snippets().is_empty());
+}
+
+/// What the history command prints for a bash history with times.
+const HISTORY: &str = "@@found\nbash /root/.bash_history\nzsh /root/.zsh_history\n\
+    @@shell\nbash\n@@home\n/root\n@@file\n/root/.bash_history\n@@size\n64\n@@history\n\
+    #1727846400\nls -l\n#1727846460\ngit status\n#1727846520\nls -l\n";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn history_reads_a_host_over_its_connection_and_keeps_the_file_picked() {
+    let data = tempfile::tempdir().unwrap();
+    let server = TestServer::start(data.path().into()).await.unwrap();
+    let core = core(data.path(), server.port, Some(TEST_PASSWORD));
+    let connection = connected(&core, server.port).await;
+
+    let command = history_command(None);
+    server.reply(&command, HISTORY);
+    let output = soon(connection.exec(command)).await.unwrap();
+    assert_eq!(
+        parse_history(output.stdout),
+        HistoryReading::History {
+            shell: HistoryShell::Bash,
+            file: "~/.bash_history".into(),
+            found: vec![
+                HistoryFile {
+                    shell: HistoryShell::Bash,
+                    file: "~/.bash_history".into(),
+                },
+                HistoryFile {
+                    shell: HistoryShell::Zsh,
+                    file: "~/.zsh_history".into(),
+                },
+            ],
+            entries: vec![
+                HistoryEntry {
+                    command: "ls -l".into(),
+                    last_run: Some(1727846520),
+                    runs: 2,
+                },
+                HistoryEntry {
+                    command: "git status".into(),
+                    last_run: Some(1727846460),
+                    runs: 1,
+                },
+            ],
+            truncated: false,
+        }
+    );
+    assert_eq!(
+        parse_history(b"@@found\n@@missing\n".to_vec()),
+        HistoryReading::Missing
+    );
+    assert_eq!(parse_history(Vec::new()), HistoryReading::Unsupported);
+    // A file that would say something to the shell does not go in.
+    assert_eq!(
+        history_command(Some("~/`id`".into())),
+        history_command(None)
+    );
+    assert!(history_command(Some("~/.zsh_history".into())).contains("$HOME/.zsh_history"));
+
+    let store = core.store();
+    let id = soon(store.add_host(
+        host("web", "10.0.0.9"),
+        SecretChange::Keep,
+        SecretChange::Keep,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(store.history_file(id), None);
+    store
+        .set_history_file(id, Some("~/.zsh_history".into()))
+        .unwrap();
+    assert_eq!(store.history_file(id).as_deref(), Some("~/.zsh_history"));
+    assert_eq!(
+        store.set_history_file(id, Some("~/a;reboot".into())),
+        Err(StoreError::HistoryFile)
+    );
+    assert_eq!(store.set_history_file(99, None), Err(StoreError::NotFound));
+    let telnet = soon(store.add_host(
+        HostDraft {
+            protocol: HostProtocol::Telnet {
+                user_prompt: String::new(),
+                password_prompt: String::new(),
+            },
+            ..host("switch", "10.0.0.10")
+        },
+        SecretChange::Keep,
+        SecretChange::Keep,
+    ))
+    .await
+    .unwrap();
+    assert_eq!(
+        store.set_history_file(telnet, Some("~/.bash_history".into())),
+        Err(StoreError::NotSsh)
+    );
+    // Back to the one the app finds.
+    store.set_history_file(id, None).unwrap();
+    assert_eq!(store.history_file(id), None);
 }

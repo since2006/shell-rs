@@ -9,6 +9,8 @@ on:
     branches: ["**"]
     paths:
       - "crates/shellrs-sync/**"
+      # The core it builds on: what a history file may be.
+      - "crates/shellrs-monitor/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"

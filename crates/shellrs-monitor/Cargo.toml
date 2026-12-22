@@ -3,7 +3,7 @@ name = "shellrs-monitor"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "ShellRS monitor core: what a Linux host is asked about its load, its processes, its GPUs and its containers, and the shares and rates its answers give"
+description = "ShellRS monitor core: what a Linux host is asked about its load, its processes, its GPUs, its containers and its shell history, and the shares and rates its answers give"
 license = "MIT"
 repository = "https://github.com/since2006/shell-rs"
 

@@ -4,7 +4,9 @@
 //! read hosts with [`StatusReader`]; the desktop's 进程管理 with
 //! [`processes`]; its GPU/NPU with [`gpu`], and its 状态 the accelerators
 //! and the Docker containers with [`gpu::GpuReader`] and
-//! [`containers::ContainerReader`] beside the load.
+//! [`containers::ContainerReader`] beside the load. 历史命令, on the
+//! desktop's right sidebar and in the mobile apps, reads a host's shell
+//! history with [`history`].
 //!
 //! A reading is one command, `sh -c '…'`, run on a channel of a connection
 //! the app already has; the app runs it and hands the output back. The
@@ -18,6 +20,7 @@
 
 pub mod containers;
 pub mod gpu;
+pub mod history;
 mod level;
 mod process;
 pub mod processes;

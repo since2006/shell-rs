@@ -8,7 +8,8 @@
 //! saved hosts ([`HostStore`]) and sync ([`SyncService`]). A [`Connection`]
 //! logs in once and carries any number of terminals ([`Terminal`]) and
 //! SFTP sessions ([`SftpSession`]); a [`StatusReader`] says what to run on
-//! one to read how busy its host is. Each object says what happens through
+//! one to read how busy its host is, [`history_command`] its shell's
+//! history. Each object says what happens through
 //! `next_event()`, which the app awaits in a loop: nothing calls back into
 //! the app but its [`Keychain`]. Nothing here is in words: failures are
 //! typed, and the app words them in its own language.
@@ -20,11 +21,13 @@ mod connection;
 mod core;
 mod events;
 mod failure;
+mod history;
 mod hosts;
 mod login;
 mod prompt;
 mod secrets;
 mod sftp;
+mod snippets;
 mod status;
 mod store;
 mod sync;
@@ -43,6 +46,10 @@ pub use assistant::{
 pub use connection::{Connection, ConnectionEvent, ExecOutput};
 pub use core::{Core, CoreConfig, CoreError};
 pub use failure::*;
+pub use history::{
+    HistoryEntry, HistoryFile, HistoryReading, HistoryShell, history_command, history_limit,
+    parse_history,
+};
 pub use hosts::{
     Credential, CredentialDraft, CredentialKind, CredentialProblem, Dependents, Group, GroupDraft,
     Host, HostAuth, HostDraft, HostOs, HostProblem, HostProtocol, HostProxy, HostRoute,
@@ -57,6 +64,7 @@ pub use sftp::{
     TransferAnswer, TransferChoice, TransferDetail, TransferDirection, TransferOutcome,
     TransferPhase, TransferProgress, TransferQuestion, TransferQuestionKind,
 };
+pub use snippets::{Snippet, SnippetCategory, SnippetCategoryDraft, SnippetDraft};
 pub use status::{
     CpuLoad, DiskRate, DiskUsage, HostSnapshot, HostStatus, HostSystem, InterfaceRate, LoadAverage,
     LoadLevel, MemoryUsage, ProcessLoad, ProcessState, StatusOutcome, StatusParts, StatusPoint,

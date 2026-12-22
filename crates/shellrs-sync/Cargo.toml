@@ -28,6 +28,9 @@ serde = { version = "1", features = ["derive"] }
 # came, and this crate's tests see the same order alone as in the app.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
+# What a host's history file may be: the rule of the command it goes into.
+# The monitor core builds on nothing.
+shellrs-monitor = { path = "../shellrs-monitor" }
 # The sync password, as NFC, so every keyboard and system types the same key.
 unicode-normalization = "0.1"
 zeroize = "1"

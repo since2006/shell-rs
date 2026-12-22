@@ -1,4 +1,4 @@
-//! The saved hosts, groups and credentials: the hosts core's data
+//! The saved hosts, groups, credentials and snippets: the hosts core's data
 //! (`HostData`), held in memory and written through to the database in the
 //! data folder, the desktop's own format.
 //!
@@ -72,8 +72,16 @@ pub enum ChangeKind {
     DeleteCredential,
     /// The list of recent connections.
     Recent,
+    NewSnippet,
+    SaveSnippet,
+    DeleteSnippet,
+    NewSnippetCategory,
+    SaveSnippetCategory,
+    DeleteSnippetCategory,
     /// What the app does not edit, such as the desktop's bookmarks and
-    /// snippets, which sync brings along.
+    /// port forwards, which sync brings along, and what has no words of
+    /// its own, such as AI 助手's model services and the file 历史命令
+    /// reads.
     Other,
 }
 
@@ -89,7 +97,7 @@ pub enum SecretProblem {
 }
 
 /// Why a call to the store failed: nothing changed.
-#[derive(Debug, uniffi::Error)]
+#[derive(Debug, PartialEq, Eq, uniffi::Error)]
 pub enum StoreError {
     /// No such host, group or credential, or no longer.
     NotFound,
@@ -132,6 +140,20 @@ pub enum StoreError {
     AiProvider {
         problem: crate::assistant::AiProviderProblem,
     },
+    /// A snippet needs a name.
+    SnippetName,
+    /// A snippet needs a command.
+    SnippetCommand,
+    /// A snippet category needs a name.
+    SnippetCategoryName,
+    /// Another category beside it has the name.
+    SnippetCategoryNameTaken,
+    /// The category a snippet or a category goes in is gone.
+    SnippetCategoryNotFound,
+    /// A category cannot go into itself or a category in it.
+    SnippetCategoryIntoItself,
+    /// Not a history file 历史命令 reads.
+    HistoryFile,
     /// The core is gone.
     Closed,
     /// What should never happen: a bug in ShellRS.
@@ -1042,6 +1064,14 @@ impl From<Change> for ChangeKind {
             Change::SaveCredential => Self::SaveCredential,
             Change::DeleteCredential => Self::DeleteCredential,
             Change::Recent => Self::Recent,
+            Change::NewSnippet => Self::NewSnippet,
+            Change::SaveSnippet => Self::SaveSnippet,
+            Change::DeleteSnippet => Self::DeleteSnippet,
+            Change::NewSnippetCategory => Self::NewSnippetCategory,
+            Change::SaveSnippetCategory => Self::SaveSnippetCategory,
+            Change::DeleteSnippetCategory => Self::DeleteSnippetCategory,
+            // A drag on the desktop; the apps do not move snippets.
+            Change::MoveSnippetNode => Self::Other,
             Change::AddBookmark
             | Change::DeleteBookmark
             | Change::BookmarkOrder
@@ -1055,13 +1085,6 @@ impl From<Change> for ChangeKind {
             | Change::StatusShown
             | Change::HistoryFile
             | Change::LegacyServer
-            | Change::NewSnippet
-            | Change::SaveSnippet
-            | Change::DeleteSnippet
-            | Change::NewSnippetCategory
-            | Change::SaveSnippetCategory
-            | Change::DeleteSnippetCategory
-            | Change::MoveSnippetNode
             | Change::NewTerminalGroup
             | Change::SaveTerminalGroup
             | Change::DeleteTerminalGroup

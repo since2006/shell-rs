@@ -8,6 +8,9 @@
 
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
+/// What a host's `history_file` may hold: the rule is the history reading's,
+/// whose command it goes into.
+pub use shellrs_monitor::history::is_history_file;
 
 use crate::record::Map;
 use crate::secret::{self, EndpointSecret, Secret, endpoint_secret_id};
@@ -206,25 +209,6 @@ impl IdleSend {
             Self::Command(_) => "command",
         }
     }
-}
-
-/// A history file 历史命令 may be told to read: `~/` and a path in the
-/// login's home folder, or a path from `/`; letters, digits, `.`, `_`, `-`
-/// and `/` only, no part empty, `.` or `..`, at most 255 bytes. Every file
-/// the app looks for is one (`~/.zsh_history`,
-/// `~/.local/share/fish/fish_history`), and none says anything to the
-/// shell on the host that the app's command runs in.
-pub fn is_history_file(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix("~/").or_else(|| path.strip_prefix('/')) else {
-        return false;
-    };
-    path.len() <= 255
-        && rest
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'/'))
-        && rest
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// One of a Telnet host's login rules: once `expect` shows (any text, of
@@ -2133,43 +2117,6 @@ pub(crate) mod tests {
             fields.insert("idle_keepalive".into(), wrong.clone());
             assert!(parse(&key, &fields).is_err(), "{wrong}");
         }
-    }
-
-    #[test]
-    fn a_history_file_says_nothing_to_a_shell() {
-        for path in [
-            "~/.bash_history",
-            "~/.zsh_history",
-            "~/.config/zsh/.zsh_history",
-            "~/.local/share/fish/fish_history",
-            "/var/lib/me/.histfile",
-        ] {
-            assert!(is_history_file(path), "{path}");
-        }
-        for path in [
-            "",
-            "~",
-            "~/",
-            "/",
-            ".zsh_history",
-            "~me/.zsh_history",
-            "~/./.zsh_history",
-            "~/a/../.zsh_history",
-            "~//.zsh_history",
-            "~/.zsh_history/",
-            "~/a b",
-            "~/a'b",
-            "~/a\"b",
-            "~/$HOME",
-            "~/`id`",
-            "~/a\\b",
-            "~/a!b",
-            "~/历史",
-        ] {
-            assert!(!is_history_file(path), "{path}");
-        }
-        assert!(is_history_file(&format!("~/{}", "a".repeat(253))));
-        assert!(!is_history_file(&format!("~/{}", "a".repeat(254))));
     }
 
     #[test]

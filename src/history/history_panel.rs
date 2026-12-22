@@ -17,12 +17,12 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::model::Entry;
-use super::reading::{self, LIMIT, Parsed, Reading, Shell};
+use super::model::{Entry, one_line, summary};
 use crate::app::{CatalogIcon, ChooseHistoryFile, CopyCommand, EnterCommand, RefreshHistory};
 use crate::i18n::{UiLocale, t, tn};
 use crate::shared::command_tooltip;
 use crate::terminal::{ExecOutput, ExecTarget, RemoteTerminalId, exec_output};
+use shellrs_monitor::history::{self as reading, LIMIT, Parsed, Reading, Shell};
 
 /// How long a terminal not connected is left before it is asked again.
 const RETRY: Duration = Duration::from_secs(2);
@@ -505,8 +505,8 @@ fn render_entry(
     cx: &App,
 ) -> impl IntoElement {
     let command = entry.command.clone();
-    let line = entry.one_line();
-    let summary = entry.summary(now);
+    let line = one_line(entry);
+    let summary = summary(entry, now);
     let id = SharedString::from(format!("history-entry:{command}"));
     let enter = EnterCommand {
         command: command.clone(),
