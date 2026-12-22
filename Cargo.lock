@@ -8507,6 +8507,7 @@ dependencies = [
 name = "shellrs-monitor"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "tempfile",
 ]
 

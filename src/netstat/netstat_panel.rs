@@ -17,9 +17,11 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::linux::{self, Parsed};
+use shellrs_monitor::connections::{self, Parsed};
+
 use super::model::{
-    Filter, Processes, ProtocolFilter, Role, Socket, SocketState, StateFilter, Table,
+    Filter, Label, Processes, ProtocolFilter, Role, Socket, SocketState, StateFilter, Table,
+    describe_counts, process_label,
 };
 use crate::app::{CatalogIcon, RefreshConnections};
 use crate::i18n::{UiLocale, t, tn};
@@ -34,7 +36,7 @@ const RETRY: Duration = Duration::from_secs(2);
 ///
 /// A list, not a gauge, so it holds still while it is read: what changes
 /// underneath shows on the next refresh, not under the pointer. Each
-/// reading runs `linux::command` beside the shell, on the terminal's own
+/// reading runs the core's `connections::command` beside the shell, on the terminal's own
 /// connection: no second login, nothing asked again. What each terminal's
 /// host showed last is kept, so coming back to a terminal shows its list at
 /// once while it is read again. The search and the filters stay as they
@@ -48,8 +50,8 @@ pub struct NetstatPanel {
     /// Whether a reading is on its way.
     loading: bool,
     search: Entity<InputState>,
-    protocol: Entity<SelectState<Vec<ProtocolFilter>>>,
-    state: Entity<SelectState<Vec<StateFilter>>>,
+    protocol: Entity<SelectState<Vec<Choice<ProtocolFilter>>>>,
+    state: Entity<SelectState<Vec<Choice<StateFilter>>>>,
     filter: Filter,
     scroll_handle: UniformListScrollHandle,
     /// The workspace's focus handle: 刷新 dispatches on it, so it works
@@ -74,27 +76,19 @@ enum Problem {
     Failed(String),
 }
 
-impl SearchableListItem for ProtocolFilter {
-    type Value = Self;
+/// A line of a filter's menu: one of the core's filters, named here.
+#[derive(Clone)]
+struct Choice<T>(T);
+
+impl<T: Label + Copy + PartialEq + 'static> SearchableListItem for Choice<T> {
+    type Value = T;
 
     fn title(&self) -> SharedString {
-        self.label()
+        self.0.label()
     }
 
-    fn value(&self) -> &Self::Value {
-        self
-    }
-}
-
-impl SearchableListItem for StateFilter {
-    type Value = Self;
-
-    fn title(&self) -> SharedString {
-        self.label()
-    }
-
-    fn value(&self) -> &Self::Value {
-        self
+    fn value(&self) -> &T {
+        &self.0
     }
 }
 
@@ -107,7 +101,7 @@ impl NetstatPanel {
         });
         let protocol = cx.new(|cx| {
             SelectState::new(
-                ProtocolFilter::ALL.to_vec(),
+                ProtocolFilter::ALL.map(Choice).to_vec(),
                 Some(IndexPath::new(0)),
                 window,
                 cx,
@@ -115,7 +109,7 @@ impl NetstatPanel {
         });
         let state = cx.new(|cx| {
             SelectState::new(
-                StateFilter::ALL.to_vec(),
+                StateFilter::ALL.map(Choice).to_vec(),
                 Some(IndexPath::new(0)),
                 window,
                 cx,
@@ -141,7 +135,7 @@ impl NetstatPanel {
             }),
             cx.subscribe(
                 &protocol,
-                |this, _, event: &SelectEvent<Vec<ProtocolFilter>>, cx| {
+                |this, _, event: &SelectEvent<Vec<Choice<ProtocolFilter>>>, cx| {
                     if let SelectEvent::Confirm(Some(protocol)) = event {
                         this.set_filter(
                             Filter {
@@ -155,7 +149,7 @@ impl NetstatPanel {
             ),
             cx.subscribe(
                 &state,
-                |this, _, event: &SelectEvent<Vec<StateFilter>>, cx| {
+                |this, _, event: &SelectEvent<Vec<Choice<StateFilter>>>, cx| {
                     if let SelectEvent::Confirm(Some(state)) = event {
                         this.set_filter(
                             Filter {
@@ -224,7 +218,7 @@ impl NetstatPanel {
             loop {
                 let reply = this.update(cx, |_, cx| {
                     let view = target.view.upgrade()?;
-                    view.read(cx).exec(linux::command(), cx)
+                    view.read(cx).exec(connections::command(), cx)
                 });
                 let Ok(reply) = reply else { return };
                 let answer = match reply {
@@ -254,7 +248,7 @@ impl NetstatPanel {
         host.problem = match answer {
             None => Some(Problem::NotConnected),
             Some(Err(error)) => Some(Problem::Failed(error)),
-            Some(Ok(output)) => match linux::parse(&output) {
+            Some(Ok(output)) => match connections::parse(&output) {
                 Parsed::Table(table) => {
                     host.table = Some(Rc::new(table));
                     None
@@ -273,8 +267,8 @@ impl NetstatPanel {
         problem: Option<Problem>,
         cx: &Context<Self>,
     ) -> impl IntoElement {
-        let rows = Rc::new(table.filtered(&self.filter));
-        let summary = table.counts().summary();
+        let rows = Rc::new(table.filtered(&self.filter, |state| state.label().into()));
+        let summary = describe_counts(table.counts());
         let dispatch = self.dispatch.clone();
         let header = v_flex()
             .flex_shrink_0()
@@ -316,7 +310,7 @@ impl NetstatPanel {
             .when(table.truncated(), |header| {
                 header.child(note(
                     "netstat-truncated",
-                    t!("netstat.panel.truncated", limit = linux::LIMIT),
+                    t!("netstat.panel.truncated", limit = connections::LIMIT),
                     cx.theme().warning,
                 ))
             })
@@ -517,7 +511,7 @@ fn role_icon(role: Role) -> CatalogIcon {
 /// as the list takes them to be.
 fn render_socket(socket: &Socket, cx: &App) -> impl IntoElement {
     let color = state_color(socket.state, cx);
-    let process = socket.process_label();
+    let process = process_label(socket);
     let label = t!(
         "netstat.card.label",
         protocol = socket.protocol.label(),

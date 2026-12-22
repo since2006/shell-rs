@@ -15,6 +15,7 @@
 //! button, and no sidebar while it is the one the host keeps.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::component::{
     WindowExt as _,
@@ -32,7 +33,7 @@ use crate::app::{
     ToggleToolSidebar, ToolKind,
 };
 use crate::docker::{
-    self, ContainerCommand, ContainerSubject, DockerObject, open_container_dialog,
+    self, ContainerCommand, ContainerSubject, DockerObject, Label as _, open_container_dialog,
     open_object_dialog,
 };
 use crate::host::{HostId, HostOs};
@@ -42,7 +43,7 @@ use crate::services::{
     Label as _, ServiceCommand, control_command, controlled, open_service_dialog,
 };
 use crate::shared::confirm_danger;
-use crate::terminal::{LocalTerminalId, RemoteTerminalId, exec_answer};
+use crate::terminal::{LocalTerminalId, RemoteTerminalId, Waited, exec_answer, wait_for_command};
 
 use super::{
     Workspace,
@@ -534,7 +535,7 @@ impl Workspace {
             let subject = subject.clone();
             move |window: &mut Window, cx: &mut App| {
                 let failed = subject.clone();
-                run_on_host(
+                run_docker(
                     HostCommand {
                         script: docker::control_command(&ids, command),
                         outcome: docker::done,
@@ -542,6 +543,7 @@ impl Workspace {
                         failed: Box::new(move |why| containers_failed(&failed, command, why)),
                         then: ToolSidebar::refresh_docker,
                     },
+                    (subject.name(), docker::patience(ids.len())),
                     &terminal,
                     workspace.clone(),
                     window,
@@ -607,7 +609,7 @@ impl Workspace {
             t!("common.delete"),
             Rc::new(move |window, cx| {
                 let failed = name.clone();
-                run_on_host(
+                run_docker(
                     HostCommand {
                         script: docker::remove_command(object, &id),
                         outcome: docker::done,
@@ -615,6 +617,7 @@ impl Workspace {
                         failed: Box::new(move |why| not_removed(object, &failed, why)),
                         then: ToolSidebar::refresh_docker,
                     },
+                    (&name, docker::patience(0)),
                     &terminal,
                     workspace.clone(),
                     window,
@@ -976,12 +979,58 @@ pub(super) fn run_on_host(
                 Some(Ok(output)) => outcome(&output),
             };
             cx.update(|window, cx| {
-                let notification = match result {
-                    Ok(()) => done.map(Notification::success),
-                    Err(why) => Some(Notification::error(failed(&why))),
-                };
-                if let Some(notification) = notification {
-                    window.push_notification(notification, cx);
+                say_how_it_went(result, done, failed, window, cx);
+                workspace
+                    .update(cx, |this, cx| this.tools.update(cx, then))
+                    .ok();
+            })
+            .ok();
+        })
+        .detach();
+}
+
+/// Run what changes something in Docker, for what is called `name`, waiting
+/// as long as `patience`: stopping a container takes ten seconds when it
+/// does not go by itself. It runs beside the line the other tools' commands
+/// wait in. One that outlasts even that did not fail: it is said to be
+/// under way.
+fn run_docker(
+    command: HostCommand,
+    (name, patience): (&str, Duration),
+    terminal: &ToolTerminal,
+    workspace: WeakEntity<Workspace>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let HostCommand {
+        script,
+        outcome,
+        done,
+        failed,
+        then,
+    } = command;
+    let opened = script.and_then(|script| {
+        let channels = terminal.view.upgrade()?.read(cx).channels(cx);
+        Some(channels.open_exec(script))
+    });
+    let Some(opened) = opened else {
+        window.push_notification(Notification::error(failed(&t!("tools.not_connected"))), cx);
+        return;
+    };
+    let under_way = t!("tools.still_running", name = name);
+    window
+        .spawn(cx, async move |cx| {
+            let patience = cx.background_executor().timer(patience);
+            let result = match wait_for_command(opened, patience).await {
+                Waited::Answered(Ok(output)) => Some(outcome(&output)),
+                Waited::Answered(Err(error)) => Some(Err(error)),
+                Waited::NoConnection => Some(Err(t!("tools.not_connected").to_string())),
+                Waited::StillRunning => None,
+            };
+            cx.update(|window, cx| {
+                match result {
+                    Some(result) => say_how_it_went(result, done, failed, window, cx),
+                    None => window.push_notification(Notification::warning(under_way), cx),
                 }
                 workspace
                     .update(cx, |this, cx| this.tools.update(cx, then))
@@ -990,6 +1039,22 @@ pub(super) fn run_on_host(
             .ok();
         })
         .detach();
+}
+
+fn say_how_it_went(
+    result: Result<(), String>,
+    done: Option<SharedString>,
+    failed: Box<dyn FnOnce(&str) -> SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let notification = match result {
+        Ok(()) => done.map(Notification::success),
+        Err(why) => Some(Notification::error(failed(&why))),
+    };
+    if let Some(notification) = notification {
+        window.push_notification(notification, cx);
+    }
 }
 
 /// The notification when containers did as `command` said.

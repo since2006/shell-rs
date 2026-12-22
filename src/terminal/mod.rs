@@ -47,7 +47,7 @@ pub use directory_setup::{
 };
 pub use engine::{TerminalCell, TerminalEngine, TerminalEvent, TerminalSnapshot, X11Trouble};
 pub(crate) use environment::strip_launcher_vars;
-pub use exec::{ExecTarget, exec_answer, exec_output};
+pub use exec::{ExecTarget, Waited, exec_answer, exec_output, wait_for_command};
 pub use font::{
     DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, FONT_SIZE_RANGE, LINE_HEIGHT_RANGE, TerminalFont,
     TerminalFontPreview, is_font_installed, monospace_font_families,

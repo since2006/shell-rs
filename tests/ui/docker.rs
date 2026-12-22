@@ -239,6 +239,10 @@ async fn stopping_a_project_asks_first_and_starting_a_container_does_not(cx: &mu
     })
     .await;
     assert!(factory.exec_commands()[3].contains("$d start \"ddd444\""));
+    // Out of the line the readings wait in: a container may take ten
+    // seconds to stop.
+    let slow = factory.background_commands.lock().unwrap().clone();
+    assert_eq!(slow.len(), 2, "{slow:?}");
 }
 
 #[gpui_kit::test]

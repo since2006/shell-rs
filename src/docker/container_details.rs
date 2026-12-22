@@ -15,8 +15,11 @@ use gpui_kit::*;
 
 use super::details::{Read, message, reading, render_sections, run};
 use super::docker_panel::state_color;
-use super::linux::{inspect_command, logs_command, parse_details};
-use super::model::{Container, ContainerCommand, ContainerDetails, ContainerSubject, DockerObject};
+use super::model::{
+    Container, ContainerCommand, ContainerSubject, DetailSection, DockerObject, Label as _,
+};
+use shellrs_monitor::docker::{inspect_command, logs_command, parse_details};
+
 use crate::app::{CatalogIcon, ControlContainers, RemoveDockerObject};
 use crate::i18n::t;
 use crate::shared::{soft_tag, text_block};
@@ -131,7 +134,7 @@ pub fn open_container_dialog(
 pub struct ContainerDetailsView {
     container: Container,
     terminal: WeakEntity<TerminalView>,
-    details: Read<ContainerDetails>,
+    details: Read<Vec<DetailSection>>,
     output: Read<String>,
     /// 0 the details, 1 the output.
     tab: usize,
@@ -152,7 +155,7 @@ impl ContainerDetailsView {
             cx,
             |this, answer| {
                 this.details = match answer {
-                    Ok(output) => match parse_details(&output) {
+                    Ok(output) => match parse_details(DockerObject::Container, &output, &[]) {
                         Some(details) => Read::Known(details),
                         None => Read::Unknown(t!("docker.details.container_gone").into()),
                     },
@@ -205,7 +208,7 @@ impl ContainerDetailsView {
         v_flex()
             .id("container-details")
             .test_support()
-            .child(render_sections("container", &details.sections(), cx))
+            .child(render_sections("container", details, cx))
             .into_any_element()
     }
 

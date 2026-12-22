@@ -264,10 +264,16 @@ pub enum LoadLevel {
 /// The level of a share in percent.
 #[uniffi::export]
 pub fn load_level(percent: f64) -> LoadLevel {
-    match monitor::Level::of(percent) {
-        monitor::Level::Normal => LoadLevel::Normal,
-        monitor::Level::High => LoadLevel::High,
-        monitor::Level::Critical => LoadLevel::Critical,
+    monitor::Level::of(percent).into()
+}
+
+impl From<monitor::Level> for LoadLevel {
+    fn from(level: monitor::Level) -> Self {
+        match level {
+            monitor::Level::Normal => Self::Normal,
+            monitor::Level::High => Self::High,
+            monitor::Level::Critical => Self::Critical,
+        }
     }
 }
 

@@ -9,8 +9,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::details::{Read, message, reading, render_sections, run};
-use super::linux::{image_details, inspect_command, network_details, volume_details};
-use super::model::{DetailSection, DockerObject, ObjectSummary, Tone};
+use super::model::{DetailSection, DockerObject, Label as _, ObjectSummary, Tone};
+use shellrs_monitor::docker::{inspect_command, parse_details};
+
 use crate::app::{CatalogIcon, RemoveDockerObject};
 use crate::i18n::t;
 use crate::shared::soft_tag;
@@ -120,12 +121,7 @@ impl ObjectDetailsView {
             |this: &mut Self, answer| {
                 let summary = &this.summary;
                 this.details = match answer {
-                    Ok(output) => match match summary.object {
-                        DockerObject::Volume => volume_details(&output, &summary.used_by),
-                        DockerObject::Image => image_details(&output, &summary.used_by),
-                        DockerObject::Network => network_details(&output),
-                        DockerObject::Container => None,
-                    } {
+                    Ok(output) => match parse_details(summary.object, &output, &summary.used_by) {
                         Some(sections) => Read::Known(sections),
                         None => Read::Unknown(gone(summary.object).into()),
                     },

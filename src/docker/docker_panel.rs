@@ -15,12 +15,14 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::linux::{self, Parsed};
+use super::linux::{Parsed, describe_complaint};
 use super::model::{
     Container, ContainerCommand, ContainerState, ContainerSubject, DockerObject, DockerRow,
-    DockerTab, DockerTable, ObjectSummary, Project,
+    DockerTab, DockerTable, Label as _, ObjectSummary, Project,
 };
 use super::object_details::tone_color;
+use shellrs_monitor::docker;
+
 use crate::app::{
     CatalogIcon, ControlContainers, RefreshDocker, RemoveDockerObject, ShowDockerObject,
     ToggleDockerProject,
@@ -38,7 +40,7 @@ const RETRY: Duration = Duration::from_secs(2);
 /// stop and restart, a project's all at once, and open for their details
 /// and output; what nothing uses can be removed.
 ///
-/// Each reading runs `linux::command` beside the shell, on the terminal's
+/// Each reading runs the core's `docker::command` beside the shell, on the terminal's
 /// own connection. What each terminal's host showed last is kept, so
 /// coming back to a terminal shows its list at once while it is read
 /// again. The tab stays as it is from one terminal to the next.
@@ -148,7 +150,7 @@ impl DockerPanel {
     /// A volume, an image or a network of the host on screen, as its card
     /// last showed it.
     pub fn summary_of(&self, object: DockerObject, id: &str) -> Option<ObjectSummary> {
-        self.table()?.summary_of(object, id)
+        self.table()?.summary_of(object, id).map(Into::into)
     }
 
     fn table(&self) -> Option<&DockerTable> {
@@ -185,7 +187,7 @@ impl DockerPanel {
             loop {
                 let reply = this.update(cx, |_, cx| {
                     let view = target.view.upgrade()?;
-                    view.read(cx).exec(linux::command(), cx)
+                    view.read(cx).exec(docker::command(), cx)
                 });
                 let Ok(reply) = reply else { return };
                 let answer = match reply {
@@ -215,12 +217,12 @@ impl DockerPanel {
         host.problem = match answer {
             None => Some(Problem::NotConnected),
             Some(Err(error)) => Some(Problem::Failed(error)),
-            Some(Ok(output)) => match linux::parse(&output) {
+            Some(Ok(output)) => match docker::parse(&output) {
                 Parsed::Table(table) => {
                     host.table = Some(Rc::new(table));
                     None
                 }
-                Parsed::Unreachable(why) => Some(Problem::Unreachable(why)),
+                Parsed::Unreachable(why) => Some(Problem::Unreachable(describe_complaint(&why))),
                 Parsed::Missing(_) => Some(Problem::Missing),
                 Parsed::Unsupported => Some(Problem::Unsupported),
             },
@@ -387,7 +389,7 @@ impl DockerPanel {
                                     let volume = &table.volumes()[*index];
                                     render_object(
                                         format!("docker-volume:{}", volume.name).into(),
-                                        volume.summary(),
+                                        volume.summary().into(),
                                         &dispatch,
                                         cx,
                                     )
@@ -397,7 +399,7 @@ impl DockerPanel {
                                     let image = &table.images()[*index];
                                     render_object(
                                         format!("docker-image:{}", image.key).into(),
-                                        image.summary(),
+                                        image.summary().into(),
                                         &dispatch,
                                         cx,
                                     )
@@ -407,7 +409,7 @@ impl DockerPanel {
                                     let network = &table.networks()[*index];
                                     render_object(
                                         format!("docker-network:{}", network.name).into(),
-                                        network.summary(),
+                                        network.summary().into(),
                                         &dispatch,
                                         cx,
                                     )

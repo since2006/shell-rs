@@ -47,9 +47,9 @@ pub use shellrs::sftp::{
     UploadRequest,
 };
 pub use shellrs::terminal::{
-    BackgroundCommand, ExecOutcome, FixedLocalTerminalTransportProvider,
+    BackgroundCommand, ExecEnd, ExecOutcome, FixedLocalTerminalTransportProvider,
     FixedRemoteTerminalTransportProvider, FixedSerialTerminalTransportProvider,
-    FixedTelnetTerminalTransportProvider, LocalShell, LocalTerminalId, RemoteTerminalId,
+    FixedTelnetTerminalTransportProvider, KeptBytes, LocalShell, LocalTerminalId, RemoteTerminalId,
     RemoteTerminalTransportProvider, SftpChannel, SharedTerminalTransportFactory, TerminalFont,
     TerminalLifecycle, TerminalSize, TerminalTransport, TerminalTransportCommand,
     TerminalTransportEvent, TerminalTransportFactory, X11Status,

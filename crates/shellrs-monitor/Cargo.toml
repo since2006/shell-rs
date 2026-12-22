@@ -3,13 +3,14 @@ name = "shellrs-monitor"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "ShellRS monitor core: what a Linux host is asked about its load, its processes, its GPUs, its containers and its shell history, and the shares and rates its answers give"
+description = "ShellRS monitor core: what a Linux host is asked about its load, its processes, its GPUs, its containers, its sockets and its shell history, and the shares and rates its answers give"
 license = "MIT"
 repository = "https://github.com/since2006/shell-rs"
 
-# Nothing to build on: commands are text, answers are parsed by hand, and
-# the time comes from the caller.
+# Next to nothing to build on: commands are text, answers are parsed by
+# hand, and the time comes from the caller. Only Docker answers in JSON.
 [dependencies]
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"

@@ -8,21 +8,27 @@ use std::time::Duration;
 
 use shellrs_hosts as hosts;
 use shellrs_mobile::{
-    ConnectError, Connection, ConnectionEvent, Core, CoreConfig, CoreError, CredentialDraft,
-    CredentialKind, Dependents, EntryKind, FailureLink, GroupDraft, HistoryEntry, HistoryFile,
-    HistoryReading, HistoryShell, HostAuth, HostDraft, HostProblem, HostProtocol, HostRefusal,
-    HostRoute, HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem, Keychain, KeychainError,
-    Login, LoginMethod, ProcessReader, ProcessReading, ProcessState, PromptKind, PromptReply,
-    Route, SavedSecret, SecretChange, SecretProblem, SecretRef, ServiceCommand, ServiceKind,
-    ServiceReading, ServiceState, SftpEvent, SnippetCategoryDraft, SnippetDraft, SshError,
-    StatusOutcome, StatusParts, StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent,
-    TerminalOptions, TmuxReading, TmuxSession, TransferPhase, TreeDrop, TreeNode, account_for,
-    check_private_key, command_line_command, end_process_command, end_process_refusal,
-    history_command, is_tmux_name, parse_command_line, parse_history, parse_service_status,
-    parse_services, parse_tmux, processes_command, service_control_command, service_log_command,
-    service_refusal, service_status_command, services_command, tmux_attach_typed, tmux_command,
-    tmux_detach_command, tmux_kill_command, tmux_new_command, tmux_new_typed, tmux_refusal,
-    tmux_rename_command, tmux_switch_command,
+    ConnectError, Connection, ConnectionEvent, ConnectionsReading, ContainerCommand, Core,
+    CoreConfig, CoreError, CredentialDraft, CredentialKind, Dependents, DockerBody, DockerField,
+    DockerLabel, DockerObject, DockerReading, DockerRefusal, DockerRow, DockerSection, DockerUsage,
+    DockerValue, EntryKind, FailureLink, GpuError, GpuHealth, GroupDraft, HistoryEntry,
+    HistoryFile, HistoryReading, HistoryShell, HostAuth, HostDraft, HostProblem, HostProtocol,
+    HostRefusal, HostRoute, HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem, Keychain,
+    KeychainError, LoadLevel, Login, LoginMethod, ProcessReader, ProcessReading, ProcessState,
+    PromptKind, PromptReply, Route, SavedSecret, SecretChange, SecretProblem, SecretRef,
+    ServiceCommand, ServiceKind, ServiceReading, ServiceState, SftpEvent, SnippetCategoryDraft,
+    SnippetDraft, SocketOwners, SocketRole, SocketState, SshError, StatusOutcome, StatusParts,
+    StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent, TerminalOptions,
+    TmuxReading, TmuxSession, TransferPhase, TreeDrop, TreeNode, account_for, check_private_key,
+    command_line_command, connections_command, connections_limit, docker_command,
+    docker_control_command, docker_inspect_command, docker_logs_command, docker_patience_seconds,
+    docker_refusal, docker_remove_command, end_process_command, end_process_refusal, gpu_command,
+    history_command, is_tmux_name, parse_command_line, parse_connections, parse_docker,
+    parse_docker_details, parse_gpu, parse_history, parse_service_status, parse_services,
+    parse_tmux, processes_command, service_control_command, service_log_command, service_refusal,
+    service_status_command, services_command, tmux_attach_typed, tmux_command, tmux_detach_command,
+    tmux_kill_command, tmux_new_command, tmux_new_typed, tmux_refusal, tmux_rename_command,
+    tmux_switch_command,
 };
 use shellrs_ssh::testing::{TEST_PASSWORD, TEST_USER, TestServer, closed_port, has_sftp_server};
 use shellrs_ssh::{PROBE_COMMAND, WINDOWS_PROBE_COMMAND};
@@ -348,7 +354,9 @@ async fn commands_run_beside_and_the_connection_answers_a_check() {
 
     let output = soon(connection.exec("uptime".into())).await.unwrap();
     assert_eq!(output.stdout, b"uptime\n");
-    assert_eq!(server.seen().commands, ["uptime"]);
+    let slow = soon(connection.exec_within("docker stop web".into(), 120)).await;
+    assert_eq!(slow.unwrap().stdout, b"docker stop web\n");
+    assert_eq!(server.seen().commands, ["uptime", "docker stop web"]);
     soon(connection.check_alive()).await.unwrap();
 
     connection.disconnect();
@@ -1727,4 +1735,193 @@ fn processes_have_shares_of_the_cpu_from_the_second_reading_and_details() {
         end_process_refusal(b"kill: Operation not permitted\n@@status 1\n".to_vec()),
         Some(HostRefusal::NotPermitted)
     );
+}
+
+#[test]
+fn docker_lists_what_a_host_has_and_what_can_go() {
+    let DockerReading::Engine {
+        version,
+        projects,
+        standalone,
+        volumes,
+        images,
+        networks,
+        ..
+    } = parse_docker(
+        br#"@@version
+26.0.0
+@@compose
+@@containers
+{"ID":"aaa111","Image":"php:5.6-fpm","Labels":"com.docker.compose.project=php-56","Mounts":"www","Names":"php56","Networks":"php-56_default","Ports":"0.0.0.0:56000->9000/tcp","State":"running"}
+{"ID":"bbb222","Image":"hello-world","Labels":"","Names":"tesla","Networks":"bridge","State":"exited"}
+@@volumes
+{"Driver":"local","Mountpoint":"/var/lib/docker/volumes/www/_data","Name":"www"}
+@@images
+{"ID":"0f0f0f0f0f0f","Repository":"<none>","Size":"187MB","Tag":"<none>"}
+@@networks
+{"Driver":"bridge","ID":"n1","Name":"bridge","Scope":"local"}
+{"Driver":"bridge","ID":"n2","Name":"php-56_default","Scope":"local"}
+"#
+        .to_vec(),
+    )
+    else {
+        panic!("no engine");
+    };
+    assert_eq!(version.as_deref(), Some("26.0.0"));
+    assert_eq!(
+        (projects[0].name.as_str(), projects[0].running),
+        ("php-56", 1)
+    );
+    assert!(projects[0].unfolded_at_first && projects[0].containers[0].up);
+    assert_eq!(projects[0].containers[0].ports, "56000→9000/tcp");
+    assert_eq!(standalone[0].name, "tesla");
+    assert!(!standalone[0].up);
+    assert_eq!(volumes[0].usage, DockerUsage::InUse);
+    assert_eq!(volumes[0].used_by, ["php56"]);
+    assert_eq!(
+        (&images[0].name, images[0].usage),
+        (&None, DockerUsage::Unused)
+    );
+    assert_eq!(networks[0].usage, DockerUsage::Builtin);
+    assert_eq!(networks[1].usage, DockerUsage::Containers { count: 1 });
+
+    let details = parse_docker_details(
+        DockerObject::Volume,
+        br#"[{"Name":"www","Driver":"local"}]"#.to_vec(),
+        volumes[0].used_by.clone(),
+    )
+    .unwrap();
+    assert_eq!(details[0].section, DockerSection::Basics);
+    let DockerBody::Rows { rows } = &details[0].body else {
+        panic!("no rows");
+    };
+    assert_eq!(
+        rows[0],
+        DockerRow {
+            label: DockerLabel::Field {
+                field: DockerField::Name
+            },
+            value: DockerValue::Text { text: "www".into() },
+        }
+    );
+    assert_eq!(
+        details[1].body,
+        DockerBody::Names {
+            names: vec!["php56".into()]
+        }
+    );
+    assert_eq!(
+        parse_docker_details(DockerObject::Volume, b"[]".to_vec(), Vec::new()),
+        None
+    );
+
+    assert_eq!(
+        parse_docker(b"@@version\nsudo: a password is required\n".to_vec()),
+        DockerReading::Unreachable {
+            why: DockerRefusal::NoPermission
+        }
+    );
+    assert_eq!(
+        parse_docker(b"@@missing\nLinux\n".to_vec()),
+        DockerReading::Missing
+    );
+    assert_eq!(parse_docker(Vec::new()), DockerReading::Unsupported);
+    assert!(docker_command().contains("docker"));
+    for command in [
+        docker_control_command(vec!["aaa111".into()], ContainerCommand::Stop),
+        docker_remove_command(DockerObject::Container, "aaa111".into()),
+        docker_inspect_command(DockerObject::Container, "aaa111".into()),
+        docker_logs_command("aaa111".into()),
+    ] {
+        assert!(command.unwrap().contains("\"aaa111\""));
+    }
+    assert_eq!(
+        (docker_patience_seconds(0), docker_patience_seconds(3)),
+        (30, 60)
+    );
+    assert_eq!(docker_logs_command("$(reboot)".into()), None);
+    assert_eq!(docker_refusal(b"aaa111\n@@status 0\n".to_vec()), None);
+    assert_eq!(
+        docker_refusal(b"Error response from daemon: volume is in use\n@@status 1\n".to_vec()),
+        Some(DockerRefusal::Said {
+            words: "volume is in use".into()
+        })
+    );
+}
+
+#[test]
+fn connections_say_who_holds_them() {
+    let ConnectionsReading::Sockets {
+        sockets,
+        total,
+        listening,
+        connected,
+        truncated,
+        owners,
+    } = parse_connections(
+        b"@@uid\n1000\n@@users\n0 root\n@@ss\n\
+          tcp ESTAB 0 0 10.0.0.5:22 203.0.113.7:51234 ino:5 sk:9 <->\n\
+          tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=891,fd=3)) ino:4 sk:5 <->\n\
+          @@counts\n1 tcp LISTEN\n1 tcp ESTAB\n"
+            .to_vec(),
+    )
+    else {
+        panic!("no sockets");
+    };
+    assert_eq!((total, listening, connected, truncated), (2, 1, 1, false));
+    assert_eq!(owners, SocketOwners::Own);
+    let sshd = &sockets[0];
+    assert_eq!(sshd.state, SocketState::Listen);
+    assert_eq!(
+        (sshd.processes[0].name.as_str(), sshd.processes[0].pid),
+        ("sshd", 891)
+    );
+    assert_eq!(sshd.search, "tcp listen 0.0.0.0:22 0.0.0.0:* sshd 891 root");
+    assert_eq!(sockets[1].role, SocketRole::Inbound);
+    assert_eq!(sockets[1].state_name, "ESTABLISHED");
+    assert_eq!(
+        parse_connections(b"@@unsupported\nDarwin\n".to_vec()),
+        ConnectionsReading::Unsupported {
+            system: Some("Darwin".into())
+        }
+    );
+    assert!(connections_command().contains("ss -tuanpe"));
+    assert_eq!(connections_limit(), 3000);
+}
+
+#[test]
+fn gpus_come_with_what_computes_on_them() {
+    let reading = parse_gpu(
+        b"@@uptime\n3600.5\n@@nvidia\n\
+          0, GPU-aaa, NVIDIA H100, 00000000:1B:00.0, 550.54, P0, 97, 62668, 81559, 91, 512.3, 700.00, [N/A], 0\n\
+          @@status 0\n@@nvidia-apps\nGPU-aaa, 4242, 60000, /usr/bin/python3\n@@status 0\n"
+            .to_vec(),
+    )
+    .expect("a GPU");
+    assert_eq!(reading.uptime_seconds, Some(3600));
+    assert_eq!(reading.model.as_deref(), Some("NVIDIA H100"));
+    let gpu = &reading.devices[0];
+    assert_eq!((gpu.label.as_str(), gpu.utilization), ("GPU 0", Some(97.)));
+    // Hot is worrying, busy is not.
+    assert_eq!(gpu.heat, LoadLevel::Critical);
+    assert_eq!(gpu.health, GpuHealth::Ok);
+    assert!(gpu.shows_health);
+    assert_eq!(reading.summary.memory_total, Some(81_559 << 20));
+    let process = &reading.processes[0];
+    assert_eq!(process.device.as_deref(), Some("GPU 0"));
+    assert_eq!((process.pid, process.program.as_str()), (4242, "python3"));
+    assert!(!reading.timed_out);
+
+    // Stuck in the driver, and stopped.
+    let stuck = parse_gpu(b"@@nvidia\n\n@@status 124\n".to_vec()).expect("a tool");
+    assert!(stuck.timed_out);
+    assert_eq!(
+        stuck.errors,
+        [GpuError::TimedOut {
+            tool: "nvidia-smi".into(),
+            seconds: 3
+        }]
+    );
+    assert_eq!(parse_gpu(b"@@uptime\n3600.5\n".to_vec()), None);
+    assert!(gpu_command().contains("nvidia-smi"));
 }

@@ -1,6 +1,7 @@
 //! What the unit tests share: starting processes without upsetting the
 //! tests that need a closed socket to stay closed.
 
+#[cfg(unix)]
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 

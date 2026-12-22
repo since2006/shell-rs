@@ -5,7 +5,7 @@ use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, spinner::Spinn
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-use super::model::{DetailSection, SectionBody};
+use super::model::{DetailSection, SectionBody, label_words, section_words, value_text};
 use crate::i18n::t;
 use crate::shared::{detail_row, text_block};
 use crate::terminal::{ExecResult, TerminalView, exec_answer};
@@ -61,7 +61,7 @@ pub(super) fn render_sections(
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child(t!(section.title)),
+                    .child(section_words(section.section).1),
             )
             .child(render_body(prefix, section, cx))
     }))
@@ -80,7 +80,8 @@ fn render_body(prefix: &'static str, section: &DetailSection, cx: &App) -> AnyEl
             .child("—")
             .into_any_element();
     }
-    let line_id = |key: &str| SharedString::from(format!("{prefix}-{}:{key}", section.id));
+    let (id, _) = section_words(section.section);
+    let line_id = |key: &str| SharedString::from(format!("{prefix}-{id}:{key}"));
     let lines = |lines: Vec<AnyElement>| {
         v_flex()
             .rounded(cx.theme().radius)
@@ -99,13 +100,8 @@ fn render_body(prefix: &'static str, section: &DetailSection, cx: &App) -> AnyEl
         SectionBody::Rows(rows) => lines(
             rows.iter()
                 .map(|(label, value)| {
-                    detail_row(
-                        line_id(label.id()).into(),
-                        label.text(),
-                        value.clone().into(),
-                        cx,
-                    )
-                    .into_any_element()
+                    let (key, label) = label_words(label);
+                    detail_row(line_id(key).into(), label, value_text(value), cx).into_any_element()
                 })
                 .collect(),
         ),
@@ -126,7 +122,7 @@ fn render_body(prefix: &'static str, section: &DetailSection, cx: &App) -> AnyEl
                 .collect(),
         ),
         SectionBody::Text(text) => text_block(
-            SharedString::from(format!("{prefix}-{}", section.id)).into(),
+            SharedString::from(format!("{prefix}-{id}")).into(),
             text.join("\n").into(),
             cx,
         )

@@ -61,6 +61,10 @@ tools.no_answer:
   zh-CN: 主机没有回答
   en: The host didn’t answer
   ja: ホストが応答しませんでした
+tools.still_running:
+  zh-CN: 还没有等到“%{name}”的结果，操作可能仍在进行，请稍后刷新查看。
+  en: No result for “%{name}” yet. It may still be under way, so refresh in a while to check.
+  ja: 「%{name}」の結果をまだ受け取っていません。操作は続いている可能性があります。しばらくしてから更新して確認してください。
 tools.details_and_logs:
   zh-CN: 详情和日志
   en: Details and logs

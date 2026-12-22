@@ -1,10 +1,16 @@
-//! Reading a Linux host's sockets: one command, and the parser for what it
-//! prints.
+//! A Linux host's TCP and UDP sockets, with the processes holding them: one
+//! command, and the parser for what it prints. 网络连接 beside a terminal
+//! reads them, on the desktop and in the mobile apps.
+
+mod model;
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use super::model::{Counts, Processes, Protocol, Socket, SocketProcess, SocketState, Table};
+pub use model::{
+    Counts, Filter, Processes, Protocol, ProtocolFilter, Role, Socket, SocketProcess, SocketState,
+    StateFilter, Table,
+};
 
 /// The most sockets a reading lists; the host still counts them all. A busy
 /// server has tens of thousands, mostly in TIME_WAIT, more than a reading's
@@ -285,7 +291,7 @@ fn proc_address(hex: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::netstat::model::Role;
+    use crate::testing;
 
     const SS: &str = "\
 @@uid
@@ -318,6 +324,15 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
         }
     }
 
+    /// 「sshd 891」, the processes holding `socket`.
+    fn holders(socket: &Socket) -> Vec<String> {
+        socket
+            .processes
+            .iter()
+            .map(|process| format!("{} {}", process.name, process.pid))
+            .collect()
+    }
+
     #[test]
     fn ss_lines_give_the_sockets_their_processes_and_users() {
         let table = table(SS);
@@ -333,15 +348,15 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
 
         let sshd = line("0.0.0.0:22", "0.0.0.0:*");
         assert_eq!(sshd.state, SocketState::Listen);
-        assert_eq!(sshd.process_label().as_deref(), Some("sshd (PID 891)"));
+        assert_eq!(holders(sshd), ["sshd 891"]);
         // No uid: root's.
         assert_eq!(sshd.user.as_deref(), Some("root"));
 
         // Two lines on one port make one, with every worker.
         let nginx = line("*:80", "*:*");
         assert_eq!(
-            nginx.process_label().as_deref(),
-            Some("nginx (PID 913757 等 3 个)")
+            holders(nginx),
+            ["nginx 913757", "nginx 913756", "nginx 913758"]
         );
 
         let resolver = line("127.0.0.53%lo:53", "0.0.0.0:*");
@@ -355,10 +370,7 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
 
         // A name with a space in it.
         let browser = line("10.0.0.5:80", "198.51.100.2:6001");
-        assert_eq!(
-            browser.process_label().as_deref(),
-            Some("Web Content (PID 4242)")
-        );
+        assert_eq!(holders(browser), ["Web Content 4242"]);
         assert_eq!(browser.user.as_deref(), Some("www-data"));
 
         // No process holds a socket in TIME_WAIT, and no one owns it.
@@ -374,8 +386,12 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
         assert_eq!(database.user.as_deref(), Some("999"));
 
         assert_eq!(
-            table.counts().summary(),
-            "共 7 条 · 3 个监听端口 · 3 条已连接"
+            table.counts(),
+            Counts {
+                total: 7,
+                listening: 3,
+                connected: 3
+            }
         );
     }
 
@@ -386,8 +402,12 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
         assert!(table.truncated());
         assert_eq!(table.sockets().len(), 7);
         assert_eq!(
-            table.counts().summary(),
-            "共 40007 条 · 4 个监听端口 · 3 条已连接"
+            table.counts(),
+            Counts {
+                total: 40007,
+                listening: 4,
+                connected: 3
+            }
         );
     }
 
@@ -461,10 +481,7 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
     #[test]
     fn the_command_survives_any_login_shell() {
         let command = command();
-        let script = command
-            .strip_prefix("sh -c '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .expect("one sh -c in single quotes");
+        let script = testing::script(&command);
         assert!(!script.contains('\''));
         assert!(!script.contains('!'));
         assert!(!script.contains('\n'));
@@ -472,9 +489,14 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
         assert!(!script.contains("\\\\"));
     }
 
+    /// What `script` prints with `path` for its `PATH`.
     #[cfg(unix)]
     fn run(script: &str, path: &str) -> String {
-        let output = crate::testing::sh(script, Some(path));
+        let output = std::process::Command::new("/bin/sh")
+            .args(["-c", script])
+            .env("PATH", path)
+            .output()
+            .expect("sh runs");
         assert!(output.status.success(), "{output:?}");
         String::from_utf8(output.stdout).expect("utf-8")
     }
@@ -519,20 +541,17 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
 
         let command = command().replace("/proc/", &format!("{}/", at("proc").display()));
         let command = command.replace("/etc/passwd", &at("etc/passwd").display().to_string());
-        let script = command
-            .strip_prefix("sh -c '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap();
+        let script = testing::script(&command);
         let system = std::env::var("PATH").unwrap_or_default();
 
         let with_ss = table(&run(script, &format!("{}:{system}", at("bin").display())));
-        let lines: Vec<(&str, Option<String>, Option<&str>)> = with_ss
+        let lines: Vec<(&str, Vec<String>, Option<&str>)> = with_ss
             .sockets()
             .iter()
             .map(|socket| {
                 (
                     socket.local.as_str(),
-                    socket.process_label(),
+                    holders(socket),
                     socket.user.as_deref(),
                 )
             })
@@ -540,8 +559,8 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
         assert_eq!(
             lines,
             [
-                ("0.0.0.0:22", Some("sshd (PID 891)".into()), Some("root")),
-                ("10.0.0.5:22", None, None),
+                ("0.0.0.0:22", vec!["sshd 891".into()], Some("root")),
+                ("10.0.0.5:22", vec![], None),
             ]
         );
         assert!(!with_ss.truncated());
@@ -575,10 +594,7 @@ tcp   ESTAB     0      0     [::ffff:10.0.0.5]:3306    [::ffff:10.0.0.9]:39000 i
     #[test]
     fn the_command_is_valid_sh() {
         let command = command();
-        let script = command
-            .strip_prefix("sh -c '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap();
-        assert!(crate::testing::sh_accepts(script));
+        let script = testing::script(&command);
+        assert!(testing::sh_accepts(script));
     }
 }

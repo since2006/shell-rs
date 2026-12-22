@@ -20,7 +20,8 @@ use crate::sftp::SftpSession;
 use crate::task::{self, AbortOnDrop};
 use crate::terminal::{Terminal, TerminalOptions};
 
-/// How long a command may run, and how much of its output is kept.
+/// How long a command may run unless told, and how much of its output is
+/// kept.
 const EXEC_TIMEOUT: Duration = Duration::from_secs(10);
 const EXEC_OUTPUT_LIMIT: usize = 1 << 20;
 /// How long closing waits for the server to hear of it.
@@ -82,6 +83,21 @@ pub(crate) enum State {
 }
 
 impl Connection {
+    async fn run_command(
+        &self,
+        command: String,
+        timeout: Duration,
+    ) -> Result<ExecOutput, SshError> {
+        let handle = self.inner.up().await?;
+        task::run(&self.inner.runtime, async move {
+            ssh::run_exec(&handle, &command, EXEC_OUTPUT_LIMIT, timeout)
+                .await
+                .map(|stdout| ExecOutput { stdout })
+                .map_err(|error| SshError::ssh(&error))
+        })
+        .await
+    }
+
     pub(crate) fn start(
         runtime: Handle,
         connector: SshConnector,
@@ -160,15 +176,17 @@ impl Connection {
     }
 
     /// Run `command` on a channel of its own, as the user's shell would.
+    /// Gives up after ten seconds; the command may well run on.
     pub async fn exec(&self, command: String) -> Result<ExecOutput, SshError> {
-        let handle = self.inner.up().await?;
-        task::run(&self.inner.runtime, async move {
-            ssh::run_exec(&handle, &command, EXEC_OUTPUT_LIMIT, EXEC_TIMEOUT)
-                .await
-                .map(|stdout| ExecOutput { stdout })
-                .map_err(|error| SshError::ssh(&error))
-        })
-        .await
+        self.run_command(command, EXEC_TIMEOUT).await
+    }
+
+    /// [`exec`](Self::exec) for a command that takes its time, giving up
+    /// only after `seconds`: Docker waits ten seconds for a container to
+    /// stop by itself before it kills it.
+    pub async fn exec_within(&self, command: String, seconds: u32) -> Result<ExecOutput, SshError> {
+        self.run_command(command, Duration::from_secs(seconds.into()))
+            .await
     }
 
     /// Whether the connection still works, without waiting for its

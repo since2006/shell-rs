@@ -220,6 +220,32 @@ one with `Connection.exec` and hands what it printed to its parser.
   did it, else a `HostRefusal`. A command is `nil` for a name or an id that
   is not one. Ask before stopping, restarting or ending anything.
 
+## Docker, 网络连接, GPU/NPU
+
+The desktop's tools of those names too (`crates/shellrs-monitor`'s
+`docker`, `connections` and `gpu`), run and read the same way.
+
+- **Docker.** `dockerCommand()` and `parseDocker`: the containers by compose
+  project, the ones of none (`standalone`), the volumes, images and
+  networks with what uses each. `dockerControlCommand` starts, stops and
+  restarts, a project's containers all in one command;
+  `dockerRemoveCommand` removes what is not `up` or is `Unused`, never by
+  force. Run both with `Connection.execWithin` and the seconds
+  `dockerPatienceSeconds` gives: stopping can take ten seconds a container,
+  and `exec` waits no longer than that. One that times out may still be
+  under way: say so rather than that it failed. What either printed goes to `dockerRefusal`.
+  `dockerInspectCommand` and `parseDockerDetails` read one in full, in
+  sections whose headings and labels the app words; `dockerLogsCommand`
+  its last 200 lines.
+- **网络连接.** `connectionsCommand()` and `parseConnections`: the sockets
+  with the processes the login may see (`owners`). A search looks in
+  `search`, and in the app's own word for the state. The counts are of all
+  of them, though a reading lists no more than `connectionsLimit()`.
+- **GPU/NPU.** `gpuCommand()` and `parseGpu`, every few seconds while it
+  shows; nothing for a host without the tools. Stop reading when
+  `timedOut` says so, until the user asks. `endProcessCommand` ends a
+  process here too.
+
 ## Sync
 
 `core.sync()` syncs the store with the user's other devices through a

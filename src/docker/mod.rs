@@ -13,6 +13,9 @@ mod object_details;
 
 pub use container_details::open_container_dialog;
 pub use docker_panel::DockerPanel;
-pub use linux::{control_command, done, remove_command};
-pub use model::{Container, ContainerCommand, ContainerSubject, DockerObject, ObjectSummary};
+pub use linux::done;
+pub use model::{
+    Container, ContainerCommand, ContainerSubject, DockerObject, Label, ObjectSummary,
+};
 pub use object_details::open_object_dialog;
+pub use shellrs_monitor::docker::{control_command, patience, remove_command};

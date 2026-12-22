@@ -9,19 +9,24 @@
 //! logs in once and carries any number of terminals ([`Terminal`]) and
 //! SFTP sessions ([`SftpSession`]); a [`StatusReader`] says what to run on
 //! one to read how busy its host is, [`history_command`] its shell's
-//! history, and [`tmux_command`], [`services_command`] and
-//! [`processes_command`] its tmux sessions, services and processes. Each object says what happens through
-//! `next_event()`, which the app awaits in a loop: nothing calls back into
-//! the app but its [`Keychain`]. Nothing here is in words: failures are
+//! history, and [`tmux_command`], [`services_command`],
+//! [`processes_command`], [`docker_command`], [`connections_command`] and
+//! [`gpu_command`] its tmux sessions, services, processes, Docker, sockets
+//! and GPUs. Each object says what happens through `next_event()`, which
+//! the app awaits in a loop: nothing calls back into the app but its
+//! [`Keychain`]. Nothing here is in words: failures are
 //! typed, and the app words them in its own language.
 
 #[cfg(target_os = "android")]
 mod android;
 mod assistant;
 mod connection;
+mod connections;
 mod core;
+mod docker;
 mod events;
 mod failure;
+mod gpu;
 mod history;
 mod hosts;
 mod login;
@@ -49,8 +54,22 @@ pub use assistant::{
     assistant_command_kinds,
 };
 pub use connection::{Connection, ConnectionEvent, ExecOutput};
+pub use connections::{
+    ConnectionsReading, HostSocket, SocketOwners, SocketProcess, SocketProtocol, SocketRole,
+    SocketState, connections_command, connections_limit, parse_connections,
+};
 pub use core::{Core, CoreConfig, CoreError};
+pub use docker::{
+    ContainerCommand, ContainerState, DockerBody, DockerContainer, DockerDetails, DockerField,
+    DockerItem, DockerLabel, DockerObject, DockerProject, DockerReading, DockerRefusal, DockerRow,
+    DockerSection, DockerUsage, DockerValue, docker_command, docker_control_command,
+    docker_inspect_command, docker_logs_command, docker_patience_seconds, docker_refusal,
+    docker_remove_command, parse_docker, parse_docker_details,
+};
 pub use failure::*;
+pub use gpu::{
+    GpuDevice, GpuError, GpuHealth, GpuProcess, GpuReading, GpuSummary, gpu_command, parse_gpu,
+};
 pub use history::{
     HistoryEntry, HistoryFile, HistoryReading, HistoryShell, history_command, history_limit,
     parse_history,

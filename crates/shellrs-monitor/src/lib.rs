@@ -8,7 +8,8 @@
 //! desktop's right sidebar and in the mobile apps, reads a host's shell
 //! history with [`history`]; tmux, 系统服务 and 进程管理 beside a terminal
 //! change it too, with [`tmux`], [`services`] and [`processes`], and say why
-//! not with [`Refusal`].
+//! not with [`Refusal`]. Beside a terminal too, Docker is read and run with
+//! [`docker`], and 网络连接 reads the host's sockets with [`connections`].
 //!
 //! A reading is one command, `sh -c '…'`, run on a channel of a connection
 //! the app already has; the app runs it and hands the output back. The
@@ -20,7 +21,9 @@
 //! reading was taken, as time since a moment of its own choosing, and words
 //! what is shown. Linux hosts only; any other says what it is.
 
+pub mod connections;
 pub mod containers;
+pub mod docker;
 pub mod gpu;
 pub mod history;
 mod level;

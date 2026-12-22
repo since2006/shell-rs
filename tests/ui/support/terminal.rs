@@ -59,9 +59,11 @@ pub struct FakeTerminalFactory {
     /// The commands run beside the shell, in order.
     pub exec_commands: Arc<Mutex<Vec<String>>>,
     /// How the commands the AI assistant starts beside the shell end, one
-    /// after another; with none left the requests are dropped.
+    /// after another; with none left, a sidebar tool's slow command prints
+    /// the next of `exec_outputs`, and without those the requests are dropped.
     pub background_outcomes: Arc<Mutex<std::collections::VecDeque<Result<ExecOutcome, String>>>>,
-    /// The commands the AI assistant started beside the shell, in order.
+    /// The commands started beside the shell out of the tools' line, by the
+    /// AI assistant or a slow one of a tool's, in order.
     pub background_commands: Arc<Mutex<Vec<String>>>,
     /// The SFTP channels opened beside the shell, by the run (1 for the
     /// first connection, 2 after one reconnect…) that opened each.
@@ -228,6 +230,25 @@ pub struct FakeTerminalTransport {
     pub data: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
+impl FakeTerminalTransport {
+    /// Notes a tool's `command`, and gives what it prints.
+    fn next_output(&self, command: &str) -> Option<String> {
+        self.exec_commands
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(command.to_owned());
+        let mut outputs = self
+            .exec_outputs
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if outputs.len() > 1 {
+            outputs.pop_front()
+        } else {
+            outputs.front().cloned()
+        }
+    }
+}
+
 impl TerminalTransport for FakeTerminalTransport {
     fn run(
         self: Box<Self>,
@@ -364,20 +385,7 @@ impl TerminalTransport for FakeTerminalTransport {
                         .push(size);
                 }
                 TerminalTransportCommand::Exec(request) => {
-                    self.exec_commands
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .push(request.command.clone());
-                    let mut outputs = self
-                        .exec_outputs
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    let output = if outputs.len() > 1 {
-                        outputs.pop_front()
-                    } else {
-                        outputs.front().cloned()
-                    };
-                    if let Some(output) = output {
+                    if let Some(output) = self.next_output(&request.command) {
                         let _ = request.reply.send(Ok(output.into_bytes()));
                     }
                 }
@@ -407,6 +415,18 @@ impl TerminalTransport for FakeTerminalTransport {
                         let _ = request.reply.send(outcome.map(|outcome| {
                             BackgroundCommand::new(move |_, _| Box::pin(async move { Ok(outcome) }))
                         }));
+                    } else if let Some(output) = self.next_output(&request.command) {
+                        let _ = request.reply.send(Ok(BackgroundCommand::new(|limits, _| {
+                            Box::pin(async move {
+                                let mut stdout = KeptBytes::new(limits);
+                                stdout.push(output.as_bytes());
+                                Ok(ExecOutcome {
+                                    stdout,
+                                    stderr: KeptBytes::new(limits),
+                                    end: ExecEnd::Exited(None),
+                                })
+                            })
+                        })));
                     }
                 }
                 TerminalTransportCommand::SendBreak => {
