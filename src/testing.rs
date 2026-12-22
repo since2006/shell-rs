@@ -99,6 +99,7 @@ pub fn pty(argv: &[&str]) -> Pty {
 }
 
 /// Whether this machine's `sh` reads `script` without a syntax error.
+#[cfg(unix)]
 pub fn sh_accepts(script: &str) -> bool {
     let mut command = Command::new("sh");
     command.args(["-n", "-c", script]);

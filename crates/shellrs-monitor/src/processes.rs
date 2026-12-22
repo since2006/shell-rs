@@ -4,10 +4,11 @@
 //! Its CPU shares go by the host's uptime and clock tick, which a reading
 //! asks for, rather than by `/proc/stat` as [`crate::StatusReader`]'s do.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use crate::process::{ProcessInfo, ProcessStat, ProcessState, USERS, processes_part};
+use crate::refusal::{Refusal, answer};
 use crate::sections::Sections;
 
 /// What runs on the host for a reading: the uptime and the memory, the
@@ -188,6 +189,91 @@ impl Tracker {
         });
         processes
     }
+}
+
+/// A process's parent, and the processes it started.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Family {
+    /// The parent's PID, and its name when the list has it; `None` for the
+    /// first process, which has none.
+    pub parent: Option<(u32, Option<String>)>,
+    /// The processes it started.
+    pub children: usize,
+    /// Those, the processes they started, and so on down.
+    pub descendants: usize,
+}
+
+/// The family of the process `pid` among `processes`; `None` when it is
+/// not there.
+pub fn family(processes: &[Process], pid: u32) -> Option<Family> {
+    let find = |pid: u32| processes.iter().find(|process| process.pid == pid);
+    let parent = match find(pid)?.info.parent {
+        0 => None,
+        parent => Some((parent, find(parent).map(|found| found.name.clone()))),
+    };
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    for each in processes {
+        children.entry(each.info.parent).or_default().push(each.pid);
+    }
+    let direct = children.get(&pid).map_or(0, Vec::len);
+    // Down the tree; a PID seen twice (a list read mid-change) counts once.
+    let mut seen = HashSet::from([pid]);
+    let mut next = vec![pid];
+    while let Some(parent) = next.pop() {
+        for &child in children.get(&parent).into_iter().flatten() {
+            if seen.insert(child) {
+                next.push(child);
+            }
+        }
+    }
+    Some(Family {
+        parent,
+        children: direct,
+        descendants: seen.len() - 1,
+    })
+}
+
+/// What reads a process's whole command line: its arguments, each ended
+/// by a NUL.
+pub fn command_line_command(pid: u32) -> String {
+    format!("sh -c 'cat /proc/{pid}/cmdline'")
+}
+
+/// The command line as `ps` shows it, the arguments joined by spaces;
+/// `None` for a process without one (a zombie), or gone.
+pub fn command_line(output: &str) -> Option<String> {
+    let line = output
+        .split('\0')
+        .filter(|argument| !argument.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!line.trim().is_empty()).then_some(line)
+}
+
+/// What ends `pid`: SIGTERM, which lets it clean up, or with `force`
+/// SIGKILL, which it cannot refuse. Says how `kill` went in an `@@status`
+/// line, with its complaint before it.
+pub fn end_command(pid: u32, force: bool) -> String {
+    let signal = if force { "KILL" } else { "TERM" };
+    format!("sh -c 'kill -{signal} {pid} 2>&1; echo @@status $?'")
+}
+
+/// How ending a process went, from what [`end_command`] printed: why not,
+/// when it did not.
+pub fn ended(output: &str) -> Result<(), Refusal> {
+    let (said, status) = answer(output)?;
+    if status == "0" {
+        return Ok(());
+    }
+    Err(if said.contains("not permitted") {
+        Refusal::NotPermitted
+    } else if said.contains("No such process") {
+        Refusal::Gone
+    } else if said.is_empty() {
+        Refusal::Status(status.to_owned())
+    } else {
+        Refusal::Said(said.to_owned())
+    })
 }
 
 #[cfg(test)]
@@ -431,5 +517,60 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_command_line_is_its_arguments_joined_by_spaces() {
+        assert_eq!(command_line_command(2202), "sh -c 'cat /proc/2202/cmdline'");
+        assert_eq!(
+            command_line("/usr/bin/java\0-Xmx256m\0-jar\0app.jar\0").as_deref(),
+            Some("/usr/bin/java -Xmx256m -jar app.jar")
+        );
+        // A zombie's is empty, and so is a gone process's.
+        assert_eq!(command_line(""), None);
+    }
+
+    #[test]
+    fn ending_a_process_says_why_it_did_not_end() {
+        assert_eq!(
+            end_command(2202, false),
+            "sh -c 'kill -TERM 2202 2>&1; echo @@status $?'"
+        );
+        assert_eq!(
+            end_command(2202, true),
+            "sh -c 'kill -KILL 2202 2>&1; echo @@status $?'"
+        );
+        assert_eq!(ended("@@status 0\n"), Ok(()));
+        assert_eq!(
+            ended("sh: 1: kill: Operation not permitted\n@@status 2\n"),
+            Err(Refusal::NotPermitted)
+        );
+        assert_eq!(
+            ended("sh: kill: (2202) - No such process\n@@status 1\n"),
+            Err(Refusal::Gone)
+        );
+        assert_eq!(ended("@@status 1\n"), Err(Refusal::Status("1".into())));
+        assert_eq!(ended(""), Err(Refusal::NoAnswer));
+    }
+
+    #[test]
+    fn ending_and_the_command_line_survive_any_login_shell() {
+        for command in [end_command(1, false), command_line_command(1)] {
+            let script = crate::testing::script(&command);
+            assert!(!script.contains('\''));
+            assert!(!script.contains('!'));
+            assert!(!script.contains('\n'));
+            // fish reads 「\\」 in single quotes as one backslash.
+            assert!(!script.contains("\\\\"));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ending_and_the_command_line_are_valid_sh() {
+        for command in [end_command(1, true), command_line_command(1)] {
+            let script = crate::testing::script(&command);
+            assert!(crate::testing::sh_accepts(script));
+        }
     }
 }

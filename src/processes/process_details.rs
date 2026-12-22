@@ -12,8 +12,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::*;
+use shellrs_monitor::processes::{command_line, command_line_command};
 
-use super::linux::{command_line, command_line_command};
 use super::model::{ProcessDetails, StateLabel as _, format_started};
 use crate::app::{CatalogIcon, EndProcess};
 use crate::i18n::t;

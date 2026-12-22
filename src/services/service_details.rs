@@ -12,10 +12,10 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use shellrs_monitor::services::{log_command, parse_status, status_command};
 
-use super::linux::{log_command, parse_status, status_command};
 use super::model::{
-    ActiveState, Service, ServiceCommand, ServiceKind, ServiceStatus, file_state_label,
+    ActiveState, Label as _, Service, ServiceCommand, ServiceKind, ServiceStatus, file_state_label,
     load_state_label, sub_state_label,
 };
 use super::service_panel::{command_icon, state_color};

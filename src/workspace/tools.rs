@@ -38,7 +38,9 @@ use crate::docker::{
 use crate::host::{HostId, HostOs};
 use crate::i18n::t;
 use crate::processes::{end_command, ended, open_process_dialog};
-use crate::services::{ServiceCommand, control_command, controlled, open_service_dialog};
+use crate::services::{
+    Label as _, ServiceCommand, control_command, controlled, open_service_dialog,
+};
 use crate::shared::confirm_danger;
 use crate::terminal::{LocalTerminalId, RemoteTerminalId, exec_answer};
 

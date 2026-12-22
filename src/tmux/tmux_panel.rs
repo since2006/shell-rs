@@ -14,9 +14,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use shellrs_monitor::tmux::{self, Parsed, TmuxSession, TmuxTable};
 
-use super::linux::{self, Parsed};
-use super::model::{TmuxSession, TmuxTable};
+use super::linux::refused;
 use crate::app::{
     AttachTmuxSession, CatalogIcon, DetachTmux, KillTmuxSession, NewTmuxSession, RefreshTmux,
     RenameTmuxSession,
@@ -36,7 +36,7 @@ const AFTER_TYPING: Duration = Duration::from_secs(1);
 /// terminal is in marked. 新建 starts one and 退出当前 detaches the
 /// terminal; each session attaches, is renamed or ends.
 ///
-/// Each reading runs `linux::command` beside the shell, on the terminal's
+/// Each reading runs the monitor core's `tmux::command` beside the shell, on the terminal's
 /// own connection. What each terminal's host showed last is kept, so
 /// coming back to a terminal shows its sessions at once while they are read
 /// again.
@@ -133,7 +133,7 @@ impl TmuxPanel {
             loop {
                 let reply = this.update(cx, |_, cx| {
                     let view = target.view.upgrade()?;
-                    view.read(cx).exec(linux::command(), cx)
+                    view.read(cx).exec(tmux::command(), cx)
                 });
                 let Ok(reply) = reply else { return };
                 let answer = match reply {
@@ -163,7 +163,7 @@ impl TmuxPanel {
         host.problem = match answer {
             None => Some(Problem::NotConnected),
             Some(Err(error)) => Some(Problem::Failed(error)),
-            Some(Ok(output)) => match linux::parse(&output) {
+            Some(Ok(output)) => match tmux::parse(&output) {
                 Parsed::Table(table) => {
                     host.table = Some(Rc::new(table));
                     None
@@ -172,7 +172,7 @@ impl TmuxPanel {
                     host.table = None;
                     Some(Problem::Missing)
                 }
-                Parsed::Failed(why) => Some(Problem::Unlisted(why)),
+                Parsed::Failed(why) => Some(Problem::Unlisted(refused(why))),
                 Parsed::Unsupported => Some(Problem::Unsupported),
             },
         };

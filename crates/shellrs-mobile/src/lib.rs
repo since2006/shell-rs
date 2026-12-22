@@ -9,7 +9,8 @@
 //! logs in once and carries any number of terminals ([`Terminal`]) and
 //! SFTP sessions ([`SftpSession`]); a [`StatusReader`] says what to run on
 //! one to read how busy its host is, [`history_command`] its shell's
-//! history. Each object says what happens through
+//! history, and [`tmux_command`], [`services_command`] and
+//! [`processes_command`] its tmux sessions, services and processes. Each object says what happens through
 //! `next_event()`, which the app awaits in a loop: nothing calls back into
 //! the app but its [`Keychain`]. Nothing here is in words: failures are
 //! typed, and the app words them in its own language.
@@ -24,8 +25,11 @@ mod failure;
 mod history;
 mod hosts;
 mod login;
+mod processes;
 mod prompt;
+mod refusal;
 mod secrets;
+mod services;
 mod sftp;
 mod snippets;
 mod status;
@@ -33,6 +37,7 @@ mod store;
 mod sync;
 mod task;
 mod terminal;
+mod tmux;
 mod update;
 
 pub use assistant::{
@@ -57,8 +62,18 @@ pub use hosts::{
     check_private_key,
 };
 pub use login::{JumpHost, Login, LoginMethod, Proxy, ProxyKind, Route};
+pub use processes::{
+    HostProcess, ProcessDetails, ProcessReader, ProcessReading, command_line_command,
+    end_process_command, end_process_refusal, parse_command_line, processes_command,
+};
 pub use prompt::{Prompt, PromptField, PromptKind, PromptReply};
+pub use refusal::HostRefusal;
 pub use secrets::{Keychain, KeychainError, SecretRef, account_for};
+pub use services::{
+    HostService, ServiceCommand, ServiceKind, ServiceReading, ServiceState, ServiceStatus,
+    parse_service_status, parse_services, service_control_command, service_log_command,
+    service_refusal, service_status_command, services_command,
+};
 pub use sftp::{
     DirectoryEntry, DirectoryListing, EntryKind, SftpDisconnect, SftpEvent, SftpSession,
     TransferAnswer, TransferChoice, TransferDetail, TransferDirection, TransferOutcome,
@@ -80,6 +95,11 @@ pub use sync::{
     random_sync_password,
 };
 pub use terminal::{Terminal, TerminalEvent, TerminalOptions};
+pub use tmux::{
+    TmuxReading, TmuxSession, is_tmux_name, parse_tmux, tmux_attach_typed, tmux_command,
+    tmux_detach_command, tmux_kill_command, tmux_new_command, tmux_new_typed, tmux_refusal,
+    tmux_rename_command, tmux_switch_command,
+};
 pub use update::{
     UpdateChannel, UpdateFailure, UpdateOffer, UpdatePackage, UpdateRelease,
     android_update_manifest_url, check_android_update,

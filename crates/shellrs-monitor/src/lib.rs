@@ -6,7 +6,9 @@
 //! and the Docker containers with [`gpu::GpuReader`] and
 //! [`containers::ContainerReader`] beside the load. 历史命令, on the
 //! desktop's right sidebar and in the mobile apps, reads a host's shell
-//! history with [`history`].
+//! history with [`history`]; tmux, 系统服务 and 进程管理 beside a terminal
+//! change it too, with [`tmux`], [`services`] and [`processes`], and say why
+//! not with [`Refusal`].
 //!
 //! A reading is one command, `sh -c '…'`, run on a channel of a connection
 //! the app already has; the app runs it and hands the output back. The
@@ -25,15 +27,19 @@ mod level;
 mod process;
 pub mod processes;
 mod reader;
+mod refusal;
 mod sections;
+pub mod services;
 mod status;
 #[cfg(test)]
 mod testing;
+pub mod tmux;
 mod tracker;
 
 pub use level::Level;
 pub use process::{ProcessInfo, ProcessStat, ProcessState};
 pub use reader::{HISTORY, Outcome, Point, Request, SLOW_PARTS, StatusReader};
+pub use refusal::Refusal;
 pub use status::{
     CpuTimes, DiskCounters, DiskUsage, InterfaceCounters, LoadAverage, Memory, PROCESS_LIMIT,
     Parts, SystemInfo, TcpCounts,

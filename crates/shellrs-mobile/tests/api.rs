@@ -10,13 +10,19 @@ use shellrs_hosts as hosts;
 use shellrs_mobile::{
     ConnectError, Connection, ConnectionEvent, Core, CoreConfig, CoreError, CredentialDraft,
     CredentialKind, Dependents, EntryKind, FailureLink, GroupDraft, HistoryEntry, HistoryFile,
-    HistoryReading, HistoryShell, HostAuth, HostDraft, HostProblem, HostProtocol, HostRoute,
-    HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem, Keychain, KeychainError, Login,
-    LoginMethod, ProcessState, PromptKind, PromptReply, Route, SavedSecret, SecretChange,
-    SecretProblem, SecretRef, SftpEvent, SnippetCategoryDraft, SnippetDraft, SshError,
+    HistoryReading, HistoryShell, HostAuth, HostDraft, HostProblem, HostProtocol, HostRefusal,
+    HostRoute, HostStore, IoKind, KeyAlgorithm, KeyChange, KeyProblem, Keychain, KeychainError,
+    Login, LoginMethod, ProcessReader, ProcessReading, ProcessState, PromptKind, PromptReply,
+    Route, SavedSecret, SecretChange, SecretProblem, SecretRef, ServiceCommand, ServiceKind,
+    ServiceReading, ServiceState, SftpEvent, SnippetCategoryDraft, SnippetDraft, SshError,
     StatusOutcome, StatusParts, StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent,
-    TerminalOptions, TransferPhase, TreeDrop, TreeNode, account_for, check_private_key,
-    history_command, parse_history,
+    TerminalOptions, TmuxReading, TmuxSession, TransferPhase, TreeDrop, TreeNode, account_for,
+    check_private_key, command_line_command, end_process_command, end_process_refusal,
+    history_command, is_tmux_name, parse_command_line, parse_history, parse_service_status,
+    parse_services, parse_tmux, processes_command, service_control_command, service_log_command,
+    service_refusal, service_status_command, services_command, tmux_attach_typed, tmux_command,
+    tmux_detach_command, tmux_kill_command, tmux_new_command, tmux_new_typed, tmux_refusal,
+    tmux_rename_command, tmux_switch_command,
 };
 use shellrs_ssh::testing::{TEST_PASSWORD, TEST_USER, TestServer, closed_port, has_sftp_server};
 use shellrs_ssh::{PROBE_COMMAND, WINDOWS_PROBE_COMMAND};
@@ -1524,4 +1530,201 @@ async fn history_reads_a_host_over_its_connection_and_keeps_the_file_picked() {
     // Back to the one the app finds.
     store.set_history_file(id, None).unwrap();
     assert_eq!(store.history_file(id), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tmux_reads_a_host_over_its_connection_and_says_why_it_did_not() {
+    let data = tempfile::tempdir().unwrap();
+    let server = TestServer::start(data.path().into()).await.unwrap();
+    let core = core(data.path(), server.port, Some(TEST_PASSWORD));
+    let connection = connected(&core, server.port).await;
+
+    server.reply(
+        &tmux_command(),
+        "@@version\ntmux 3.4\n@@tty\npts/3\n@@clients\n/dev/pts/3 $1\n@@sessions\n\
+         $1:1:2:train:/root\n$2:0:1:my job:/srv\n@@status 0\n",
+    );
+    let output = soon(connection.exec(tmux_command())).await.unwrap();
+    let TmuxReading::Sessions {
+        version,
+        sessions,
+        current,
+        client,
+    } = parse_tmux(output.stdout)
+    else {
+        panic!("no sessions");
+    };
+    assert_eq!(version, "tmux 3.4");
+    assert_eq!(current.as_deref(), Some("$1"));
+    assert_eq!(client.as_deref(), Some("/dev/pts/3"));
+    assert_eq!(
+        sessions[0],
+        TmuxSession {
+            id: "$1".into(),
+            name: "train".into(),
+            attached: 1,
+            windows: 2,
+            path: "/root".into(),
+        }
+    );
+    assert_eq!(
+        tmux_attach_typed(sessions[0].clone()),
+        "tmux attach -t train"
+    );
+    assert_eq!(
+        tmux_attach_typed(sessions[1].clone()),
+        "tmux attach -t '$2'"
+    );
+
+    let client = client.unwrap();
+    for command in [
+        tmux_switch_command(client.clone(), "$2".into()),
+        tmux_new_command(None, client.clone()),
+        tmux_new_command(Some("build".into()), client.clone()),
+        tmux_detach_command(client),
+        tmux_rename_command("$2".into(), "job".into()),
+        tmux_kill_command("$2".into()),
+    ] {
+        assert!(command.unwrap().contains("echo @@status $?"));
+    }
+    // What would say something to the shell goes into no command.
+    assert_eq!(tmux_rename_command("$2".into(), "a;reboot".into()), None);
+    assert_eq!(tmux_new_typed(Some("a;reboot".into())), None);
+    assert_eq!(tmux_new_typed(None).as_deref(), Some("tmux new"));
+    assert!(is_tmux_name("训练-1".into()));
+    assert!(!is_tmux_name("a b".into()));
+
+    assert_eq!(tmux_refusal(b"@@status 0\n".to_vec()), None);
+    assert_eq!(
+        tmux_refusal(b"can't find session: $9\n@@status 1\n".to_vec()),
+        Some(HostRefusal::Said {
+            words: "can't find session: $9".into()
+        })
+    );
+    assert_eq!(parse_tmux(b"@@missing\n".to_vec()), TmuxReading::Missing);
+    assert_eq!(parse_tmux(Vec::new()), TmuxReading::Unsupported);
+}
+
+#[test]
+fn services_say_what_they_allow_and_how_they_are_now() {
+    let ServiceReading::Services {
+        version,
+        state,
+        services,
+    } = parse_services(
+        b"@@version\nsystemd 249 (249.11)\n@@state\ndegraded\n@@units\n\
+          Id=nginx.service\nDescription=Web\nActiveState=active\nUnitFileState=enabled\n\
+          FragmentPath=/etc/systemd/system/nginx.service\nLoadState=loaded\n"
+            .to_vec(),
+    )
+    else {
+        panic!("no services");
+    };
+    assert_eq!(version.as_deref(), Some("systemd 249"));
+    assert_eq!(state.as_deref(), Some("degraded"));
+    let nginx = &services[0];
+    assert!(nginx.custom);
+    assert_eq!(nginx.kind, ServiceKind::Running);
+    assert_eq!(
+        nginx.commands,
+        [ServiceCommand::Stop, ServiceCommand::Restart]
+    );
+    assert_eq!(nginx.boot_command, Some(ServiceCommand::Disable));
+
+    // It failed since the list was read.
+    let status = parse_service_status(
+        nginx.clone(),
+        b"Id=nginx.service\nLoadState=loaded\nActiveState=failed\nSubState=failed\n\
+          UnitFileState=disabled\nMainPID=0\nExecMainStatus=1\n"
+            .to_vec(),
+    )
+    .unwrap();
+    assert_eq!(status.service.state, ServiceState::Failed);
+    assert_eq!(status.service.commands, [ServiceCommand::Start]);
+    assert_eq!(status.service.boot_command, Some(ServiceCommand::Enable));
+    assert_eq!(status.service.description, "Web");
+    assert!(status.service.custom);
+    assert_eq!((status.main_pid, status.exit_status), (None, Some(1)));
+
+    assert_eq!(
+        parse_services(b"@@unsupported\nLinux\n".to_vec()),
+        ServiceReading::Unsupported {
+            system: Some("Linux".into())
+        }
+    );
+    assert!(services_command().contains("systemctl show"));
+    for command in [
+        service_control_command("nginx.service".into(), ServiceCommand::Restart),
+        service_status_command("nginx.service".into()),
+        service_log_command("nginx.service".into()),
+    ] {
+        assert!(command.unwrap().contains("nginx.service"));
+    }
+    assert_eq!(service_log_command("$(reboot).service".into()), None);
+    assert_eq!(
+        service_refusal(b"sudo: a password is required\n@@status 1\n".to_vec()),
+        Some(HostRefusal::NeedsRoot)
+    );
+}
+
+#[test]
+fn processes_have_shares_of_the_cpu_from_the_second_reading_and_details() {
+    let reading = |uptime: &str, ticks: u32| {
+        format!(
+            "@@uptime\n{uptime} 1.0\n@@memory\n2000000\n@@clock\n100\n@@page\n4096\n\
+             @@users\n0 root\n@@processes\n\
+             0 1 (systemd) S 0 1 1 0 -1 4194560 0 0 0 0 150 80 0 0 20 0 1 0 5 1000 3000 0\n\
+             0 70 (node) R 1 70 70 0 -1 4194560 0 0 0 0 {ticks} 0 0 0 20 0 11 0 9000 1000 25 0\n"
+        )
+        .into_bytes()
+    };
+    let reader = ProcessReader::new();
+    let ProcessReading::Processes { processes, .. } = reader.read(reading("1000.0", 100), 5_000)
+    else {
+        panic!("no processes");
+    };
+    assert_eq!(processes[1].cpu, None);
+    let ProcessReading::Processes {
+        processes,
+        truncated,
+    } = reader.read(reading("1010.0", 600), 5_010)
+    else {
+        panic!("no processes");
+    };
+    assert!(!truncated);
+    assert_eq!(processes[1].cpu, Some(50.));
+    assert_eq!(processes[1].state, ProcessState::Running);
+
+    let node = reader.details(70).unwrap();
+    assert_eq!(node.process, processes[1]);
+    assert_eq!(
+        (node.parent, node.parent_name.as_deref()),
+        (Some(1), Some("systemd"))
+    );
+    assert_eq!((node.threads, node.cpu_seconds), (11, 6));
+    assert_eq!((node.started, node.running_seconds), (4_090, 920));
+    let first = reader.details(1).unwrap();
+    assert_eq!(
+        (first.parent, first.children, first.descendants),
+        (None, 1, 1)
+    );
+    assert_eq!(reader.details(99), None);
+
+    assert_eq!(
+        reader.read(b"@@unsupported\nDarwin\n".to_vec(), 0),
+        ProcessReading::Unsupported {
+            system: Some("Darwin".into())
+        }
+    );
+    assert!(processes_command().contains("/proc/uptime"));
+    assert!(command_line_command(70).contains("/proc/70/cmdline"));
+    assert_eq!(
+        parse_command_line(b"node\0app.js\0".to_vec()).as_deref(),
+        Some("node app.js")
+    );
+    assert!(end_process_command(70, true).contains("kill -KILL 70"));
+    assert_eq!(
+        end_process_refusal(b"kill: Operation not permitted\n@@status 1\n".to_vec()),
+        Some(HostRefusal::NotPermitted)
+    );
 }

@@ -195,6 +195,31 @@ when there is none the login can read, `unsupported` with no `sh`.
 - **Long files** are read for their last `historyLimit()` bytes:
   `truncated` says older commands are left out.
 
+## tmux, 系统服务, 进程管理
+
+The desktop's tools of those names, with its commands
+(`crates/shellrs-monitor`'s `tmux`, `services` and `processes`): each runs
+one with `Connection.exec` and hands what it printed to its parser.
+
+- **tmux.** `tmuxCommand()` and `parseTmux`: the sessions, the one the
+  terminal is in (`current`) and its tmux `client`. With no client the
+  terminal is attached by typing `tmuxAttachTyped` or `tmuxNewTyped` into
+  it, then reading again a moment later; with one, what is typed goes to
+  the program in the pane, so run `tmuxSwitchCommand` or `tmuxNewCommand`
+  beside the shell. `isTmuxName` checks a name before it is used.
+- **系统服务.** `servicesCommand()` and `parseServices`: each service with
+  what its state allows (`commands`, `bootCommand`), then
+  `serviceControlCommand`. `serviceStatusCommand` and
+  `parseServiceStatus` read one in full, `serviceLogCommand` its journal.
+- **进程管理.** `processesCommand()` and a `ProcessReader` for each
+  connection: the CPU shares come with its second reading. `details` has
+  the rest of a process, `commandLineCommand` its command line,
+  `endProcessCommand` ends it.
+- **Why not.** What a command that changes something printed goes to
+  `tmuxRefusal`, `serviceRefusal` or `endProcessRefusal`: nothing when it
+  did it, else a `HostRefusal`. A command is `nil` for a name or an id that
+  is not one. Ask before stopping, restarting or ending anything.
+
 ## Sync
 
 `core.sync()` syncs the store with the user's other devices through a

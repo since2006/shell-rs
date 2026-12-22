@@ -2,11 +2,10 @@
 //! say of its family. What the host is asked and what its answers say is
 //! the monitor core's (`shellrs_monitor::processes`).
 
-use std::collections::{HashMap, HashSet};
-
 use gpui_kit::SharedString;
 pub use shellrs_monitor::ProcessState;
 pub use shellrs_monitor::processes::Process;
+use shellrs_monitor::processes::family;
 
 use crate::i18n::t;
 
@@ -84,35 +83,15 @@ impl Snapshot {
     /// A process with its parent named and its children counted, from
     /// the list.
     pub fn details(&self, pid: u32) -> Option<ProcessDetails> {
-        let process = self.process(pid)?.clone();
-        let parent = match process.info.parent {
-            0 => None,
-            parent => Some(match self.process(parent) {
-                Some(found) => format!("{} ({parent})", found.name),
+        let family = family(&self.processes, pid)?;
+        Some(ProcessDetails {
+            process: self.process(pid)?.clone(),
+            parent: family.parent.map(|(parent, name)| match name {
+                Some(name) => format!("{name} ({parent})"),
                 None => format!("PID {parent}"),
             }),
-        };
-        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-        for each in &self.processes {
-            children.entry(each.info.parent).or_default().push(each.pid);
-        }
-        let direct = children.get(&pid).map_or(0, Vec::len);
-        // Down the tree; a PID seen twice (a list read mid-change) counts
-        // once.
-        let mut seen = HashSet::from([pid]);
-        let mut next = vec![pid];
-        while let Some(parent) = next.pop() {
-            for &child in children.get(&parent).into_iter().flatten() {
-                if seen.insert(child) {
-                    next.push(child);
-                }
-            }
-        }
-        Some(ProcessDetails {
-            process,
-            parent,
-            children: direct,
-            descendants: seen.len() - 1,
+            children: family.children,
+            descendants: family.descendants,
         })
     }
 

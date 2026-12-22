@@ -8,7 +8,8 @@ mod model;
 mod service_details;
 mod service_panel;
 
-pub use linux::{control_command, controlled};
-pub use model::{Service, ServiceCommand};
+pub use linux::controlled;
+pub use model::{Label, Service, ServiceCommand};
 pub use service_details::open_service_dialog;
 pub use service_panel::ServicePanel;
+pub use shellrs_monitor::services::control_command;

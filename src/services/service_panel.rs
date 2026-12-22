@@ -17,10 +17,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use shellrs_monitor::services::{self, Parsed};
 
-use super::linux::{self, Parsed};
 use super::model::{
-    ActiveState, Service, ServiceCommand, ServiceFilter, ServiceRow, ServiceTable, file_state_label,
+    ActiveState, Label as _, Service, ServiceCommand, ServiceFilter, ServiceRow, ServiceTable,
+    file_state_label, summary,
 };
 use crate::app::{CatalogIcon, ControlService, RefreshServices, ShowService};
 use crate::i18n::{UiLocale, t};
@@ -35,7 +36,7 @@ const RETRY: Duration = Duration::from_secs(2);
 /// 刷新 and after a command; each can be started, stopped, restarted and
 /// opened for its details and journal.
 ///
-/// Each reading runs `linux::command` beside the shell, on the terminal's
+/// Each reading runs the monitor core's `services::command` beside the shell, on the terminal's
 /// own connection. Services change seldom and a reading starts a handful
 /// of `systemctl`s, so the list is not read on a timer. What each
 /// terminal's host showed last is kept, so coming back to a terminal shows
@@ -179,7 +180,7 @@ impl ServicePanel {
             loop {
                 let reply = this.update(cx, |_, cx| {
                     let view = target.view.upgrade()?;
-                    view.read(cx).exec(linux::command(), cx)
+                    view.read(cx).exec(services::command(), cx)
                 });
                 let Ok(reply) = reply else { return };
                 let answer = match reply {
@@ -209,7 +210,7 @@ impl ServicePanel {
         host.problem = match answer {
             None => Some(Problem::NotConnected),
             Some(Err(error)) => Some(Problem::Failed(error)),
-            Some(Ok(output)) => match linux::parse(&output) {
+            Some(Ok(output)) => match services::parse(&output) {
                 Parsed::Table(table) => {
                     host.table = Some(Rc::new(table));
                     None
@@ -241,7 +242,7 @@ impl ServicePanel {
         let rows = table.rows(self.filter, &self.query);
         self.sync_list(&rows);
         let counts = table.counts(&self.query);
-        let summary = table.summary();
+        let summary = summary(&table);
         let refresh = self.dispatch.clone();
         let header =
             v_flex()

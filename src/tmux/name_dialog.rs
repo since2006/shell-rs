@@ -8,8 +8,8 @@ use gpui_kit::component::{
     input::{Input, InputState},
 };
 use gpui_kit::*;
+use shellrs_monitor::tmux::valid_name;
 
-use super::model::valid_name;
 use crate::i18n::t;
 use crate::shared::{commit_footer, dismiss_form_error, form_error_notification};
 

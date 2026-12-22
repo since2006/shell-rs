@@ -9,14 +9,13 @@
 //! so its tmux client is told what to do beside the shell instead.
 
 mod linux;
-mod model;
 mod name_dialog;
 mod tmux_panel;
 
-pub use linux::{
-    attach_typed, detach_command, done, kill_command, new_command, new_typed, rename_command,
+pub use linux::done;
+pub use name_dialog::{NameHandler, SessionName, open_name_dialog};
+pub use shellrs_monitor::tmux::{
+    TmuxTable, attach_typed, detach_command, kill_command, new_command, new_typed, rename_command,
     switch_command,
 };
-pub use model::{TmuxSession, TmuxTable};
-pub use name_dialog::{NameHandler, SessionName, open_name_dialog};
 pub use tmux_panel::TmuxPanel;
