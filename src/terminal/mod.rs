@@ -12,6 +12,7 @@ mod exec;
 mod font;
 mod held_keys;
 mod highlight;
+mod hostname;
 mod idle;
 mod input;
 mod kept_output;

@@ -3504,3 +3504,158 @@ async fn a_folder_opened_with_shellrs_gets_a_local_terminal_there(cx: &mut TestA
     assert_eq!(launches[0].directory.as_deref(), Some(dir.path()));
     assert!(shellrs::app::take_opened_folders().is_empty());
 }
+
+#[gpui_kit::test]
+async fn remote_terminal_tab_follows_nested_ssh_hostnames(cx: &mut TestAppContext) {
+    use std::sync::mpsc;
+
+    use shellrs::app::RenameTerminal;
+    use shellrs::terminal::{
+        TerminalTransport, TerminalTransportCommand, TerminalTransportEvent,
+        TerminalTransportFactory,
+    };
+
+    struct PushableTransport {
+        output: mpsc::Receiver<Vec<u8>>,
+    }
+
+    impl TerminalTransport for PushableTransport {
+        fn run(
+            self: Box<Self>,
+            _: TerminalSize,
+            commands: mpsc::Receiver<TerminalTransportCommand>,
+            events: async_channel::Sender<TerminalTransportEvent>,
+        ) -> anyhow::Result<()> {
+            events.send_blocking(TerminalTransportEvent::Started)?;
+            while let Ok(bytes) = self.output.recv() {
+                events.send_blocking(TerminalTransportEvent::Output(bytes))?;
+                while let Ok(command) = commands.try_recv() {
+                    if matches!(command, TerminalTransportCommand::Shutdown) {
+                        return Ok(());
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+
+    struct PushableFactory {
+        receiver: Mutex<Option<mpsc::Receiver<Vec<u8>>>>,
+    }
+
+    impl TerminalTransportFactory for PushableFactory {
+        fn create(&self) -> Box<dyn TerminalTransport> {
+            let output = self
+                .receiver
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+                .unwrap_or_else(|| mpsc::channel().1);
+            Box::new(PushableTransport { output })
+        }
+    }
+
+    let (sender, receiver) = mpsc::channel::<Vec<u8>>();
+    let remote = Arc::new(FixedRemoteTerminalTransportProvider::new(Arc::new(
+        PushableFactory {
+            receiver: Mutex::new(Some(receiver)),
+        },
+    )));
+    init_app(cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        let store = cx.new(|_| HostStore::seed());
+        let view = cx.new(|cx| {
+            Workspace::new_with_services(
+                store,
+                cx.new(|_| settings_store()),
+                remote,
+                fake_telnet_terminals(),
+                fake_serial_terminals(),
+                Arc::new(FixedLocalTerminalTransportProvider::new(Arc::new(
+                    FakeTerminalFactory::default(),
+                ))),
+                Arc::new(FakeSftpProvider::default()),
+                Arc::new(FakeLocalDirectory::default()),
+                Arc::new(FakeConnectionTester::default()),
+                Arc::new(FakeForwardProvider::default()),
+                window,
+                cx,
+            )
+        });
+        Root::new(view, window, cx)
+    });
+
+    let tab = ("terminal-tab", INITIAL_WEB_TERMINAL);
+    let wait_label = async |cx: &mut TestAppContext, expected: &str| {
+        cx.wait_for(handle.into(), Duration::from_secs(2), |window, cx| {
+            window.render_frame(cx);
+            window.find(tab).label() == Some(expected)
+        })
+        .await;
+    };
+
+    // Initially shows the saved host name.
+    wait_label(cx, "web-01").await;
+
+    // SSH to host2 (prompt only).
+    sender.send(b"[root@host2 ~]# ".to_vec()).unwrap();
+    wait_label(cx, "host2").await;
+
+    // SSH to host3 (OSC 0 title).
+    sender
+        .send(b"\r\n\x1b]0;deploy@host3:/app\x07".to_vec())
+        .unwrap();
+    wait_label(cx, "host3").await;
+
+    // Exit back to host2 (prompt).
+    sender.send(b"\r\n[root@host2 ~]# ".to_vec()).unwrap();
+    wait_label(cx, "host2").await;
+
+    // Manual rename overrides further hostname changes.
+    in_frame(cx, handle, |window, cx| {
+        window.click(tab, cx);
+        window.dispatch_action(
+            Box::new(RenameTerminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))),
+            cx,
+        );
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.input("固定标题", cx);
+        window.click("commit", cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("commit").is_none()
+    })
+    .await;
+    wait_label(cx, "固定标题").await;
+
+    sender.send(b"\r\n[root@host4 ~]# ".to_vec()).unwrap();
+    cx.executor().advance_clock(Duration::from_millis(80));
+    cx.run_until_parked();
+    in_frame(cx, handle, |window, _| {
+        assert_eq!(window.find(tab).label(), Some("固定标题"));
+    });
+
+    // Clearing custom title restores automatic hostname following.
+    in_frame(cx, handle, |window, cx| {
+        window.click("host-search", cx);
+        window.dispatch_action(
+            Box::new(RenameTerminal(RemoteTerminalId(INITIAL_WEB_TERMINAL))),
+            cx,
+        );
+    });
+    in_frame(cx, handle, |window, cx| {
+        window.click("tab-name", cx);
+        window.press("secondary-a", cx);
+        window.press("backspace", cx);
+        window.click("commit", cx);
+    });
+    cx.wait_for(handle.into(), Duration::from_secs(2), |window, _| {
+        window.try_find("commit").is_none()
+    })
+    .await;
+    wait_label(cx, "host4").await;
+
+    drop(sender);
+}

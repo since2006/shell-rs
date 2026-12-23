@@ -597,6 +597,10 @@ impl TerminalView {
         self.engine.read(cx).title().map(str::to_owned)
     }
 
+    pub fn hostname(&self, cx: &App) -> Option<String> {
+        self.engine.read(cx).hostname().map(str::to_owned)
+    }
+
     /// The last lines of output, to draw again when the terminal next
     /// opens; `None` while a full-screen program has the screen.
     pub fn kept_output(&self, cx: &App) -> Option<Vec<u8>> {

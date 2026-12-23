@@ -363,6 +363,10 @@ impl TerminalPanel {
         &self.host
     }
 
+    pub fn detected_hostname(&self, cx: &App) -> Option<SharedString> {
+        self.terminal.read(cx).hostname(cx).map(SharedString::from)
+    }
+
     pub fn connection(&self) -> &HostConnection {
         &self.connection
     }
@@ -567,7 +571,7 @@ impl Panel for TerminalPanel {
             self.tab_title(cx),
             HostMark::new(
                 ("terminal-tab-os", id.0),
-                self.default_title(cx),
+                self.host.name.clone(),
                 address,
                 os,
             )
@@ -697,10 +701,11 @@ struct TabMenu {
 }
 
 impl RenamableTab for TerminalPanel {
-    /// The host's name when the tab opened, as the tab shows it without a
-    /// title of its own.
-    fn default_title(&self, _: &App) -> SharedString {
-        self.host.name.clone()
+    /// The detected hostname when one has been seen (following nested SSH
+    /// hops), else the host's name when the tab opened.
+    fn default_title(&self, cx: &App) -> SharedString {
+        self.detected_hostname(cx)
+            .unwrap_or_else(|| self.host.name.clone())
     }
     /// The tab's label: its own title when it has one, else the host name.
     fn tab_title(&self, cx: &App) -> SharedString {

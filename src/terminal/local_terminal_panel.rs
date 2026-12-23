@@ -207,12 +207,15 @@ impl LocalTerminalPanel {
     /// The title its shell or a program gives it, short: `None` before one
     /// does. 项目 shows it for a terminal's name, as the tab does.
     pub fn shell_title(&self, cx: &App) -> Option<SharedString> {
+        let computer = crate::app::computer_name();
+        if let Some(host) = self.terminal.read(cx).hostname(cx)
+            && let Some(here) = computer.as_deref()
+            && !is_this_host(&host, here)
+        {
+            return Some(host.into());
+        }
         let title = self.terminal.read(cx).title(cx)?;
-        Some(
-            short_title(&title, crate::app::computer_name().as_deref())
-                .into_owned()
-                .into(),
-        )
+        Some(short_title(&title, computer.as_deref()).into_owned().into())
     }
 
     pub(crate) fn display_title(&self, cx: &App) -> SharedString {
