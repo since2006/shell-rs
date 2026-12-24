@@ -328,3 +328,64 @@ async fn a_session_is_renamed_and_ended_beside_the_shell(cx: &mut TestAppContext
         assert_eq!(window.notifications(cx).len(), 1);
     });
 }
+
+/// The terminal after `sudo -i`: root's sessions, its tmux on the tty
+/// `sudo` gave it.
+const AS_ROOT: &str = "\
+@@user
+0 root
+@@version
+tmux 3.2a
+@@tty
+pts/4
+@@clients
+/dev/pts/4 $0
+@@sessions
+$0:1:1:name:/root
+@@status 0
+";
+
+#[gpui_kit::test]
+async fn a_terminal_that_switched_user_shows_that_users_sessions(cx: &mut TestAppContext) {
+    let factory = Arc::new(FakeTerminalFactory::answering(&[
+        OUTSIDE,
+        AS_ROOT,
+        WENT,
+        "@@user\n0 root\n@@denied\n",
+    ]));
+    let handle = open_tmux(cx, factory.clone());
+    wait_for_label(cx, handle, "tmux-summary", "tmux 3.2a").await;
+
+    in_frame(cx, handle, |window, cx| window.click("tmux-refresh", cx));
+    wait_for_label(cx, handle, "tmux-summary", "tmux 3.2a · root").await;
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(session("test")).is_none());
+        assert_eq!(
+            window.find(session("name")).label(),
+            Some("name · 已连接 1 · 当前 · /root")
+        );
+    });
+
+    // Told as root, then read again: `sudo` asks for a password now, and
+    // the sessions it showed go.
+    in_frame(cx, handle, |window, cx| {
+        window.dispatch_action(Box::new(DetachTmux), cx)
+    });
+    wait_for_label(
+        cx,
+        handle,
+        "tmux-message",
+        "终端当前是 root，登录用户无权查看它的 tmux 会话。",
+    )
+    .await;
+    let commands = factory.exec_commands();
+    assert!(commands[2].contains("sudo -n -u \"#0\""), "{commands:?}");
+    assert!(
+        commands[2].contains("tmux detach-client -t /dev/pts/4 2>&1"),
+        "{commands:?}"
+    );
+    in_frame(cx, handle, |window, _| {
+        assert!(window.try_find(session("name")).is_none());
+        assert!(!enabled(&window.find("tmux-new")));
+    });
+}

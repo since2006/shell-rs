@@ -111,7 +111,7 @@ Local Files follows `cd` by default on macOS and Linux and in Windows PowerShell
 
 **tmux**
 
-The header shows the remote tmux version. If unavailable, “tmux isn’t installed on the host” appears and buttons are disabled. Only sessions owned by the SSH login user appear. Sessions started as another user after `sudo -i` are excluded.
+The header shows the remote tmux version. If unavailable, “tmux isn’t installed on the host” appears and buttons are disabled. The list shows the sessions of the terminal’s current user, the same as running `tmux ls` in it. After switching users with `sudo -i` or `su`, click the refresh button to see that user’s sessions, with the username beside the version. Viewing another user’s sessions requires logging in as root or passwordless sudo. Otherwise, a message says you aren’t allowed to see them.
 
 Each row shows the session name, attached terminal count (“N attached” or “Detached”) and starting folder. “Current” marks the active session.
 
@@ -124,7 +124,7 @@ Each row shows the session name, attached terminal count (“N attached” or �
 
 Outside tmux, attaching or creating replaces the current input and runs `tmux attach -t name` or `tmux new -s name`. ShellRS skips input during full-screen programs such as vim. Inside tmux, it switches clients over SSH without typing into the pane.
 
-ShellRS finds the tty through sshd and matches it to tmux clients. If detection fails, for example because `ps` is missing, it treats the terminal as outside tmux. The list is read when you open tmux or switch terminals, again after attaching, starting, renaming, ending and detaching, and otherwise when you click the refresh button.
+ShellRS finds the tty through sshd and matches it to tmux clients. If detection fails, it treats the terminal as outside tmux and still the login user. The list is read when you open tmux or switch terminals, again after attaching, starting, renaming, ending and detaching, and otherwise when you click the refresh button.
 
 **Docker**
 

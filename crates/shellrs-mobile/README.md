@@ -207,6 +207,9 @@ one with `Connection.exec` and hands what it printed to its parser.
   it, then reading again a moment later; with one, what is typed goes to
   the program in the pane, so run `tmuxSwitchCommand` or `tmuxNewCommand`
   beside the shell. `isTmuxName` checks a name before it is used.
+  The sessions are those of the user the terminal is now: after `sudo -i`
+  or `su` that is `user`, whose `uid` the commands take, or `denied` when
+  the login may not see them.
 - **系统服务.** `servicesCommand()` and `parseServices`: each service with
   what its state allows (`commands`, `bootCommand`), then
   `serviceControlCommand`. `serviceStatusCommand` and

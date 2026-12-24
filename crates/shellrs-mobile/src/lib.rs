@@ -115,7 +115,7 @@ pub use sync::{
 };
 pub use terminal::{Terminal, TerminalEvent, TerminalOptions};
 pub use tmux::{
-    TmuxReading, TmuxSession, is_tmux_name, parse_tmux, tmux_attach_typed, tmux_command,
+    TmuxReading, TmuxSession, TmuxUser, is_tmux_name, parse_tmux, tmux_attach_typed, tmux_command,
     tmux_detach_command, tmux_kill_command, tmux_new_command, tmux_new_typed, tmux_refusal,
     tmux_rename_command, tmux_switch_command,
 };

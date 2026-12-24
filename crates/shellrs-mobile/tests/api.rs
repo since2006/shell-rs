@@ -19,16 +19,16 @@ use shellrs_mobile::{
     ServiceCommand, ServiceKind, ServiceReading, ServiceState, SftpEvent, SnippetCategoryDraft,
     SnippetDraft, SocketOwners, SocketRole, SocketState, SshError, StatusOutcome, StatusParts,
     StatusReader, StoreError, StoreEvent, StoreFailure, TerminalEvent, TerminalOptions,
-    TmuxReading, TmuxSession, TransferPhase, TreeDrop, TreeNode, account_for, check_private_key,
-    command_line_command, connections_command, connections_limit, docker_command,
-    docker_control_command, docker_inspect_command, docker_logs_command, docker_patience_seconds,
-    docker_refusal, docker_remove_command, end_process_command, end_process_refusal, gpu_command,
-    history_command, is_tmux_name, parse_command_line, parse_connections, parse_docker,
-    parse_docker_details, parse_gpu, parse_history, parse_service_status, parse_services,
-    parse_tmux, processes_command, service_control_command, service_log_command, service_refusal,
-    service_status_command, services_command, tmux_attach_typed, tmux_command, tmux_detach_command,
-    tmux_kill_command, tmux_new_command, tmux_new_typed, tmux_refusal, tmux_rename_command,
-    tmux_switch_command,
+    TmuxReading, TmuxSession, TmuxUser, TransferPhase, TreeDrop, TreeNode, account_for,
+    check_private_key, command_line_command, connections_command, connections_limit,
+    docker_command, docker_control_command, docker_inspect_command, docker_logs_command,
+    docker_patience_seconds, docker_refusal, docker_remove_command, end_process_command,
+    end_process_refusal, gpu_command, history_command, is_tmux_name, parse_command_line,
+    parse_connections, parse_docker, parse_docker_details, parse_gpu, parse_history,
+    parse_service_status, parse_services, parse_tmux, processes_command, service_control_command,
+    service_log_command, service_refusal, service_status_command, services_command,
+    tmux_attach_typed, tmux_command, tmux_detach_command, tmux_kill_command, tmux_new_command,
+    tmux_new_typed, tmux_refusal, tmux_rename_command, tmux_switch_command,
 };
 use shellrs_ssh::testing::{TEST_PASSWORD, TEST_USER, TestServer, closed_port, has_sftp_server};
 use shellrs_ssh::{PROBE_COMMAND, WINDOWS_PROBE_COMMAND};
@@ -1558,11 +1558,13 @@ async fn tmux_reads_a_host_over_its_connection_and_says_why_it_did_not() {
         sessions,
         current,
         client,
+        user,
     } = parse_tmux(output.stdout)
     else {
         panic!("no sessions");
     };
     assert_eq!(version, "tmux 3.4");
+    assert_eq!(user, None);
     assert_eq!(current.as_deref(), Some("$1"));
     assert_eq!(client.as_deref(), Some("/dev/pts/3"));
     assert_eq!(
@@ -1586,17 +1588,20 @@ async fn tmux_reads_a_host_over_its_connection_and_says_why_it_did_not() {
 
     let client = client.unwrap();
     for command in [
-        tmux_switch_command(client.clone(), "$2".into()),
-        tmux_new_command(None, client.clone()),
-        tmux_new_command(Some("build".into()), client.clone()),
-        tmux_detach_command(client),
-        tmux_rename_command("$2".into(), "job".into()),
-        tmux_kill_command("$2".into()),
+        tmux_switch_command(client.clone(), "$2".into(), None),
+        tmux_new_command(None, client.clone(), None),
+        tmux_new_command(Some("build".into()), client.clone(), None),
+        tmux_detach_command(client, None),
+        tmux_rename_command("$2".into(), "job".into(), None),
+        tmux_kill_command("$2".into(), Some(0)),
     ] {
         assert!(command.unwrap().contains("echo @@status $?"));
     }
     // What would say something to the shell goes into no command.
-    assert_eq!(tmux_rename_command("$2".into(), "a;reboot".into()), None);
+    assert_eq!(
+        tmux_rename_command("$2".into(), "a;reboot".into(), None),
+        None
+    );
     assert_eq!(tmux_new_typed(Some("a;reboot".into())), None);
     assert_eq!(tmux_new_typed(None).as_deref(), Some("tmux new"));
     assert!(is_tmux_name("训练-1".into()));
@@ -1608,6 +1613,16 @@ async fn tmux_reads_a_host_over_its_connection_and_says_why_it_did_not() {
         Some(HostRefusal::Said {
             words: "can't find session: $9".into()
         })
+    );
+    // After `sudo -i` in the terminal, which the login may not follow.
+    assert_eq!(
+        parse_tmux(b"@@user\n0 root\n@@denied\n".to_vec()),
+        TmuxReading::Denied {
+            user: TmuxUser {
+                uid: 0,
+                name: "root".into(),
+            }
+        }
     );
     assert_eq!(parse_tmux(b"@@missing\n".to_vec()), TmuxReading::Missing);
     assert_eq!(parse_tmux(Vec::new()), TmuxReading::Unsupported);

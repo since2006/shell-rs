@@ -7,6 +7,8 @@ mod model;
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
+use crate::quoting::double_quoted;
+
 pub use model::{
     Counts, Filter, Processes, Protocol, ProtocolFilter, Role, Socket, SocketProcess, SocketState,
     StateFilter, Table,
@@ -52,19 +54,6 @@ pub fn command() -> String {
         ss = double_quoted(&SS_AWK.replace("LIMIT", &LIMIT.to_string())),
         proc = double_quoted(&PROC_AWK.replace("LIMIT", &LIMIT.to_string())),
     )
-}
-
-/// `text` in double quotes for `sh`, which expands nothing in it.
-fn double_quoted(text: &str) -> String {
-    let mut quoted = String::from("\"");
-    for character in text.chars() {
-        if matches!(character, '"' | '$' | '`' | '\\') {
-            quoted.push('\\');
-        }
-        quoted.push(character);
-    }
-    quoted.push('"');
-    quoted
 }
 
 /// What the command's output said.

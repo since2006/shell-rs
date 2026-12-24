@@ -27,6 +27,10 @@ tmux.panel.unsupported:
   zh-CN: 暂不支持这台主机上的 tmux。
   en: tmux on this host isn’t supported yet.
   ja: このホストの tmux にはまだ対応していません。
+tmux.panel.denied:
+  zh-CN: 终端当前是 %{user}，登录用户无权查看它的 tmux 会话。
+  en: "The terminal is now %{user}, whose tmux sessions the login user isn’t allowed to see."
+  ja: ターミナルは現在 %{user} です。接続ユーザーにはその tmux セッションを表示する権限がありません。
 tmux.panel.unlisted:
   zh-CN: 无法列出 tmux 会话：%{error}
   en: "Couldn’t list the tmux sessions: %{error}"

@@ -6,9 +6,15 @@
 //! only the terminal itself can hold the session. A terminal already in
 //! tmux has its keys go to the program in the pane, so its tmux client
 //! ([`TmuxTable::client`]) is told what to do beside the shell instead.
+//!
+//! tmux keeps each user's sessions apart, so the sessions are those of the
+//! user the terminal is now: after `sudo -i` or `su`, not the login's but
+//! that user's ([`TmuxTable::user`]), which the commands are then run as.
+//! They are what `tmux ls` typed there would list, and can be attached.
 
 use std::collections::HashMap;
 
+use crate::quoting::double_quoted;
 use crate::refusal::{Refusal, answer};
 
 /// A tmux session of the host.
@@ -25,6 +31,14 @@ pub struct TmuxSession {
     pub path: String,
 }
 
+/// A user of the host the terminal has become, not the one it logged in as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TmuxUser {
+    pub uid: u32,
+    /// The uid again where the host has no name for it.
+    pub name: String,
+}
+
 /// A reading of the host's tmux.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TmuxTable {
@@ -32,8 +46,12 @@ pub struct TmuxTable {
     pub version: String,
     /// In tmux's order, by name.
     pub sessions: Vec<TmuxSession>,
-    /// The SSH terminal's own tty, as tmux names its clients
-    /// (`/dev/pts/3`), when it was found.
+    /// Whose sessions they are, when not the login's: the terminal's user
+    /// after `sudo -i` or `su`. The commands take its uid.
+    pub user: Option<TmuxUser>,
+    /// The tty the terminal's shell or tmux is on, as tmux names its
+    /// clients (`/dev/pts/3`), when it was found. `sudo` may have given it
+    /// one of its own.
     pub tty: Option<String>,
     /// The session the SSH terminal is attached to, by id.
     pub current: Option<String>,
@@ -50,6 +68,11 @@ impl TmuxTable {
     /// instead.
     pub fn client(&self) -> Option<&str> {
         self.current.as_ref().and(self.tty.as_deref())
+    }
+
+    /// The user to run the commands as, when not the login.
+    pub fn uid(&self) -> Option<u32> {
+        self.user.as_ref().map(|user| user.uid)
     }
 
     pub fn names(&self) -> Vec<String> {
@@ -94,18 +117,58 @@ pub fn valid_tty(tty: &str) -> bool {
 /// Homebrew on a Mac.
 const TMUX_PATH: &str = "export PATH=$PATH:/usr/local/bin:/opt/homebrew/bin; ";
 
-/// What the tmux tool runs on the host for a reading: tmux's version, the
-/// SSH terminal's tty, the clients attached to sessions, then the sessions,
-/// each part under an `@@` line of its own, and how listing the sessions
-/// exited. Only `@@missing` without tmux.
+/// Finds the user the terminal is now and the tty that user's shell or tmux
+/// is on, from the host's processes: 「0 pts/4」.
 ///
-/// The terminal's tty comes from the connection's own `sshd`: it started
-/// both the terminal's shell and this command, and of its children only
-/// the shell has a terminal. Up from this shell to the first `sshd` (or
-/// Dropbear), then its child with a tty. The client on that tty, if any, is
-/// the terminal's, and its session the one the terminal is in. Where `ps`
-/// takes no `-p` and gives a tty by its numbers, `136,1` (BusyBox's), Linux's
-/// `/proc` says the parents and what the shell reads from.
+/// `p` is the connection's `sshd`: it started both the terminal's shell and
+/// this command, and of its children only the shell has a terminal. From
+/// that shell to the program in front on its tty, and on where that one
+/// started another on a tty of its own (`sudo`, `su -P`). Then back up to
+/// the nearest shell or tmux: `sudo vim` leaves the terminal its user.
+///
+/// Reads `ps` lines (pid, parent, uid, tty, state, name), or Linux's
+/// `/proc/*/stat` and the `Uid:` lines of `/proc/*/status` where `ps`
+/// (BusyBox's) takes no such columns.
+const SEAT_AWK: &str = r#"
+function above(q, n) { for (n = 0; n < 99 && (q in up); n++) { if (q == at) return n; q = up[q] } return -1 }
+$2 ~ /^[(]/ { q = $1; s = $0; sub("^.*[)] ", "", s); split(s, a, " "); n = $0; sub("^[^(]*[(]", "", n); sub("[)][^)]*$", "", n);
+up[q] = a[2]; name[q] = n; front[q] = a[6] > 0 && a[3] == a[6]; m = int(a[5] / 256) % 4096; k = a[5] % 256 + int(a[5] / 1048576) * 256;
+if (m >= 136 && m <= 143) tty[q] = "pts/" ((m - 136) * 256 + k); else if (m == 4) tty[q] = "tty" k; next }
+$1 ~ /status:Uid:$/ { q = $1; sub("/status:Uid:$", "", q); sub("^.*/", "", q); uid[q] = $3; next }
+$1 ~ /^[0-9]+$/ { up[$1] = $2; uid[$1] = $3; if ($4 ~ /[0-9a-z]/) tty[$1] = $4; front[$1] = $5 ~ /[+]/; name[$1] = $6 }
+END { at = 0; for (q in tty) if (up[q] == p && (at == 0 || q + 0 < at + 0)) at = q;
+if (at == 0) exit; first = at;
+for (i = 0; i < 20; i++) { on = at; far = 0;
+for (q in tty) if (tty[q] == tty[at] && front[q]) { n = above(q); if (n > far) { far = n; on = q } }
+next_at = 0; for (q in tty) if (up[q] == on) { if (tty[q] == tty[at]) continue; next_at = q }
+if (next_at == 0) break; at = next_at }
+at = first; for (i = 0; i < 99; i++) { if (on == first) break; n = name[on]; sub("^.*/", "", n); sub("^-", "", n);
+if (n ~ /^tmux/ || n ~ /^(ba|z|fi|da|a|k|mk|c|tc|ya|o|el|x)?sh$/ || n == "nu" || n == "pwsh" || n == "busybox") break; on = up[on] }
+print uid[on], tty[on] }"#;
+
+/// Makes `tmux` in a script run as the user with `uid`, a number or a
+/// variable of the script's: as itself for the login's own; root uses the
+/// user's socket, which tmux lets it; anyone else needs a `sudo` that asks
+/// for no password. `sudo` is given tmux by its path, having a `PATH` of its
+/// own.
+fn as_user(uid: &str) -> String {
+    format!(
+        "m=$(command -v tmux); tmux() {{ if test \"$(id -u)\" = \"{uid}\"; then \"$m\" \"$@\"; \
+         elif test \"$(id -u)\" = 0; then \"$m\" -S \"/tmp/tmux-{uid}/default\" \"$@\"; \
+         else sudo -n -u \"#{uid}\" \"$m\" \"$@\"; fi; }}; "
+    )
+}
+
+/// What the tmux tool runs on the host for a reading: the terminal's user
+/// when it is not the login, tmux's version, the terminal's tty, the clients
+/// attached to sessions, then the sessions, each part under an `@@` line of
+/// its own, and how listing the sessions exited. Only `@@missing` without
+/// tmux, and `@@denied` after the user when the login cannot run tmux as it.
+///
+/// Up from this shell to the first `sshd` (or Dropbear), whose child with a
+/// tty is the terminal's shell; [`SEAT_AWK`] goes on from there. The client
+/// on the tty it finds, if any, is the terminal's, and its session the one
+/// the terminal is in.
 ///
 /// One line, in single quotes for `sh -c`, so that whatever the login shell
 /// is (bash, zsh, fish, csh) it hands the script to `sh` untouched: the
@@ -113,68 +176,78 @@ const TMUX_PATH: &str = "export PATH=$PATH:/usr/local/bin:/opt/homebrew/bin; ";
 pub fn command() -> String {
     format!(
         "sh -c '{TMUX_PATH}if command -v tmux >/dev/null 2>&1; then \
-         echo @@version; tmux -V 2>&1; \
          p=$$; while test \"$p\" -gt 1 2>/dev/null; do \
          c=$(ps -o comm= -p \"$p\" 2>/dev/null); \
          case ${{c:-$(cat /proc/$p/comm 2>/dev/null)}} in *sshd*|*dropbear*) break;; esac; \
          q=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d \" \"); \
          p=${{q:-$(sed -n \"s/^PPid:[^0-9]*//p\" /proc/$p/status 2>/dev/null)}}; done; \
-         echo @@tty; if test \"$p\" -gt 1 2>/dev/null; then \
-         o=$(ps -e -o ppid= -o tty= 2>/dev/null | while read q t; do \
-         if test \"$q\" = \"$p\"; then case $t in (\"?\"*|-|*,*|\"\") ;; (*) echo \"$t\";; esac; fi; done); \
-         test -n \"$o\" || o=$(grep -l \"^PPid:[^0-9]*$p$\" /proc/[0-9]*/status 2>/dev/null | while read s; do \
-         t=$(readlink ${{s%/status}}/fd/0); case $t in (/dev/pts/*|/dev/tty*) echo \"${{t#/dev/}}\";; esac; done); \
-         echo \"$o\"; fi; \
+         s=; if test \"$p\" -gt 1 2>/dev/null; then a={seat}; \
+         s=$(ps -A -o pid= -o ppid= -o uid= -o tty= -o stat= -o comm= 2>/dev/null | awk -v p=\"$p\" \"$a\" 2>/dev/null); \
+         test -n \"$s\" || s=$( (cat /proc/[0-9]*/stat; grep -H \"^Uid:\" /proc/[0-9]*/status) 2>/dev/null | awk -v p=\"$p\" \"$a\" 2>/dev/null); fi; \
+         u=${{s%% *}}; i=$(id -u); u=${{u:-$i}}; {as_user}\
+         if test \"$u\" = \"$i\"; then v=$(tmux -V 2>&1); d=0; else \
+         n=$( (getent passwd \"$u\" || grep \"^[^:]*:[^:]*:$u:\" /etc/passwd || id -un \"$u\") 2>/dev/null); \
+         echo @@user; echo \"$u ${{n%%:*}}\"; v=$(tmux -V 2>/dev/null); d=$?; fi; \
+         if test \"$d\" = 0; then \
+         echo @@version; echo \"$v\"; echo @@tty; echo \"${{s#* }}\"; \
          echo @@clients; tmux -u list-clients -F \"#{{client_tty}} #{{session_id}}\" 2>/dev/null; \
          echo @@sessions; tmux -u list-sessions \
          -F \"#{{session_id}}:#{{session_attached}}:#{{session_windows}}:#{{session_name}}:#{{session_path}}\" 2>&1; \
          echo \"@@status $?\"; \
-         else echo @@missing; fi'"
+         else echo @@denied; fi; \
+         else echo @@missing; fi'",
+        seat = double_quoted(&SEAT_AWK.trim().replace('\n', " ")),
+        as_user = as_user("$u"),
     )
 }
 
-/// `script`, saying how it went in an `@@status` line with tmux's
-/// complaint before it.
-fn with_status(script: &str) -> String {
-    format!("sh -c '{TMUX_PATH}{script} 2>&1; echo @@status $?'")
+/// `script`, run as `user` when not the login, saying how it went in an
+/// `@@status` line with tmux's complaint before it.
+fn with_status(script: &str, user: Option<u32>) -> String {
+    let as_user = user.map_or(String::new(), |uid| as_user(&uid.to_string()));
+    format!("sh -c '{TMUX_PATH}{as_user}{script} 2>&1; echo @@status $?'")
 }
 
-/// What moves the terminal's `client` over to the session `id`.
-pub fn switch_command(client: &str, id: &str) -> Option<String> {
+/// What moves the terminal's `client` over to the session `id`. This and
+/// the commands below run as `user`, the reading's [`TmuxTable::uid`].
+pub fn switch_command(client: &str, id: &str, user: Option<u32>) -> Option<String> {
     (valid_tty(client) && valid_id(id))
-        .then(|| with_status(&format!("tmux switch-client -c {client} -t \\{id}")))
+        .then(|| with_status(&format!("tmux switch-client -c {client} -t \\{id}"), user))
 }
 
 /// What starts a session called `name`, or numbered by tmux, and moves the
 /// terminal's `client` over to it.
-pub fn new_command(name: Option<&str>, client: &str) -> Option<String> {
+pub fn new_command(name: Option<&str>, client: &str, user: Option<u32>) -> Option<String> {
     let name = match name {
         Some(name) if !valid_name(name) => return None,
         Some(name) => format!(" -s {name}"),
         None => String::new(),
     };
     valid_tty(client).then(|| {
-        with_status(&format!(
-            "if id=$(tmux new-session -d{name} -P -F \"#{{session_id}}\" 2>&1); \
+        with_status(
+            &format!(
+                "if id=$(tmux new-session -d{name} -P -F \"#{{session_id}}\" 2>&1); \
              then tmux switch-client -c {client} -t \"$id\"; else echo \"$id\"; false; fi"
-        ))
+            ),
+            user,
+        )
     })
 }
 
 /// What detaches the terminal's `client`, leaving its session running.
-pub fn detach_command(client: &str) -> Option<String> {
-    valid_tty(client).then(|| with_status(&format!("tmux detach-client -t {client}")))
+pub fn detach_command(client: &str, user: Option<u32>) -> Option<String> {
+    valid_tty(client).then(|| with_status(&format!("tmux detach-client -t {client}"), user))
 }
 
 /// What gives the session `id` the name `name`.
-pub fn rename_command(id: &str, name: &str) -> Option<String> {
+pub fn rename_command(id: &str, name: &str, user: Option<u32>) -> Option<String> {
     (valid_id(id) && valid_name(name))
-        .then(|| with_status(&format!("tmux rename-session -t \\{id} {name}")))
+        .then(|| with_status(&format!("tmux rename-session -t \\{id} {name}"), user))
 }
 
 /// What ends the session `id` and every program in it.
-pub fn kill_command(id: &str) -> Option<String> {
-    valid_id(id).then(|| with_status(&format!("tmux kill-session -t \\{id}")))
+pub fn kill_command(id: &str, user: Option<u32>) -> Option<String> {
+    valid_id(id).then(|| with_status(&format!("tmux kill-session -t \\{id}"), user))
 }
 
 /// What is typed into a terminal not in tmux to attach it to `session`:
@@ -212,19 +285,28 @@ pub enum Parsed {
     Table(TmuxTable),
     /// No `tmux` on the host.
     Missing,
+    /// The terminal is now this user, and the login cannot see that user's
+    /// sessions: not root, and without a `sudo` that asks for no password.
+    Denied(TmuxUser),
     /// tmux would not list its sessions: what it said.
     Failed(Refusal),
     /// Nothing we know: not a shell that runs `sh` (cmd.exe).
     Unsupported,
 }
 
-/// What tmux says when no session has been started since the host booted,
-/// or since the last one ended: no server, so no sessions.
-const NO_SERVER: [&str; 3] = [
-    "no server running",
-    "error connecting to",
-    "failed to connect to server",
-];
+/// Whether tmux `said` that no session has been started since the host
+/// booted, or since the last one ended: no server, so no sessions. A server
+/// it may not talk to is no such thing.
+fn no_server(said: &str) -> bool {
+    [
+        "no server running",
+        "error connecting to",
+        "failed to connect to server",
+    ]
+    .iter()
+    .any(|words| said.contains(words))
+        && !said.contains("Permission denied")
+}
 
 pub fn parse(output: &str) -> Parsed {
     let mut sections: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -244,6 +326,13 @@ pub fn parse(output: &str) -> Parsed {
     if sections.contains_key("missing") {
         return Parsed::Missing;
     }
+    let user = sections
+        .get("user")
+        .and_then(|lines| lines.first())
+        .and_then(|line| user(line));
+    if sections.contains_key("denied") {
+        return user.map_or(Parsed::Unsupported, Parsed::Denied);
+    }
     let (Some(lines), Some(status)) = (sections.get("sessions"), status) else {
         return Parsed::Unsupported;
     };
@@ -258,7 +347,7 @@ pub fn parse(output: &str) -> Parsed {
         lines.iter().filter_map(|line| session(line)).collect()
     } else {
         let said = lines.join("\n");
-        if !NO_SERVER.iter().any(|words| said.contains(words)) {
+        if !no_server(&said) {
             return Parsed::Failed(Refusal::first_line(&said, &status.to_string()));
         }
         Vec::new()
@@ -273,8 +362,18 @@ pub fn parse(output: &str) -> Parsed {
     Parsed::Table(TmuxTable {
         version: first("version").unwrap_or("tmux").to_owned(),
         sessions,
+        user,
         tty,
         current,
+    })
+}
+
+/// The `@@user` line: uid and name, which may be missing.
+fn user(line: &str) -> Option<TmuxUser> {
+    let (uid, name) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
+    Some(TmuxUser {
+        uid: uid.parse().ok()?,
+        name: if name.is_empty() { uid } else { name }.to_owned(),
     })
 }
 
@@ -398,44 +497,44 @@ $3:0:1:my job:/home/alice
     #[test]
     fn commands_name_sessions_by_id_and_refuse_what_is_not_one() {
         assert_eq!(
-            switch_command("/dev/pts/3", "$2").as_deref(),
+            switch_command("/dev/pts/3", "$2", None).as_deref(),
             Some(
                 "sh -c 'export PATH=$PATH:/usr/local/bin:/opt/homebrew/bin; \
                  tmux switch-client -c /dev/pts/3 -t \\$2 2>&1; echo @@status $?'"
             )
         );
         assert!(
-            rename_command("$3", "train")
+            rename_command("$3", "train", None)
                 .unwrap()
                 .contains("tmux rename-session -t \\$3 train 2>&1")
         );
         assert!(
-            kill_command("$3")
+            kill_command("$3", None)
                 .unwrap()
                 .contains("tmux kill-session -t \\$3 2>&1")
         );
         assert!(
-            detach_command("/dev/pts/3")
+            detach_command("/dev/pts/3", None)
                 .unwrap()
                 .contains("tmux detach-client -t /dev/pts/3 2>&1")
         );
         assert!(
-            new_command(Some("build"), "/dev/pts/3")
+            new_command(Some("build"), "/dev/pts/3", None)
                 .unwrap()
                 .contains("tmux new-session -d -s build -P")
         );
         assert!(
-            new_command(None, "/dev/pts/3")
+            new_command(None, "/dev/pts/3", None)
                 .unwrap()
                 .contains("tmux new-session -d -P")
         );
-        assert_eq!(switch_command("/dev/pts/3", "work"), None);
-        assert_eq!(switch_command("pts/3", "$2"), None);
-        assert_eq!(rename_command("$3", "my job"), None);
-        assert_eq!(rename_command("$3", "a;reboot"), None);
-        assert_eq!(kill_command("$3;reboot"), None);
-        assert_eq!(new_command(Some("a b"), "/dev/pts/3"), None);
-        assert_eq!(detach_command("/dev/pts/3;x"), None);
+        assert_eq!(switch_command("/dev/pts/3", "work", None), None);
+        assert_eq!(switch_command("pts/3", "$2", None), None);
+        assert_eq!(rename_command("$3", "my job", None), None);
+        assert_eq!(rename_command("$3", "a;reboot", None), None);
+        assert_eq!(kill_command("$3;reboot", None), None);
+        assert_eq!(new_command(Some("a b"), "/dev/pts/3", None), None);
+        assert_eq!(detach_command("/dev/pts/3;x", None), None);
     }
 
     #[test]
@@ -471,12 +570,14 @@ $3:0:1:my job:/home/alice
     fn the_commands_are_one_line_sh_reads_whatever_the_login_shell() {
         let commands = [
             command(),
-            switch_command("/dev/pts/3", "$2").unwrap(),
-            new_command(Some("build"), "/dev/pts/3").unwrap(),
-            new_command(None, "/dev/pts/3").unwrap(),
-            detach_command("/dev/pts/3").unwrap(),
-            rename_command("$3", "train").unwrap(),
-            kill_command("$3").unwrap(),
+            switch_command("/dev/pts/3", "$2", None).unwrap(),
+            new_command(Some("build"), "/dev/pts/3", None).unwrap(),
+            new_command(None, "/dev/pts/3", None).unwrap(),
+            detach_command("/dev/pts/3", None).unwrap(),
+            rename_command("$3", "train", None).unwrap(),
+            kill_command("$3", None).unwrap(),
+            new_command(Some("build"), "/dev/pts/3", Some(0)).unwrap(),
+            kill_command("$3", Some(1000)).unwrap(),
         ];
         for command in commands {
             assert!(!command.contains('\n'), "{command}");
@@ -498,7 +599,7 @@ $3:0:1:my job:/home/alice
     #[test]
     fn the_script_finds_the_terminal_and_its_session() {
         let tools = crate::testing::Tools::new();
-        tools.borrow(&["tr"]);
+        tools.borrow(&["tr", "awk", "id"]);
         tools.tool(
             "ps",
             "case \"$*\" in\n\
@@ -506,7 +607,7 @@ $3:0:1:my job:/home/alice
              \"-o comm= -p \"*) echo bash;;\n\
              \"-o ppid= -p 3999\") echo \" 4000\";;\n\
              \"-o ppid= -p \"*) echo \" 3999\";;\n\
-             \"-e -o ppid= -o tty=\") printf '%s\\n' \"    1 ?\" \" 4000 ?\" \" 4000 pts/3\" \" 3999 ?\" \" 4100 pts/4\";;\n\
+             \"-A -o pid= -o ppid= -o uid= -o tty= -o stat= -o comm=\") printf '%s\\n' \"4000 1 $(id -u) ? S sshd\" \"4001 4000 $(id -u) pts/3 Ss bash\" \"4002 4001 $(id -u) pts/3 S+ tmux:\" \"4101 4100 $(id -u) pts/4 Ss+ bash\";;\n\
              *) exit 2;;\n\
              esac\n",
         );
@@ -530,6 +631,164 @@ $3:0:1:my job:/home/alice
         // No tmux.
         tools.remove("tmux");
         assert_eq!(tools.sh(crate::testing::script(&command())), "@@missing\n");
+    }
+
+    /// The seat of the terminal among `processes`, `ps` lines or `/proc`'s,
+    /// the connection's `sshd` being 100.
+    #[cfg(unix)]
+    fn seat(processes: &str) -> String {
+        let tools = crate::testing::Tools::new();
+        tools.borrow(&["awk", "cat"]);
+        let file = tools.file("processes", processes);
+        let awk = double_quoted(&SEAT_AWK.trim().replace('\n', " "));
+        tools
+            .sh(&format!("cat {file} | awk -v p=100 {awk}"))
+            .trim_end()
+            .to_owned()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_seat_is_the_user_the_terminal_is_now() {
+        // The command's own shell has no tty; another connection's is not
+        // the terminal's.
+        let login = "\
+    1     0     0 ?        Ss   systemd
+  100     1  1000 ?        S    sshd-session
+  101   100  1000 pts/0    Ss   bash
+  102   100  1000 ?        Ss   sh
+  900     1  1000 pts/9    Ss+  zsh
+";
+        let with = |more: &str| seat(&format!("{login}{more}"));
+        assert_eq!(with(""), "1000 pts/0");
+        assert_eq!(with("  110   101  1000 pts/0    S+   vim\n"), "1000 pts/0");
+        assert_eq!(
+            with("  110   101  1000 pts/0    S+   tmux: client\n"),
+            "1000 pts/0"
+        );
+        // `su - bob`, on the same tty: at its prompt, then in tmux.
+        let su = "  110   101     0 pts/0    S    su\n  111   110  1001 pts/0    S+   bash\n";
+        assert_eq!(with(su), "1001 pts/0");
+        assert_eq!(
+            with(&format!(
+                "{}  120   111  1001 pts/0    S+   tmux: client\n",
+                su.replace("S+ ", "S  ")
+            )),
+            "1001 pts/0"
+        );
+        // `sudo -i` on a tty of its own, then in tmux there.
+        let sudo = "  110   101     0 pts/0    S+   sudo\n  111   110     0 pts/1    Ss   sudo\n";
+        assert_eq!(
+            with(&format!("{sudo}  112   111     0 pts/1    S+   bash\n")),
+            "0 pts/1"
+        );
+        assert_eq!(
+            with(&format!(
+                "{sudo}  112   111     0 pts/1    S    bash\n  113   112     0 pts/1    S+   tmux: client\n"
+            )),
+            "0 pts/1"
+        );
+        // A program run with `sudo` leaves the terminal its user, one
+        // stopped or in the background too.
+        assert_eq!(
+            with(&format!("{sudo}  112   111     0 pts/1    S+   vim\n")),
+            "1000 pts/0"
+        );
+        assert_eq!(
+            with("  110   101     0 pts/0    T    su\n  111   110  1001 pts/0    T    bash\n"),
+            "1000 pts/0"
+        );
+        // A Mac's names and ttys.
+        assert_eq!(
+            seat(
+                "  100     1     0 ??       Ss   /usr/sbin/sshd\n\
+                 \x20 101   100   501 ttys001  Ss   -zsh\n\
+                 \x20 102   101     0 ttys001  S    sudo\n\
+                 \x20 103   102     0 ttys001  S+   /bin/sh\n"
+            ),
+            "0 ttys001"
+        );
+        // No terminal on the connection.
+        assert_eq!(seat("  100     1     0 ?        S    sshd\n"), "");
+    }
+
+    /// Where `ps` says too little (BusyBox's), from `/proc`.
+    #[cfg(unix)]
+    #[test]
+    fn the_seat_is_found_in_proc_too() {
+        assert_eq!(
+            seat(
+                "100 (sshd) S 1 100 100 0 -1 4194560 0\n\
+                 101 (ash) S 100 101 101 34816 110 4194560 0\n\
+                 110 (su) S 101 110 101 34816 110 4194560 0\n\
+                 111 (tmux: client (x) S 110 110 101 34816 110 4194560 0\n\
+                 /proc/100/status:Uid:\t0\t0\t0\t0\n\
+                 /proc/101/status:Uid:\t0\t0\t0\t0\n\
+                 /proc/110/status:Uid:\t1000\t0\t0\t0\n\
+                 /proc/111/status:Uid:\t1000\t1000\t1000\t1000\n"
+            ),
+            "1000 pts/0"
+        );
+        // pts/300.
+        assert_eq!(
+            seat("101 (ash) S 100 101 101 1083436 101 0\n/proc/101/status:Uid:\t0\t0\t0\t0\n"),
+            "0 pts/300"
+        );
+    }
+
+    #[test]
+    fn another_users_sessions_say_whose_or_that_they_cannot_be_seen() {
+        let read = table(&format!("@@user\n0 root\n{READING}"));
+        let root = TmuxUser {
+            uid: 0,
+            name: "root".into(),
+        };
+        assert_eq!((read.uid(), read.user.as_ref()), (Some(0), Some(&root)));
+        assert_eq!(table(READING).user, None);
+        assert_eq!(parse("@@user\n0 root\n@@denied\n"), Parsed::Denied(root));
+        // One the host has no name for.
+        assert_eq!(
+            parse("@@user\n1005 \n@@denied\n"),
+            Parsed::Denied(TmuxUser {
+                uid: 1005,
+                name: "1005".into()
+            })
+        );
+        // A server it may not talk to is not no server.
+        assert_eq!(
+            parse(
+                "@@version\ntmux 3.4\n@@sessions\n\
+                 error connecting to /tmp/tmux-0/default (Permission denied)\n@@status 1\n"
+            ),
+            Parsed::Failed(Refusal::Said(
+                "error connecting to /tmp/tmux-0/default (Permission denied)".into()
+            ))
+        );
+    }
+
+    /// Run by this machine's `sh`, `tmux`, `id` and `sudo` saying what they
+    /// were given.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_runs_as_the_user_it_is_for() {
+        let tools = crate::testing::Tools::new();
+        tools.tool("tmux", "echo \"tmux $*\"\n");
+        tools.tool("sudo", "echo \"sudo $1 $2 $3 ${4##*/} $5\"\n");
+        let run = |login: &str, user: Option<u32>| {
+            tools.tool("id", &format!("echo {login}\n"));
+            tools.sh(crate::testing::script(&kill_command("$3", user).unwrap()))
+        };
+        let own = "tmux kill-session -t $3\n@@status 0\n";
+        assert_eq!(run("1000", None), own);
+        assert_eq!(run("1000", Some(1000)), own);
+        assert_eq!(
+            run("0", Some(1000)),
+            "tmux -S /tmp/tmux-1000/default kill-session -t $3\n@@status 0\n"
+        );
+        assert_eq!(
+            run("1000", Some(0)),
+            "sudo -n -u #0 tmux kill-session\n@@status 0\n"
+        );
     }
 
     #[test]
@@ -580,6 +839,7 @@ $3:0:1:my job:/home/alice
         let mut table = TmuxTable {
             version: "tmux 3.2a".into(),
             sessions: Vec::new(),
+            user: None,
             tty: Some("/dev/pts/3".into()),
             current: None,
         };

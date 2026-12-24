@@ -82,7 +82,7 @@ impl Workspace {
         match table.client() {
             Some(client) => self.tell_tmux(
                 &terminal,
-                new_command(name.as_deref(), client),
+                new_command(name.as_deref(), client, table.uid()),
                 Box::new(failed),
                 window,
                 cx,
@@ -112,7 +112,7 @@ impl Workspace {
         match table.client() {
             Some(client) => self.tell_tmux(
                 &terminal,
-                switch_command(client, &session.id),
+                switch_command(client, &session.id, table.uid()),
                 Box::new(failed),
                 window,
                 cx,
@@ -136,7 +136,7 @@ impl Workspace {
         };
         self.tell_tmux(
             &terminal,
-            detach_command(client),
+            detach_command(client, table.uid()),
             Box::new(|why| t!("tmux.detach.failed", error = why)),
             window,
             cx,
@@ -161,6 +161,7 @@ impl Workspace {
             .into_iter()
             .filter(|name| *name != session.name)
             .collect();
+        let user = table.uid();
         let workspace = cx.entity().downgrade();
         open_name_dialog(
             SessionName::Rename(session.name.clone()),
@@ -170,7 +171,7 @@ impl Workspace {
                 let old = session.name.clone();
                 run_on_host(
                     HostCommand {
-                        script: rename_command(&session.id, &name),
+                        script: rename_command(&session.id, &name, user),
                         outcome: done,
                         done: None,
                         failed: Box::new(move |why| {
@@ -207,6 +208,7 @@ impl Workspace {
         } else {
             t!("tmux.kill.description")
         };
+        let user = table.uid();
         let workspace = cx.entity().downgrade();
         confirm_danger(
             t!("tmux.kill.title", name = session.name),
@@ -216,7 +218,7 @@ impl Workspace {
                 let name = session.name.clone();
                 run_on_host(
                     HostCommand {
-                        script: kill_command(&session.id),
+                        script: kill_command(&session.id, user),
                         outcome: done,
                         done: Some(t!("tmux.kill.done", name = session.name)),
                         failed: Box::new(move |why| {

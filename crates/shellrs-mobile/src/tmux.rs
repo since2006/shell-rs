@@ -24,6 +24,23 @@ pub struct TmuxSession {
     pub path: String,
 }
 
+/// A user of the host the terminal has become, not the one it logged in as.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct TmuxUser {
+    /// What the commands take, to run as it.
+    pub uid: u32,
+    pub name: String,
+}
+
+impl From<tmux::TmuxUser> for TmuxUser {
+    fn from(user: tmux::TmuxUser) -> Self {
+        Self {
+            uid: user.uid,
+            name: user.name,
+        }
+    }
+}
+
 /// What the command printed, as [`parse_tmux`] reads it.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum TmuxReading {
@@ -37,9 +54,15 @@ pub enum TmuxReading {
         /// The SSH terminal's tmux client while it is in a session, for
         /// the commands that take one.
         client: Option<String>,
+        /// Whose sessions they are, when not the login's: the terminal's
+        /// user after `sudo -i` or `su`.
+        user: Option<TmuxUser>,
     },
     /// No `tmux` on the host.
     Missing,
+    /// The terminal is now this user, whose sessions the login cannot see:
+    /// not root, and without a `sudo` that asks for no password.
+    Denied { user: TmuxUser },
     /// tmux would not list its sessions.
     Failed { refusal: HostRefusal },
     /// Not what the command prints: no `sh` there to run it.
@@ -71,8 +94,10 @@ pub fn parse_tmux(output: Vec<u8>) -> TmuxReading {
                 })
                 .collect(),
             current: table.current,
+            user: table.user.map(Into::into),
         },
         Parsed::Missing => TmuxReading::Missing,
+        Parsed::Denied(user) => TmuxReading::Denied { user: user.into() },
         Parsed::Failed(why) => TmuxReading::Failed {
             refusal: why.into(),
         },
@@ -109,35 +134,36 @@ pub fn tmux_new_typed(name: Option<String>) -> Option<String> {
 }
 
 /// What moves the terminal's `client` over to the session `id`. `None`, as
-/// from the commands below, for what is no client, id or name.
+/// from the commands below, for what is no client, id or name. `user` is the
+/// uid of the reading's `user`, for this and the commands below to run as.
 #[uniffi::export]
-pub fn tmux_switch_command(client: String, id: String) -> Option<String> {
-    tmux::switch_command(&client, &id)
+pub fn tmux_switch_command(client: String, id: String, user: Option<u32>) -> Option<String> {
+    tmux::switch_command(&client, &id, user)
 }
 
 /// What starts a session called `name`, or numbered by tmux, and moves the
 /// terminal's `client` over to it.
 #[uniffi::export]
-pub fn tmux_new_command(name: Option<String>, client: String) -> Option<String> {
-    tmux::new_command(name.as_deref(), &client)
+pub fn tmux_new_command(name: Option<String>, client: String, user: Option<u32>) -> Option<String> {
+    tmux::new_command(name.as_deref(), &client, user)
 }
 
 /// What detaches the terminal's `client`, leaving its session running.
 #[uniffi::export]
-pub fn tmux_detach_command(client: String) -> Option<String> {
-    tmux::detach_command(&client)
+pub fn tmux_detach_command(client: String, user: Option<u32>) -> Option<String> {
+    tmux::detach_command(&client, user)
 }
 
 /// What gives the session `id` the name `name`.
 #[uniffi::export]
-pub fn tmux_rename_command(id: String, name: String) -> Option<String> {
-    tmux::rename_command(&id, &name)
+pub fn tmux_rename_command(id: String, name: String, user: Option<u32>) -> Option<String> {
+    tmux::rename_command(&id, &name, user)
 }
 
 /// What ends the session `id` and every program in it.
 #[uniffi::export]
-pub fn tmux_kill_command(id: String) -> Option<String> {
-    tmux::kill_command(&id)
+pub fn tmux_kill_command(id: String, user: Option<u32>) -> Option<String> {
+    tmux::kill_command(&id, user)
 }
 
 /// Why one of the commands above did not do it, from what it printed;

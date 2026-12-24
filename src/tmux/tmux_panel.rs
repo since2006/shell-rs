@@ -31,7 +31,8 @@ const RETRY: Duration = Duration::from_secs(2);
 /// again: tmux attaches as the shell runs it, a moment later.
 const AFTER_TYPING: Duration = Duration::from_secs(1);
 
-/// tmux: the sessions of the host of the SSH terminal in front, read when
+/// tmux: the sessions, on the host of the SSH terminal in front, of the user
+/// that terminal is now (another than the login after `sudo -i`), read when
 /// the panel comes on screen, on 刷新 and after a command, with the one the
 /// terminal is in marked. 新建 starts one and 退出当前 detaches the
 /// terminal; each session attaches, is renamed or ends.
@@ -67,6 +68,9 @@ enum Problem {
     Missing,
     /// Not a shell that runs `sh` (cmd.exe).
     Unsupported,
+    /// The terminal is now another user, by name, whose sessions the login
+    /// cannot see.
+    Denied(String),
     /// tmux would not list its sessions: what it said.
     Unlisted(String),
     /// The command did not run, or did not finish.
@@ -172,6 +176,11 @@ impl TmuxPanel {
                     host.table = None;
                     Some(Problem::Missing)
                 }
+                // The sessions read before are another user's.
+                Parsed::Denied(user) => {
+                    host.table = None;
+                    Some(Problem::Denied(user.name))
+                }
                 Parsed::Failed(why) => Some(Problem::Unlisted(refused(why))),
                 Parsed::Unsupported => Some(Problem::Unsupported),
             },
@@ -180,7 +189,8 @@ impl TmuxPanel {
         cx.notify();
     }
 
-    /// The version, or that there is no tmux, and 刷新; then 新建 and
+    /// The version, with whose sessions they are when not the login's, or
+    /// that there is no tmux, and 刷新; then 新建 and
     /// 退出当前, which work only with tmux there and the terminal in a
     /// session.
     fn render_header(
@@ -191,7 +201,10 @@ impl TmuxPanel {
     ) -> impl IntoElement {
         let summary: SharedString = match (table, problem) {
             (_, Some(Problem::Missing)) => t!("tmux.panel.missing"),
-            (Some(table), _) => table.version.clone().into(),
+            (Some(table), _) => match &table.user {
+                Some(user) => format!("{} · {}", table.version, user.name).into(),
+                None => table.version.clone().into(),
+            },
             _ => SharedString::default(),
         };
         let (refresh, new, detach) = (
@@ -353,6 +366,7 @@ fn problem_text(problem: &Problem) -> SharedString {
         Problem::NotConnected => t!("tmux.panel.not_connected"),
         Problem::Missing => t!("tmux.panel.missing"),
         Problem::Unsupported => t!("tmux.panel.unsupported"),
+        Problem::Denied(user) => t!("tmux.panel.denied", user = user),
         Problem::Unlisted(why) => t!("tmux.panel.unlisted", error = why),
         Problem::Failed(error) => t!("tools.read_failed", error = error),
     }
