@@ -17,6 +17,7 @@ pub enum Preset {
     Doubao,
     SiliconFlow,
     OpenRouter,
+    AtlasCloud,
     Ollama,
     LmStudio,
     /// Any other address, typed in.
@@ -25,7 +26,7 @@ pub enum Preset {
 
 impl Preset {
     /// In the order the forms offer them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Anthropic,
         Self::OpenAi,
         Self::DeepSeek,
@@ -35,6 +36,7 @@ impl Preset {
         Self::Doubao,
         Self::SiliconFlow,
         Self::OpenRouter,
+        Self::AtlasCloud,
         Self::Ollama,
         Self::LmStudio,
         Self::Custom,
@@ -54,6 +56,7 @@ impl Preset {
             Self::Doubao => openai("https://ark.cn-beijing.volces.com/api/v3"),
             Self::SiliconFlow => openai("https://api.siliconflow.cn/v1"),
             Self::OpenRouter => openai("https://openrouter.ai/api/v1"),
+            Self::AtlasCloud => openai("https://api.atlascloud.ai/v1"),
             Self::Ollama => openai("http://localhost:11434/v1"),
             Self::LmStudio => openai("http://localhost:1234/v1"),
             Self::Custom => None,
@@ -74,7 +77,7 @@ impl Preset {
                 Family("kimi-k", Exact),
                 Family("glm-", Exact),
             ],
-            Self::SiliconFlow => &[
+            Self::SiliconFlow | Self::AtlasCloud => &[
                 Family("deepseek-ai/deepseek-v", Major),
                 Family("zai-org/glm-", Exact),
                 Family("moonshotai/kimi-k", Exact),
@@ -363,6 +366,23 @@ mod tests {
         assert_eq!(
             Preset::SiliconFlow.common_models(&siliconflow).unwrap(),
             ["deepseek-ai/DeepSeek-V4-Pro", "Qwen/Qwen3.6-35B"]
+        );
+        let atlascloud = listed(&[
+            "deepseek-ai/deepseek-v4-flash",
+            "deepseek-ai/deepseek-v4.1-flash",
+            "deepseek-ai/deepseek-v4.1-flash-1214",
+            "zai-org/glm-5.3",
+            "zai-org/glm-5.4",
+            "moonshotai/kimi-k3",
+        ]);
+        assert_eq!(
+            Preset::AtlasCloud.common_models(&atlascloud).unwrap(),
+            [
+                "deepseek-ai/deepseek-v4-flash",
+                "deepseek-ai/deepseek-v4.1-flash",
+                "zai-org/glm-5.4",
+                "moonshotai/kimi-k3"
+            ]
         );
         // Nothing of the families: nothing, and no error.
         assert_eq!(
