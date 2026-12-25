@@ -1,6 +1,6 @@
 use super::{
     EntryKind, FileMetadata, RESUME_THRESHOLD, Reason, RemotePath, SftpError, TransferAnswer,
-    TransferChoice, TransferDetail, TransferDirection, TransferPhase, TransferQuestionKind,
+    TransferChoice, TransferDetail, TransferDirection, TransferPhase, TransferQuestionKind, Trash,
     UploadError, UploadRequest,
     client::{RemoteFs, is_network_error},
     control::{Cancelled, TargetGuard, TransferControl},
@@ -22,14 +22,18 @@ use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
 const CHUNK: usize = 32 * 1024;
 const MAX_IN_FLIGHT: usize = 16;
 
-async fn remove_local_source(path: &std::path::Path, kind: EntryKind) -> Result<()> {
-    match tokio::fs::remove_file(path).await {
-        Ok(()) => Ok(()),
-        Err(error) if cfg!(windows) && kind == EntryKind::Symlink => {
-            tokio::fs::remove_dir(path).await.map_err(|_| error.into())
-        }
-        Err(error) => Err(error.into()),
-    }
+/// An item that went up, whose source goes to the trash in the end.
+struct Sent {
+    target: String,
+    /// The version that was sent; `None` for a folder, or when there was no
+    /// telling, which leaves the source where it is.
+    version: Option<SourceMetadata>,
+    folder: bool,
+}
+
+async fn version_now(path: &std::path::Path) -> Option<SourceMetadata> {
+    let metadata = tokio::fs::symlink_metadata(path).await.ok()?;
+    SourceMetadata::of(&metadata).ok()
 }
 
 #[derive(Clone)]
@@ -65,12 +69,12 @@ pub(crate) struct UploadBatch {
     /// The external CLI's sync: what is already there as it is here is
     /// left alone, folders included, and counted as skipped.
     sync: bool,
-    /// Remove each local source after it finishes uploading; emptied
-    /// local folders are removed deepest-first once the batch completes.
-    delete_source: bool,
-    /// Local paths that were skipped, failed, or could not be removed;
-    /// neither they nor any of their ancestor folders are removed.
-    retained_sources: Vec<PathBuf>,
+    /// Where the sources go once the batch is through, if they are to go.
+    trash: Option<Trash>,
+    /// The version of each source its upload began with.
+    versions: HashMap<PathBuf, Option<SourceMetadata>>,
+    /// The sources that went up.
+    sent: HashMap<PathBuf, Sent>,
 }
 impl UploadBatch {
     pub async fn scan(
@@ -176,8 +180,9 @@ impl UploadBatch {
             written: HashMap::new(),
             preserve_mode: request.is_scp() || request.sync_deletes().is_some(),
             sync: request.sync_deletes().is_some(),
-            delete_source: request.deletes_source() && request.sync_deletes().is_none(),
-            retained_sources: Vec::new(),
+            trash: request.trash_sources(),
+            versions: HashMap::new(),
+            sent: HashMap::new(),
         })
     }
 
@@ -211,7 +216,7 @@ impl UploadBatch {
                 journal: &self.journal,
                 preserve_mode: self.preserve_mode,
                 sync: self.sync,
-                delete_source: self.delete_source,
+                trashes: self.trash.is_some(),
                 items: RefCell::new(&mut self.items),
                 meter: RefCell::new(&mut self.meter),
                 all_conflicts: RefCell::new(&mut self.all_conflicts),
@@ -219,7 +224,8 @@ impl UploadBatch {
                 blocked_directories: RefCell::new(&mut self.blocked_directories),
                 made_directories: RefCell::new(&mut self.made_directories),
                 written: RefCell::new(&mut self.written),
-                retained_sources: RefCell::new(&mut self.retained_sources),
+                versions: RefCell::new(&mut self.versions),
+                sent: RefCell::new(&mut self.sent),
                 asking: tokio::sync::Mutex::new(()),
             };
             parallel::run(
@@ -232,36 +238,74 @@ impl UploadBatch {
         };
         self.meter.abandon();
         result?;
-        if self.delete_source {
-            self.cleanup_empty_directories().await;
+        if let Some(trash) = self.trash {
+            self.trash_sources(trash).await;
         }
         self.meter.phase(TransferPhase::Completed, control);
         Ok(())
     }
 
-    async fn cleanup_empty_directories(&self) {
-        let mut dirs: Vec<&PathBuf> = self
-            .items
+    /// Move to the trash what went up and is still as it was then. A folder
+    /// goes whole when everything in it does, so that it can be put back
+    /// whole; otherwise what can go goes from within it.
+    async fn trash_sources(&mut self, trash: Trash) {
+        let sent = std::mem::take(&mut self.sent);
+        let mut going: HashSet<PathBuf> = HashSet::new();
+        for (source, item) in sent.iter().filter(|(_, item)| !item.folder) {
+            let missing = matches!(
+                tokio::fs::symlink_metadata(source).await,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            );
+            if missing {
+                continue;
+            }
+            if item.version.is_some() && version_now(source).await == item.version {
+                going.insert(source.clone());
+            } else {
+                self.meter
+                    .fail_done(&item.target, Reason::new(SftpError::SourceChangedKept));
+            }
+        }
+        // The deepest first: a folder goes by what goes in it.
+        let mut folders: Vec<&PathBuf> = sent
             .iter()
-            .filter(|item| {
-                item.metadata.kind() == EntryKind::Directory
-                    && item.error.is_none()
-                    && !self
-                        .retained_sources
-                        .iter()
-                        .any(|kept| kept.starts_with(&item.source))
-            })
-            .map(|item| &item.source)
+            .filter(|(_, item)| item.folder)
+            .map(|(source, _)| source)
             .collect();
-        dirs.sort_by(|a, b| {
-            b.as_os_str()
-                .len()
-                .cmp(&a.as_os_str().len())
-                .then_with(|| a.cmp(b))
-        });
-        dirs.dedup();
-        for dir in dirs {
-            let _ = tokio::fs::remove_dir(dir).await;
+        folders.sort_by_key(|folder| std::cmp::Reverse(folder.components().count()));
+        for folder in folders {
+            let Ok(mut children) = tokio::fs::read_dir(folder).await else {
+                continue;
+            };
+            let whole = loop {
+                match children.next_entry().await {
+                    Ok(Some(child)) if going.contains(&child.path()) => {}
+                    Ok(None) => break true,
+                    _ => break false,
+                }
+            };
+            if whole {
+                going.insert(folder.clone());
+            }
+        }
+        let mut tops: Vec<PathBuf> = going
+            .iter()
+            .filter(|path| !path.parent().is_some_and(|parent| going.contains(parent)))
+            .cloned()
+            .collect();
+        tops.sort();
+        let failures = tokio::task::spawn_blocking(move || {
+            tops.into_iter()
+                .filter_map(|path| trash.0(&path).err().map(|error| (path, error)))
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        for (path, error) in failures {
+            if let Some(item) = sent.get(&path) {
+                let reason = Reason::from(error).under(SftpError::DeleteFailed);
+                self.meter.fail_done(&item.target, reason);
+            }
         }
     }
     pub async fn discard<F: RemoteFs>(&self, fs: &F) -> Result<()> {
@@ -295,7 +339,7 @@ struct Upload<'a, R> {
     journal: &'a Journal,
     preserve_mode: bool,
     sync: bool,
-    delete_source: bool,
+    trashes: bool,
     items: RefCell<&'a mut Vec<UploadItem>>,
     meter: RefCell<&'a mut TransferMeter>,
     all_conflicts: RefCell<&'a mut Option<TransferChoice>>,
@@ -303,7 +347,8 @@ struct Upload<'a, R> {
     blocked_directories: RefCell<&'a mut Vec<RemotePath>>,
     made_directories: RefCell<&'a mut HashSet<RemotePath>>,
     written: RefCell<&'a mut HashMap<RemotePath, bool>>,
-    retained_sources: RefCell<&'a mut Vec<PathBuf>>,
+    versions: RefCell<&'a mut HashMap<PathBuf, Option<SourceMetadata>>>,
+    sent: RefCell<&'a mut HashMap<PathBuf, Sent>>,
     /// One question at a time: the other items with one wait their turn.
     asking: tokio::sync::Mutex<()>,
 }
@@ -344,31 +389,18 @@ impl<R: RemoteFs> Upload<'_, R> {
             } else if let Some(reason) = &item.error {
                 reason.clone()
             } else {
+                if self.trashes {
+                    self.note_version(&item).await?;
+                }
                 match self.upload_item(&item, file).await {
                     Ok(done) => {
                         let target = item.target.to_string();
                         let detail = if done {
-                            if self.delete_source && item.metadata.kind() != EntryKind::Directory {
-                                match remove_local_source(&item.source, item.metadata.kind()).await
-                                {
-                                    Ok(()) => TransferDetail::done(target),
-                                    Err(error) => {
-                                        self.retained_sources
-                                            .borrow_mut()
-                                            .push(item.source.clone());
-                                        TransferDetail::failed(
-                                            target,
-                                            Reason::from(error).under(SftpError::DeleteFailed),
-                                        )
-                                    }
-                                }
-                            } else {
-                                TransferDetail::done(target)
+                            if self.trashes {
+                                self.record_sent(&item);
                             }
+                            TransferDetail::done(target)
                         } else {
-                            if self.delete_source {
-                                self.retained_sources.borrow_mut().push(item.source.clone());
-                            }
                             TransferDetail::skipped(target)
                         };
                         self.meter
@@ -415,9 +447,6 @@ impl<R: RemoteFs> Upload<'_, R> {
                 items.extend(scanned.items);
                 return Ok((first..items.len()).collect());
             }
-            if self.delete_source {
-                self.retained_sources.borrow_mut().push(item.source.clone());
-            }
             self.meter.borrow_mut().settle(
                 file,
                 TransferDetail::failed(item.target.to_string(), reason),
@@ -431,6 +460,43 @@ impl<R: RemoteFs> Upload<'_, R> {
             }
             return Ok(Vec::new());
         }
+    }
+
+    /// Keep which version of the source is about to go up. One that goes on
+    /// from an earlier try is the version that try began with: a part of it
+    /// is there already.
+    async fn note_version(&self, item: &UploadItem) -> Result<()> {
+        let resumes =
+            item.metadata.kind() == EntryKind::File && item.metadata.size() >= RESUME_THRESHOLD;
+        if resumes && self.versions.borrow().contains_key(&item.source) {
+            return Ok(());
+        }
+        let begun = self
+            .journal
+            .load(self.endpoint, &item.source, &item.target)
+            .await?
+            .and_then(|record| record.source_metadata);
+        let version = match begun {
+            Some(version) => Some(version),
+            None => version_now(&item.source).await,
+        };
+        self.versions
+            .borrow_mut()
+            .insert(item.source.clone(), version);
+        Ok(())
+    }
+
+    fn record_sent(&self, item: &UploadItem) {
+        let folder = item.metadata.kind() == EntryKind::Directory;
+        let version = self.versions.borrow().get(&item.source).cloned().flatten();
+        self.sent.borrow_mut().insert(
+            item.source.clone(),
+            Sent {
+                target: item.target.to_string(),
+                version,
+                folder,
+            },
+        );
     }
 
     /// Ask about an item, when no other item is being asked about.

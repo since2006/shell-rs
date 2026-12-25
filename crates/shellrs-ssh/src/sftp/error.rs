@@ -112,8 +112,12 @@ pub enum SftpError {
         seconds: u64,
         attempt: usize,
     },
-    /// Over the error a sync's delete failed with.
+    /// Over the error a sync's delete failed with, or that of a transfer's
+    /// source.
     DeleteFailed,
+    /// Transferred, but the source changed meanwhile: it was to be deleted,
+    /// and is not.
+    SourceChangedKept,
 }
 
 impl fmt::Display for SftpError {
@@ -149,6 +153,9 @@ impl fmt::Display for SftpError {
                 write!(f, "reconnecting in {seconds} s ({attempt}/3)")
             }
             Self::DeleteFailed => f.write_str("couldn't delete"),
+            Self::SourceChangedKept => {
+                f.write_str("transferred, but the source changed meanwhile and was not deleted")
+            }
         }
     }
 }

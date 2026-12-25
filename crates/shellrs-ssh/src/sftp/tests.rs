@@ -33,6 +33,8 @@ enum Fault {
     Write(usize),
     Read(usize),
     Rename(usize),
+    /// The connection drops once the server has deleted, before it says so.
+    Remove,
     Close,
     RejectRename(usize),
     ChangeTargetOnClose,
@@ -313,7 +315,7 @@ impl RemoteFs for Remote {
     }
     async fn remove(&self, path: &RemotePath) -> Result<()> {
         self.nodes.borrow_mut().remove(path.as_str());
-        Ok(())
+        self.fail(Fault::Remove)
     }
     async fn rmdir(&self, path: &RemotePath) -> Result<()> {
         let prefix = format!("{}/", path.as_str());
@@ -3124,34 +3126,216 @@ fn download_and_delete_keeps_skipped_file_and_its_ancestor_folders() {
     });
 }
 
+/// A batch that downloads `source` into `tmp/out` and deletes it there.
+async fn moving_here(remote: &Remote, tmp: &Path, source: &str) -> (DownloadBatch, Answers) {
+    let out = tmp.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let answers = Answers::new(vec![]);
+    let request = DownloadRequest::new(vec![remote_path(source)], out)
+        .unwrap()
+        .with_delete_source(true);
+    let batch = DownloadBatch::scan(
+        &request,
+        "test@remote",
+        "host-key",
+        DownloadJournal::new(tmp.join("journal")),
+        remote,
+        &answers.control,
+    )
+    .await
+    .unwrap();
+    (batch, answers)
+}
+
+/// A log goes on being written to: only what the scan found of it was read.
 #[test]
-fn upload_and_delete_removes_uploaded_files_and_emptied_folders() {
+fn download_and_delete_keeps_a_source_that_changed_since_the_scan() {
     runtime().block_on(async {
         let tmp = tempfile::tempdir().unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        remote.dir("/srv/logs", 0o755);
+        remote.file("/srv/logs/app.log", b"line 1\n");
+        remote.file("/srv/logs/old.log", b"old\n");
+        let (mut batch, answers) = moving_here(&remote, tmp.path(), "/srv/logs").await;
+        remote.file("/srv/logs/app.log", b"line 1\nline 2\n");
+        run_download(&mut batch, &remote, &answers.control)
+            .await
+            .unwrap();
+
+        assert_eq!(remote.bytes("/srv/logs/app.log"), b"line 1\nline 2\n");
+        assert!(!remote.nodes.borrow().contains_key("/srv/logs/old.log"));
+        let progress = &batch.meter.progress;
+        assert_eq!((progress.succeeded(), progress.failed()), (2, 1));
+        let failed = progress
+            .details()
+            .iter()
+            .find_map(|detail| detail.reason())
+            .unwrap();
+        assert_eq!(failed, &Reason::new(SftpError::SourceChangedKept));
+    });
+}
+
+/// The file is here and gone there; the next try sees that, and neither
+/// downloads it again nor asks about it.
+#[test]
+fn a_deletion_whose_reply_was_lost_is_no_failure() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir().unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        remote.file("/srv/a.txt", b"hello");
+        let (mut batch, answers) = moving_here(&remote, tmp.path(), "/srv/a.txt").await;
+        remote.fault.set(Some(Fault::Remove));
+        let lost = run_download(&mut batch, &remote, &answers.control).await;
+        assert!(super::is_network_error(&lost.unwrap_err()));
+        run_download(&mut batch, &remote, &answers.control)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            std::fs::read(tmp.path().join("out/a.txt")).unwrap(),
+            b"hello"
+        );
+        assert!(answers.questions.lock().unwrap().is_empty());
+        let progress = &batch.meter.progress;
+        assert_eq!((progress.succeeded(), progress.failed()), (1, 0));
+    });
+}
+
+/// The tests' trash: the item stays beside where it was, `trashed-` before
+/// its name.
+fn trash_beside(path: &Path) -> Result<()> {
+    let name = path.file_name().unwrap().to_str().unwrap();
+    std::fs::rename(path, path.with_file_name(format!("trashed-{name}")))?;
+    Ok(())
+}
+
+/// A batch that uploads `source` into `/srv` and trashes it.
+async fn moving_there(source: &Path, answers: &Answers) -> UploadBatch {
+    let request = UploadRequest::new(vec![source.to_path_buf()], remote_path("/srv"))
+        .unwrap()
+        .trashing_sources(Trash(trash_beside));
+    UploadBatch::scan(
+        &request,
+        "test@remote",
+        "host-key",
+        Journal::new(source.with_file_name("journal")),
+        &answers.control,
+    )
+    .await
+    .unwrap()
+}
+
+#[test]
+fn an_uploaded_folder_goes_to_the_trash_whole() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         let src = tmp.path().join("batch");
-        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::create_dir_all(src.join("sub/empty")).unwrap();
         std::fs::write(src.join("sub/a.txt"), b"hello").unwrap();
         std::fs::write(src.join("b.txt"), b"world").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("b.txt", src.join("link")).unwrap();
 
         let remote = Remote::new();
         remote.dir("/srv", 0o755);
         let answers = Answers::new(vec![]);
-        let request = UploadRequest::new(vec![src.clone()], remote_path("/srv"))
-            .unwrap()
-            .with_delete_source(true);
-        let mut batch = UploadBatch::scan(
-            &request,
-            "test@remote",
-            "host-key",
-            Journal::new(tmp.path().join("journal")),
-            &answers.control,
-        )
-        .await
-        .unwrap();
-        batch.run(&remote, &answers.control).await.unwrap();
+        let mut batch = moving_there(&src, &answers).await;
+        run(&mut batch, &remote, &answers.control).await.unwrap();
 
         assert_eq!(remote.bytes("/srv/batch/sub/a.txt"), b"hello");
         assert_eq!(remote.bytes("/srv/batch/b.txt"), b"world");
         assert!(!src.exists());
+        let trashed = tmp.path().join("trashed-batch");
+        assert_eq!(std::fs::read(trashed.join("sub/a.txt")).unwrap(), b"hello");
+        assert!(trashed.join("sub/empty").is_dir());
+        assert_eq!(batch.meter.progress.failed(), 0);
+    });
+}
+
+/// What was skipped stays, with the folders it is in, and so does what the
+/// batch never saw.
+#[test]
+fn what_did_not_go_up_is_not_trashed() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let src = tmp.path().join("batch");
+        for folder in ["done", "later"] {
+            std::fs::create_dir_all(src.join(folder)).unwrap();
+            std::fs::write(src.join(folder).join("up.txt"), b"up").unwrap();
+        }
+        std::fs::write(src.join("keep.txt"), b"mine").unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        remote.dir("/srv/batch", 0o755);
+        remote.file("/srv/batch/keep.txt", b"theirs");
+        let answers = Answers::new(vec![TransferChoice::Skip]);
+        let mut batch = moving_there(&src, &answers).await;
+        std::fs::write(src.join("later/new.txt"), b"new").unwrap();
+        run(&mut batch, &remote, &answers.control).await.unwrap();
+
+        assert_eq!(remote.bytes("/srv/batch/keep.txt"), b"theirs");
+        assert_eq!(std::fs::read(src.join("keep.txt")).unwrap(), b"mine");
+        assert_eq!(std::fs::read(src.join("later/new.txt")).unwrap(), b"new");
+        assert!(src.join("later/trashed-up.txt").exists());
+        assert!(src.join("trashed-done/up.txt").exists());
+        assert_eq!(batch.meter.progress.failed(), 0);
+    });
+}
+
+#[test]
+fn a_source_that_changes_while_it_goes_up_is_not_trashed() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let src = tmp.path().join("big.log");
+        std::fs::write(&src, vec![1u8; 2 * 1024 * 1024]).unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        let answers = Answers::new(vec![]);
+        let mut batch = moving_there(&src, &answers).await;
+        let grow = async {
+            use std::io::Write as _;
+            while remote.writes.get() < 5 {
+                tokio::task::yield_now().await;
+            }
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(&src)
+                .unwrap()
+                .write_all(b"new line")
+                .unwrap();
+        };
+        let (done, ()) = futures::join!(run(&mut batch, &remote, &answers.control), grow);
+        done.unwrap();
+
+        assert_eq!(remote.bytes("/srv/big.log").len(), 2 * 1024 * 1024);
+        assert_eq!(std::fs::metadata(&src).unwrap().len(), 2 * 1024 * 1024 + 8);
+        let progress = &batch.meter.progress;
+        assert_eq!((progress.succeeded(), progress.failed()), (0, 1));
+    });
+}
+
+/// Broken off part way and gone on with, from a file that changed between:
+/// what is there is of both, so the source stays.
+#[test]
+fn a_source_that_changed_before_its_upload_went_on_is_not_trashed() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let src = tmp.path().join("big.bin");
+        std::fs::write(&src, vec![1u8; 2 * 1024 * 1024]).unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        let answers = Answers::new(vec![]);
+        let mut batch = moving_there(&src, &answers).await;
+        remote.fault.set(Some(Fault::Write(40)));
+        run(&mut batch, &remote, &answers.control)
+            .await
+            .unwrap_err();
+        std::fs::write(&src, vec![2u8; 2 * 1024 * 1024 + 1]).unwrap();
+        run(&mut batch, &remote, &answers.control).await.unwrap();
+
+        assert!(src.exists());
+        assert_eq!(batch.meter.progress.failed(), 1);
     });
 }

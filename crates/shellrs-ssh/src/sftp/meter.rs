@@ -4,8 +4,8 @@
 use std::time::{Duration, Instant};
 
 use super::{
-    EngineEvent, FileProgress, TransferDetail, TransferDirection, TransferOutcome, TransferPhase,
-    TransferProgress, control::TransferControl, speed::TransferClock,
+    EngineEvent, FileProgress, Reason, TransferDetail, TransferDirection, TransferOutcome,
+    TransferPhase, TransferProgress, control::TransferControl, speed::TransferClock,
 };
 
 /// While bytes move, progress goes to the UI no more often than this.
@@ -160,6 +160,21 @@ impl TransferMeter {
         self.progress.details.push(detail);
         self.show_current();
         self.emit(control);
+    }
+
+    /// The item that went to `target` was done, but what was left to do with
+    /// its source failed.
+    pub fn fail_done(&mut self, target: &str, reason: Reason) {
+        if let Some(detail) = self
+            .progress
+            .details
+            .iter_mut()
+            .find(|detail| detail.outcome() == TransferOutcome::Done && detail.path() == target)
+        {
+            *detail = TransferDetail::failed(target, reason);
+            self.progress.succeeded -= 1;
+            self.progress.failed += 1;
+        }
     }
 
     /// `file` goes without ending: scanning it again replaced it.

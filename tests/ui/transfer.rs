@@ -1068,3 +1068,45 @@ async fn transfer_and_delete_prechecks_dialog_and_sets_delete_source(cx: &mut Te
     assert_eq!(provider.downloads.lock().unwrap().len(), 1);
     assert!(provider.downloads.lock().unwrap()[0].deletes_source());
 }
+
+/// 上传并删除 says where the files here go, and a plain upload leaves them
+/// unless the box is checked.
+#[gpui_kit::test]
+async fn uploads_trash_their_sources_only_when_asked_to(cx: &mut TestAppContext) {
+    use shellrs::app::{ExplorerAction, ExplorerCommand};
+    for (command, expected) in [
+        (ExplorerCommand::TransferAndDelete { remote: false }, true),
+        (ExplorerCommand::Transfer { remote: false }, false),
+    ] {
+        let provider = Arc::new(FakeSftpProvider::default());
+        let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
+        open_test_explorer(cx, handle).await;
+        cx.update_window(handle.into(), |_, window, cx| {
+            window
+                .within(("local-pane", SFTP_TAB))
+                .click("name:文件 甲.txt", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.dispatch_action(
+                Box::new(ExplorerAction::new(ExplorerId(SFTP_TAB), command)),
+                cx,
+            );
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let trash = window.find("transfer-delete-source");
+            assert_eq!(trash.label(), Some("上传后把本机的源文件移到废纸篓"));
+            assert_eq!(trash.checked(), Some(expected));
+            window.click("upload-confirm", cx);
+        })
+        .unwrap();
+        wait_for_head_status(cx, handle, "正在扫描").await;
+        let requests = provider.requests.lock().unwrap();
+        assert_eq!(requests[0].trash_sources().is_some(), expected);
+    }
+}

@@ -315,9 +315,17 @@ explorer.transfer.download:
   en: Download
   ja: ダウンロード
 explorer.transfer.delete_source:
-  zh-CN: 传输完成后删除源文件
-  en: Delete source files after transfer
-  ja: 転送後に転送元ファイルを削除
+  zh-CN: 下载后删除服务器上的源文件
+  en: Delete the source files on the server after download
+  ja: ダウンロード後にサーバー上の元のファイルを削除
+explorer.transfer.trash_source:
+  zh-CN: 上传后把本机的源文件移到废纸篓
+  en: Move the local source files to the Trash after upload
+  ja: アップロード後にローカルの元のファイルをゴミ箱に移動
+explorer.transfer.recycle_source:
+  zh-CN: 上传后把本机的源文件移到废纸篓
+  en: Move the local source files to the Recycle Bin after upload
+  ja: アップロード後にローカルの元のファイルをゴミ箱に移動
 explorer.transfer.upload_summary:
   zh-CN: 上传 %{items}到 %{endpoint}
   en: Upload %{items} to %{endpoint}

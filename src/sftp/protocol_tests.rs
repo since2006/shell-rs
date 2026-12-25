@@ -750,6 +750,57 @@ fn scp_style_transfers_land_where_scp_would_put_them() {
     });
 }
 
+/// 下载并删除 and 上传并删除 through the whole engine: the request must
+/// reach the batch with what it says of its sources.
+#[test]
+fn a_transfer_takes_its_sources_away_when_asked_to() {
+    fn trash(path: &std::path::Path) -> anyhow::Result<()> {
+        std::fs::rename(path, path.with_file_name("trashed"))?;
+        Ok(())
+    }
+    runtime().block_on(async {
+        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let remote = temp.path().join("remote");
+        std::fs::create_dir_all(remote.join("logs")).unwrap();
+        std::fs::write(remote.join("logs/old.log"), b"old").unwrap();
+        let Some(server) = server(remote.clone(), 0, false).await else {
+            return;
+        };
+        let worker = worker(server.port, temp.path());
+        let home = loop {
+            match next(&worker).await {
+                SftpEvent::Connected { home } => break home,
+                SftpEvent::Disconnected(e) => panic!("connect failed: {e}"),
+                _ => {}
+            }
+        };
+        let source = temp.path().join("local");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(source.join("a.txt"), b"payload").unwrap();
+        let request = UploadRequest::new(vec![source.clone()], home.clone())
+            .unwrap()
+            .trashing_sources(Trash(trash));
+        let done = transfer(&worker, SftpCommand::Upload(request)).await;
+        assert_eq!(done.phase(), TransferPhase::Completed);
+        assert_eq!(
+            std::fs::read(remote.join("local/a.txt")).unwrap(),
+            b"payload"
+        );
+        assert!(!source.exists());
+        assert!(temp.path().join("trashed/a.txt").exists());
+
+        let out = temp.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let request = DownloadRequest::new(vec![home.join("logs").unwrap()], out.clone())
+            .unwrap()
+            .with_delete_source(true);
+        let done = transfer(&worker, SftpCommand::Download(request)).await;
+        assert_eq!((done.phase(), done.failed()), (TransferPhase::Completed, 0));
+        assert_eq!(std::fs::read(out.join("logs/old.log")).unwrap(), b"old");
+        assert!(!remote.join("logs").exists());
+    });
+}
+
 /// Behind a bastion host that refuses `fsetstat` and extensions, an upload,
 /// an upload over that file and an editor's save all finish on the one
 /// connection, and the upload keeps the local file's modification time.

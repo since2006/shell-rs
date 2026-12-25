@@ -582,7 +582,7 @@ impl SftpWorker {
                         let target = control
                             .run(connected.canonicalize(request.destination()))
                             .await?;
-                        super::UploadRequest::new(request.sources().to_vec(), target)?
+                        request.clone().resolved(target, None)
                     };
                     let mut upload = control
                         .run(UploadBatch::scan(

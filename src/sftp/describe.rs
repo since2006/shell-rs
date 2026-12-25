@@ -156,6 +156,7 @@ fn sftp(error: &SftpError, rest: &[Cause<'_>]) -> String {
         SftpError::NotConnected => t!("sftp.worker.not_connected"),
         SftpError::NoConnection => t!("sftp.worker.not_connected_short"),
         SftpError::ListFailed => t!("sftp.worker.list_failed", error = chain_text(rest)),
+        SftpError::SourceChangedKept => t!("sftp.transfer.source_changed_kept"),
         SftpError::DeleteFailed => t!("sftp.sync.delete_failed", error = chain_text(rest)),
         SftpError::Busy => t!("sftp.worker.busy"),
         SftpError::LocalFolderMissing { path } => {

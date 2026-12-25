@@ -5,7 +5,7 @@
 use super::shortcut::Shortcuts;
 use super::{
     DirectoryEntry, DirectoryListing, EntryKind, FileBytes, FileMetadata, FileStamp,
-    PermissionEdit, ReadFailure, SaveFailure, TextFile, local_metadata,
+    PermissionEdit, ReadFailure, SaveFailure, TextFile, Trash, local_metadata,
 };
 use super::{OpenFailure, OpenWith};
 use crate::i18n::t;
@@ -156,6 +156,29 @@ fn drives() -> Vec<(Place, PathBuf)> {
 }
 #[derive(Default)]
 pub struct SystemLocalDirectoryProvider;
+/// Move items to the system trash. Links go as links.
+fn move_to_trash(paths: &[PathBuf]) -> Result<()> {
+    #[allow(unused_mut)]
+    let mut context = trash::TrashContext::default();
+    // Finder's method asks for Automation permission and plays a sound;
+    // the file manager call needs neither.
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
+        context.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    context.delete_all(paths).map_err(|error| {
+        anyhow::anyhow!(if cfg!(windows) {
+            t!("sftp.error.recycle_bin_failed", error = error)
+        } else {
+            t!("sftp.error.trash_failed", error = error)
+        })
+    })
+}
+
+/// The trash an upload's sources go to.
+pub const TRASH: Trash = Trash(|path| move_to_trash(&[path.to_path_buf()]));
+
 impl LocalDirectoryProvider for SystemLocalDirectoryProvider {
     fn home(&self) -> PathBuf {
         dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
@@ -233,22 +256,7 @@ impl LocalDirectoryProvider for SystemLocalDirectoryProvider {
         ))
     }
     fn trash(&self, paths: &[PathBuf]) -> Result<()> {
-        #[allow(unused_mut)]
-        let mut context = trash::TrashContext::default();
-        // Finder's method asks for Automation permission and plays a sound;
-        // the file manager call needs neither.
-        #[cfg(target_os = "macos")]
-        {
-            use trash::macos::{DeleteMethod, TrashContextExtMacos as _};
-            context.set_delete_method(DeleteMethod::NsFileManager);
-        }
-        context.delete_all(paths).map_err(|error| {
-            anyhow::anyhow!(if cfg!(windows) {
-                t!("sftp.error.recycle_bin_failed", error = error)
-            } else {
-                t!("sftp.error.trash_failed", error = error)
-            })
-        })
+        move_to_trash(paths)
     }
     fn rename(&self, from: &Path, to: &Path) -> Result<()> {
         // POSIX rename silently replaces the target.

@@ -428,6 +428,10 @@ sftp.client.name_not_in_charset:
   en: "The host’s encoding doesn’t have some of the characters in “%{name}”, so this name can’t be used"
   ja: 「%{name}」にはホストの「文字コード」にない文字が含まれているため、この名前は使えません
 
+sftp.transfer.source_changed_kept:
+  zh-CN: 已传输，但源文件在此期间有变动，没有删除
+  en: Transferred, but the source changed meanwhile, so it wasn’t deleted
+  ja: 転送しましたが、その間に転送元が変更されたため、削除していません
 sftp.sync.delete_failed:
   zh-CN: 无法删除：%{error}
   en: "Couldn’t delete: %{error}"

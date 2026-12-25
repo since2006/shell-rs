@@ -54,12 +54,16 @@ pub(crate) struct DownloadBatch {
     /// A new local file takes the remote file's execute bits, as scp keeps
     /// them; otherwise it gets this machine's defaults.
     preserve_mode: bool,
-    /// Remove each remote source after it finishes downloading; emptied
+    /// Remove each remote source once it is downloaded and if it is still
+    /// what the scan found, which is as much of it as was read; emptied
     /// remote folders are removed deepest-first once the batch completes.
     delete_source: bool,
     /// Remote paths that were skipped, failed, or could not be removed;
     /// neither they nor any of their ancestor folders are removed.
     retained_sources: Vec<RemotePath>,
+    /// The items in place here whose source is still to be deleted: a try
+    /// broken off there goes on from there, and downloads nothing again.
+    placed: HashSet<usize>,
 }
 
 /// True when `path` is `ancestor` itself or inside it.
@@ -207,6 +211,7 @@ impl DownloadBatch {
             preserve_mode: request.is_scp(),
             delete_source: request.deletes_source(),
             retained_sources: Vec::new(),
+            placed: HashSet::new(),
         })
     }
 
@@ -239,6 +244,7 @@ impl DownloadBatch {
                 approved_resumes: RefCell::new(&mut self.approved_resumes),
                 blocked_directories: RefCell::new(&mut self.blocked_directories),
                 retained_sources: RefCell::new(&mut self.retained_sources),
+                placed: RefCell::new(&mut self.placed),
                 asking: tokio::sync::Mutex::new(()),
             };
             parallel::run(
@@ -327,6 +333,7 @@ struct Download<'a, R> {
     approved_resumes: RefCell<&'a mut HashSet<PathBuf>>,
     blocked_directories: RefCell<&'a mut Vec<PathBuf>>,
     retained_sources: RefCell<&'a mut Vec<RemotePath>>,
+    placed: RefCell<&'a mut HashSet<usize>>,
     /// One question at a time: the other items with one wait their turn.
     asking: tokio::sync::Mutex<()>,
 }
@@ -370,29 +377,24 @@ impl<R: RemoteFs> Download<'_, R> {
             } else if let Some(reason) = &item.error {
                 reason.clone()
             } else {
-                match self.download_item(&item, file).await {
+                let result = if self.is_placed(index, &item).await? {
+                    Ok(true)
+                } else {
+                    self.download_item(&item, file).await
+                };
+                match result {
                     Ok(true) => {
                         if self.delete_source && item.metadata.kind() != EntryKind::Directory {
-                            match self.control.run(self.fs.remove(&item.source)).await {
-                                Ok(()) => {}
-                                Err(error)
-                                    if error.is::<Cancelled>() || is_network_error(&error) =>
-                                {
-                                    return Err(error);
-                                }
-                                Err(error) => {
-                                    self.retained_sources.borrow_mut().push(item.source.clone());
-                                    self.meter.borrow_mut().settle(
-                                        file,
-                                        TransferDetail::failed(
-                                            target,
-                                            Reason::from(error).under(SftpError::DeleteFailed),
-                                        ),
-                                        size,
-                                        self.control,
-                                    );
-                                    return Ok(Vec::new());
-                                }
+                            self.placed.borrow_mut().insert(index);
+                            if let Some(reason) = self.remove_source(&item).await? {
+                                self.retained_sources.borrow_mut().push(item.source.clone());
+                                self.meter.borrow_mut().settle(
+                                    file,
+                                    TransferDetail::failed(target, reason),
+                                    size,
+                                    self.control,
+                                );
+                                return Ok(Vec::new());
                             }
                         }
                         self.meter.borrow_mut().settle(
@@ -481,6 +483,42 @@ impl<R: RemoteFs> Download<'_, R> {
                     .push(item.target.clone());
             }
             return Ok(Vec::new());
+        }
+    }
+
+    /// Whether an earlier try put the item in place, and it is still there.
+    async fn is_placed(&self, index: usize, item: &DownloadItem) -> Result<bool> {
+        if !self.placed.borrow().contains(&index) {
+            return Ok(false);
+        }
+        let there = local_metadata(&item.target).await?.is_some_and(|local| {
+            item.metadata.kind() != EntryKind::File || local.len() == item.metadata.size()
+        });
+        Ok(there)
+    }
+
+    /// Delete a downloaded item's source, unless it is no longer what was
+    /// downloaded: a log goes on being written to. Returns why it is still
+    /// there; an error breaks the batch off.
+    async fn remove_source(&self, item: &DownloadItem) -> Result<Option<Reason>> {
+        let removed: Result<bool> = async {
+            let now = self.control.run(self.fs.metadata(&item.source)).await?;
+            match now {
+                // Deleted by a try whose reply was lost.
+                None => Ok(true),
+                Some(now) if !same_version(&item.metadata, &now) => Ok(false),
+                Some(_) => {
+                    self.control.run(self.fs.remove(&item.source)).await?;
+                    Ok(true)
+                }
+            }
+        }
+        .await;
+        match removed {
+            Ok(true) => Ok(None),
+            Ok(false) => Ok(Some(Reason::new(SftpError::SourceChangedKept))),
+            Err(error) if error.is::<Cancelled>() || is_network_error(&error) => Err(error),
+            Err(error) => Ok(Some(Reason::from(error).under(SftpError::DeleteFailed))),
         }
     }
 
@@ -812,6 +850,13 @@ impl<R: RemoteFs> Download<'_, R> {
         close?;
         Ok(())
     }
+}
+
+/// Whether `now` is what the scan found, by what the server says of both.
+fn same_version(scanned: &FileMetadata, now: &FileMetadata) -> bool {
+    scanned.kind() == now.kind()
+        && scanned.size() == now.size()
+        && (scanned.modified().is_none() || scanned.modified() == now.modified())
 }
 
 async fn local_metadata(path: &Path) -> Result<Option<std::fs::Metadata>> {

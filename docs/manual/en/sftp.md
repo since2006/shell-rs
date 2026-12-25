@@ -24,7 +24,7 @@ Each pane has two toolbar rows above the path. In a narrow pane, buttons disappe
 | First | Navigation | Go to the parent, root or home folder, refresh, go back or forward, or turn on [sync browsing](#sync-browsing). |
 | First | Show hidden files | An open eye shows names starting with `.`. A crossed-out eye hides them. |
 | First | Find files | [Search](#find-files) the remote side only. |
-| Second | Transfer | Choose “Upload…” or “Choose files to upload…” locally, or “Download…” remotely. |
+| Second | Transfer | Choose “Upload…”, “Upload and delete…” or “Choose files to upload…” locally, or “Download…” or “Download and delete…” remotely. |
 | Second | File operations | Delete, rename, view properties or create a folder, file or remote symbolic link. |
 
 Hidden files start hidden on both sides. Each side’s setting is saved across all SFTP tabs. The pane shows “N hidden” or displays hidden names in lighter text. Change color icons to monochrome in [Settings](settings.md#sftp).
@@ -319,6 +319,14 @@ Click “Download…” to confirm a remote download. Press Esc, click the top-r
 | Upload | Click “Upload…” or “Choose files to upload…”, or drag names from the local pane or Finder to the remote list. The file picker accepts folders on macOS and files only on Windows and Linux. |
 | Paste to upload | Copy files or folders in Finder, File Explorer or an IDE. In the remote pane, press ⌘V (Ctrl+V or Shift+Insert on Windows and Linux) or right-click empty space and choose “Paste” to upload to the current folder. |
 | Download | Click “Download…” or drag remote names to the local pane. |
+
+**Deleting the source after a transfer**
+
+Choose “Download and delete…” or “Upload and delete…” from the button’s drop-down or the context menu, or check the option in the confirmation. Ordinary uploads, downloads and drags don’t delete anything by default.
+
+- Downloads: each source file on the server is deleted once it has been downloaded, and folders left empty go last. **Files on the server are deleted permanently.**
+- Uploads: when the whole batch is done, the local source files move to the Trash or Recycle Bin. A folder moves as a whole if everything in it was uploaded.
+- Skipped and failed files stay, along with the folders they’re in. So do files that changed during the transfer, such as a log still being written to. The details say so.
 
 **Download destination**
 

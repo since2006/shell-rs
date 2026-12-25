@@ -20,6 +20,10 @@ impl SourceMetadata {
         if !metadata.is_file() {
             bail!(JournalError::SourceNotFile);
         }
+        Self::of(&metadata)
+    }
+    /// What tells one version of a file or link from another.
+    pub fn of(metadata: &std::fs::Metadata) -> Result<Self> {
         Ok(Self {
             size: metadata.len(),
             modified_ns: metadata.modified()?.duration_since(UNIX_EPOCH)?.as_nanos(),

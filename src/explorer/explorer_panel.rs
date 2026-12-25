@@ -22,8 +22,8 @@ use crate::{
     i18n::t,
     sftp::{
         DownloadRequest, OpenWith, RemotePath, SftpCommand, SftpEvent, SftpRoute, SftpTransport,
-        SharedLocalDirectoryProvider, SharedSftpTransportProvider, TextFile, TransferDirection,
-        TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
+        SharedLocalDirectoryProvider, SharedSftpTransportProvider, TRASH, TextFile,
+        TransferDirection, TransferPhase, TransferQuestion, UploadRequest, describe_sftp_error,
     },
     shared::{
         ClosableTabTitle, ConnectionLog, HostMark, LatencyLabel, LogLineKind, RenamableTab,
@@ -1926,7 +1926,13 @@ fn transfer_command(job: &TransferJob) -> anyhow::Result<SftpCommand> {
             delete_source,
         } => RemotePath::new(target.clone())
             .and_then(|target| UploadRequest::new(paths.clone(), target))
-            .map(|request| SftpCommand::Upload(request.with_delete_source(*delete_source))),
+            .map(|request| {
+                SftpCommand::Upload(if *delete_source {
+                    request.trashing_sources(TRASH)
+                } else {
+                    request
+                })
+            }),
         TransferJob::Download {
             paths,
             target,

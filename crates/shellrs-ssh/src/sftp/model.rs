@@ -195,8 +195,19 @@ pub struct UploadRequest {
     destination: RemotePath,
     mode: UploadMode,
     target_name: Option<String>,
-    delete_source: bool,
+    trash_sources: Option<Trash>,
 }
+
+/// Moves a local item to the system's trash, which this crate has no way to.
+#[derive(Clone, Copy, Debug)]
+pub struct Trash(pub fn(&Path) -> Result<()>);
+
+impl PartialEq for Trash {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::fn_addr_eq(self.0, other.0)
+    }
+}
+impl Eq for Trash {}
 
 /// How an upload treats what it is given, and what is already there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,7 +230,7 @@ impl UploadRequest {
             destination,
             mode: UploadMode::Into,
             target_name: None,
-            delete_source: false,
+            trash_sources: None,
         })
     }
     /// One source copied the way scp copies it, for the external CLI:
@@ -231,7 +242,7 @@ impl UploadRequest {
             destination,
             mode: UploadMode::Scp,
             target_name: None,
-            delete_source: false,
+            trash_sources: None,
         }
     }
     /// What the local folder `source` holds, copied into the folder
@@ -246,16 +257,17 @@ impl UploadRequest {
             destination,
             mode: UploadMode::Sync { delete },
             target_name: None,
-            delete_source: false,
+            trash_sources: None,
         }
     }
-    /// Delete each local source item after it is uploaded.
-    pub fn with_delete_source(mut self, delete: bool) -> Self {
-        self.delete_source = delete;
+    /// Once the batch is through, give `trash` what was uploaded and has
+    /// not changed since: a folder whole when all it holds was.
+    pub fn trashing_sources(mut self, trash: Trash) -> Self {
+        self.trash_sources = Some(trash);
         self
     }
-    pub fn deletes_source(&self) -> bool {
-        self.delete_source
+    pub fn trash_sources(&self) -> Option<Trash> {
+        self.trash_sources
     }
     pub fn sources(&self) -> &[PathBuf] {
         &self.sources
@@ -362,7 +374,8 @@ impl DownloadRequest {
             delete_source: false,
         })
     }
-    /// Delete each remote source item after it is downloaded.
+    /// Delete each remote file once it is downloaded, unless it changed since
+    /// the batch was scanned, and in the end the folders that leaves empty.
     pub fn with_delete_source(mut self, delete: bool) -> Self {
         self.delete_source = delete;
         self

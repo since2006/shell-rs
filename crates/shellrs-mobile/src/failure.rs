@@ -874,6 +874,9 @@ pub enum SftpError {
     },
     /// Over the error a sync's delete failed with.
     DeleteFailed,
+    /// Transferred, but the source changed meanwhile: it was to be deleted,
+    /// and is not.
+    SourceChangedKept,
 }
 
 impl From<&ssh::sftp::SftpError> for SftpError {
@@ -914,6 +917,7 @@ impl From<&ssh::sftp::SftpError> for SftpError {
                 attempt: *attempt as u64,
             },
             ssh::sftp::SftpError::DeleteFailed => Self::DeleteFailed,
+            ssh::sftp::SftpError::SourceChangedKept => Self::SourceChangedKept,
         }
     }
 }

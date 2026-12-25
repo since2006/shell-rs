@@ -636,7 +636,13 @@ impl Render for TransferForm {
             .child(Form::new().child(Field::new().label(label).required(true).child(target)))
             .child(
                 Checkbox::new("transfer-delete-source")
-                    .label(t!("explorer.transfer.delete_source"))
+                    .label(match self.direction {
+                        TransferDirection::Download => t!("explorer.transfer.delete_source"),
+                        TransferDirection::Upload if cfg!(windows) => {
+                            t!("explorer.transfer.recycle_source")
+                        }
+                        TransferDirection::Upload => t!("explorer.transfer.trash_source"),
+                    })
                     .checked(self.delete_source)
                     .on_change(cx.listener(|this, value, _, cx| {
                         this.delete_source = *value;
