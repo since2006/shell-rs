@@ -4,6 +4,25 @@
 
 One section per version, titled `## [version]`, optionally followed by a date. Each section is written in English here and in Chinese in [CHANGELOG.zh.md](CHANGELOG.zh.md), in the same change. The release workflow (`.github/workflows/release.yml`) takes the section with the tag’s version, as it is, for the GitHub release. The website’s changelog shows this file in English and Japanese and CHANGELOG.zh.md in Chinese (ShellRS’s update dialog opens it with What’s new). Written in Markdown, for users.
 
+## [0.1.26]
+
+### Added
+
+- “Enable X11 forwarding” in an SSH host’s Advanced settings: graphical programs run in the terminal, such as `xclock` or `virt-manager`, show their windows on this computer, and the status bar shows how many are being forwarded. You need XQuartz on macOS, and VcXsrv or Xming on Windows; Linux desktops have what it takes. As with `ssh -Y`, programs on the server get full use of your X server, so turn it on only for servers you trust. Off by default. ([#110](https://github.com/since2006/shell-rs/issues/110), [#235](https://github.com/since2006/shell-rs/pull/235))
+- Settings › Appearance › Title bar buttons hides the title bar buttons you don’t use. ([#228](https://github.com/since2006/shell-rs/issues/228))
+- “Download and delete…” and “Upload and delete…” in SFTP remove the source once it has been transferred: choose them from the button’s drop-down or the context menu, or check the option in the confirmation. Files on the server are deleted permanently; local files move to the Trash or Recycle Bin. Files that were skipped, failed or changed during the transfer stay. ([#238](https://github.com/since2006/shell-rs/pull/238))
+- SFTP reads and writes file names in the host’s “Encoding”: if an older system names its files in GBK, Big5, Shift_JIS or EUC-JP, choose it in the host’s Advanced settings and reopen SFTP, and those files can be opened, transferred, renamed and deleted as usual. Before, they could only be viewed. ([#117](https://github.com/since2006/shell-rs/issues/117))
+
+### Improved
+
+- The built-in editor’s background, text and syntax highlighting follow the terminal’s theme. ([#231](https://github.com/since2006/shell-rs/issues/231))
+- tmux in the right sidebar follows the terminal’s current user: after switching users in the terminal with `sudo -i` or `su`, click the refresh button to list that user’s sessions, where before only the login user’s showed. This requires logging in as root or passwordless sudo. Otherwise, a message says you aren’t allowed to see them.
+
+### Fixed
+
+- Docker in the right sidebar no longer reports a failure when a container is slow to stop or restart: it waits 30 seconds plus 10 for each container, up from 10 in all, and if that isn’t enough, says the operation may still be in progress.
+- On Alpine and other hosts that use BusyBox, tmux in the right sidebar now recognizes the session the terminal is in.
+
 ## [0.1.26-beta.1]
 
 ### Added

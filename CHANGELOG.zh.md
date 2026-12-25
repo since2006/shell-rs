@@ -4,6 +4,25 @@
 
 每个版本一节，标题写成 `## [版本号]`，可以在后面加日期。每一节同时写中文（这里）和英文（[CHANGELOG.md](CHANGELOG.md)），在同一次提交里。发布流程（`.github/workflows/release.yml`）把英文版里与 tag 同版本的那一节原样作为 GitHub Release 的说明；官网的更新日志英文和日文页显示英文版，中文页显示这一份（ShellRS 的更新对话框用「查看更新内容」打开官网的更新日志）。用 Markdown 书写，面向使用者。
 
+## [0.1.26]
+
+### 新增
+
+- SSH 主机的「高级设置」新增「启用 X11 转发」：在终端里运行的图形程序（如 `xclock`、`virt-manager`）把窗口显示在本机，状态栏显示正在转发的程序个数。macOS 上要装 XQuartz，Windows 上要装 VcXsrv 或 Xming，Linux 桌面自带。同 `ssh -Y`，服务器上的程序可以完全使用本机的 X 服务器，只对信任的服务器开启。默认关闭。([#110](https://github.com/since2006/shell-rs/issues/110)、[#235](https://github.com/since2006/shell-rs/pull/235))
+- 「设置 › 外观 › 标题栏功能」可以隐藏标题栏上用不到的按钮。([#228](https://github.com/since2006/shell-rs/issues/228))
+- SFTP 新增「下载并删除…」和「上传并删除…」，传输完成后删除源文件：从按钮的下拉菜单或右键菜单里选，或在确认框里勾选。服务器上的文件会永久删除，本机的文件移到废纸篓（回收站）；跳过、失败和传输期间有变动的文件会保留。([#238](https://github.com/since2006/shell-rs/pull/238))
+- SFTP 的文件名按主机的「编码格式」读写：旧系统的文件名是 GBK、Big5、Shift_JIS 或 EUC-JP 编码时，在主机的「高级设置」里选择对应的编码，再重新打开 SFTP，就能照常打开、传输、重命名和删除，以前只能查看。([#117](https://github.com/since2006/shell-rs/issues/117))
+
+### 改进
+
+- 内置编辑器的底色、文字和语法高亮跟随终端的主题。([#231](https://github.com/since2006/shell-rs/issues/231))
+- 右侧栏的 tmux 跟随终端当前的用户：在终端里用 `sudo -i` 或 `su` 切换用户后，点刷新按钮就列出那个用户的会话，不再只有登录用户的。需要以 root 登录或可以使用免密码 sudo，否则会说明无权查看。
+
+### 修复
+
+- 右侧栏的 Docker 停止或重启较慢的容器时不再误报失败：等待时间从 10 秒加长到 30 秒，每个容器再加 10 秒；到时还没完成，会说明操作可能仍在进行。
+- 在 Alpine 等使用 BusyBox 的主机上，右侧栏的 tmux 现在能认出终端所在的会话。
+
 ## [0.1.26-beta.1]
 
 ### 新增
