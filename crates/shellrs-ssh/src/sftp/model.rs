@@ -195,6 +195,7 @@ pub struct UploadRequest {
     destination: RemotePath,
     mode: UploadMode,
     target_name: Option<String>,
+    delete_source: bool,
 }
 
 /// How an upload treats what it is given, and what is already there.
@@ -218,6 +219,7 @@ impl UploadRequest {
             destination,
             mode: UploadMode::Into,
             target_name: None,
+            delete_source: false,
         })
     }
     /// One source copied the way scp copies it, for the external CLI:
@@ -229,6 +231,7 @@ impl UploadRequest {
             destination,
             mode: UploadMode::Scp,
             target_name: None,
+            delete_source: false,
         }
     }
     /// What the local folder `source` holds, copied into the folder
@@ -243,7 +246,16 @@ impl UploadRequest {
             destination,
             mode: UploadMode::Sync { delete },
             target_name: None,
+            delete_source: false,
         }
+    }
+    /// Delete each local source item after it is uploaded.
+    pub fn with_delete_source(mut self, delete: bool) -> Self {
+        self.delete_source = delete;
+        self
+    }
+    pub fn deletes_source(&self) -> bool {
+        self.delete_source
     }
     pub fn sources(&self) -> &[PathBuf] {
         &self.sources
@@ -319,6 +331,7 @@ pub struct DownloadRequest {
     destination: PathBuf,
     scp: bool,
     target_name: Option<String>,
+    delete_source: bool,
 }
 impl DownloadRequest {
     pub fn new(sources: Vec<RemotePath>, destination: PathBuf) -> Result<Self> {
@@ -333,6 +346,7 @@ impl DownloadRequest {
             destination,
             scp: false,
             target_name: None,
+            delete_source: false,
         })
     }
     /// One source copied the way scp copies it; see [`UploadRequest::scp`].
@@ -345,7 +359,16 @@ impl DownloadRequest {
             destination,
             scp: true,
             target_name: None,
+            delete_source: false,
         })
+    }
+    /// Delete each remote source item after it is downloaded.
+    pub fn with_delete_source(mut self, delete: bool) -> Self {
+        self.delete_source = delete;
+        self
+    }
+    pub fn deletes_source(&self) -> bool {
+        self.delete_source
     }
     pub fn sources(&self) -> &[RemotePath] {
         &self.sources

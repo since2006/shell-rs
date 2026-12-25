@@ -1031,3 +1031,40 @@ async fn the_transfer_queue_opens_as_tall_as_it_was_dragged(cx: &mut TestAppCont
         "{dragged:?} → {second:?}"
     );
 }
+
+#[gpui_kit::test]
+async fn transfer_and_delete_prechecks_dialog_and_sets_delete_source(cx: &mut TestAppContext) {
+    use shellrs::app::{ExplorerAction, ExplorerCommand};
+    let provider = Arc::new(FakeSftpProvider::default());
+    let (handle, _) = open_workspace_with_sftp(cx, provider.clone());
+    open_test_explorer(cx, handle).await;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window
+            .within(("remote-pane", SFTP_TAB))
+            .click("name:文件 甲.txt", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.dispatch_action(
+            Box::new(ExplorerAction::new(
+                ExplorerId(SFTP_TAB),
+                ExplorerCommand::TransferAndDelete { remote: true },
+            )),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("download-confirm").visible());
+        assert!(window.find("transfer-delete-source").visible());
+        window.click("download-confirm", cx);
+    })
+    .unwrap();
+    wait_for_head_status(cx, handle, "正在扫描").await;
+    assert_eq!(provider.downloads.lock().unwrap().len(), 1);
+    assert!(provider.downloads.lock().unwrap()[0].deletes_source());
+}

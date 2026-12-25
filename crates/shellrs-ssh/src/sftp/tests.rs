@@ -3031,3 +3031,127 @@ async fn the_start_of_a_text_file_is_read_with_its_size() {
     ));
     let _ = process.kill().await;
 }
+
+#[test]
+fn download_and_delete_removes_downloaded_files_and_emptied_folders_in_parallel() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        remote.dir("/srv/batch", 0o755);
+        remote.dir("/srv/batch/sub", 0o755);
+        remote.dir("/srv/batch/empty", 0o755);
+        remote.file("/srv/batch/sub/a.bin", b"alpha");
+        remote.file("/srv/batch/sub/b.bin", b"beta");
+        remote.file("/srv/batch/c.bin", b"gamma");
+
+        let answers = Answers::new(vec![]);
+        let request = DownloadRequest::new(vec![remote_path("/srv/batch")], out.clone())
+            .unwrap()
+            .with_delete_source(true);
+        let mut batch = DownloadBatch::scan(
+            &request,
+            "test@remote",
+            "host-key",
+            DownloadJournal::new(tmp.path().join("journal")),
+            &remote,
+            &answers.control,
+        )
+        .await
+        .unwrap();
+        run_download(&mut batch, &remote, &answers.control)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            std::fs::read(out.join("batch/sub/a.bin")).unwrap(),
+            b"alpha"
+        );
+        assert_eq!(std::fs::read(out.join("batch/sub/b.bin")).unwrap(), b"beta");
+        assert_eq!(std::fs::read(out.join("batch/c.bin")).unwrap(), b"gamma");
+        assert!(out.join("batch/empty").is_dir());
+        assert!(!remote.nodes.borrow().contains_key("/srv/batch"));
+        assert!(!remote.nodes.borrow().contains_key("/srv/batch/sub"));
+        assert!(!remote.nodes.borrow().contains_key("/srv/batch/empty"));
+        assert!(remote.nodes.borrow().contains_key("/srv"));
+    });
+}
+
+#[test]
+fn download_and_delete_keeps_skipped_file_and_its_ancestor_folders() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("out");
+        std::fs::create_dir_all(out.join("batch")).unwrap();
+        std::fs::write(out.join("batch/keep.bin"), b"existing").unwrap();
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        remote.dir("/srv/batch", 0o755);
+        remote.file("/srv/batch/keep.bin", b"remote-keep");
+        remote.file("/srv/batch/move.bin", b"remote-move");
+
+        let answers = Answers::new(vec![TransferChoice::Skip]);
+        let request = DownloadRequest::new(vec![remote_path("/srv/batch")], out.clone())
+            .unwrap()
+            .with_delete_source(true);
+        let mut batch = DownloadBatch::scan(
+            &request,
+            "test@remote",
+            "host-key",
+            DownloadJournal::new(tmp.path().join("journal")),
+            &remote,
+            &answers.control,
+        )
+        .await
+        .unwrap();
+        run_download(&mut batch, &remote, &answers.control)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            std::fs::read(out.join("batch/keep.bin")).unwrap(),
+            b"existing"
+        );
+        assert_eq!(
+            std::fs::read(out.join("batch/move.bin")).unwrap(),
+            b"remote-move"
+        );
+        assert!(remote.nodes.borrow().contains_key("/srv/batch"));
+        assert!(remote.nodes.borrow().contains_key("/srv/batch/keep.bin"));
+        assert!(!remote.nodes.borrow().contains_key("/srv/batch/move.bin"));
+    });
+}
+
+#[test]
+fn upload_and_delete_removes_uploaded_files_and_emptied_folders() {
+    runtime().block_on(async {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("batch");
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::write(src.join("sub/a.txt"), b"hello").unwrap();
+        std::fs::write(src.join("b.txt"), b"world").unwrap();
+
+        let remote = Remote::new();
+        remote.dir("/srv", 0o755);
+        let answers = Answers::new(vec![]);
+        let request = UploadRequest::new(vec![src.clone()], remote_path("/srv"))
+            .unwrap()
+            .with_delete_source(true);
+        let mut batch = UploadBatch::scan(
+            &request,
+            "test@remote",
+            "host-key",
+            Journal::new(tmp.path().join("journal")),
+            &answers.control,
+        )
+        .await
+        .unwrap();
+        batch.run(&remote, &answers.control).await.unwrap();
+
+        assert_eq!(remote.bytes("/srv/batch/sub/a.txt"), b"hello");
+        assert_eq!(remote.bytes("/srv/batch/b.txt"), b"world");
+        assert!(!src.exists());
+    });
+}
