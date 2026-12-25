@@ -346,11 +346,11 @@ ShellRS attempts to remove private keys, tokens and passwords from terminal text
 | --- | --- | --- |
 | Anthropic | Anthropic | `/v1/messages` |
 | OpenAI (default for new services) | OpenAI Responses | `/v1/responses` |
-| DeepSeek, Qwen, Kimi, Zhipu GLM, Doubao, SiliconFlow, OpenRouter, Ollama, LM Studio | OpenAI (Chat Completions) | `/v1/chat/completions` |
+| DeepSeek, Qwen, Kimi, Zhipu GLM, Doubao, SiliconFlow, OpenRouter, Atlas Cloud, Ollama, LM Studio | OpenAI (Chat Completions) | `/v1/chat/completions` |
 
 For other providers such as vLLM, choose “Custom” and enter the address. Addresses ending in a version such as `…/v1` or `…/api/paas/v4` skip the extra `/v1`.
 
-For OpenAI, Qwen, Doubao, SiliconFlow and OpenRouter, “Refresh models” adds only the latest generation of common chat families such as GPT, Claude, DeepSeek, Qwen, GLM and Kimi. It tracks new generations and skips dated snapshots, speech, image and embedding models. Enter other names manually, including when a service lists no models.
+For OpenAI, Qwen, Doubao, SiliconFlow, OpenRouter and Atlas Cloud, “Refresh models” adds only the latest generation of common chat families such as GPT, Claude, DeepSeek, Qwen, GLM and Kimi. It tracks new generations and skips dated snapshots, speech, image and embedding models. Enter other names manually, including when a service lists no models.
 
 **Context size**
 

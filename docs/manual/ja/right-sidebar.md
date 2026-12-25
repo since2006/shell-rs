@@ -346,11 +346,11 @@ ShellRS はターミナルやコマンドの出力から秘密鍵、トークン
 | --- | --- | --- |
 | Anthropic | Anthropic | `/v1/messages` |
 | OpenAI（新規作成時の既定） | OpenAI Responses | `/v1/responses` |
-| DeepSeek、Qwen、Kimi、Zhipu GLM、Doubao、SiliconFlow、OpenRouter、Ollama、LM Studio | OpenAI（Chat Completions） | `/v1/chat/completions` |
+| DeepSeek、Qwen、Kimi、Zhipu GLM、Doubao、SiliconFlow、OpenRouter、Atlas Cloud、Ollama、LM Studio | OpenAI（Chat Completions） | `/v1/chat/completions` |
 
 それ以外のサービス（vLLM など）は「カスタム」を選び、アドレスを自分で入力します。アドレスにすでにバージョン番号が含まれている場合（`…/v1`、`…/api/paas/v4` など）は `/v1` を付けません。
 
-OpenAI、Qwen、Doubao、SiliconFlow、OpenRouter はモデルを大量に返すので、よく使われる系列（GPT、Claude、DeepSeek、Qwen、GLM、Kimi など）の最新世代のチャットモデルだけを追加し、新しい世代が出ると自動的に新しいものに切り替わります。日付付きのスナップショットや、音声、画像、埋め込みのモデルは追加されないので、ほかのモデルは自分で入力してください。
+OpenAI、Qwen、Doubao、SiliconFlow、OpenRouter、Atlas Cloud はモデルを大量に返すので、よく使われる系列（GPT、Claude、DeepSeek、Qwen、GLM、Kimi など）の最新世代のチャットモデルだけを追加し、新しい世代が出ると自動的に新しいものに切り替わります。日付付きのスナップショットや、音声、画像、埋め込みのモデルは追加されないので、ほかのモデルは自分で入力してください。
 
 **コンテキストサイズ**
 
