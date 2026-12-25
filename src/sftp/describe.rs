@@ -144,6 +144,7 @@ fn sftp(error: &SftpError, rest: &[Cause<'_>]) -> String {
         SftpError::NoPath => t!("sftp.client.no_path"),
         SftpError::NoLinkTarget => t!("sftp.client.no_link_target"),
         SftpError::AmbiguousName => t!("sftp.client.ambiguous_name"),
+        SftpError::NameNotInCharset { name } => t!("sftp.client.name_not_in_charset", name = name),
         SftpError::RemotePathInvalid => t!("sftp.error.remote_path_invalid"),
         SftpError::FileNameInvalid { name } => t!("sftp.error.file_name_invalid", name = name),
         SftpError::NothingToUpload => t!("sftp.error.nothing_to_upload"),

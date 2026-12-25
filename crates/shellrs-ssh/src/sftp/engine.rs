@@ -7,7 +7,9 @@ use super::{
     RemotePath, TransferAnswer, TransferProgress, TransferQuestion, UploadRequest,
     edit::{ReadFailure, SaveFailure},
 };
-use crate::{ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, LogEntry, SftpChannel};
+use crate::{
+    Charset, ConnectionPrompt, ConnectionPromptReply, HostLogin, Latency, LogEntry, SftpChannel,
+};
 use anyhow::Result;
 use futures::future::BoxFuture;
 use std::{path::PathBuf, sync::Arc};
@@ -257,9 +259,10 @@ pub enum SftpRoute {
     /// A channel on a connection something else holds, such as a remote
     /// terminal's: no login and no questions; it is up when that connection
     /// is. `endpoint`, `user@host:port`, is what resumable transfers are
-    /// recorded by.
+    /// recorded by, and `charset` what the host's file names are in.
     Channel {
         endpoint: String,
+        charset: Charset,
         opener: Arc<dyn SftpChannelOpener>,
     },
 }
@@ -270,6 +273,14 @@ impl SftpRoute {
         match self {
             SftpRoute::Login(login) => login.endpoint(),
             SftpRoute::Channel { endpoint, .. } => endpoint.clone(),
+        }
+    }
+
+    /// The encoding the host's file names are in.
+    pub fn charset(&self) -> Charset {
+        match self {
+            SftpRoute::Login(login) => login.charset,
+            SftpRoute::Channel { charset, .. } => *charset,
         }
     }
 }

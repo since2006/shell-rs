@@ -165,9 +165,9 @@ Only terminal tabs forward X11. SFTP, Status, port forwarding and the external C
 
 ### Encoding
 
-If text appears garbled or input isn’t recognized, set “Encoding” next to “Backspace sends” to match the host.
+If terminal text or SFTP file names appear garbled, or input isn’t recognized, set “Encoding” next to “Backspace sends” to match the host.
 
-Choose UTF-8 (default), GBK (Simplified Chinese), Big5 (Traditional Chinese), Shift_JIS or EUC-JP (Japanese). Characters outside that encoding are sent as `?`.
+Choose UTF-8 (default), GBK (Simplified Chinese), Big5 (Traditional Chinese), Shift_JIS or EUC-JP (Japanese). The terminal sends characters outside that encoding as `?`. SFTP can’t use them in file names and reports an error. Reopen the terminal or SFTP tab for a change to take effect.
 
 ### Send delays
 

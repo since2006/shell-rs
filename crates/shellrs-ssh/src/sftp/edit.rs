@@ -15,6 +15,7 @@ use anyhow::{Result, anyhow, bail};
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::{EncoderResult, Encoding, GB18030, GBK, UTF_8};
 use futures::{StreamExt as _, stream::FuturesUnordered};
+use russh_sftp::protocol::SftpHandle;
 use std::{
     borrow::Cow,
     collections::BTreeMap,
@@ -467,7 +468,12 @@ async fn read_bytes<F: RemoteFs>(
 /// `size` bytes from the start of an open file, reading ahead in parallel.
 /// Reads may come back out of order or short; each lands at its offset.
 /// For `text`, a NUL early on stops it: a binary file.
-async fn read_all<F: RemoteFs>(fs: &F, handle: &str, size: u64, text: bool) -> Result<Vec<u8>> {
+async fn read_all<F: RemoteFs>(
+    fs: &F,
+    handle: &SftpHandle,
+    size: u64,
+    text: bool,
+) -> Result<Vec<u8>> {
     let mut buffer = vec![0; usize::try_from(size)?];
     let mut next = 0;
     let mut remainders: Vec<(u64, u32)> = Vec::new();
@@ -532,7 +538,7 @@ pub(crate) async fn fetch_to_file<F: RemoteFs>(
 /// `size` bytes from the start of an open file into `local`, in order.
 async fn copy_in_order<F: RemoteFs>(
     fs: &F,
-    handle: &str,
+    handle: &SftpHandle,
     size: u64,
     local: &mut tokio::fs::File,
 ) -> Result<()> {
@@ -582,15 +588,17 @@ pub struct FileStart {
 /// The first `limit` bytes of a remote text file and its size, following
 /// links, on an SFTP channel `opener` opens beside a terminal's shell: for
 /// someone to read, such as the AI assistant, not to edit. `~` and a path
-/// that does not start at `/` are the home folder's. Refused as
+/// that does not start at `/` are the home folder's; `charset` is what the
+/// host's names are in. Refused as
 /// [`read_text`] refuses (a [`ReadFailure`] inside the error) when it is
 /// not a file or not text.
 pub async fn read_file_start(
     opener: &dyn super::SftpChannelOpener,
+    charset: crate::Charset,
     path: &str,
     limit: u64,
 ) -> Result<FileStart> {
-    let client = super::client::SftpClient::on_channel(opener).await?;
+    let client = super::client::SftpClient::on_channel(opener, charset).await?;
     read_start(&client, path, limit).await
 }
 
@@ -689,7 +697,7 @@ async fn write_in_place_from<F: RemoteFs>(
 /// parallel chunks.
 async fn write_all<F: RemoteFs>(
     fs: &F,
-    handle: &str,
+    handle: &SftpHandle,
     mut source: impl AsyncRead + Unpin,
 ) -> Result<()> {
     let mut offset = 0;

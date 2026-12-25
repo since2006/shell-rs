@@ -828,8 +828,14 @@ pub enum SftpError {
     NoV3,
     NoPath,
     NoLinkTarget,
-    /// A remote name decoded lossily: using it could mean another file.
+    /// A remote name that is not in the host's encoding: using it as it
+    /// reads could mean another file.
     AmbiguousName,
+    /// A name with a character the host's encoding does not have, which
+    /// the server could not be told.
+    NameNotInCharset {
+        name: String,
+    },
     RemotePathInvalid,
     FileNameInvalid {
         name: String,
@@ -878,6 +884,9 @@ impl From<&ssh::sftp::SftpError> for SftpError {
             ssh::sftp::SftpError::NoPath => Self::NoPath,
             ssh::sftp::SftpError::NoLinkTarget => Self::NoLinkTarget,
             ssh::sftp::SftpError::AmbiguousName => Self::AmbiguousName,
+            ssh::sftp::SftpError::NameNotInCharset { name } => {
+                Self::NameNotInCharset { name: name.clone() }
+            }
             ssh::sftp::SftpError::RemotePathInvalid => Self::RemotePathInvalid,
             ssh::sftp::SftpError::FileNameInvalid { name } => {
                 Self::FileNameInvalid { name: name.clone() }

@@ -17,7 +17,7 @@ use super::{
     operations, sync,
     upload::UploadBatch,
 };
-use crate::{LATENCY_INTERVAL, SshConnectionConfig, SshConnector, SshPrompts};
+use crate::{Charset, LATENCY_INTERVAL, SshConnectionConfig, SshConnector, SshPrompts};
 use anyhow::{Result, anyhow};
 use async_channel::Receiver;
 use std::{
@@ -59,11 +59,21 @@ impl SftpWorker {
     ) -> Self {
         Self {
             connector,
-            endpoint: route.endpoint(),
+            endpoint: resume_endpoint(&route),
             route,
             journal: Journal::new(resume_dir),
             download_journal: DownloadJournal::new(download_resume_dir),
         }
+    }
+}
+
+/// What resumable transfers are recorded by: the endpoint, and the encoding
+/// of its names unless it is UTF-8. A path is text here, and the same text
+/// in another encoding is another file, not one to resume.
+fn resume_endpoint(route: &SftpRoute) -> String {
+    match route.charset() {
+        Charset::Utf8 => route.endpoint(),
+        charset => format!("{} {}", route.endpoint(), charset.as_str()),
     }
 }
 
@@ -127,10 +137,17 @@ impl SftpWorker {
         let client = async {
             match &self.route {
                 SftpRoute::Login(login) => {
-                    SftpClient::connect(&self.connector, &SshConnectionConfig::from(login), prompts)
-                        .await
+                    SftpClient::connect(
+                        &self.connector,
+                        &SshConnectionConfig::from(login),
+                        prompts,
+                        login.charset,
+                    )
+                    .await
                 }
-                SftpRoute::Channel { opener, .. } => SftpClient::on_channel(opener.as_ref()).await,
+                SftpRoute::Channel {
+                    opener, charset, ..
+                } => SftpClient::on_channel(opener.as_ref(), *charset).await,
             }
         };
         let client = tokio::select! {
@@ -874,5 +891,26 @@ async fn forget(
         let _ = events
             .send(EngineEvent::Disconnected(Disconnect::Dropped))
             .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{HostLogin, LoginMethod};
+
+    /// UTF-8 hosts keep the records they had; another encoding's are apart.
+    #[test]
+    fn resumable_transfers_are_recorded_by_endpoint_and_encoding() {
+        let mut login = HostLogin::new("example.com", 22, "root", LoginMethod::Agent);
+        assert_eq!(
+            resume_endpoint(&SftpRoute::Login(login.clone())),
+            login.endpoint()
+        );
+        login.charset = Charset::Gbk;
+        assert_eq!(
+            resume_endpoint(&SftpRoute::Login(login.clone())),
+            format!("{} gbk", login.endpoint())
+        );
     }
 }

@@ -1,5 +1,7 @@
 use gpui_shared_string::SharedString;
 use rand::{Rng as _, distr::Alphanumeric};
+/// 编码格式, kept with a host: its terminal's and its file names'.
+pub use shellrs_ssh::Charset;
 
 use crate::secrets::SecretRef;
 
@@ -697,47 +699,6 @@ impl Backspace {
             Self::Delete => 0x7f,
             Self::ControlH => 0x08,
         }
-    }
-}
-
-/// 编码格式: the character encoding a host's terminal reads and types in,
-/// as Xshell and SecureCRT have one per session. UTF-8, the default, for
-/// nearly every server; the others for older systems and devices set up
-/// in a national one (a Chinese one in GBK, issue #117).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Charset {
-    #[default]
-    Utf8,
-    Gbk,
-    Big5,
-    ShiftJis,
-    EucJp,
-}
-
-impl Charset {
-    pub const ALL: [Charset; 5] = [
-        Charset::Utf8,
-        Charset::Gbk,
-        Charset::Big5,
-        Charset::ShiftJis,
-        Charset::EucJp,
-    ];
-
-    /// How the database and sync spell it: the encoding's WHATWG label.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Utf8 => "utf-8",
-            Self::Gbk => "gbk",
-            Self::Big5 => "big5",
-            Self::ShiftJis => "shift_jis",
-            Self::EucJp => "euc-jp",
-        }
-    }
-
-    pub fn from_stored(text: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|charset| charset.as_str() == text)
     }
 }
 

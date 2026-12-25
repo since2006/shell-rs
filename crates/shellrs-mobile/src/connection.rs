@@ -64,6 +64,8 @@ pub(crate) struct Inner {
     pub(crate) runtime: Handle,
     pub(crate) connector: SshConnector,
     pub(crate) endpoint: String,
+    /// What the host's file names are in.
+    pub(crate) charset: ssh::Charset,
     pub(crate) data_dir: PathBuf,
     pub(crate) state: watch::Receiver<State>,
     events: Arc<Events<ConnectionEvent>>,
@@ -123,6 +125,7 @@ impl Connection {
             runtime: runtime.clone(),
             connector: connector.clone(),
             endpoint: login.endpoint(),
+            charset: login.charset,
             data_dir,
             state,
             events: events.clone(),

@@ -5,6 +5,8 @@
 
 use percent_encoding::percent_decode_str;
 
+use crate::host::Charset;
+
 /// A folder the terminal's output reported: where its shell is, if the
 /// report came from this host and not from one ssh'd to inside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,8 +38,10 @@ impl ReportedDirectory {
 }
 
 /// The folder an OSC sequence reports, by its parameters as the parser
-/// splits them on `;`, if it is a well-formed report.
-pub(super) fn reported_directory(params: &[&[u8]]) -> Option<ReportedDirectory> {
+/// splits them on `;`, if it is a well-formed report. A path sent as it is
+/// was decoded with the rest of the output; one percent-encoded is bytes in
+/// `charset`, the host's, as its file names are.
+pub(super) fn reported_directory(params: &[&[u8]], charset: Charset) -> Option<ReportedDirectory> {
     // A path may hold `;`, which the parser split on.
     let rest = || {
         params
@@ -58,7 +62,12 @@ pub(super) fn reported_directory(params: &[&[u8]]) -> Option<ReportedDirectory> 
             let url = &url[7..];
             let slash = url.find('/')?;
             let (host, path) = url.split_at(slash);
-            let path = percent_decode_str(path).decode_utf8().ok()?.into_owned();
+            let bytes = percent_decode_str(path);
+            let path = if path.is_ascii() {
+                charset.decode(&bytes.collect::<Vec<u8>>())?
+            } else {
+                bytes.decode_utf8().ok()?.into_owned()
+            };
             let host = (!host.is_empty() && !host.eq_ignore_ascii_case("localhost"))
                 .then(|| host.to_string());
             ReportedDirectory { host, path }
@@ -79,7 +88,7 @@ mod tests {
 
     fn parse(sequence: &str) -> Option<ReportedDirectory> {
         let params: Vec<&[u8]> = sequence.split(';').map(str::as_bytes).collect();
-        reported_directory(&params)
+        reported_directory(&params, Charset::Utf8)
     }
 
     fn at(host: Option<&str>, path: &str) -> Option<ReportedDirectory> {
@@ -108,6 +117,22 @@ mod tests {
         // No host, or this one by name, is no host to check.
         assert_eq!(parse("7;file:///tmp"), at(None, "/tmp"));
         assert_eq!(parse("7;file://localhost/tmp"), at(None, "/tmp"));
+    }
+
+    /// Issue #117: the bytes of the path are the host's, in GBK.
+    #[test]
+    fn osc_7_encodes_the_path_in_the_hosts_charset() {
+        let parse = |sequence: &str| {
+            let params: Vec<&[u8]> = sequence.split(';').map(str::as_bytes).collect();
+            reported_directory(&params, Charset::Gbk)
+        };
+        assert_eq!(
+            parse("7;file://old/srv/%D6%D0%CE%C4"),
+            at(Some("old"), "/srv/中文")
+        );
+        // Sent as it is, it came decoded already.
+        assert_eq!(parse("7;file://old/srv/中文"), at(Some("old"), "/srv/中文"));
+        assert_eq!(parse("7;file://old/srv/%FF"), None);
     }
 
     #[test]

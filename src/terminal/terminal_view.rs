@@ -623,6 +623,11 @@ impl TerminalView {
         self.engine.read(cx).channels()
     }
 
+    /// What the host reads, types and names its files in.
+    pub fn charset(&self, cx: &App) -> crate::host::Charset {
+        self.engine.read(cx).charset()
+    }
+
     /// Run `command` beside the shell, on this terminal's own connection;
     /// see [`super::ExecRequest`]. `None` while the shell is not running.
     pub fn exec(

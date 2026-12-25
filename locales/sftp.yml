@@ -420,9 +420,13 @@ sftp.client.no_link_target:
   en: Couldn’t read the link target
   ja: リンク先を読み込めませんでした
 sftp.client.ambiguous_name:
-  zh-CN: 远端名称不是 UTF-8 编码，ShellRS 无法可靠地操作它
-  en: A remote name isn’t UTF-8, so ShellRS can’t work with it reliably
-  ja: リモートの名前が UTF-8 ではないため、ShellRS では確実に操作できません
+  zh-CN: 远端名称和主机的「编码格式」不符，无法可靠地操作它。请在主机的「高级设置」里改「编码格式」，再重新打开
+  en: A remote name isn’t in the host’s encoding, so ShellRS can’t work with it reliably. Change “Encoding” in the host’s Advanced settings, then open it again
+  ja: リモートの名前がホストの「文字コード」と合わないため、確実に操作できません。ホストの「詳細設定」で「文字コード」を変更し、開き直してください
+sftp.client.name_not_in_charset:
+  zh-CN: 主机的「编码格式」里没有「%{name}」中的某些字符，无法使用这个名称
+  en: "The host’s encoding doesn’t have some of the characters in “%{name}”, so this name can’t be used"
+  ja: 「%{name}」にはホストの「文字コード」にない文字が含まれているため、この名前は使えません
 
 sftp.sync.delete_failed:
   zh-CN: 无法删除：%{error}

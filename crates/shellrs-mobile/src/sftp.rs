@@ -244,6 +244,7 @@ impl SftpSession {
     pub(crate) async fn start(connection: Arc<Inner>) -> Result<Arc<Self>, SshError> {
         let route = engine::SftpRoute::Channel {
             endpoint: connection.endpoint.clone(),
+            charset: connection.charset,
             opener: Arc::new(Opener(connection.state.clone())),
         };
         let worker = SftpWorker::new(

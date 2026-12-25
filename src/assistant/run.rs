@@ -232,8 +232,11 @@ pub(super) fn read_file(
     cx: &App,
 ) {
     let channels = view.read(cx).channels(cx);
+    let charset = view.read(cx).charset(cx);
     runtime.spawn(async move {
-        let answer = match crate::sftp::read_file_start(&channels, &path, FILE_LIMIT as u64).await {
+        let start =
+            crate::sftp::read_file_start(&channels, charset, &path, FILE_LIMIT as u64).await;
+        let answer = match start {
             Ok(start) => ToolAnswer::File {
                 text: String::from_utf8_lossy(&start.bytes).into_owned(),
                 total_bytes: start.size,

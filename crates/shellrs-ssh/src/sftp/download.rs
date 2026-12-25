@@ -681,7 +681,7 @@ impl<R: RemoteFs> Download<'_, R> {
                         next_request += u64::from(len);
                         request
                     });
-                    let handle = handle.as_str();
+                    let handle = &handle;
                     reads.push(async move {
                         let bytes = control.run(fs.read(handle, at, len)).await;
                         (at, len, bytes)

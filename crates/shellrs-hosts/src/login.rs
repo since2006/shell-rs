@@ -275,6 +275,7 @@ impl HostLoginExt for HostLogin {
             }),
             legacy_algorithms: host.legacy_algorithms && host.is_ssh(),
             x11_forwarding: host.x11_forwarding && host.is_ssh(),
+            charset: host.charset,
             ..login
         }
     }
@@ -284,6 +285,7 @@ impl HostLoginExt for HostLogin {
 mod tests {
     use super::super::{CredentialDraft, CredentialId, HostDraft, HostId, ProxyKind};
     use super::*;
+    use crate::Charset;
 
     fn host(auth: AuthKind) -> Host {
         Host::new(
@@ -467,5 +469,20 @@ mod tests {
         let mut host = host;
         host.user = "admin".into();
         assert_ne!(HostLogin::of(&host, Some(&credential)), before);
+    }
+
+    /// SFTP reads and writes the host's file names in it (issue #117).
+    #[test]
+    fn a_login_has_the_hosts_encoding() {
+        let (mut host, credential) = using(CredentialKind::Password);
+        assert_eq!(
+            HostLogin::of(&host, Some(&credential)).charset,
+            Charset::Utf8
+        );
+        host.charset = Charset::Gbk;
+        assert_eq!(
+            HostLogin::of(&host, Some(&credential)).charset,
+            Charset::Gbk
+        );
     }
 }

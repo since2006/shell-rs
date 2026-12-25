@@ -11,9 +11,10 @@ use std::{
 #[serde(transparent)]
 pub struct RemotePath(String);
 impl RemotePath {
-    /// A path to send the server. Not one with U+FFFD in it: that stands for
-    /// a name that was not UTF-8 and is listed only to be seen, and sending
-    /// it back would mean some other file, or none.
+    /// A path to send the server, which gets it in the host's encoding. Not
+    /// one with U+FFFD in it: that stands for a name that was not in that
+    /// encoding and is listed only to be seen, and sending it back would
+    /// mean some other file, or none.
     pub fn new(path: impl Into<String>) -> Result<Self> {
         let path = path.into();
         if path.is_empty() || path.contains('\0') {

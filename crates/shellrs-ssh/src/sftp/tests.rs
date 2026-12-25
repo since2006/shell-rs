@@ -11,6 +11,7 @@ use super::{
     *,
 };
 use anyhow::{Result, bail};
+use russh_sftp::protocol::SftpHandle;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -36,6 +37,10 @@ enum Fault {
     RejectRename(usize),
     ChangeTargetOnClose,
     RemoveTargetOnClose,
+}
+/// The path a handle of [`Remote`] stands for.
+fn node_of(handle: &SftpHandle) -> &str {
+    std::str::from_utf8(handle.as_bytes()).unwrap()
 }
 struct Remote {
     nodes: RefCell<BTreeMap<String, Node>>,
@@ -148,7 +153,7 @@ impl RemoteFs for Remote {
             })
             .collect())
     }
-    async fn open(&self, path: &RemotePath, create: bool) -> Result<String> {
+    async fn open(&self, path: &RemotePath, create: bool) -> Result<SftpHandle> {
         if create {
             if self.nodes.borrow().contains_key(path.as_str()) {
                 bail!("exclusive create failed");
@@ -157,9 +162,9 @@ impl RemoteFs for Remote {
         } else if !self.nodes.borrow().contains_key(path.as_str()) {
             bail!("file absent");
         }
-        Ok(path.to_string())
+        Ok(path.as_str().into())
     }
-    async fn open_replace(&self, path: &RemotePath) -> Result<String> {
+    async fn open_replace(&self, path: &RemotePath) -> Result<SftpHandle> {
         let target = self.resolve(path.as_str())?;
         let mut nodes = self.nodes.borrow_mut();
         match nodes.get_mut(&target) {
@@ -178,16 +183,16 @@ impl RemoteFs for Remote {
                 self.file(&target, &[]);
             }
         }
-        Ok(target)
+        Ok(target.into())
     }
-    async fn open_read(&self, path: &RemotePath) -> Result<String> {
+    async fn open_read(&self, path: &RemotePath) -> Result<SftpHandle> {
         let target = self.resolve(path.as_str())?;
         match self.nodes.borrow().get(&target) {
-            Some(node) if node.metadata.kind() == EntryKind::File => Ok(target.clone()),
+            Some(node) if node.metadata.kind() == EntryKind::File => Ok(target.into()),
             _ => bail!("no such file"),
         }
     }
-    async fn read(&self, handle: &str, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
+    async fn read(&self, handle: &SftpHandle, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
         let reads = self.reads.get() + 1;
         self.reads.set(reads);
         tokio::task::yield_now().await;
@@ -198,7 +203,7 @@ impl RemoteFs for Remote {
         let data = self
             .nodes
             .borrow()
-            .get(handle)
+            .get(node_of(handle))
             .map(|node| node.data.clone())
             .ok_or_else(|| anyhow::anyhow!("file absent"))?;
         self.fail(Fault::Read(reads))?;
@@ -212,7 +217,7 @@ impl RemoteFs for Remote {
         }
         Ok(Some(data[start..(start + len).min(data.len())].to_vec()))
     }
-    async fn write(&self, handle: &str, offset: u64, bytes: Vec<u8>) -> Result<()> {
+    async fn write(&self, handle: &SftpHandle, offset: u64, bytes: Vec<u8>) -> Result<()> {
         let in_flight = self.in_flight.get() + 1;
         self.in_flight.set(in_flight);
         self.max_in_flight
@@ -220,7 +225,7 @@ impl RemoteFs for Remote {
         let _guard = WriteGuard(&self.in_flight);
         tokio::task::yield_now().await;
         let mut nodes = self.nodes.borrow_mut();
-        let node = nodes.get_mut(handle).unwrap();
+        let node = nodes.get_mut(node_of(handle)).unwrap();
         let end = offset as usize + bytes.len();
         node.data.resize(end.max(node.data.len()), 0);
         node.data[offset as usize..end].copy_from_slice(&bytes);
@@ -233,7 +238,7 @@ impl RemoteFs for Remote {
         self.writes.set(self.writes.get() + 1);
         self.fail(Fault::Write(self.writes.get()))
     }
-    async fn close(&self, _: &str) -> Result<()> {
+    async fn close(&self, _: &SftpHandle) -> Result<()> {
         if self.fault.get() == Some(Fault::ChangeTargetOnClose) {
             self.fault.set(None);
             self.file("/dest/file", b"external mutation");
@@ -2841,6 +2846,151 @@ fn a_sync_with_delete_removes_what_is_not_here_and_nothing_it_cannot_see() {
         let progress = &batch.meter.progress;
         assert_eq!((progress.deleted(), progress.failed()), (3, 1));
         assert_eq!(progress.total(), total + 1);
+    });
+}
+
+/// Issue #117: a server whose names are GBK, on Linux, which keeps a name as
+/// whatever bytes it is given (macOS refuses these). What goes up is named in
+/// GBK there, and what was GBK comes down under its own name.
+#[cfg(unix)]
+#[test]
+#[ignore = "needs Docker"]
+fn docker_openssh_keeps_names_in_the_hosts_encoding() {
+    use crate::Charset;
+    use std::process::Command;
+
+    struct Container(String);
+    impl Drop for Container {
+        fn drop(&mut self) {
+            let _ = Command::new("docker").args(["rm", "-f", &self.0]).output();
+        }
+    }
+    let docker = |args: &[&str]| {
+        let output = Command::new("docker").args(args).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    let container = Container(format!("shellrs-gbk-{}", uuid::Uuid::new_v4().simple()));
+    let name = container.0.as_str();
+    docker(&[
+        "run",
+        "-d",
+        "--rm",
+        "--name",
+        name,
+        "debian:stable-slim",
+        "sleep",
+        "600",
+    ]);
+    let sh = |script: &str| docker(&["exec", name, "sh", "-c", script]);
+    sh("apt-get update -qq && apt-get install -y -qq openssh-sftp-server");
+    // /srv/数据/中文.txt in GBK.
+    sh(
+        r"cd /srv && d=$(printf '\312\375\276\335') && mkdir $d && printf hello > $d/$(printf '\326\320\316\304').txt",
+    );
+    let server = || {
+        let mut command = tokio::process::Command::new("docker");
+        command.args(["exec", "-i", name, "/usr/lib/openssh/sftp-server"]);
+        command
+    };
+
+    runtime().block_on(async {
+        let (client, _process) =
+            super::client::SftpClient::test_server(&mut server(), Charset::Gbk)
+                .await
+                .unwrap();
+        let srv = RemotePath::new("/srv").unwrap();
+        let data = srv.join("数据").unwrap();
+        assert_eq!(client.canonicalize(&data).await.unwrap(), data);
+        let listing = client.list(&data).await.unwrap();
+        assert_eq!(listing.entries()[0].name(), "中文.txt");
+
+        // The folder comes down.
+        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let answers = Answers::new(vec![]);
+        let request = DownloadRequest::new(vec![data.clone()], temp.path().to_path_buf()).unwrap();
+        DownloadBatch::scan(
+            &request,
+            "docker",
+            client.fingerprint(),
+            DownloadJournal::new(temp.path().join("journal")),
+            &client,
+            &answers.control,
+        )
+        .await
+        .unwrap()
+        .run(&client, &answers.control)
+        .await
+        .unwrap();
+        let local = temp.path().join("数据");
+        assert_eq!(std::fs::read(local.join("中文.txt")).unwrap(), b"hello");
+
+        // Another goes up.
+        let source = temp.path().join("上传");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(source.join("文件.txt"), b"up").unwrap();
+        let answers = Answers::new(vec![]);
+        let request = UploadRequest::new(vec![source], data.clone()).unwrap();
+        let mut upload = UploadBatch::scan(
+            &request,
+            "docker",
+            client.fingerprint(),
+            Journal::new(temp.path().join("journal")),
+            &answers.control,
+        )
+        .await
+        .unwrap();
+        run(&mut upload, &client, &answers.control).await.unwrap();
+
+        // And the one there is renamed, and pointed to.
+        let renamed = data.join("改名.txt").unwrap();
+        client
+            .rename(&data.join("中文.txt").unwrap(), &renamed)
+            .await
+            .unwrap();
+        let link = data.join("链接").unwrap();
+        client.symlink("改名.txt", &link).await.unwrap();
+        assert_eq!(client.readlink(&link).await.unwrap(), "改名.txt");
+    });
+
+    // What the server has, in its own bytes: 改名.txt, 链接 -> 改名.txt,
+    // 上传/文件.txt.
+    let found = docker(&[
+        "exec",
+        name,
+        "find",
+        "/srv",
+        "-mindepth",
+        "2",
+        "-printf",
+        "%P %l\n",
+    ]);
+    let mut found: Vec<&[u8]> = found.split(|byte| *byte == b'\n').collect();
+    found.retain(|line| !line.is_empty());
+    found.sort();
+    let gbk = |text: &str| Charset::Gbk.encode(text).unwrap();
+    let mut expected = [
+        gbk("数据/改名.txt "),
+        gbk("数据/链接 改名.txt"),
+        gbk("数据/上传 "),
+        gbk("数据/上传/文件.txt "),
+    ];
+    expected.sort();
+    assert_eq!(found, expected);
+
+    // A host left at UTF-8 sees that they are there, and no more.
+    runtime().block_on(async {
+        let (client, _process) =
+            super::client::SftpClient::test_server(&mut server(), Charset::Utf8)
+                .await
+                .unwrap();
+        let srv = RemotePath::new("/srv").unwrap();
+        let listing = client.list(&srv).await.unwrap();
+        assert!(srv.join(listing.entries()[0].name()).is_err());
     });
 }
 

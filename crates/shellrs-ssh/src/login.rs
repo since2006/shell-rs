@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use super::secret::SecretRef;
+use super::{Charset, secret::SecretRef};
 
 /// The private keys in `~/.ssh` a [`LoginMethod::NoPassword`] login tries,
 /// in order: OpenSSH's defaults, less the ones it has dropped.
@@ -26,9 +26,10 @@ pub enum LoginMethod {
     Agent,
 }
 
-/// Everything a login needs. Two equal values log in the same way, which is
-/// how the app tells whether an edit has to reconnect a host: it holds
-/// nothing that only changes what the user sees, such as a name.
+/// Everything a login needs, and the encoding of the names it finds there.
+/// Two equal values reach the same thing in the same way, which is how the
+/// app tells whether an edit has to reconnect a host: it holds nothing that
+/// only changes what the user sees, such as a name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostLogin {
     pub host: String,
@@ -62,6 +63,9 @@ pub struct HostLogin {
     /// computer's X server, as `ssh -Y` does ([`crate::x11`]). Only the
     /// shell asks; the other channels of the connection never do.
     pub x11_forwarding: bool,
+    /// The encoding the host's file names are in, which SFTP does not say.
+    /// The terminal has the same from its own settings.
+    pub charset: Charset,
 }
 
 /// A host that answers the server's one-time code questions itself, with
@@ -100,6 +104,7 @@ impl HostLogin {
             totp: None,
             legacy_algorithms: false,
             x11_forwarding: false,
+            charset: Charset::Utf8,
         }
     }
 

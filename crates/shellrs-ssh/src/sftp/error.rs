@@ -68,8 +68,14 @@ pub enum SftpError {
     NoV3,
     NoPath,
     NoLinkTarget,
-    /// A remote name decoded lossily: using it could mean another file.
+    /// A remote name that is not in the host's encoding: using it as it
+    /// reads could mean another file.
     AmbiguousName,
+    /// A name with a character the host's encoding does not have, which
+    /// the server could not be told.
+    NameNotInCharset {
+        name: String,
+    },
     RemotePathInvalid,
     FileNameInvalid {
         name: String,
@@ -118,6 +124,9 @@ impl fmt::Display for SftpError {
             Self::NoPath => f.write_str("the server returned no path"),
             Self::NoLinkTarget => f.write_str("couldn't read the link's target"),
             Self::AmbiguousName => f.write_str("a remote name can't be represented reliably"),
+            Self::NameNotInCharset { name } => {
+                write!(f, "the host's encoding has no way to write {name}")
+            }
             Self::RemotePathInvalid => f.write_str("a remote path can't be empty or hold NUL"),
             Self::FileNameInvalid { name } => write!(f, "invalid file name: {name}"),
             Self::NothingToUpload => f.write_str("nothing to upload"),

@@ -4,14 +4,13 @@
 
 问题出在我们依赖的库里、要等它们修好或发版才能了结的事，都记在这里。每次升级 gpui-kit 或 russh-sftp 前后过一遍：上游发了版就跟进、验证，做完把那一节删掉，并回复对应的 issue。
 
-状态核对于 2026-12-25，当时用的是 gpui-kit 0.12.0（gpui-pre 0.3.15）、russh-sftp 3.0.0。
+状态核对于 2026-12-25，当时用的是 gpui-kit 0.12.0（gpui-pre 0.3.15）、russh-sftp 4.0.0。
 
 | 事情 | 我们的 issue | 上游 | 上游状态 | 我们现在 |
 |---|---|---|---|---|
 | [Windows：从最小化恢复后内容被截断](#windows从最小化恢复后内容被截断) | [#236](https://github.com/since2006/shell-rs/issues/236) | [gpui#492](https://github.com/zed-industries/gpui/pull/492) | PR 未合并 | 没修，等上游 |
 | [Linux X11：有时完全用不了输入法](#linux-x11有时完全用不了输入法) | [#72](https://github.com/since2006/shell-rs/issues/72) | [gpui#124](https://github.com/zed-industries/gpui/issues/124)、[gpui#895](https://github.com/zed-industries/gpui/pull/895) | PR 未合并 | 自己打了补丁 |
 | [Linux X11：fcitx 4 输入中文时崩溃](#linux-x11fcitx-4-输入中文时崩溃) | [#207](https://github.com/since2006/shell-rs/issues/207) | [gpui#831](https://github.com/zed-industries/gpui/issues/831)、[gpui#220](https://github.com/zed-industries/gpui/issues/220) | 未修 | 自己打了补丁 |
-| [SFTP：文件名不是 UTF-8 的项目只能看](#sftp文件名不是-utf-8-的项目只能看) | [#117](https://github.com/since2006/shell-rs/issues/117) | [russh-sftp#42](https://github.com/AspectUnk/russh-sftp/issues/42) | **4.0.0 已支持** | 可以做了，还没升级 |
 | [「状态」的图标](#状态的图标) | [#220](https://github.com/since2006/shell-rs/issues/220) | gpui-kit 带的 Lucide 图标 | 1.1.0 里还没有 | 自己带了一份 |
 
 ## 升级 gpui-kit 时注意
@@ -42,13 +41,6 @@ gpui-kit 1.1.0 不再用 `gpui-pre`，改用 Zed 官方发布的 `gpui` 0.3.0，
 - **我们的补丁**：`vendor/zed-xim`，换成能解 GB2312 的 `xim-ctext` 0.5.1；仍解不了的只丢掉那次输入，不崩溃。
 - **上游**：`gpui_platform_linux` 0.3.0 用的 `zed-xim` 0.3.0 已经认 GB2312，还差两处：解不了时照样 panic（gpui#831），中英文混着的词组会丢掉后面的英文字母（gpui#220）。
 - **上游更新后**：两处都修好才能删 `vendor/zed-xim` 和 `Cargo.toml` 里对应的那一行。
-
-## SFTP：文件名不是 UTF-8 的项目只能看
-
-- **现象**：老堡垒机、老服务器上 GBK 编码的文件名显示成 `�`，只能看，不能打开、下载、改名或删除。主机的「编码格式」目前也只管终端，不管 SFTP。
-- **原因**：russh-sftp 3.0.0 把文件名转成字符串时丢掉了原始字节，没法再用它向服务器指明是哪个文件。
-- **上游**：russh-sftp 4.0.0（2026-11-21）的文件名和路径改用 `SftpString`，保留原始字节。**不用再等，也不用自己打补丁了。**
-- **要做的**：根目录和 `crates/shellrs-ssh` 的 `Cargo.toml` 都锁在 `=3.0.0`，一起升到 4.0.0；这是大版本，接口有变。然后让 SFTP 的路径保留原始字节，并按主机的「编码格式」显示和输入文件名。
 
 ## 「状态」的图标
 

@@ -1341,7 +1341,13 @@ async fn read_file(
         .up()
         .await
         .map_err(|_| anyhow::anyhow!("the connection is not logged in"))?;
-    ssh::sftp::read_file_start(&ChannelOpener(handle), path, core::FILE_LIMIT as u64).await
+    ssh::sftp::read_file_start(
+        &ChannelOpener(handle),
+        connection.charset,
+        path,
+        core::FILE_LIMIT as u64,
+    )
+    .await
 }
 
 #[cfg(test)]

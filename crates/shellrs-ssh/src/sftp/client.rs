@@ -2,12 +2,12 @@ use super::{
     DirectoryEntry, DirectoryListing, EntryKind, FileMetadata, RemotePath, SftpChannelOpener,
     SftpError,
 };
-use crate::{Latency, SshConnectionConfig, SshConnector, SshHandle, SshPrompts};
+use crate::{Charset, Latency, SshConnectionConfig, SshConnector, SshHandle, SshPrompts};
 use anyhow::{Result, anyhow, bail};
 use futures::StreamExt as _;
 use russh_sftp::{
     client::{RawSftpSession, error::Error},
-    protocol::{FileAttributes, OpenFlags, StatusCode},
+    protocol::{FileAttributes, OpenFlags, SftpHandle, SftpString, StatusCode},
 };
 use std::{
     pin::Pin,
@@ -27,16 +27,16 @@ pub(crate) trait RemoteFs {
     async fn stat(&self, path: &RemotePath) -> Result<Option<FileMetadata>>;
     /// The entries of a directory without `.` and `..`, kinds as `lstat` reports them.
     async fn read_dir(&self, path: &RemotePath) -> Result<Vec<DirectoryEntry>>;
-    async fn open(&self, path: &RemotePath, create: bool) -> Result<String>;
+    async fn open(&self, path: &RemotePath, create: bool) -> Result<SftpHandle>;
     /// Open a file to write it over in place: truncated, or created when it
     /// is missing. Follows links, so the file a link points at is written.
-    async fn open_replace(&self, path: &RemotePath) -> Result<String>;
+    async fn open_replace(&self, path: &RemotePath) -> Result<SftpHandle>;
     /// Open an existing file for reading.
-    async fn open_read(&self, path: &RemotePath) -> Result<String>;
+    async fn open_read(&self, path: &RemotePath) -> Result<SftpHandle>;
     /// Up to `len` bytes at `offset`; may return fewer. `None` at end of file.
-    async fn read(&self, handle: &str, offset: u64, len: u32) -> Result<Option<Vec<u8>>>;
-    async fn write(&self, handle: &str, offset: u64, bytes: Vec<u8>) -> Result<()>;
-    async fn close(&self, handle: &str) -> Result<()>;
+    async fn read(&self, handle: &SftpHandle, offset: u64, len: u32) -> Result<Option<Vec<u8>>>;
+    async fn write(&self, handle: &SftpHandle, offset: u64, bytes: Vec<u8>) -> Result<()>;
+    async fn close(&self, handle: &SftpHandle) -> Result<()>;
     /// Set the modification time and permission bits of a closed file by its
     /// path (`setstat`), as WinSCP does: a bastion host has been seen to
     /// refuse `fsetstat` on a file still open.
@@ -75,18 +75,22 @@ pub(crate) struct SftpClient {
     /// Turns true once the server side of the SFTP stream has ended.
     closed: watch::Receiver<bool>,
     fingerprint: String,
+    /// What the server's names are in: SFTP carries them as bytes and does
+    /// not say.
+    charset: Charset,
 }
 impl SftpClient {
     pub async fn connect(
         connector: &SshConnector,
         config: &SshConnectionConfig,
         prompts: Arc<SshPrompts>,
+        charset: Charset,
     ) -> Result<Self> {
         let (ssh, fingerprint) = connector.connect(config, prompts).await?;
         tokio::time::timeout(std::time::Duration::from_secs(15), async {
             let channel = ssh.channel_open_session().await?;
             channel.request_subsystem(true, "sftp").await?;
-            Self::initialize(channel.into_stream(), Some(ssh), fingerprint).await
+            Self::initialize(channel.into_stream(), Some(ssh), fingerprint, charset).await
         })
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
@@ -94,16 +98,21 @@ impl SftpClient {
     /// Start SFTP on a channel `opener` opens on a connection someone else
     /// holds, such as beside a remote terminal's shell: no login of its own,
     /// and no round trips to measure, since the connection is not its own.
-    pub async fn on_channel(opener: &dyn SftpChannelOpener) -> Result<Self> {
+    pub async fn on_channel(opener: &dyn SftpChannelOpener, charset: Charset) -> Result<Self> {
         let channel = opener.open().await?;
         tokio::time::timeout(
             std::time::Duration::from_secs(15),
-            Self::initialize(channel.stream, None, channel.fingerprint),
+            Self::initialize(channel.stream, None, channel.fingerprint, charset),
         )
         .await
         .map_err(|_| anyhow!(SftpError::StartTimeout))?
     }
-    async fn initialize<S>(stream: S, ssh: Option<SshHandle>, fingerprint: String) -> Result<Self>
+    async fn initialize<S>(
+        stream: S,
+        ssh: Option<SshHandle>,
+        fingerprint: String,
+        charset: Charset,
+    ) -> Result<Self>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
@@ -124,6 +133,7 @@ impl SftpClient {
             ssh,
             closed,
             fingerprint,
+            charset,
         })
     }
     /// Only the Unix tests have a local `sftp-server` to talk to.
@@ -135,15 +145,24 @@ impl SftpClient {
             .into_iter()
             .find(|p| std::path::Path::new(p).exists())
             .ok_or_else(|| anyhow!("no OpenSSH sftp-server on this machine"))?;
-        let mut child = tokio::process::Command::new(executable)
-            .current_dir(directory)
+        let mut command = tokio::process::Command::new(executable);
+        command.current_dir(directory);
+        Self::test_server(&mut command, Charset::Utf8).await
+    }
+    /// The SFTP server `command` runs, its names in `charset`.
+    #[cfg(all(test, unix))]
+    pub(super) async fn test_server(
+        command: &mut tokio::process::Command,
+        charset: Charset,
+    ) -> Result<(Self, tokio::process::Child)> {
+        let mut child = command
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
         let stream = tokio::io::join(child.stdout.take().unwrap(), child.stdin.take().unwrap());
-        let client = Self::initialize(stream, None, "local-test-key".into()).await?;
+        let client = Self::initialize(stream, None, "local-test-key".into(), charset).await?;
         Ok((client, child))
     }
     pub fn fingerprint(&self) -> &str {
@@ -164,22 +183,55 @@ impl SftpClient {
             let _ = closed.wait_for(|closed| *closed).await;
         }
     }
+    /// `text`, a path or a link's target, as the bytes the server knows it
+    /// by. Refused when a name in it has a character the host's encoding
+    /// does not, rather than sent as some other name.
+    fn encoded(&self, text: &str) -> Result<SftpString> {
+        match self.charset.encode(text) {
+            Some(bytes) => Ok(bytes.into()),
+            None => bail!(SftpError::NameNotInCharset {
+                name: text
+                    .split('/')
+                    .find(|name| self.charset.encode(name).is_none())
+                    .unwrap_or(text)
+                    .into(),
+            }),
+        }
+    }
+    fn wire(&self, path: &RemotePath) -> Result<SftpString> {
+        self.encoded(path.as_str())
+    }
+    /// What the server calls `name`, when sending it back would name the
+    /// same thing.
+    fn decoded(&self, name: &SftpString) -> Option<String> {
+        self.charset
+            .decode(name.as_bytes())
+            .filter(|name| !name.contains(char::REPLACEMENT_CHARACTER))
+    }
+    /// The same, refused when it would not: before it can become a path for
+    /// navigation or mutation.
+    fn checked(&self, name: &SftpString) -> Result<String> {
+        self.decoded(name)
+            .ok_or_else(|| anyhow!(SftpError::AmbiguousName))
+    }
     pub async fn canonicalize(&self, path: &RemotePath) -> Result<RemotePath> {
-        let response = self.raw.realpath(path.as_str()).await?;
-        RemotePath::new(checked_text(
-            &response
-                .files
-                .first()
-                .ok_or_else(|| anyhow!(SftpError::NoPath))?
-                .filename,
-        )?)
+        let response = self.raw.realpath(self.wire(path)?).await?;
+        RemotePath::new(
+            self.checked(
+                &response
+                    .files
+                    .first()
+                    .ok_or_else(|| anyhow!(SftpError::NoPath))?
+                    .filename,
+            )?,
+        )
     }
     /// A directory for the browser: canonical path, owners, and what each
     /// link points to (resolved concurrently, one `stat` per link). A name
-    /// that is not UTF-8 is listed as it decodes, with U+FFFD in it, to be
-    /// seen: every path made from it is refused (issue #117, an old
-    /// bastion host's GBK names). Everything else that reads a directory
-    /// stops on one instead, as it would act on what it finds.
+    /// that is not in the host's encoding is listed as it decodes, with
+    /// U+FFFD in it, to be seen: every path made from it is refused (issue
+    /// #117, GBK names on a host left at UTF-8). Everything else that reads
+    /// a directory stops on one instead, as it would act on what it finds.
     pub async fn list(&self, path: &RemotePath) -> Result<DirectoryListing> {
         let path = self.canonicalize(path).await?;
         let entries = self.read_entries(&path, true).await?;
@@ -211,34 +263,38 @@ impl SftpClient {
         Ok(DirectoryListing::new(path.as_str(), entries))
     }
     /// The entries of a directory, as [`RemoteFs::read_dir`] has them; with
-    /// `keep_lossy`, one whose name is not UTF-8 is kept, U+FFFD in it,
-    /// rather than stopping the whole.
+    /// `keep_lossy`, one whose name is not in the host's encoding is kept,
+    /// U+FFFD in it, rather than stopping the whole.
     async fn read_entries(
         &self,
         path: &RemotePath,
         keep_lossy: bool,
     ) -> Result<Vec<DirectoryEntry>> {
-        let handle = self.raw.opendir(path.as_str()).await?.handle;
+        let handle = self.raw.opendir(self.wire(path)?).await?.handle;
         let result: Result<Vec<DirectoryEntry>> = async {
             let mut entries = Vec::new();
             loop {
                 match self.raw.readdir(&handle).await {
                     Ok(page) => {
                         for entry in page.files {
-                            if matches!(entry.filename.as_str(), "." | "..") {
+                            if matches!(entry.filename.as_bytes(), b"." | b"..") {
                                 continue;
                             }
-                            if keep_lossy && is_lossy(&entry.filename) {
-                                // Only to be seen; still a name of one item.
-                                if entry.filename.contains(['/', '\0']) {
-                                    bail!(SftpError::FileNameInvalid {
-                                        name: entry.filename
-                                    });
+                            let name = match self.decoded(&entry.filename) {
+                                Some(name) => {
+                                    path.join(&name)?;
+                                    name
                                 }
-                            } else {
-                                checked_text(&entry.filename)?;
-                                path.join(&entry.filename)?;
-                            }
+                                None if keep_lossy => {
+                                    // Only to be seen; still a name of one item.
+                                    let name = self.charset.decode_lossy(&entry.filename);
+                                    if name.contains(['/', '\0']) {
+                                        bail!(SftpError::FileNameInvalid { name });
+                                    }
+                                    name
+                                }
+                                None => bail!(SftpError::AmbiguousName),
+                            };
                             let (owner, group) = parse_longname(&entry.longname)
                                 .map(|(owner, group)| (Some(owner), Some(group)))
                                 .unwrap_or_else(|| {
@@ -248,7 +304,7 @@ impl SftpClient {
                                     )
                                 });
                             entries.push(
-                                DirectoryEntry::new(entry.filename, metadata(&entry.attrs))
+                                DirectoryEntry::new(name, metadata(&entry.attrs))
                                     .with_owner(owner, group)
                                     .with_ids(entry.attrs.uid.zip(entry.attrs.gid)),
                             );
@@ -269,14 +325,14 @@ impl SftpClient {
 }
 impl RemoteFs for SftpClient {
     async fn metadata(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
-        match self.raw.lstat(path.as_str()).await {
+        match self.raw.lstat(self.wire(path)?).await {
             Ok(attrs) => Ok(Some(metadata(&attrs.attrs))),
             Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
             Err(error) => Err(error.into()),
         }
     }
     async fn stat(&self, path: &RemotePath) -> Result<Option<FileMetadata>> {
-        match self.raw.stat(path.as_str()).await {
+        match self.raw.stat(self.wire(path)?).await {
             Ok(attrs) => Ok(Some(metadata(&attrs.attrs))),
             Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
             Err(error) => Err(error.into()),
@@ -285,7 +341,7 @@ impl RemoteFs for SftpClient {
     async fn read_dir(&self, path: &RemotePath) -> Result<Vec<DirectoryEntry>> {
         self.read_entries(path, false).await
     }
-    async fn open(&self, path: &RemotePath, create: bool) -> Result<String> {
+    async fn open(&self, path: &RemotePath, create: bool) -> Result<SftpHandle> {
         let flags = if create {
             OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE
         } else {
@@ -293,40 +349,40 @@ impl RemoteFs for SftpClient {
         };
         Ok(self
             .raw
-            .open(path.as_str(), flags, FileAttributes::empty())
+            .open(self.wire(path)?, flags, FileAttributes::empty())
             .await?
             .handle)
     }
-    async fn open_replace(&self, path: &RemotePath) -> Result<String> {
+    async fn open_replace(&self, path: &RemotePath) -> Result<SftpHandle> {
         Ok(self
             .raw
             .open(
-                path.as_str(),
+                self.wire(path)?,
                 OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE,
                 FileAttributes::empty(),
             )
             .await?
             .handle)
     }
-    async fn open_read(&self, path: &RemotePath) -> Result<String> {
+    async fn open_read(&self, path: &RemotePath) -> Result<SftpHandle> {
         Ok(self
             .raw
-            .open(path.as_str(), OpenFlags::READ, FileAttributes::empty())
+            .open(self.wire(path)?, OpenFlags::READ, FileAttributes::empty())
             .await?
             .handle)
     }
-    async fn read(&self, handle: &str, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
+    async fn read(&self, handle: &SftpHandle, offset: u64, len: u32) -> Result<Option<Vec<u8>>> {
         match self.raw.read(handle, offset, len).await {
             Ok(data) => Ok(Some(data.data)),
             Err(Error::Status(status)) if status.status_code == StatusCode::Eof => Ok(None),
             Err(error) => Err(error.into()),
         }
     }
-    async fn write(&self, handle: &str, offset: u64, bytes: Vec<u8>) -> Result<()> {
+    async fn write(&self, handle: &SftpHandle, offset: u64, bytes: Vec<u8>) -> Result<()> {
         self.raw.write(handle, offset, bytes).await?;
         Ok(())
     }
-    async fn close(&self, handle: &str) -> Result<()> {
+    async fn close(&self, handle: &SftpHandle) -> Result<()> {
         self.raw.close(handle).await?;
         Ok(())
     }
@@ -339,7 +395,7 @@ impl RemoteFs for SftpClient {
     ) -> Result<()> {
         self.raw
             .setstat(
-                path.as_str(),
+                self.wire(path)?,
                 FileAttributes {
                     mtime: modified,
                     atime: modified,
@@ -352,19 +408,21 @@ impl RemoteFs for SftpClient {
     }
     async fn mkdir(&self, path: &RemotePath) -> Result<()> {
         self.raw
-            .mkdir(path.as_str(), FileAttributes::empty())
+            .mkdir(self.wire(path)?, FileAttributes::empty())
             .await?;
         Ok(())
     }
     async fn symlink(&self, target: &str, path: &RemotePath) -> Result<()> {
-        self.raw.symlink(target, path.as_str()).await?;
+        self.raw
+            .symlink(self.encoded(target)?, self.wire(path)?)
+            .await?;
         Ok(())
     }
     async fn readlink(&self, path: &RemotePath) -> Result<String> {
-        checked_text(
+        self.checked(
             &self
                 .raw
-                .readlink(path.as_str())
+                .readlink(self.wire(path)?)
                 .await?
                 .files
                 .first()
@@ -373,18 +431,18 @@ impl RemoteFs for SftpClient {
         )
     }
     async fn rename(&self, from: &RemotePath, to: &RemotePath) -> Result<()> {
-        self.raw.rename(from.as_str(), to.as_str()).await?;
+        self.raw.rename(self.wire(from)?, self.wire(to)?).await?;
         Ok(())
     }
     async fn remove(&self, path: &RemotePath) -> Result<()> {
-        match self.raw.remove(path.as_str()).await {
+        match self.raw.remove(self.wire(path)?).await {
             Ok(_) => Ok(()),
             Err(Error::Status(s)) if s.status_code == StatusCode::NoSuchFile => Ok(()),
             Err(error) => Err(error.into()),
         }
     }
     async fn rmdir(&self, path: &RemotePath) -> Result<()> {
-        self.raw.rmdir(path.as_str()).await?;
+        self.raw.rmdir(self.wire(path)?).await?;
         Ok(())
     }
     async fn set_properties(
@@ -395,7 +453,7 @@ impl RemoteFs for SftpClient {
     ) -> Result<()> {
         self.raw
             .setstat(
-                path.as_str(),
+                self.wire(path)?,
                 FileAttributes {
                     permissions: permissions.map(|mode| mode & 0o7777),
                     uid: ids.map(|(uid, _)| uid),
@@ -407,7 +465,7 @@ impl RemoteFs for SftpClient {
         Ok(())
     }
     async fn ids(&self, path: &RemotePath) -> Result<Option<(u32, u32)>> {
-        match self.raw.lstat(path.as_str()).await {
+        match self.raw.lstat(self.wire(path)?).await {
             Ok(attrs) => Ok(attrs.attrs.uid.zip(attrs.attrs.gid)),
             Err(Error::Status(status)) if status.status_code == StatusCode::NoSuchFile => Ok(None),
             Err(error) => Err(error.into()),
@@ -566,17 +624,8 @@ pub(crate) fn parse_longname(line: &str) -> Option<(String, String)> {
     Some((owner.to_string(), group.to_string()))
 }
 
-// russh-sftp v3 decodes wire strings lossily. Refuse ambiguous names before
-// they can become a path for navigation or mutation.
-fn checked_text(value: &str) -> Result<String> {
-    if is_lossy(value) {
-        bail!(SftpError::AmbiguousName);
-    }
-    Ok(value.to_string())
-}
-
-/// Whether `value` came from bytes that were not UTF-8: russh-sftp put
-/// U+FFFD where they were, and what they were is gone.
+/// Whether `value` stands for a name that was not in the host's encoding:
+/// U+FFFD is where its bytes were, and it is only to be seen.
 fn is_lossy(value: &str) -> bool {
     value.contains(char::REPLACEMENT_CHARACTER)
 }
@@ -632,19 +681,31 @@ mod network_error_tests {
     }
 }
 
-/// Issue #117: an old bastion host lists names in GBK, which russh-sftp
-/// can only turn into U+FFFD.
+/// Issue #117: names in GBK, on a host set to it and on one left at UTF-8.
 #[cfg(test)]
-mod lossy_name_tests {
+mod charset_tests {
     use super::*;
+    use std::sync::Mutex;
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 
     /// 中文.txt in GBK.
     const GBK_NAME: &[u8] = b"\xd6\xd0\xce\xc4.txt";
+    /// A handle need not be text.
+    const HANDLE: &[u8] = b"\x00\xff\xd6";
+
+    /// The requests a server got after INIT: the type and the rest of the
+    /// packet, less the request's id.
+    type Requests = Arc<Mutex<Vec<(u8, Vec<u8>)>>>;
 
     fn put(packet: &mut Vec<u8>, bytes: &[u8]) {
         packet.extend((bytes.len() as u32).to_be_bytes());
         packet.extend(bytes);
+    }
+
+    fn string(bytes: &[u8]) -> Vec<u8> {
+        let mut packet = Vec::new();
+        put(&mut packet, bytes);
+        packet
     }
 
     fn status(id: &[u8], code: u32) -> Vec<u8> {
@@ -656,9 +717,23 @@ mod lossy_name_tests {
         reply
     }
 
-    /// Just what reading `/srv` asks, its entries named `names` as they
-    /// are, each a file.
-    async fn serve(mut stream: DuplexStream, names: Vec<&'static [u8]>) {
+    /// NAME: `names` as they are, each a file, rw-r--r--.
+    fn name(id: &[u8], names: &[&[u8]]) -> Vec<u8> {
+        let mut reply = vec![104];
+        reply.extend(id);
+        reply.extend((names.len() as u32).to_be_bytes());
+        for name in names {
+            put(&mut reply, name);
+            put(&mut reply, b"");
+            reply.extend(4u32.to_be_bytes());
+            reply.extend(0o100_644u32.to_be_bytes());
+        }
+        reply
+    }
+
+    /// A server whose one folder holds `names`, whose links all point to
+    /// [`GBK_NAME`], and which agrees to every change.
+    async fn serve(mut stream: DuplexStream, names: Vec<&'static [u8]>, requests: Requests) {
         let mut listed = false;
         loop {
             let mut length = [0; 4];
@@ -668,43 +743,31 @@ mod lossy_name_tests {
             let mut packet = vec![0; u32::from_be_bytes(length) as usize];
             stream.read_exact(&mut packet).await.unwrap();
             let id = &packet[1..5];
+            if packet[0] != 1 {
+                requests
+                    .lock()
+                    .unwrap()
+                    .push((packet[0], packet[5..].to_vec()));
+            }
             let reply = match packet[0] {
                 // INIT: version 3.
                 1 => [&[2][..], &3u32.to_be_bytes()].concat(),
-                // REALPATH: /srv.
-                16 => {
-                    let mut reply = vec![104];
-                    reply.extend(id);
-                    reply.extend(1u32.to_be_bytes());
-                    put(&mut reply, b"/srv");
-                    put(&mut reply, b"/srv");
-                    reply.extend(0u32.to_be_bytes());
-                    reply
-                }
-                // OPENDIR: a handle.
-                11 => {
+                // REALPATH: what was asked.
+                16 => name(id, &[&packet[9..]]),
+                // OPEN, OPENDIR: a handle.
+                3 | 11 => {
                     let mut reply = vec![102];
                     reply.extend(id);
-                    put(&mut reply, b"h");
+                    put(&mut reply, HANDLE);
                     reply
                 }
                 // READDIR: the names, then the end.
-                12 if !std::mem::replace(&mut listed, true) => {
-                    let mut reply = vec![104];
-                    reply.extend(id);
-                    reply.extend((names.len() as u32).to_be_bytes());
-                    for name in &names {
-                        put(&mut reply, name);
-                        put(&mut reply, b"");
-                        // Permissions only: a file, rw-r--r--.
-                        reply.extend(4u32.to_be_bytes());
-                        reply.extend(0o100_644u32.to_be_bytes());
-                    }
-                    reply
-                }
+                12 if !std::mem::replace(&mut listed, true) => name(id, &names),
                 12 => status(id, 1),
-                // CLOSE.
-                4 => status(id, 0),
+                // READLINK.
+                19 => name(id, &[GBK_NAME]),
+                // CLOSE, SETSTAT, REMOVE, MKDIR, RMDIR, RENAME, SYMLINK.
+                4 | 9 | 13 | 14 | 15 | 18 | 20 => status(id, 0),
                 _ => status(id, 8),
             };
             stream
@@ -715,17 +778,73 @@ mod lossy_name_tests {
         }
     }
 
-    async fn client(names: Vec<&'static [u8]>) -> SftpClient {
+    async fn client(charset: Charset, names: Vec<&'static [u8]>) -> (SftpClient, Requests) {
         let (ours, theirs) = tokio::io::duplex(64 * 1024);
-        tokio::spawn(serve(theirs, names));
-        SftpClient::initialize(ours, None, "test".into())
+        let requests = Requests::default();
+        tokio::spawn(serve(theirs, names, requests.clone()));
+        let client = SftpClient::initialize(ours, None, "test".into(), charset)
             .await
-            .unwrap()
+            .unwrap();
+        (client, requests)
+    }
+
+    fn sftp_error(error: &anyhow::Error) -> &SftpError {
+        error.downcast_ref().unwrap()
     }
 
     #[tokio::test]
-    async fn browsing_lists_a_name_that_is_not_utf_8_to_be_seen() {
-        let client = client(vec![b"readme.txt", GBK_NAME]).await;
+    async fn names_are_read_and_sent_in_the_hosts_encoding() {
+        let (client, requests) = client(Charset::Gbk, vec![b"readme.txt", GBK_NAME]).await;
+        let srv = RemotePath::new("/数据").unwrap();
+        let listing = client.list(&srv).await.unwrap();
+        assert_eq!(listing.path(), "/数据");
+        let names: Vec<&str> = listing.entries().iter().map(|e| e.name()).collect();
+        assert_eq!(names, ["readme.txt", "中文.txt"]);
+
+        let folder: &[u8] = b"/\xca\xfd\xbe\xdd";
+        let file = [folder, b"/", GBK_NAME].concat();
+        let path = srv.join("中文.txt").unwrap();
+        requests.lock().unwrap().clear();
+        let handle = client.open_read(&path).await.unwrap();
+        client.close(&handle).await.unwrap();
+        client.rename(&path, &srv).await.unwrap();
+        client.remove(&path).await.unwrap();
+        client.mkdir(&path).await.unwrap();
+        client.symlink("中文.txt", &srv).await.unwrap();
+        assert_eq!(client.readlink(&path).await.unwrap(), "中文.txt");
+        let sent = requests.lock().unwrap().clone();
+        let open = [string(&file), vec![0, 0, 0, 1, 0, 0, 0, 0]].concat();
+        assert_eq!(
+            sent,
+            [
+                (3, open),
+                (4, string(HANDLE)),
+                (18, [string(&file), string(folder)].concat()),
+                (13, string(&file)),
+                (14, [string(&file), vec![0; 4]].concat()),
+                (20, [string(GBK_NAME), string(folder)].concat()),
+                (19, string(&file)),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_name_the_encoding_lacks_is_refused_and_not_sent() {
+        let (client, requests) = client(Charset::Gbk, vec![]).await;
+        let path = RemotePath::new("/srv/😀.txt").unwrap();
+        let refused = client.mkdir(&path).await.unwrap_err();
+        assert_eq!(
+            sftp_error(&refused),
+            &SftpError::NameNotInCharset {
+                name: "😀.txt".into()
+            }
+        );
+        assert!(requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn browsing_lists_a_name_in_another_encoding_to_be_seen() {
+        let (client, _) = client(Charset::Utf8, vec![b"readme.txt", GBK_NAME]).await;
         let srv = RemotePath::new("/srv").unwrap();
         let listing = client.list(&srv).await.unwrap();
         let names: Vec<&str> = listing.entries().iter().map(|e| e.name()).collect();
@@ -735,20 +854,14 @@ mod lossy_name_tests {
         assert!(names[1].ends_with(".txt"), "{names:?}");
         // Nothing can be asked of it.
         let refused = srv.join(names[1]).unwrap_err();
-        assert_eq!(
-            refused.downcast_ref::<SftpError>(),
-            Some(&SftpError::AmbiguousName)
-        );
+        assert_eq!(sftp_error(&refused), &SftpError::AmbiguousName);
     }
 
     #[tokio::test]
-    async fn what_acts_on_a_directory_stops_on_a_name_that_is_not_utf_8() {
-        let client = client(vec![b"readme.txt", GBK_NAME]).await;
+    async fn what_acts_on_a_directory_stops_on_a_name_in_another_encoding() {
+        let (client, _) = client(Charset::Utf8, vec![b"readme.txt", GBK_NAME]).await;
         let srv = RemotePath::new("/srv").unwrap();
         let refused = client.read_dir(&srv).await.unwrap_err();
-        assert_eq!(
-            refused.downcast_ref::<SftpError>(),
-            Some(&SftpError::AmbiguousName)
-        );
+        assert_eq!(sftp_error(&refused), &SftpError::AmbiguousName);
     }
 }

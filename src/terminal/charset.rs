@@ -16,17 +16,6 @@ use super::{
 };
 use crate::host::Charset;
 
-/// The encoding `charset` names; `None` for UTF-8, which needs no change.
-pub(super) fn encoding_of(charset: Charset) -> Option<&'static Encoding> {
-    match charset {
-        Charset::Utf8 => None,
-        Charset::Gbk => Some(encoding_rs::GBK),
-        Charset::Big5 => Some(encoding_rs::BIG5),
-        Charset::ShiftJis => Some(encoding_rs::SHIFT_JIS),
-        Charset::EucJp => Some(encoding_rs::EUC_JP),
-    }
-}
-
 /// `factory`'s connections, their terminal in `charset`.
 pub fn in_charset(
     factory: SharedTerminalTransportFactory,

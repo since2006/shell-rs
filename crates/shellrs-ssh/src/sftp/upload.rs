@@ -12,6 +12,7 @@ use super::{
 };
 use anyhow::{Result, anyhow, bail};
 use futures::{StreamExt as _, stream::FuturesUnordered};
+use russh_sftp::protocol::SftpHandle;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet, VecDeque},
@@ -575,7 +576,7 @@ impl<R: RemoteFs> Upload<'_, R> {
     async fn write_small(
         &self,
         item: &UploadItem,
-        handle: &str,
+        handle: &SftpHandle,
         made: bool,
         file: FileId,
     ) -> Result<bool> {
@@ -616,7 +617,7 @@ impl<R: RemoteFs> Upload<'_, R> {
     async fn send(
         &self,
         local: &mut tokio::fs::File,
-        handle: &str,
+        handle: &SftpHandle,
         offset: u64,
         size: u64,
         file: FileId,

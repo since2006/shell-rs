@@ -417,11 +417,11 @@ async fn sftp_lists_show_color_icons_until_monochrome_is_chosen(cx: &mut TestApp
     });
 }
 
-/// Issue #117: a name the server lists that is not UTF-8 shows, U+FFFD
+/// Issue #117: a name that is not in the host's encoding shows, U+FFFD
 /// where its bytes were, and is only to be seen: opening it says so and
 /// stays put, and a command on it sends the server nothing.
 #[gpui_kit::test]
-async fn sftp_a_name_that_is_not_utf_8_is_listed_to_be_seen(cx: &mut TestAppContext) {
+async fn sftp_a_name_not_in_the_hosts_encoding_is_listed_to_be_seen(cx: &mut TestAppContext) {
     use shellrs::app::{ExplorerAction, ExplorerCommand};
     let provider = Arc::new(FakeSftpProvider::default());
     let (handle, _workspace) = open_workspace_with_sftp(cx, provider.clone());

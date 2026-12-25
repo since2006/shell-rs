@@ -9,6 +9,7 @@
 use alacritty_terminal::vte::{Parser, Perform};
 
 use super::directory::{ReportedDirectory, reported_directory};
+use crate::host::Charset;
 
 /// The longest title and body a notification shows, in characters.
 const TITLE_LIMIT: usize = 80;
@@ -72,6 +73,8 @@ pub struct NoticeScanner {
     parser: Parser,
     found: Vec<ProgramNotice>,
     directory: Option<ReportedDirectory>,
+    /// What the host's folder names are in.
+    charset: Charset,
 }
 
 impl Default for NoticeScanner {
@@ -80,16 +83,26 @@ impl Default for NoticeScanner {
             parser: Parser::new(),
             found: Vec::new(),
             directory: None,
+            charset: Charset::Utf8,
         }
     }
 }
 
 impl NoticeScanner {
+    /// One for the output of a host in `charset`, decoded already.
+    pub fn new(charset: Charset) -> Self {
+        Self {
+            charset,
+            ..Self::default()
+        }
+    }
+
     /// The notifications that end in `bytes`.
     pub fn scan(&mut self, bytes: &[u8]) -> Vec<ProgramNotice> {
         let mut found = Found {
             notices: &mut self.found,
             directory: &mut self.directory,
+            charset: self.charset,
         };
         self.parser.advance(&mut found, bytes);
         std::mem::take(&mut self.found)
@@ -105,13 +118,14 @@ impl NoticeScanner {
 struct Found<'a> {
     notices: &'a mut Vec<ProgramNotice>,
     directory: &'a mut Option<ReportedDirectory>,
+    charset: Charset,
 }
 
 impl Perform for Found<'_> {
     fn osc_dispatch(&mut self, params: &[&[u8]], _: bool) {
         if let Some(notice) = program_notice(params) {
             self.notices.push(notice);
-        } else if let Some(directory) = reported_directory(params) {
+        } else if let Some(directory) = reported_directory(params, self.charset) {
             *self.directory = Some(directory);
         }
     }

@@ -172,8 +172,8 @@ impl FileEntry {
         !self.is_parent() && self.name.starts_with('.')
     }
 
-    /// A name that was not UTF-8 (a server's GBK one, issue #117), listed
-    /// with U+FFFD where its bytes were: it can be seen, and nothing else,
+    /// A name that was not in the host's encoding (a GBK one on a host left
+    /// at UTF-8, issue #117), listed with U+FFFD where its bytes were: it can be seen, and nothing else,
     /// since its path would name some other item, or none.
     pub fn is_unreadable(&self) -> bool {
         self.name.contains(char::REPLACEMENT_CHARACTER)

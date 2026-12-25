@@ -125,7 +125,9 @@ Only the Name cell represents an item. It turns gray on hover and highlights whe
 
 **Unreadable remote names**
 
-Non-UTF-8 names, such as GBK on older systems, appear in lighter text with � for unreadable characters. You can only view these items. Double-click for details. Context menu commands are disabled. A folder holding such names opens as usual, but downloading or deleting the whole folder stops at them.
+Remote names are read and written in the host’s [encoding](hosts.md#encoding). If an older system names its files in GBK or another encoding, choose it under “Encoding” in the host’s Advanced settings and reopen SFTP. You can then open, transfer, rename and delete those files as usual.
+
+Names that don’t match the host’s encoding appear in lighter text with � for unreadable characters. You can only view these items. Double-click for details. Context menu commands are disabled. A folder holding such names opens as usual, but downloading or deleting the whole folder stops at them.
 
 ## Shortcuts
 

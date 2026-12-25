@@ -40,6 +40,8 @@ use super::login_commands::LoginTyping;
 #[cfg(test)]
 use super::login_commands::QUIET;
 use super::mouse::TrackingOff;
+use crate::host::Charset;
+
 use super::notices::{NoticeScanner, ProgramNotice, TerminalNotice};
 use super::recording::{Recorded, RecordingLines, RecordingOutcome, record};
 use super::run::{BusyReason, RunFailure, RunHandle};
@@ -837,6 +839,11 @@ impl TerminalEngine {
         self.channels.clone()
     }
 
+    /// What the host reads, types and names its files in.
+    pub fn charset(&self) -> Charset {
+        self.factory.charset()
+    }
+
     /// The folder the shell last reported on this connection, if it has.
     pub fn directory(&self) -> Option<&ReportedDirectory> {
         self.directory.as_ref()
@@ -1179,8 +1186,8 @@ struct Launch {
     transport: Box<dyn super::TerminalTransport>,
     login: LoginTyping,
     idle: IdleTyping,
-    /// What the terminal reads and types in: `None` for UTF-8.
-    encoding: Option<&'static encoding_rs::Encoding>,
+    /// What the terminal reads and types in.
+    charset: Charset,
     /// Drawn in the new emulator before anything the transport sends,
     /// and before it is first shown.
     replay: Option<Vec<u8>>,
@@ -1192,7 +1199,7 @@ impl Launch {
             transport: factory.create(),
             login: LoginTyping::new(factory.login_commands()),
             idle: IdleTyping::new(factory.idle_input()),
-            encoding: super::charset::encoding_of(factory.charset()),
+            charset: factory.charset(),
             replay: None,
         }
     }
@@ -1208,7 +1215,7 @@ impl Launch {
             transport,
             login: LoginTyping::default(),
             idle: IdleTyping::default(),
-            encoding: None,
+            charset: Charset::Utf8,
             replay: None,
         }
     }
@@ -1262,9 +1269,10 @@ impl TerminalRuntime {
             transport,
             login,
             idle,
-            encoding,
+            charset,
             replay,
         } = launch;
+        let encoding = charset.encoding();
         // Everything typed goes on `commands`: in another encoding than
         // UTF-8, it is encoded on its way to the transport.
         let command_receiver = match encoding {
@@ -1274,7 +1282,7 @@ impl TerminalRuntime {
         let mut parser = Parser {
             term: term.clone(),
             processor: Processor::new(),
-            notices: NoticeScanner::default(),
+            notices: NoticeScanner::new(charset),
             mouse: TrackingOff::default(),
             recording,
             watcher: LineWatcher::new(current(&highlights)),
@@ -3034,14 +3042,14 @@ mod tests {
         mpsc::Receiver<TerminalTransportCommand>,
         mpsc::Receiver<TerminalUiEvent>,
     ) {
-        piped_with(lines, None, None)
+        piped_with(lines, Charset::Utf8, None)
     }
 
     /// [`piped`], typing `lines` once logged in and `idle` while idle, the
-    /// terminal in `encoding` (`None` for UTF-8).
+    /// terminal in `charset`.
     fn piped_with(
         lines: &[String],
-        encoding: Option<&'static encoding_rs::Encoding>,
+        charset: Charset,
         idle: Option<&crate::terminal::IdleInput>,
     ) -> (
         TerminalRuntime,
@@ -3062,7 +3070,7 @@ mod tests {
                 }),
                 login: LoginTyping::new(lines),
                 idle: IdleTyping::new(idle),
-                encoding,
+                charset,
                 replay: None,
             },
             ui_events,
@@ -3139,7 +3147,7 @@ mod tests {
     #[test]
     fn a_terminal_in_gbk_reads_and_types_gbk() {
         let lines = ["cd 目录".to_string()];
-        let (runtime, events, commands, _ui) = piped_with(&lines, Some(encoding_rs::GBK), None);
+        let (runtime, events, commands, _ui) = piped_with(&lines, Charset::Gbk, None);
         // 欢迎 and 中文, the second split between two reads.
         events
             .send(TerminalTransportEvent::Output(
@@ -3199,7 +3207,7 @@ mod tests {
             backspace: crate::host::Backspace::Delete,
         };
         let started = Instant::now();
-        let (runtime, events, commands, _ui) = piped_with(&[], None, Some(&idle));
+        let (runtime, events, commands, _ui) = piped_with(&[], Charset::Utf8, Some(&idle));
         let output = |bytes: &[u8]| {
             events
                 .send(TerminalTransportEvent::Output(bytes.to_vec()))

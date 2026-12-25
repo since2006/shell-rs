@@ -98,7 +98,8 @@ pub enum SftpRoute {
 }
 pub trait SftpTransportProvider: Send + Sync + 'static {
     /// `login` still matters on the terminal route: resumable transfers are
-    /// recorded by its endpoint.
+    /// recorded by its endpoint, and its encoding is what the host's file
+    /// names are in.
     fn create(&self, login: &HostLogin, route: SftpRoute) -> Box<dyn SftpTransport>;
 }
 pub type SharedSftpTransportProvider = Arc<dyn SftpTransportProvider>;
@@ -128,6 +129,7 @@ impl SftpTransportProvider for SshSftpTransportProvider {
             SftpRoute::Terminal(channels) => (
                 engine::SftpRoute::Channel {
                     endpoint: login.endpoint(),
+                    charset: login.charset,
                     opener: Arc::new(channels),
                 },
                 self.connector.clone(),
