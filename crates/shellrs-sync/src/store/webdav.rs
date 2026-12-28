@@ -572,9 +572,16 @@ impl fmt::Display for Tag {
     }
 }
 
-/// An ETag without the mark of a weak one: the same file, sure or not.
+/// An ETag without the mark of a weak one, quoted as RFC 9110 requires.
+/// Some WebDAV gateways return quoted `<getetag>` in PROPFIND and bare
+/// ETags on GET; quoting bare values keeps both forms matching.
 fn strong(etag: &str) -> String {
-    etag.strip_prefix("W/").unwrap_or(etag).to_owned()
+    let bare = etag.strip_prefix("W/").unwrap_or(etag);
+    if bare.is_empty() || (bare.len() >= 2 && bare.starts_with('"') && bare.ends_with('"')) {
+        bare.to_owned()
+    } else {
+        format!("\"{bare}\"")
+    }
 }
 
 /// The tag of an ETag, as the S3 store makes them too.
