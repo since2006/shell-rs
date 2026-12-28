@@ -114,7 +114,8 @@ pub struct SyncService {
     /// The next round may write this computer's file again, removed
     /// elsewhere as it was.
     accept_removed: bool,
-    /// The store's revision the last round that went through had read.
+    /// The store's revision the last round that went through had read, or
+    /// the one at startup when sync was already set up with saved state.
     synced_revision: Option<u64>,
     /// The revision last seen, to tell edits from other notifications.
     seen_revision: u64,
@@ -198,7 +199,10 @@ impl SyncService {
         self.location = location;
         self.devices.clear();
         self.attention = None;
-        self.synced_revision = None;
+        let revision = self.store.read(cx).sync_revision();
+        self.synced_revision = (self.location.is_some()
+            && self.store.read(cx).sync_state().is_some())
+        .then_some(revision);
         self.phase = if self.location.is_some() {
             SyncPhase::Waiting
         } else {
@@ -228,6 +232,7 @@ impl SyncService {
     /// The user agreed to the deletions a round would make.
     pub fn allow_mass_delete(&mut self, cx: &mut Context<Self>) {
         self.allow_mass_delete = true;
+        self.synced_revision = None;
         self.sync_now(cx);
     }
 
@@ -235,6 +240,7 @@ impl SyncService {
     /// was.
     pub fn accept_removed(&mut self, cx: &mut Context<Self>) {
         self.accept_removed = true;
+        self.synced_revision = None;
         self.sync_now(cx);
     }
 
@@ -324,11 +330,16 @@ impl SyncService {
             return None;
         }
         let revision = self.store.read(cx).sync_revision();
+        if self.synced_revision == Some(revision) {
+            return None;
+        }
         if self.round.is_none() {
-            if self.job_running || self.synced_revision == Some(revision) {
+            if self.job_running {
                 return None;
             }
             self.start_round(cx);
+        } else if self.pause.take().is_some() {
+            self.again = true;
         }
         Some(cx.spawn(async move |this, cx| {
             let mut waited = Duration::ZERO;
@@ -551,7 +562,11 @@ impl SyncService {
         cx.spawn(async move |this, cx| {
             job.await?;
             // Written again with the new key.
-            this.update(cx, |this, cx| this.start_round(cx)).ok();
+            this.update(cx, |this, cx| {
+                this.synced_revision = None;
+                this.start_round(cx);
+            })
+            .ok();
             Ok(())
         })
     }
