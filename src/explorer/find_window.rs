@@ -732,17 +732,32 @@ impl Render for FindFiles {
             .on_action(cx.listener(|_, _: &CloseFindFiles, window, _| window.remove_window()))
             .on_action(cx.listener(Self::on_shortcut))
             .on_action(cx.listener(|this, _: &CopyFindResults, window, cx| this.copy(window, cx)))
+            .relative()
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
+            .when_some(
+                crate::terminal::TerminalBackground::current(cx),
+                |container, picture| {
+                    container.children(crate::terminal::TerminalBackground::layers(
+                        picture,
+                        theme.background,
+                    ))
+                },
+            )
             .child(crate::app_lock::activity_tracker(cx))
             .child(
-                TitleBar::new().child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(self.title()),
-                ),
+                TitleBar::new()
+                    .when(
+                        crate::terminal::TerminalBackground::current(cx).is_some(),
+                        |bar| bar.bg(theme.background.opacity(0.)),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(self.title()),
+                    ),
             )
             .child(
                 v_flex()
@@ -1101,8 +1116,8 @@ impl TableDelegate for FoundFiles {
 
     /// The hover, the selection and the cursor show on the name cell, see
     /// `render_td`. `DataTable` paints its hover over the whole row after
-    /// this row's own style, so the row covers it with the table's own
-    /// background, under the cells.
+    /// this row's own style. The table background covers that hover when
+    /// opaque; with a window picture, the row hover remains visible.
     fn render_tr(
         &mut self,
         row_ix: usize,

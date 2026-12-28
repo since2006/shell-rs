@@ -185,7 +185,10 @@ impl DockAreaRenderer for WorkspaceDockSkin {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
-        self.skin.split_frame(node, axis, window, cx)
+        self.skin.split_frame(node, axis, window, cx).when(
+            crate::terminal::TerminalBackground::current(cx).is_some(),
+            |frame| frame.bg(cx.theme().background.opacity(0.)),
+        )
     }
 
     fn render_split_handle(
@@ -304,7 +307,10 @@ impl WorkspaceTabBar {
 
 impl TabGroupRenderer for WorkspaceTabBar {
     fn frame(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        self.skin.frame(group, window, cx)
+        self.skin.frame(group, window, cx).when(
+            crate::terminal::TerminalBackground::current(cx).is_some(),
+            |frame| frame.bg(cx.theme().background.opacity(0.)),
+        )
     }
     fn content_frame(
         &self,

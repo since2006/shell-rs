@@ -598,7 +598,10 @@ impl Render for ToolSidebar {
             .aria_label(self.tool.label())
             .track_focus(&self.focus_handle)
             .size_full()
-            .bg(cx.theme().sidebar)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().sidebar,
+                cx,
+            ))
             .text_color(cx.theme().sidebar_foreground)
             .when(self.target.is_some(), |sidebar| {
                 let panel = match self.tool {
@@ -651,7 +654,10 @@ pub fn render_tool_switch(
         .h_full()
         .when(compact, |switch| switch.p_0p5().gap_0p5())
         .when(!compact, |switch| switch.py_1().px_0p5().gap_1())
-        .bg(cx.theme().sidebar)
+        .bg(crate::terminal::TerminalBackground::surface(
+            cx.theme().sidebar,
+            cx,
+        ))
         .border_l_1()
         .border_color(cx.theme().sidebar_border)
         .children(offered.iter().map(|&tool| {

@@ -174,6 +174,10 @@ pub fn render_title_bar(
     let no_drag = |_: &MouseDownEvent, _: &mut Window, cx: &mut App| cx.stop_propagation();
     FixedRem::new(
         TitleBar::new()
+            .when(
+                crate::terminal::TerminalBackground::current(cx).is_some(),
+                |bar| bar.bg(cx.theme().background.opacity(0.)),
+            )
             .when(compact, |bar| bar.h(COMPACT_TITLE_BAR_HEIGHT))
             .on_close_window(|_, window, cx| crate::app::close_main_window(window, cx))
             .child(

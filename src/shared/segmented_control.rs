@@ -153,7 +153,10 @@ impl RenderOnce for SegmentedControl {
             .rounded(theme.radius)
             .border_1()
             .border_color(theme.border)
-            .bg(theme.background)
+            .bg(crate::terminal::TerminalBackground::surface(
+                theme.background,
+                cx,
+            ))
             .children(self.segments.into_iter().enumerate().map(|(ix, segment)| {
                 let checked = selected == Some(ix);
                 let hoverable = !checked && !segment.disabled;

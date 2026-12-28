@@ -665,7 +665,10 @@ impl Render for HostPanel {
             .on_action(cx.listener(Self::on_collapse_selected))
             .on_action(cx.listener(Self::on_expand_selected))
             .size_full()
-            .bg(cx.theme().sidebar)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().sidebar,
+                cx,
+            ))
             .text_color(cx.theme().sidebar_foreground)
             .child(
                 h_flex()

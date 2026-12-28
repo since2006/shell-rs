@@ -547,7 +547,10 @@ impl Render for ForwardPanel {
             .on_action(cx.listener(Self::on_select_previous))
             .on_action(cx.listener(Self::on_select_next))
             .size_full()
-            .bg(cx.theme().sidebar)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().sidebar,
+                cx,
+            ))
             .text_color(cx.theme().sidebar_foreground)
             .child(
                 div().p_2().child(

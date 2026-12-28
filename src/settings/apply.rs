@@ -32,10 +32,21 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     let mode = settings.appearance.theme_mode(window.appearance());
     let chosen = settings.terminal_theme.theme(mode);
     let app = settings.terminal_theme.app_theme(mode);
+    let picture = settings.terminal_background.for_mode(mode);
+    let background = TerminalBackground::new(
+        picture
+            .shown()
+            .map(|image| BackgroundImage::new(image, picture.opacity)),
+    );
+    let showing_picture = picture.shown().is_some();
+    let was_showing_picture = TerminalBackground::current(cx).is_some();
     // The editors' colors are the terminals' theme, whatever the app's
     // (issue #231).
     let code = chosen;
-    if cx.theme().mode != mode || *cx.theme().theme_name() != ui_theme_name(app, code, cx) {
+    if cx.theme().mode != mode
+        || *cx.theme().theme_name() != ui_theme_name(app, code, cx)
+        || showing_picture != was_showing_picture
+    {
         let config = ui_theme(app, code, cx);
         let theme = Theme::global_mut(cx);
         match mode {
@@ -43,6 +54,27 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
             ThemeMode::Dark => theme.dark_theme = config,
         }
         Theme::change(mode, Some(window), cx);
+        if showing_picture {
+            Theme::update(cx, |theme| {
+                theme.colors.tab_bar = theme.colors.tab_bar.opacity(0.);
+                theme.colors.tab_active = theme.colors.tab_active.opacity(0.45);
+                theme.colors.tab = theme.colors.tab.opacity(0.);
+                theme.colors.table = theme.colors.table.opacity(0.);
+                theme.colors.table_even = theme.colors.table_even.opacity(0.);
+                theme.colors.table_head = theme.colors.table_head.opacity(0.25);
+                theme.colors.table_foot = theme.colors.table_foot.opacity(0.25);
+                theme.colors.list = theme.colors.list.opacity(0.);
+                theme.colors.list_even = theme.colors.list_even.opacity(0.);
+                theme.colors.group_box = theme.colors.group_box.opacity(0.3);
+                theme.colors.button = theme.colors.button.opacity(0.7);
+                theme.colors.button_secondary = theme.colors.button_secondary.opacity(0.7);
+                let editor = &mut std::sync::Arc::make_mut(&mut theme.highlight_theme).style;
+                editor.editor_background = Some(theme.colors.background.opacity(0.));
+                editor.editor_gutter_background = Some(theme.colors.background.opacity(0.));
+                editor.editor_active_line =
+                    editor.editor_active_line.map(|color| color.opacity(0.4));
+            });
+        }
         // The theme change resets the list hover to the theme's own.
         crate::app::deepen_list_hover(cx);
     }
@@ -88,15 +120,9 @@ pub fn apply(settings: AppSettings, window: &mut Window, cx: &mut App) {
     }
 
     // The appearance's own picture, so it changes with the theme.
-    let picture = settings.terminal_background.for_mode(mode);
-    let background = TerminalBackground::new(
-        picture
-            .shown()
-            .map(|image| BackgroundImage::new(image, picture.opacity)),
-    );
     if cx.try_global::<TerminalBackground>() != Some(&background) {
         cx.set_global(background);
-        window.refresh();
+        cx.refresh_windows();
     }
 
     // Text is translated where it is drawn, so a redraw has it in the new

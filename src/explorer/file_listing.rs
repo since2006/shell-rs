@@ -562,8 +562,8 @@ impl TableDelegate for FileListing {
         let context = &self.context;
         // The hover, the selection and the cursor show on the name cell, see
         // `render_td`. `DataTable` paints its hover over the whole row after
-        // this row's own style, so the row covers it with the table's own
-        // (opaque) background, under the cells.
+        // this row's own style. The table background covers that hover
+        // when opaque; with a window picture, the row hover remains visible.
         // A hidden file, when shown, is lighter than the rest, every column
         // of it; so is one whose name cannot be read, which can only be
         // seen.
@@ -679,7 +679,10 @@ impl TableDelegate for FileListing {
                     .overflow_y_scroll()
                     .p_3()
                     .rounded(cx.theme().radius)
-                    .bg(cx.theme().muted)
+                    .bg(crate::terminal::TerminalBackground::tinted_surface(
+                        cx.theme().muted,
+                        cx,
+                    ))
                     .font_family(cx.theme().mono_font_family.clone())
                     .text_xs()
                     .text_color(cx.theme().foreground)

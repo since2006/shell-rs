@@ -270,7 +270,7 @@ fn card(
         .bg(if selected {
             cx.theme().primary.opacity(0.08)
         } else {
-            cx.theme().background
+            crate::terminal::TerminalBackground::tinted_surface(cx.theme().background, cx)
         })
         .border_color(if selected {
             cx.theme().primary

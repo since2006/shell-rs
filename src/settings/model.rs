@@ -784,21 +784,21 @@ impl TerminalBackgroundSettings {
     }
 }
 
-/// How much of the picture shows through the terminal's color by default.
+/// How much of the picture shows through the workspace color by default.
 pub const DEFAULT_BACKGROUND_OPACITY: f32 = 0.3;
 
 /// One appearance's background picture.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BackgroundImageSettings {
-    /// 启用: the terminals show the picture. Off until the user turns it on
+    /// 启用: the workspace shows the picture. Off until the user turns it on
     /// or chooses one.
     pub enabled: bool,
     /// 图片: ShellRS's copy of the picture the user chose, kept in the data
     /// directory's `backgrounds`. The file names it by its name there, so a
     /// portable copy can move; `SettingsStore::settings` gives it in full.
     pub image: Option<PathBuf>,
-    /// 透明度: how much of the picture shows through the terminal's
+    /// 透明度: how much of the picture shows through the workspace's
     /// background color laid over it like a veil, from 0 (none) to 1 (all
     /// of it, no veil).
     pub opacity: f32,
@@ -815,7 +815,7 @@ impl Default for BackgroundImageSettings {
 }
 
 impl BackgroundImageSettings {
-    /// The picture the terminals show, when they show one.
+    /// The picture the workspace shows, when enabled.
     pub fn shown(&self) -> Option<&Path> {
         self.image.as_deref().filter(|_| self.enabled)
     }

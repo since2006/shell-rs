@@ -351,7 +351,10 @@ impl Render for LocalTerminalPanel {
                         .py_2()
                         .border_t_1()
                         .border_color(cx.theme().border)
-                        .bg(cx.theme().muted)
+                        .bg(crate::terminal::TerminalBackground::tinted_surface(
+                            cx.theme().muted,
+                            cx,
+                        ))
                         .text_sm()
                         .child(lifecycle.to_string())
                         .child(
