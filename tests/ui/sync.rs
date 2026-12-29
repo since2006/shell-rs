@@ -478,6 +478,96 @@ async fn quitting_waits_for_the_last_edit_to_sync(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn quitting_does_not_wait_for_a_background_pull_without_local_edits(cx: &mut TestAppContext) {
+    let folder = Arc::new(MemoryStore::new());
+    let desk = desk(cx, &folder);
+    set_up_on_the_desk(cx, &desk).await;
+    let sync = desk.sync(cx);
+
+    sync.update(cx, |sync, cx| sync.sync_now(cx));
+    assert!(sync.read_with(cx, |sync, cx| sync.snapshot(cx).busy));
+    assert!(
+        sync.update(cx, |sync, cx| sync.sync_before_quit(cx))
+            .is_none()
+    );
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+async fn quitting_waits_for_an_edit_made_during_a_background_pull(cx: &mut TestAppContext) {
+    let folder = Arc::new(MemoryStore::new());
+    let desk = desk(cx, &folder);
+    set_up_on_the_desk(cx, &desk).await;
+    let sync = desk.sync(cx);
+
+    sync.update(cx, |sync, cx| sync.sync_now(cx));
+    assert!(sync.read_with(cx, |sync, cx| sync.snapshot(cx).busy));
+    desk.store(cx).update(cx, |store, cx| {
+        store.insert(
+            HostDraft::new("cache-02", "10.0.3.2", 22, "root", AuthKind::Password, None),
+            cx,
+        );
+    });
+    let wait = sync.update(cx, |sync, cx| sync.sync_before_quit(cx));
+    assert!(wait.is_some());
+    cx.run_until_parked();
+    let laptop = laptop(cx, &folder);
+    laptop.join(cx).await;
+    assert!(host_names(&laptop.store, cx).contains(&"cache-02".to_string()));
+}
+
+#[gpui_kit::test]
+async fn quitting_does_not_wait_after_startup_failure_without_local_edits(cx: &mut TestAppContext) {
+    let folder = Arc::new(MemoryStore::new());
+    let desk = desk(cx, &folder);
+    set_up_on_the_desk(cx, &desk).await;
+    let state = desk
+        .store(cx)
+        .read_with(cx, |store, _| store.sync_state())
+        .expect("saved sync state");
+
+    let keys = tempfile::tempdir().unwrap();
+    let store = HostStore::empty()
+        .with_secrets(desk.secrets.clone())
+        .with_key_dir(keys.path());
+    let store = cx.new(|_| store);
+    store.update(cx, |store, _| {
+        store.save_sync_state(&state).unwrap();
+    });
+    let failing = SyncServices {
+        open: Arc::new(|_, _| Err(StoreError::Unavailable("offline".into()))),
+        ..services(&folder, "desk")
+    };
+    let sync = cx.new(|cx| {
+        let mut sync = SyncService::new(store.clone(), cx);
+        sync.set_location(Some(at_folder()), cx);
+        sync.set_services(failing, cx);
+        sync
+    });
+    cx.run_until_parked();
+    assert!(matches!(
+        sync.read_with(cx, |sync, cx| sync.snapshot(cx).phase),
+        SyncPhase::Failed(_)
+    ));
+    assert!(
+        sync.update(cx, |sync, cx| sync.sync_before_quit(cx))
+            .is_none()
+    );
+
+    store.update(cx, |store, cx| {
+        store.insert(
+            HostDraft::new("cache-03", "10.0.3.3", 22, "root", AuthKind::Password, None),
+            cx,
+        );
+    });
+    assert!(
+        sync.update(cx, |sync, cx| sync.sync_before_quit(cx))
+            .is_some()
+    );
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
 async fn turning_sync_off_keeps_the_data_and_can_take_the_file_too(cx: &mut TestAppContext) {
     let folder = Arc::new(MemoryStore::new());
     let desk = desk(cx, &folder);
