@@ -109,6 +109,8 @@ pub struct TerminalEngine {
     runtime: TerminalRuntime,
     lifecycle: TerminalLifecycle,
     title: Option<String>,
+    hostname: Option<String>,
+    hostname_source: Option<HostnameSource>,
     /// The connection's latest round trip, while one is running.
     latency: Option<Latency>,
     /// What its X11 forwarding does, while the connection forwards it.
@@ -210,6 +212,8 @@ impl TerminalEngine {
             runtime,
             lifecycle: TerminalLifecycle::Starting,
             title: None,
+            hostname: None,
+            hostname_source: None,
             latency: None,
             x11: None,
             search: RefCell::new(None),
@@ -309,8 +313,16 @@ impl TerminalEngine {
             TerminalUiEventKind::Wakeup => {
                 self.runtime.wakeup_pending.store(false, Ordering::Release);
             }
-            TerminalUiEventKind::Title(title) => self.title = sanitize_title(&title),
+            TerminalUiEventKind::Title(title) => {
+                self.title = sanitize_title(&title);
+                if let Some(host) = self.title.as_deref().and_then(super::hostname::from_title) {
+                    self.set_hostname(host, HostnameSource::Title);
+                }
+            }
             TerminalUiEventKind::ResetTitle => self.title = None,
+            TerminalUiEventKind::PromptHostname(host) => {
+                self.set_hostname(host, HostnameSource::Prompt);
+            }
             TerminalUiEventKind::Exited { code, signal } => {
                 self.append_reconnect_hint();
                 self.log(
@@ -321,6 +333,8 @@ impl TerminalEngine {
                     cx,
                 );
                 self.lifecycle = TerminalLifecycle::Exited { code, signal };
+                self.hostname = None;
+                self.hostname_source = None;
                 self.latency = None;
                 self.x11 = None;
                 self.directory = None;
@@ -336,12 +350,21 @@ impl TerminalEngine {
                 };
                 self.log(line, cx);
                 self.lifecycle = TerminalLifecycle::Failed(error);
+                self.hostname = None;
+                self.hostname_source = None;
                 self.latency = None;
                 self.x11 = None;
                 self.directory = None;
             }
             // Each prompt reports the folder again: only a change is news.
             TerminalUiEventKind::Directory(directory) => {
+                if let Some(host) = directory
+                    .host
+                    .as_deref()
+                    .and_then(super::hostname::normalize)
+                {
+                    self.set_hostname(host, HostnameSource::Osc7);
+                }
                 if self.directory.as_ref() != Some(&directory) {
                     self.directory = Some(directory.clone());
                     return Some(TerminalEvent::DirectoryChanged(directory));
@@ -423,6 +446,8 @@ impl TerminalEngine {
             .flatten();
         self.lifecycle = TerminalLifecycle::Starting;
         self.title = None;
+        self.hostname = None;
+        self.hostname_source = None;
         self.latency = None;
         self.x11 = None;
         self.directory = None;
@@ -482,6 +507,8 @@ impl TerminalEngine {
         self.lifecycle = TerminalLifecycle::Closing;
         self.runtime.shutdown();
         self.channels.detach();
+        self.hostname = None;
+        self.hostname_source = None;
         self.directory = None;
         cx.notify();
     }
@@ -491,6 +518,8 @@ impl TerminalEngine {
         self.generation = self.generation.saturating_add(1);
         self.runtime.shutdown();
         self.channels.detach();
+        self.hostname = None;
+        self.hostname_source = None;
         self.directory = None;
         append_message(&self.runtime.term, message);
         self.append_reconnect_hint();
@@ -822,6 +851,27 @@ impl TerminalEngine {
 
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
+    }
+
+    pub fn hostname(&self) -> Option<&str> {
+        self.hostname.as_deref()
+    }
+
+    fn set_hostname(&mut self, host: String, source: HostnameSource) {
+        if source == HostnameSource::Prompt
+            && matches!(
+                self.hostname_source,
+                Some(HostnameSource::Osc7 | HostnameSource::Title)
+            )
+            && self
+                .hostname
+                .as_deref()
+                .is_some_and(|current| super::hostname::is_short_prefix(current, &host))
+        {
+            return;
+        }
+        self.hostname = Some(host);
+        self.hostname_source = Some(source);
     }
 
     pub fn latency(&self) -> Option<Latency> {
@@ -1672,11 +1722,19 @@ struct TerminalUiEvent {
     kind: TerminalUiEventKind,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HostnameSource {
+    Osc7,
+    Title,
+    Prompt,
+}
+
 enum TerminalUiEventKind {
     Started,
     Wakeup,
     Title(String),
     ResetTitle,
+    PromptHostname(String),
     Exited {
         code: u32,
         signal: Option<String>,
@@ -1882,7 +1940,7 @@ impl Parser {
         let recording = lock_recording(&self.recording).clone();
         // The lines are only read under the lock; the rules match them
         // once it is let go.
-        let lines = {
+        let (lines, prompt_lines) = {
             let mut term = self.term.lock();
             // Output that never pauses gives the wait no chance to see the
             // time is up.
@@ -1898,7 +1956,8 @@ impl Parser {
                 ));
             });
             self.proxy.answer(&term);
-            lines
+            let prompt_lines = prompt_lines_at_cursor(&term);
+            (lines, prompt_lines)
         };
         if let Some(recording) = recording
             && !lines.is_empty()
@@ -1911,11 +1970,52 @@ impl Parser {
         for notice in self.notices.scan(bytes) {
             self.proxy.send(TerminalUiEventKind::Notice(notice));
         }
-        if let Some(directory) = self.notices.take_directory() {
+        let directory = self.notices.take_directory();
+        let has_directory_host = directory.as_ref().and_then(|d| d.host.as_deref()).is_some();
+        if let Some(directory) = directory {
             self.proxy.send(TerminalUiEventKind::Directory(directory));
+        }
+        if !has_directory_host
+            && let Some(host) = prompt_lines
+                .and_then(|(before, prev)| super::hostname::from_prompt(&before, prev.as_deref()))
+        {
+            self.proxy.send(TerminalUiEventKind::PromptHostname(host));
         }
         feed_run(&self.run, bytes);
     }
+}
+
+/// The text before the cursor (and the previous row for two-line box-drawing
+/// prompts) when the terminal is on its main screen.
+fn prompt_lines_at_cursor(term: &AlacrittyTerm) -> Option<(String, Option<String>)> {
+    if term.mode().contains(TermMode::ALT_SCREEN) {
+        return None;
+    }
+    let cursor = term.grid().cursor.point;
+    if cursor.column.0 == 0 {
+        return None;
+    }
+    let row = &term.grid()[cursor.line];
+    let before: String = (0..cursor.column.0)
+        .map(|column| &row[Column(column)])
+        .filter(|cell| !cell.flags.contains(Flags::WIDE_CHAR_SPACER))
+        .map(|cell| cell.c)
+        .collect();
+    let trimmed_start = before.trim_start();
+    let prev = if (trimmed_start.starts_with('╰') || trimmed_start.starts_with('└'))
+        && cursor.line.0 > 0
+    {
+        let prev_row = &term.grid()[Line(cursor.line.0 - 1)];
+        let text: String = prev_row
+            .into_iter()
+            .filter(|cell| !cell.flags.contains(Flags::WIDE_CHAR_SPACER))
+            .map(|cell| cell.c)
+            .collect();
+        Some(text.trim_end().to_string())
+    } else {
+        None
+    };
+    Some((before, prev))
 }
 
 /// What the terminal shows where its cursor is, for [`IdleTyping::bytes`].
@@ -3380,5 +3480,134 @@ mod tests {
             receive(&receiver, &controls, None),
             Received::Closed
         ));
+    }
+
+    #[test]
+    fn parser_ignores_prompts_on_alt_screen() {
+        let (_runtime, events, _commands, ui) = piped();
+        events.send(TerminalTransportEvent::Started).unwrap();
+        events
+            .send(TerminalTransportEvent::Output(
+                b"\x1b[?1049h[root@alt-host ~]# ".to_vec(),
+            ))
+            .unwrap();
+        // Give the parser thread a moment to process, then emit a main-screen prompt.
+        events
+            .send(TerminalTransportEvent::Output(
+                b"\x1b[?1049l[root@main-host ~]# ".to_vec(),
+            ))
+            .unwrap();
+        let mut saw_main = false;
+        while let Ok(event) = ui.recv_timeout(Duration::from_secs(2)) {
+            if let TerminalUiEventKind::PromptHostname(host) = event.kind {
+                assert_ne!(host, "alt-host");
+                if host == "main-host" {
+                    saw_main = true;
+                    break;
+                }
+            }
+        }
+        assert!(saw_main);
+    }
+
+    #[gpui_kit::test]
+    fn engine_tracks_multi_hop_hostnames_and_clears_on_exit_and_reconnect(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        use gpui_kit::AppContext as _;
+        cx.update(gpui_kit::init);
+        let factory: SharedTerminalTransportFactory = Arc::new(NeverStartsFactory);
+        let engine = cx.new(|cx| TerminalEngine::new(factory, cx));
+        let send =
+            |engine: &mut TerminalEngine, kind: TerminalUiEventKind, cx: &mut gpui_kit::App| {
+                let generation = engine.generation();
+                engine.handle_event(TerminalUiEvent { generation, kind }, cx);
+            };
+
+        engine.update(cx, |engine, cx| {
+            send(
+                engine,
+                TerminalUiEventKind::Directory(ReportedDirectory {
+                    host: Some("host1".into()),
+                    path: "/root".into(),
+                }),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host1"));
+
+            // SSH to host2 (prompt only)
+            send(
+                engine,
+                TerminalUiEventKind::PromptHostname("host2".into()),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host2"));
+
+            // SSH to host3 (OSC 0 title with FQDN)
+            send(
+                engine,
+                TerminalUiEventKind::Title("deploy@host3.prod.internal:/app".into()),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host3.prod.internal"));
+
+            // Short prompt on host3 must not clobber FQDN from OSC 0
+            send(
+                engine,
+                TerminalUiEventKind::PromptHostname("host3".into()),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host3.prod.internal"));
+
+            // Exit back to host2 (prompt for a different host wins)
+            send(
+                engine,
+                TerminalUiEventKind::PromptHostname("host2".into()),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host2"));
+
+            // Exit back to host1 (OSC 7)
+            send(
+                engine,
+                TerminalUiEventKind::Directory(ReportedDirectory {
+                    host: Some("host1".into()),
+                    path: "/root".into(),
+                }),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host1"));
+
+            // Exit clears hostname
+            send(
+                engine,
+                TerminalUiEventKind::Exited {
+                    code: 0,
+                    signal: None,
+                },
+                cx,
+            );
+            assert_eq!(engine.hostname(), None);
+
+            // Reconnect clears hostname
+            send(
+                engine,
+                TerminalUiEventKind::PromptHostname("host2".into()),
+                cx,
+            );
+            assert_eq!(engine.hostname(), Some("host2"));
+        });
+        engine.update(cx, |engine, cx| {
+            engine.start_again(false, cx);
+            assert_eq!(engine.hostname(), None);
+        });
+    }
+
+    struct NeverStartsFactory;
+
+    impl super::super::TerminalTransportFactory for NeverStartsFactory {
+        fn create(&self) -> Box<dyn super::super::TerminalTransport> {
+            Box::new(ScriptedTransport(Vec::new()))
+        }
     }
 }
