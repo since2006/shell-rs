@@ -106,6 +106,98 @@ fn an_etag_goes_back_to_the_server_as_it_came() {
 }
 
 #[test]
+fn bare_and_quoted_etags_match() {
+    let quoted = Entry {
+        etag: Some(r#""abc123""#.into()),
+        ..Entry::default()
+    }
+    .tag(None);
+    for raw in [r#""abc123""#, r#"W/"abc123""#, "abc123", "W/abc123"] {
+        let tag = Entry {
+            etag: Some(raw.into()),
+            ..Entry::default()
+        }
+        .tag(None);
+        assert_eq!(tag, quoted, "{raw}");
+        assert_eq!(etag_of(&tag).as_deref(), Some(r#""abc123""#), "{raw}");
+    }
+    assert_eq!(strong(""), "");
+}
+
+#[test]
+fn a_propfind_etag_matches_an_unquoted_get_etag() {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+
+    let listing = r#"<?xml version="1.0" encoding="utf-8"?>
+<D:multistatus xmlns:D="DAV:">
+<D:response>
+<D:href>/dav/shellrs-sync/v1/devices/</D:href>
+<D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+<D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+</D:response>
+<D:response>
+<D:href>/dav/shellrs-sync/v1/devices/k3jq8x0m2pa7d4vn.srs</D:href>
+<D:propstat><D:prop><D:resourcetype/><D:getcontentlength>5</D:getcontentlength>
+<D:getetag>"abc123"</D:getetag></D:prop>
+<D:status>HTTP/1.1 200 OK</D:status></D:propstat>
+</D:response>
+</D:multistatus>"#;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/dav", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let _ = reader.read_exact(&mut vec![0; length]);
+            if request_line.starts_with("PROPFIND ") {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{listing}",
+                    listing.len()
+                );
+            } else {
+                let body = b"hello";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nETag: abc123\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(body);
+            }
+        }
+    });
+
+    let store = WebDavStore::new(&url, "me", "pw", "test").unwrap();
+    let listed = store.list("shellrs-sync/v1/devices".into()).unwrap();
+    let fetched = store
+        .get("shellrs-sync/v1/devices/k3jq8x0m2pa7d4vn.srs".into(), 64)
+        .unwrap();
+    server.join().unwrap();
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(fetched.bytes, b"hello");
+    assert_eq!(listed[0].etag, fetched.etag);
+    assert_eq!(etag_of(&fetched.etag).as_deref(), Some(r#""abc123""#));
+}
+
+#[test]
 fn a_tag_of_time_and_size_is_in_doubt_while_recent() {
     let entry = Entry {
         length: Some(9),
