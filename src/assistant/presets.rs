@@ -26,6 +26,7 @@ impl PresetLabel for Preset {
             Self::Doubao => t!("assistant.preset.doubao"),
             Self::SiliconFlow => t!("assistant.preset.siliconflow"),
             Self::OpenRouter => "OpenRouter".into(),
+            Self::AtlasCloud => "Atlas Cloud".into(),
             Self::Ollama => "Ollama".into(),
             Self::LmStudio => "LM Studio".into(),
             Self::Custom => t!("assistant.preset.custom"),

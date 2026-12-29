@@ -95,6 +95,7 @@ src/settings/assistant_page.rs  「设置 › AI 助手」
   | 豆包 | OpenAI | `https://ark.cn-beijing.volces.com/api/v3` |
   | 硅基流动 | OpenAI | `https://api.siliconflow.cn/v1` |
   | OpenRouter | OpenAI | `https://openrouter.ai/api/v1` |
+  | Atlas Cloud | OpenAI | `https://api.atlascloud.ai/v1` |
   | Ollama | OpenAI | `http://localhost:11434/v1` |
   | LM Studio | OpenAI | `http://localhost:1234/v1` |
   | 自定义 | （不变） | （清空，自己填） |
@@ -113,8 +114,8 @@ src/settings/assistant_page.rs  「设置 › AI 助手」
 - **一个模型服务有一个或多个模型**，按用户的顺序；不能一个都没有。名称去掉首尾空白，重复的只留一个。
 - **对话框的模型一栏**：标题「模型」那一行右边是「刷新模型」「添加模型」两个按钮。每个模型是一行输入框（可以直接改名），后面是删除图标。「添加模型」在最后加一个空行、聚焦并滚到它；留空的行保存时不算。输入框里按回车同其他字段，是提交对话框。
 - **「刷新模型」**：用对话框里填的类型、地址和 Key（没填 Key 就用已保存的），读 `GET /v1/models`（Anthropic 带 `?limit=1000`）。服务列出、列表里还没有的追加到后面，已有的不动；结果写在模型列表下面（列出几个、新加几个）。
-  - **列出很多模型的服务只加常用系列的最新一代**（`Preset::common_models`，按地址认出的预设）：OpenAI、通义千问、豆包、硅基流动、OpenRouter。别的预设（Anthropic、DeepSeek、Kimi、智谱列出的不多）、本地和自定义的照旧全加。
-    - 系列写名称开头、不带版本号，版本号紧跟在后面（`gpt-` 6.2-sol、`deepseek-v` 4-flash、`kimi-k` 2.6），出了新一代自动换过去，不用改 ShellRS：OpenAI `gpt-`；通义千问 `qwen`；豆包 `doubao-seed-`、`deepseek-v`、`kimi-k`、`glm-`；硅基流动 `deepseek-ai/deepseek-v`、`zai-org/glm-`、`moonshotai/kimi-k`、`qwen/qwen`、`minimaxai/minimax-m`；OpenRouter `openai/gpt-`、`anthropic/claude-opus-`、`anthropic/claude-sonnet-`、`anthropic/claude-haiku-`、`deepseek/deepseek-v`、`google/gemini-`、`x-ai/grok-`、`qwen/qwen`、`moonshotai/kimi-k`、`z-ai/glm-`、`minimax/minimax-m`、`tencent/hy`。不分大小写。
+  - **列出很多模型的服务只加常用系列的最新一代**（`Preset::common_models`，按地址认出的预设）：OpenAI、通义千问、豆包、硅基流动、OpenRouter、Atlas Cloud。别的预设（Anthropic、DeepSeek、Kimi、智谱列出的不多）、本地和自定义的照旧全加。
+    - 系列写名称开头、不带版本号，版本号紧跟在后面（`gpt-` 6.2-sol、`deepseek-v` 4-flash、`kimi-k` 2.6），出了新一代自动换过去，不用改 ShellRS：OpenAI `gpt-`；通义千问 `qwen`；豆包 `doubao-seed-`、`deepseek-v`、`kimi-k`、`glm-`；硅基流动 `deepseek-ai/deepseek-v`、`zai-org/glm-`、`moonshotai/kimi-k`、`qwen/qwen`、`minimaxai/minimax-m`；Atlas Cloud 同硅基流动；OpenRouter `openai/gpt-`、`anthropic/claude-opus-`、`anthropic/claude-sonnet-`、`anthropic/claude-haiku-`、`deepseek/deepseek-v`、`google/gemini-`、`x-ai/grok-`、`qwen/qwen`、`moonshotai/kimi-k`、`z-ai/glm-`、`minimax/minimax-m`、`tencent/hy`。不分大小写。
     - 「一代」：GPT、Claude、DeepSeek、Gemini、Grok、MiniMax、混元按第一个数（6、6.1、6.2 是一代）；通义千问、智谱、Kimi、豆包按整个版本号（3.6、3.7 是两代，这几家每个小版本就是新一代）。版本号读法：开头的数，后面跟着 `.` 或 `-` 的一两位数接着算（`2-1-pro` 是 2.1，`4-0125-preview` 是 4，`3-32b` 是 3）。
     - 宁可多放几个、漏几个，也不报错（用户定的）：系列后面没有版本号的（`qwen-max`、`gpt-oss-120b`）照样加，读不出的不算错。
     - 名称里有 realtime、audio、tts、transcribe、search、image、embed、moderation、rerank、cyber 的不加（不是对话模型，或只给审核过的组织）。

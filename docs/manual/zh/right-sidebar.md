@@ -346,11 +346,11 @@ ShellRS 会尽量移除终端内容和命令输出中疑似私钥、令牌和密
 | --- | --- | --- |
 | Anthropic | Anthropic | `/v1/messages` |
 | OpenAI（新建时默认） | OpenAI Responses | `/v1/responses` |
-| DeepSeek、通义千问、Kimi、智谱 GLM、豆包、硅基流动、OpenRouter、Ollama、LM Studio 等 | OpenAI（Chat Completions） | `/v1/chat/completions` |
+| DeepSeek、通义千问、Kimi、智谱 GLM、豆包、硅基流动、OpenRouter、Atlas Cloud、Ollama、LM Studio 等 | OpenAI（Chat Completions） | `/v1/chat/completions` |
 
 其他服务（如 vLLM）可选「自定义」，手动填写地址。地址末尾已有版本号（如 `…/v1`、`…/api/paas/v4`）时，不重复追加 `/v1`。
 
-OpenAI、通义千问、豆包、硅基流动和 OpenRouter 的模型较多。「刷新模型」只添加 GPT、Claude、DeepSeek、通义千问、智谱、Kimi 等常用系列的最新一代对话模型，发布新一代后自动替换。不自动添加带日期的快照或语音、图片、向量模型。需要其他模型或服务不提供列表时，请手动填写。
+OpenAI、通义千问、豆包、硅基流动、OpenRouter 和 Atlas Cloud 的模型较多。「刷新模型」只添加 GPT、Claude、DeepSeek、通义千问、智谱、Kimi 等常用系列的最新一代对话模型，发布新一代后自动替换。不自动添加带日期的快照或语音、图片、向量模型。需要其他模型或服务不提供列表时，请手动填写。
 
 **上下文大小**
 
