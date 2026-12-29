@@ -285,7 +285,10 @@ impl Render for SettingsPanel {
             .test_support()
             .track_focus(&self.focus_handle)
             .size_full()
-            .bg(cx.theme().background)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().background,
+                cx,
+            ))
             .text_color(cx.theme().foreground)
             .child(
                 Settings::new(ElementId::NamedInteger(
@@ -293,6 +296,14 @@ impl Render for SettingsPanel {
                     self.restarts,
                 ))
                 .small()
+                .when(
+                    crate::terminal::TerminalBackground::current(cx).is_some(),
+                    |settings| {
+                        settings.sidebar_style(
+                            &StyleRefinement::default().bg(cx.theme().sidebar.opacity(0.)),
+                        )
+                    },
+                )
                 // Split geometry is an API boundary that takes `Pixels`.
                 .sidebar_width(px(200.))
                 .with_group_variant(GroupBoxVariant::Outline)

@@ -477,7 +477,10 @@ impl Render for RecentHosts {
         // one opens it rather than connecting the selected host.
         v_flex()
             .size_full()
-            .bg(cx.theme().background)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().background,
+                cx,
+            ))
             .text_color(cx.theme().foreground)
             .child(hosts)
             .when(!promotions.is_empty(), |page| {

@@ -404,7 +404,10 @@ impl Render for ComposePane {
             .test_support()
             .size_full()
             .min_h_0()
-            .bg(cx.theme().background)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().background,
+                cx,
+            ))
             .child(
                 // Laid out as the dock's own title bars are, which it sizes
                 // in pixels: the panes beside it line up.

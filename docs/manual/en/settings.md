@@ -57,7 +57,7 @@ Changing appearance from the system or title bar switches themes. All terminals 
 2. Adjust “Transparency” from 0 to 100% (default 30%). Higher values reveal more of the image. Lower values improve text contrast. The preview uses the selected theme and reports unreadable images.
 3. Switch off “Enabled” to hide the image temporarily. Click × to clear it.
 
-Images switch with the appearance. The image appears only in terminals (each terminal, and each pane of a split, is covered on its own, scaled to fill and cropped), not in the sidebars, tab bar or settings. Where a program sets its own background color (tmux’s status bar, a vim color scheme’s background, reversed text), it covers the image as usual.
+Images switch with the appearance. One image is scaled and cropped to fill the workspace, behind terminals, file lists, the editor, tab bars and both sidebars; the Find Files window also shows the image. Some controls and program-defined backgrounds (tmux’s status bar, a vim color scheme’s background, reversed text) still cover it.
 
 ShellRS copies each image into `backgrounds/` in the data folder. Moving or deleting the original is safe. Replacing or clearing the image removes the copy.
 

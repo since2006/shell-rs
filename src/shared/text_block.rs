@@ -18,7 +18,10 @@ pub fn text_block(
         .aria_label(text.clone())
         .p_3()
         .rounded(cx.theme().radius)
-        .bg(cx.theme().muted)
+        .bg(crate::terminal::TerminalBackground::tinted_surface(
+            cx.theme().muted,
+            cx,
+        ))
         .font_family(cx.theme().mono_font_family.clone())
         .text_xs()
         .child(SelectableText::new((id, "text"), text).selection_color(cx.theme().selection))

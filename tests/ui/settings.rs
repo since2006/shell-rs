@@ -579,6 +579,14 @@ fn a_background_image_is_chosen_for_one_appearance(cx: &mut TestAppContext) {
     };
     set(|settings| settings.appearance = Appearance::Dark, cx);
     assert_eq!(shown(cx), None);
+    let original_tab_bar = cx.update(|cx| cx.theme().tab_bar);
+    let original_active_tab = cx.update(|cx| cx.theme().tab_active);
+    let original_table = cx.update(|cx| cx.theme().table);
+    let original_editor = cx.update(|cx| cx.theme().highlight_theme.style.editor_background);
+    cx.update(|cx| {
+        let color = cx.theme().muted;
+        assert_eq!(TerminalBackground::tinted_surface(color, cx), color);
+    });
 
     in_frame(cx, handle, |window, cx| window.click("open-settings", cx));
     in_frame(cx, handle, |window, cx| {
@@ -630,6 +638,23 @@ fn a_background_image_is_chosen_for_one_appearance(cx: &mut TestAppContext) {
         assert_eq!(light.image, None);
     });
     assert_eq!(shown(cx), Some((picture.clone(), 0.3)));
+    cx.update(|cx| {
+        assert_eq!(cx.theme().tab_bar.a, 0.);
+        assert!(cx.theme().tab_active.a < original_active_tab.a);
+        assert_eq!(cx.theme().table.a, 0.);
+        assert_eq!(cx.theme().tokens.table.color.a, 0.);
+        let color = cx.theme().muted;
+        assert!(TerminalBackground::tinted_surface(color, cx).a < color.a);
+        assert_eq!(
+            cx.theme()
+                .highlight_theme
+                .style
+                .editor_background
+                .unwrap()
+                .a,
+            0.
+        );
+    });
     in_frame(cx, handle, |window, _| {
         assert_eq!(
             window.find("background-image-dark").label(),
@@ -658,6 +683,15 @@ fn a_background_image_is_chosen_for_one_appearance(cx: &mut TestAppContext) {
     assert!(!dark(cx).enabled);
     assert_eq!(dark(cx).image.as_deref(), Some(picture.as_path()));
     assert_eq!(shown(cx), None);
+    cx.update(|cx| {
+        assert_eq!(cx.theme().tab_bar, original_tab_bar);
+        assert_eq!(cx.theme().tab_active, original_active_tab);
+        assert_eq!(cx.theme().table, original_table);
+        assert_eq!(
+            cx.theme().highlight_theme.style.editor_background,
+            original_editor
+        );
+    });
 
     in_frame(cx, handle, |window, cx| {
         window.click("background-clear-dark", cx)

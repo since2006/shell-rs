@@ -1,4 +1,4 @@
-//! 外观 › 浅色背景图, 深色背景图: the picture behind the terminals' text for
+//! 外观 › 浅色背景图, 深色背景图: the picture behind the workspace for
 //! each appearance, whether they show it, and how much of it shows through
 //! the veil of the theme's background color. A chosen picture is copied
 //! into the data directory, so the original can go.

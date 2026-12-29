@@ -1076,7 +1076,10 @@ impl Render for StatusPanel {
             .key_context(STATUS_PANEL_CONTEXT)
             .track_focus(&self.focus_handle)
             .size_full()
-            .bg(cx.theme().background)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().background,
+                cx,
+            ))
             .text_color(cx.theme().foreground)
             .child(header)
             .child(body)

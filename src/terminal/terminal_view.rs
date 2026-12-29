@@ -1742,12 +1742,9 @@ impl Render for TerminalView {
             .p_2()
             // The margin and the part of a cell the grid does not fill are
             // the terminal's too.
-            .bg(background)
-            // Under the grid, which leaves its cells of the theme's color
-            // out while there is a picture.
-            .when_some(TerminalBackground::current(cx), |container, picture| {
-                container.children(TerminalBackground::layers(picture, background))
-            })
+            .bg(TerminalBackground::surface(background, cx))
+            // The grid leaves cells of the theme's color out while the
+            // workspace picture is visible beneath it.
             // An I-beam over the text, as in other terminals; the scrollbar
             // and a link under the open key set their own pointer over it.
             .cursor_text()

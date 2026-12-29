@@ -3871,6 +3871,15 @@ impl Render for Workspace {
             .flex_col()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .when_some(
+                crate::terminal::TerminalBackground::current(cx),
+                |container, picture| {
+                    container.children(crate::terminal::TerminalBackground::layers(
+                        picture,
+                        cx.theme().background,
+                    ))
+                },
+            )
             .child(render_title_bar(
                 sidebar,
                 running_forwards,

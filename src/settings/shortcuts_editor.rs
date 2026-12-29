@@ -226,7 +226,10 @@ fn render_field(
             .rounded(theme.radius)
             .border_1()
             .border_color(theme.ring)
-            .bg(theme.background)
+            .bg(crate::terminal::TerminalBackground::surface(
+                theme.background,
+                cx,
+            ))
             .text_sm()
             .text_color(theme.muted_foreground)
             .child(t!("settings.shortcuts.recording"))
@@ -327,7 +330,10 @@ fn key_caps_element(keys: Option<&str>, numbered: bool, cx: &App) -> AnyElement 
                 .rounded(theme.radius)
                 .border_1()
                 .border_color(theme.border)
-                .bg(theme.background)
+                .bg(crate::terminal::TerminalBackground::surface(
+                    theme.background,
+                    cx,
+                ))
                 .text_xs()
                 .text_color(theme.foreground)
                 .child(cap)

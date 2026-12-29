@@ -71,7 +71,11 @@ impl FilePane {
         let theme = cx.theme();
         // Both labels look alike: an underline for the current pane read as
         // "this side is active" and fell behind where commands went.
-        let background = theme.list_active;
+        let background = if crate::terminal::TerminalBackground::current(cx).is_some() {
+            theme.list_active.opacity(0.35)
+        } else {
+            theme.list_active
+        };
         let border = theme.border;
         let bar = h_flex()
             .id(self.side.path_id())

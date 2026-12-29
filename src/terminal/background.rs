@@ -1,12 +1,12 @@
-//! 背景图: the picture behind every terminal's text, under a veil of the
-//! theme's background color.
+//! 背景图: the picture behind the workspace, under a veil of the theme's
+//! background color.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use gpui_kit::*;
 
-/// The picture terminals show now, which `settings::apply` sets for the
+/// The picture the workspace shows now, which `settings::apply` sets for the
 /// app's appearance: none while the user shows none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TerminalBackground(Option<BackgroundImage>);
@@ -52,6 +52,24 @@ impl TerminalBackground {
     /// The picture in effect; before the settings set one, none.
     pub fn current(cx: &App) -> Option<&BackgroundImage> {
         cx.try_global::<Self>()?.0.as_ref()
+    }
+
+    /// Let the window picture show through ordinary window surfaces.
+    pub fn surface(color: Hsla, cx: &App) -> Hsla {
+        if Self::current(cx).is_some() {
+            color.opacity(0.)
+        } else {
+            color
+        }
+    }
+
+    /// Keep a subtle surface behind content while allowing the picture through.
+    pub fn tinted_surface(color: Hsla, cx: &App) -> Hsla {
+        if Self::current(cx).is_some() {
+            color.opacity(color.a * 0.3)
+        } else {
+            color
+        }
     }
 
     /// The picture covering its parent, then the veil of `color` over it:

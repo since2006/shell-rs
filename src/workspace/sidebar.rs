@@ -151,7 +151,10 @@ impl Render for Sidebar {
             .id("workspace-sidebar")
             .test_support()
             .size_full()
-            .bg(cx.theme().sidebar)
+            .bg(crate::terminal::TerminalBackground::surface(
+                cx.theme().sidebar,
+                cx,
+            ))
             .text_color(cx.theme().sidebar_foreground)
             .child(div().flex_1().min_h_0().child(list))
     }

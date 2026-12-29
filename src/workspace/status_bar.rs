@@ -232,6 +232,10 @@ impl RenderOnce for WorkspaceStatusBar {
         // pixels at the default 界面字号 rather than 28.5, and still following
         // it (PR #182).
         StatusBar::new()
+            .when(
+                crate::terminal::TerminalBackground::current(cx).is_some(),
+                |bar| bar.bg(cx.theme().background.opacity(0.)),
+            )
             .when(CompactMode::get(cx), |bar| bar.py_px())
             .left(
                 div()

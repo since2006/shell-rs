@@ -174,7 +174,10 @@ pub(super) fn render_card(
         .rounded(cx.theme().radius_lg)
         .border_1()
         .border_color(cx.theme().border)
-        .bg(cx.theme().background)
+        .bg(crate::terminal::TerminalBackground::surface(
+            cx.theme().background,
+            cx,
+        ))
         // The grid's menu is about the card right-clicked; capture runs
         // before the grid's, which clears it, bubbles.
         .on_mouse_down(MouseButton::Right, move |_, _, _| pressed.set(Some(host)))
