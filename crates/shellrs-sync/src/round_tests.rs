@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::record::RawRecord;
 use crate::snapshot::{self, Snapshot};
-use crate::store::{MemoryStore, Op};
+use crate::store::{Fetched, MemoryStore, Op, PutCondition, RemoteFile, SyncStore};
 use crate::testing::{Device, credential, group, host, password};
 use crate::vault::tests::vault;
 use crate::{
@@ -184,6 +184,59 @@ fn nothing_new_reads_and_writes_nothing() {
         [Op::List(layout::DEVICES.into())],
         "one listing, nothing read or written"
     );
+}
+
+/// A cache between the device and the storage gives a file as it was,
+/// though the listing has the new one: it is read again next round.
+#[test]
+fn a_file_read_as_it_was_before_is_read_again() {
+    struct Cached<'a> {
+        store: &'a MemoryStore,
+        path: String,
+        before: Fetched,
+    }
+    impl SyncStore for Cached<'_> {
+        fn list(&self, dir: String) -> Result<Vec<RemoteFile>, StoreError> {
+            self.store.list(dir)
+        }
+        fn get(&self, path: String, max_bytes: u64) -> Result<Fetched, StoreError> {
+            if path == self.path {
+                return Ok(self.before.clone());
+            }
+            self.store.get(path, max_bytes)
+        }
+        fn put(
+            &self,
+            path: String,
+            bytes: Vec<u8>,
+            cond: PutCondition,
+        ) -> Result<String, StoreError> {
+            self.store.put(path, bytes, cond)
+        }
+        fn delete(&self, path: String) -> Result<(), StoreError> {
+            self.store.delete(path)
+        }
+    }
+
+    let (store, _, mut a, mut b) = setup();
+    b.put("h1", host("web", None));
+    b.sync(&store);
+    a.sync(&store);
+    let path = layout::device_file(b.state.device());
+    let before = store.get(path.clone(), u64::MAX).unwrap();
+    b.wait(1000);
+    b.put("h1", host("web-01.example.com", None));
+    b.sync(&store);
+
+    let cached = Cached {
+        store: &store,
+        path,
+        before,
+    };
+    a.sync(&cached);
+    assert_eq!(name(&a, "h1"), "web");
+    a.sync(&store);
+    assert_eq!(name(&a, "h1"), "web-01.example.com");
 }
 
 #[test]

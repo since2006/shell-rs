@@ -63,7 +63,7 @@ ShellRS doesn’t poll on a timer. Click “Sync now” at any time or wait for 
 | Enable sync or start ShellRS | Immediately |
 | Bring the window forward | At most once a minute |
 | Change data | After 5 seconds without further changes |
-| Quit ShellRS | Before quitting, waiting up to 3 seconds |
+| Quit ShellRS | Before quitting if recent changes haven’t synced yet, waiting up to 3 seconds |
 
 The later edit wins if two computers change the same record. Check “Settings › Cloud sync” for status and errors. Issues requiring confirmation also trigger notifications.
 

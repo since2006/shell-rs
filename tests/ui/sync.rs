@@ -516,6 +516,45 @@ async fn quitting_waits_for_an_edit_made_during_a_background_pull(cx: &mut TestA
     assert!(host_names(&laptop.store, cx).contains(&"cache-02".to_string()));
 }
 
+/// The round has read the records by then: another one takes the edit.
+#[gpui_kit::test]
+async fn quitting_waits_for_an_edit_made_during_the_upload(cx: &mut TestAppContext) {
+    let folder = Arc::new(MemoryStore::new());
+    let desk = desk(cx, &folder);
+    set_up_on_the_desk(cx, &desk).await;
+    let sync = desk.sync(cx);
+    let store = desk.store(cx);
+    let insert = |name: &str, cx: &mut TestAppContext| {
+        store.update(cx, |store, cx| {
+            store.insert(
+                HostDraft::new(name, "10.0.3.4", 22, "root", AuthKind::Password, None),
+                cx,
+            );
+        });
+    };
+    insert("cache-04", cx);
+    folder.clear_operations();
+    sync.update(cx, |sync, cx| sync.sync_now(cx));
+    while !folder
+        .operations()
+        .iter()
+        .any(|op| matches!(op, Op::Put(_)))
+    {
+        assert!(cx.executor().tick(), "the round never uploaded");
+    }
+    assert!(sync.read_with(cx, |sync, cx| sync.snapshot(cx).busy));
+
+    insert("cache-05", cx);
+    let wait = sync.update(cx, |sync, cx| sync.sync_before_quit(cx));
+    assert!(wait.is_some());
+    cx.run_until_parked();
+    let laptop = laptop(cx, &folder);
+    laptop.join(cx).await;
+    let names = host_names(&laptop.store, cx);
+    assert!(names.contains(&"cache-04".to_string()), "{names:?}");
+    assert!(names.contains(&"cache-05".to_string()), "{names:?}");
+}
+
 #[gpui_kit::test]
 async fn quitting_does_not_wait_after_startup_failure_without_local_edits(cx: &mut TestAppContext) {
     let folder = Arc::new(MemoryStore::new());

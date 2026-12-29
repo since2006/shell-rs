@@ -376,7 +376,7 @@ pub fn pull(
             gathered.files.insert(id, memo.clone());
             continue;
         }
-        reader.fetch(id, now, &mut gathered, &mut report)?;
+        reader.fetch(id, &file, now, &mut gathered, &mut report)?;
     }
 
     // This device's own file: changed only if another device writes it,
@@ -391,7 +391,7 @@ pub fn pull(
         }
         (None, None) => {}
         (Some(file), Some(memo)) if tag_base(&file.etag) == tag_base(&memo.etag) => {}
-        (Some(_), _) => match reader.read(&me)? {
+        (Some(file), _) => match reader.read(&me, &file)? {
             // What this device uploaded before a crash kept it from storing
             // the state: the stored records are exactly the file's. Which
             // key it used is unknown, so the next push writes it again.
@@ -681,11 +681,12 @@ impl Reader<'_> {
     fn fetch(
         &mut self,
         id: DeviceId,
+        listed: &RemoteFile,
         now: u64,
         into: &mut Gathered,
         report: &mut RoundReport,
     ) -> Result<(), SyncError> {
-        match self.read(&id)? {
+        match self.read(&id, listed)? {
             Outcome::Read(etag, snapshot) => {
                 report.downloaded += 1;
                 if snapshot.clock.ms > now.saturating_add(CLOCK_AHEAD_MS) {
@@ -717,7 +718,13 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn read(&mut self, device: &DeviceId) -> Result<Outcome, SyncError> {
+    /// Read `device`'s file, `listed` so. Its tag is the listing's, which
+    /// is what the next round compares: a WebDAV gateway that hands reads on
+    /// to the storage behind it gives another ETag there, or none. Only when
+    /// the size is the listing's as well, though: a cache on the way may
+    /// still give the file as it was, and with the new tag noted it would
+    /// not be read again.
+    fn read(&mut self, device: &DeviceId, listed: &RemoteFile) -> Result<Outcome, SyncError> {
         let fetched = match self
             .store
             .get(layout::device_file(device), snapshot::MAX_FILE)
@@ -731,6 +738,11 @@ impl Reader<'_> {
                 }));
             }
             Err(error) => return Err(error.into()),
+        };
+        let etag = if fetched.bytes.len() as u64 == listed.size {
+            listed.etag.clone()
+        } else {
+            fetched.etag
         };
         let mut opened = envelope::open(&fetched.bytes, device, self.keys());
         if matches!(
@@ -766,7 +778,7 @@ impl Reader<'_> {
             }
         };
         Ok(match snapshot::decode(&plain, device) {
-            Ok(snapshot) => Outcome::Read(fetched.etag, snapshot),
+            Ok(snapshot) => Outcome::Read(etag, snapshot),
             Err(DecodeError::TooNew(min_reader)) => Outcome::TooNew(min_reader),
             Err(DecodeError::Corrupt(reason)) => Outcome::Unreadable(Warning::CorruptSnapshot {
                 device: device.to_string(),

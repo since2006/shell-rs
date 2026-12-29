@@ -475,6 +475,8 @@ mod zspace {
         pub files: BTreeMap<String, (Vec<u8>, String)>,
         /// Every request: method, path, whether it had `If-None-Match`.
         pub log: Vec<(String, String, bool)>,
+        /// The header a read gives a file's ETag in, when not as it is.
+        pub read_etag: Option<fn(&str) -> String>,
         writes: u64,
     }
 
@@ -536,7 +538,13 @@ mod zspace {
                 (201, format!("ETag: {etag}\r\n"), vec![])
             }
             "GET" => match state.files.get(&path) {
-                Some((bytes, etag)) => (200, format!("ETag: {etag}\r\n"), bytes.clone()),
+                Some((bytes, etag)) => {
+                    let header = match state.read_etag {
+                        Some(header) => header(etag),
+                        None => format!("ETag: {etag}\r\n"),
+                    };
+                    (200, header, bytes.clone())
+                }
                 None => (404, "".into(), vec![]),
             },
             "DELETE" => match state.files.remove(&path) {
@@ -730,6 +738,64 @@ fn devices_sync_through_a_server_that_refuses_with_412_for_missing_folders() {
         .filter(|name| name.starts_with("/dav/shellrs-sync/v1/devices/"))
         .collect();
     assert_eq!(devices.len(), 2, "{devices:?}");
+}
+
+/// A gateway to other storage (OpenList) may hand a read on to it: the ETag
+/// is then not the listing's, or there is none. The files are still read
+/// only when they change, and a device whose upload the app did not get to
+/// note goes on writing its own.
+#[test]
+fn a_file_is_read_again_only_when_its_listing_changes() {
+    use crate::testing::{Device, group};
+    use crate::vault::tests::FAST;
+    use crate::{FixedEnv, Pushed, create_vault};
+
+    let gateways: [fn(&str) -> String; 3] = [
+        |etag| format!("ETag: {}\r\n", etag.trim_matches('"')),
+        |etag| format!("ETag: \"storage-{}\"\r\n", etag.trim_matches('"')),
+        |_| String::new(),
+    ];
+    for (gateway, read_etag) in gateways.into_iter().enumerate() {
+        let (url, state) = zspace::start();
+        state.lock().unwrap().read_etag = Some(read_etag);
+        let store = WebDavStore::new(&url, "me", "pw", "test").unwrap();
+        let keys = create_vault(&store, "correct horse", FAST, &mut FixedEnv::new(0, 3)).unwrap();
+        let mut a = Device::new('a', &keys, 1_800_000_000_000);
+        let mut b = Device::new('b', &keys, 1_800_000_000_000);
+        a.put("g1", group("ops", None));
+        b.put("g2", group("dev", None));
+        for _ in 0..2 {
+            a.sync(&store);
+            b.sync(&store);
+        }
+        assert_eq!(a.data(), b.data(), "gateway {gateway}");
+
+        state.lock().unwrap().log.clear();
+        a.sync(&store);
+        b.sync(&store);
+        let log = std::mem::take(&mut state.lock().unwrap().log);
+        assert!(
+            log.iter().all(|(method, ..)| method == "PROPFIND"),
+            "gateway {gateway}: {log:?}"
+        );
+
+        // Uploaded, but the state saying so was never stored.
+        a.wait(1000);
+        a.put("g3", group("late", None));
+        let pulled = a.pull(&store).unwrap();
+        a.apply(&pulled);
+        let stored = a.state.clone();
+        a.push(&store).unwrap();
+        a.state = stored;
+        let (report, pushed) = a.sync(&store);
+        assert!(!report.device_id_conflict, "gateway {gateway}");
+        assert!(
+            matches!(pushed, Pushed::Uploaded { .. }),
+            "gateway {gateway}: {pushed:?}"
+        );
+        b.sync(&store);
+        assert_eq!(a.data(), b.data(), "gateway {gateway}");
+    }
 }
 
 /// The store against a real server, on Unix: an Apache started for the
