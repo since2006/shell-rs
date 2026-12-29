@@ -94,6 +94,23 @@ pub struct Fetched {
     pub etag: String,
 }
 
+impl Fetched {
+    /// The tag to know the file by, `listed` just before it was read: the
+    /// listing's. The next listing is compared with it, and a server checks
+    /// a write's condition against it, while a WebDAV gateway that hands
+    /// reads on to the storage behind it gives another ETag there, or none.
+    /// Only when the size is the listing's as well, though: a cache on the
+    /// way may still give the file as it was, which under the new tag would
+    /// not be read again, or would be written over the new one.
+    pub(crate) fn tag(&self, listed: &RemoteFile) -> String {
+        if self.bytes.len() as u64 == listed.size {
+            listed.etag.clone()
+        } else {
+            self.etag.clone()
+        }
+    }
+}
+
 /// When a write may happen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PutCondition {

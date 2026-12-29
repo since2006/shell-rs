@@ -718,12 +718,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// Read `device`'s file, `listed` so. Its tag is the listing's, which
-    /// is what the next round compares: a WebDAV gateway that hands reads on
-    /// to the storage behind it gives another ETag there, or none. Only when
-    /// the size is the listing's as well, though: a cache on the way may
-    /// still give the file as it was, and with the new tag noted it would
-    /// not be read again.
+    /// Read `device`'s file, `listed` so.
     fn read(&mut self, device: &DeviceId, listed: &RemoteFile) -> Result<Outcome, SyncError> {
         let fetched = match self
             .store
@@ -738,11 +733,6 @@ impl Reader<'_> {
                 }));
             }
             Err(error) => return Err(error.into()),
-        };
-        let etag = if fetched.bytes.len() as u64 == listed.size {
-            listed.etag.clone()
-        } else {
-            fetched.etag
         };
         let mut opened = envelope::open(&fetched.bytes, device, self.keys());
         if matches!(
@@ -778,7 +768,7 @@ impl Reader<'_> {
             }
         };
         Ok(match snapshot::decode(&plain, device) {
-            Ok(snapshot) => Outcome::Read(etag, snapshot),
+            Ok(snapshot) => Outcome::Read(fetched.tag(listed), snapshot),
             Err(DecodeError::TooNew(min_reader)) => Outcome::TooNew(min_reader),
             Err(DecodeError::Corrupt(reason)) => Outcome::Unreadable(Warning::CorruptSnapshot {
                 device: device.to_string(),

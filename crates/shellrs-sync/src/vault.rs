@@ -24,7 +24,7 @@ use zeroize::Zeroizing;
 
 use crate::env::random_array;
 use crate::record::Map;
-use crate::store::{PutCondition, SyncStore};
+use crate::store::{Fetched, PutCondition, SyncStore};
 use crate::{Env, StoreError, SyncError, hex, layout};
 
 /// The vault format this version writes and reads.
@@ -330,7 +330,7 @@ pub(crate) struct CodeKey {
 /// longer the vault's, so a code is never made that the password of today
 /// does not open.
 pub(crate) fn code_key_of(store: &dyn SyncStore, keyring: &Keyring) -> Result<CodeKey, SyncError> {
-    let (file, _) = read(store)?;
+    let file = read(store)?;
     let (params, salt) = file.params()?;
     let current = current_keys(&file, keyring)?;
     Ok(CodeKey {
@@ -376,13 +376,37 @@ fn wrap(
     })
 }
 
-fn read(store: &dyn SyncStore) -> Result<(VaultFile, String), SyncError> {
-    let fetched = match store.get(layout::VAULT.into(), MAX_VAULT_BYTES) {
-        Err(StoreError::NotFound) => return Err(SyncError::VaultMissing),
+fn read(store: &dyn SyncStore) -> Result<VaultFile, SyncError> {
+    parse(&fetch(store)?.bytes)
+}
+
+/// The vault, to write it back changed, with the tag it must still have
+/// then. It is listed first: another device's write in between is a
+/// conflict, not lost.
+fn read_to_rewrite(store: &dyn SyncStore) -> Result<(VaultFile, String), SyncError> {
+    let (folder, name) = layout::VAULT.rsplit_once('/').expect("in a folder");
+    let files = match store.list(folder.into()) {
+        Err(StoreError::NotFound) => Vec::new(),
         result => result?,
     };
-    let file: serde_json::Value = serde_json::from_slice(&fetched.bytes)
-        .map_err(|error| SyncError::BadVault(error.to_string()))?;
+    let fetched = fetch(store)?;
+    let tag = match files.iter().find(|file| file.name == name) {
+        Some(listed) => fetched.tag(listed),
+        None => fetched.etag.clone(),
+    };
+    Ok((parse(&fetched.bytes)?, tag))
+}
+
+fn fetch(store: &dyn SyncStore) -> Result<Fetched, SyncError> {
+    match store.get(layout::VAULT.into(), MAX_VAULT_BYTES) {
+        Err(StoreError::NotFound) => Err(SyncError::VaultMissing),
+        result => Ok(result?),
+    }
+}
+
+fn parse(bytes: &[u8]) -> Result<VaultFile, SyncError> {
+    let file: serde_json::Value =
+        serde_json::from_slice(bytes).map_err(|error| SyncError::BadVault(error.to_string()))?;
     let format = file
         .get("format")
         .and_then(serde_json::Value::as_u64)
@@ -397,7 +421,7 @@ fn read(store: &dyn SyncStore) -> Result<(VaultFile, String), SyncError> {
     if file.keys.is_empty() {
         return Err(SyncError::BadVault("no keys".into()));
     }
-    Ok((file, fetched.etag))
+    Ok(file)
 }
 
 fn write(store: &dyn SyncStore, file: &VaultFile, cond: PutCondition) -> Result<(), SyncError> {
@@ -410,7 +434,7 @@ fn write(store: &dyn SyncStore, file: &VaultFile, cond: PutCondition) -> Result<
 
 pub fn vault_status(store: &dyn SyncStore) -> Result<VaultStatus, SyncError> {
     match read(store) {
-        Ok((file, _)) => Ok(VaultStatus::Present {
+        Ok(file) => Ok(VaultStatus::Present {
             params: file.params()?.0,
         }),
         Err(SyncError::VaultMissing) => Ok(VaultStatus::Absent),
@@ -466,7 +490,7 @@ fn kdf_file(params: KdfParams, salt: &[u8; 16]) -> KdfFile {
 
 /// Join the vault in `store` with its password.
 pub fn unlock_vault(store: &dyn SyncStore, password: &str) -> Result<Keyring, SyncError> {
-    let (file, _) = read(store)?;
+    let file = read(store)?;
     let (params, salt) = file.params()?;
     let vault_id = file.vault_id()?;
     let kek = derive(password, &salt, params)?;
@@ -485,7 +509,7 @@ pub fn unlock_vault(store: &dyn SyncStore, password: &str) -> Result<Keyring, Sy
 /// generations come in without the password. `NeedsPassword` when the
 /// password was changed since; `VaultReplaced` when sync was reset.
 pub fn refresh_keyring(store: &dyn SyncStore, keyring: &Keyring) -> Result<Keyring, SyncError> {
-    let (file, _) = read(store)?;
+    let file = read(store)?;
     current_keys(&file, keyring)
 }
 
@@ -515,7 +539,7 @@ pub fn change_password(
     params: KdfParams,
     env: &mut dyn Env,
 ) -> Result<Keyring, SyncError> {
-    let (mut file, etag) = read(store)?;
+    let (mut file, etag) = read_to_rewrite(store)?;
     let current = current_keys(&file, keyring)?;
     let salt: [u8; 16] = random_array(env)?;
     let kek = derive(new_password, &salt, params)?;
@@ -543,7 +567,7 @@ pub fn rotate_key(
 ) -> Result<Keyring, SyncError> {
     let mut started_at = None;
     for _ in 0..3 {
-        let (mut file, etag) = read(store)?;
+        let (mut file, etag) = read_to_rewrite(store)?;
         let current = current_keys(&file, keyring)?;
         match started_at {
             Some(generation) if current.current > generation => return Ok(current),
@@ -581,6 +605,7 @@ pub fn rotate_key(
 pub(crate) mod tests {
     use super::*;
     use crate::store::MemoryStore;
+    use crate::testing::Cached;
     use crate::{FixedEnv, hex};
 
     /// Argon2's least, so tests do not wait on it.
@@ -768,6 +793,31 @@ pub(crate) mod tests {
         let mine = rotate_key(&store, &keyring, &mut env).unwrap();
         assert_eq!(mine.current_generation(), 2);
         assert_eq!(mine.key(2), theirs.key(2));
+    }
+
+    /// A cache on the way still gives the vault as it was before another
+    /// device's rotation: that one's key is not written over.
+    #[test]
+    fn a_vault_read_as_it_was_before_is_not_written_back() {
+        let store = MemoryStore::new();
+        let mut env = FixedEnv::new(0, 1);
+        let keyring = vault(&store, &mut env);
+        let cached = Cached::of(&store, layout::VAULT);
+        let theirs = rotate_key(&store, &keyring, &mut env).unwrap();
+        let written = store.raw(layout::VAULT);
+
+        let refused = SyncError::Store(StoreError::PreconditionFailed);
+        assert_eq!(
+            rotate_key(&cached, &keyring, &mut env).unwrap_err(),
+            refused
+        );
+        assert_eq!(
+            change_password(&cached, &keyring, "battery staple", FAST, &mut env).unwrap_err(),
+            refused
+        );
+        assert_eq!(store.raw(layout::VAULT), written);
+        let opened = unlock_vault(&store, "correct horse").unwrap();
+        assert_eq!(opened.key(2), theirs.key(2));
     }
 
     #[test]

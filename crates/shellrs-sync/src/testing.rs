@@ -3,14 +3,53 @@
 
 use std::collections::BTreeMap;
 
-use crate::store::SyncStore;
+use crate::store::{Fetched, MemoryStore, PutCondition, RemoteFile, SyncStore};
 use crate::wire::tests::ssh_host;
 use crate::{
     Capabilities, Change, CredentialData, CredentialKind, DeviceId, DeviceInfo, EndpointSecret,
     Env, FixedEnv, GroupData, HostData, Keyring, Kind, LocalRecord, LocalSnapshot, Pulled, Pushed,
-    RecordData, RecordKey, RoundOptions, RoundReport, Secret, SyncError, SyncState,
+    RecordData, RecordKey, RoundOptions, RoundReport, Secret, StoreError, SyncError, SyncState,
     endpoint_secret_id, pull, push,
 };
+
+/// `store` behind a cache that goes on giving one file as it was.
+pub(crate) struct Cached<'a> {
+    store: &'a MemoryStore,
+    path: String,
+    before: Fetched,
+}
+
+impl<'a> Cached<'a> {
+    /// The file at `path` given as it is now, whatever is written later.
+    pub fn of(store: &'a MemoryStore, path: &str) -> Self {
+        Self {
+            store,
+            path: path.to_owned(),
+            before: store.get(path.to_owned(), u64::MAX).unwrap(),
+        }
+    }
+}
+
+impl SyncStore for Cached<'_> {
+    fn list(&self, dir: String) -> Result<Vec<RemoteFile>, StoreError> {
+        self.store.list(dir)
+    }
+
+    fn get(&self, path: String, max_bytes: u64) -> Result<Fetched, StoreError> {
+        if path == self.path {
+            return Ok(self.before.clone());
+        }
+        self.store.get(path, max_bytes)
+    }
+
+    fn put(&self, path: String, bytes: Vec<u8>, cond: PutCondition) -> Result<String, StoreError> {
+        self.store.put(path, bytes, cond)
+    }
+
+    fn delete(&self, path: String) -> Result<(), StoreError> {
+        self.store.delete(path)
+    }
+}
 
 pub(crate) struct Device {
     pub state: SyncState,

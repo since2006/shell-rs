@@ -740,22 +740,24 @@ fn devices_sync_through_a_server_that_refuses_with_412_for_missing_folders() {
     assert_eq!(devices.len(), 2, "{devices:?}");
 }
 
-/// A gateway to other storage (OpenList) may hand a read on to it: the ETag
-/// is then not the listing's, or there is none. The files are still read
-/// only when they change, and a device whose upload the app did not get to
-/// note goes on writing its own.
+/// A gateway to other storage (OpenList) may hand a read on to it. The
+/// header it then gives a file's ETag in: without the quotes, the storage's
+/// own ETag, none.
+const GATEWAYS: [fn(&str) -> String; 3] = [
+    |etag| format!("ETag: {}\r\n", etag.trim_matches('"')),
+    |etag| format!("ETag: \"storage-{}\"\r\n", etag.trim_matches('"')),
+    |_| String::new(),
+];
+
+/// Through a gateway the files are still read only when they change, and a
+/// device whose upload the app did not get to note goes on writing its own.
 #[test]
 fn a_file_is_read_again_only_when_its_listing_changes() {
     use crate::testing::{Device, group};
     use crate::vault::tests::FAST;
     use crate::{FixedEnv, Pushed, create_vault};
 
-    let gateways: [fn(&str) -> String; 3] = [
-        |etag| format!("ETag: {}\r\n", etag.trim_matches('"')),
-        |etag| format!("ETag: \"storage-{}\"\r\n", etag.trim_matches('"')),
-        |_| String::new(),
-    ];
-    for (gateway, read_etag) in gateways.into_iter().enumerate() {
+    for (gateway, read_etag) in GATEWAYS.into_iter().enumerate() {
         let (url, state) = zspace::start();
         state.lock().unwrap().read_etag = Some(read_etag);
         let store = WebDavStore::new(&url, "me", "pw", "test").unwrap();
@@ -795,6 +797,34 @@ fn a_file_is_read_again_only_when_its_listing_changes() {
         );
         b.sync(&store);
         assert_eq!(a.data(), b.data(), "gateway {gateway}");
+    }
+}
+
+/// And the sync password changes, with the data key after it, as the app
+/// does the two.
+#[test]
+fn the_password_changes_through_a_gateway() {
+    use crate::vault::tests::FAST;
+    use crate::{FixedEnv, SyncError, change_password, create_vault, rotate_key, unlock_vault};
+
+    for (gateway, read_etag) in GATEWAYS.into_iter().enumerate() {
+        let (url, state) = zspace::start();
+        state.lock().unwrap().read_etag = Some(read_etag);
+        let store = WebDavStore::new(&url, "me", "pw", "test").unwrap();
+        let mut env = FixedEnv::new(0, 3);
+        let keys = create_vault(&store, "correct horse", FAST, &mut env).unwrap();
+        let keys = change_password(&store, &keys, "battery staple", FAST, &mut env)
+            .unwrap_or_else(|error| panic!("gateway {gateway}: {error:?}"));
+        let keys = rotate_key(&store, &keys, &mut env)
+            .unwrap_or_else(|error| panic!("gateway {gateway}: {error:?}"));
+
+        let opened = unlock_vault(&store, "battery staple").unwrap();
+        assert_eq!(opened.to_bytes(), keys.to_bytes(), "gateway {gateway}");
+        assert_eq!(opened.current_generation(), 2, "gateway {gateway}");
+        assert_eq!(
+            unlock_vault(&store, "correct horse").unwrap_err(),
+            SyncError::WrongPassword
+        );
     }
 }
 
