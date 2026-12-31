@@ -64,6 +64,7 @@ impl RemoteTerminalTransportProvider for SshTerminalTransportProvider {
     ) -> SharedTerminalTransportFactory {
         Arc::new(SshTerminalTransport {
             config: SshConnectionConfig::from(login),
+            pool_key: super::pool::pool_key(login),
             connector: self.connector.remembering(remembered),
         })
     }
@@ -75,6 +76,8 @@ impl RemoteTerminalTransportProvider for SshTerminalTransportProvider {
 struct SshTerminalTransport {
     config: SshConnectionConfig,
     connector: SshConnector,
+    /// Pool entry of this host, None for a shell-only host.
+    pool_key: Option<String>,
 }
 
 impl TerminalTransportFactory for SshTerminalTransport {
@@ -105,11 +108,24 @@ impl SshTerminalTransport {
         events: Sender<TerminalTransportEvent>,
     ) -> Result<()> {
         // Said in the terminal: down to the cause, which says what to fix.
-        let connected = self
-            .connector
-            .connect_terminal(&self.config, broker.clone())
-            .await;
-        let (handle, fingerprint, x11) = match connected {
+        let connected = match &self.pool_key {
+            Some(key) => super::pool::acquire(key, &self.connector, &self.config, broker.clone())
+                .await
+                .map(|pooled| {
+                    (
+                        pooled.handle,
+                        pooled.fingerprint,
+                        pooled.x11,
+                        Some(pooled.lease),
+                    )
+                }),
+            None => self
+                .connector
+                .connect_terminal(&self.config, broker.clone())
+                .await
+                .map(|(handle, fingerprint, x11)| (Arc::new(handle), fingerprint, x11, None)),
+        };
+        let (mut handle, mut fingerprint, mut x11, mut lease) = match connected {
             Ok(connected) => connected,
             Err(error) => {
                 // The fix is a click away.
@@ -122,11 +138,47 @@ impl SshTerminalTransport {
             }
         };
         let mut shutdown = broker.shutdown_receiver();
+        let size = pty_size(initial_size);
         let mut channel = tokio::select! {
-            result = open_shell(&handle, "xterm-256color", pty_size(initial_size), x11.as_deref()) => {
-                result.map_err(|error| anyhow!(describe_error(&error)))?
+            result = open_shell(&handle, "xterm-256color", size, x11.as_deref()) => {
+                match (result, lease.take(), &self.pool_key) {
+                    (Ok(channel), lease_back, _) => {
+                        lease = lease_back;
+                        channel
+                    }
+                    // A pooled connection that died or went half-open since it
+                    // was pooled: drop it and log in afresh, once.
+                    (Err(_), Some(old), Some(key)) => {
+                        super::pool::evict(&old);
+                        drop(old);
+                        let pooled = super::pool::acquire(
+                            key,
+                            &self.connector,
+                            &self.config,
+                            broker.clone(),
+                        )
+                        .await
+                        .map_err(|error| anyhow!(describe_login_error(&error)))?;
+                        handle = pooled.handle;
+                        fingerprint = pooled.fingerprint;
+                        x11 = pooled.x11;
+                        lease = Some(pooled.lease);
+                        tokio::select! {
+                            result = open_shell(&handle, "xterm-256color", size, x11.as_deref()) => {
+                                result.map_err(|error| anyhow!(describe_error(&error)))?
+                            }
+                            _ = shutdown.changed() => bail!(describe_error(&ConnectError::Cancelled.into())),
+                        }
+                    }
+                    (Err(error), _, _) => return Err(anyhow!(describe_error(&error))),
+                }
             }
-            _ = shutdown.changed() => bail!(describe_error(&ConnectError::Cancelled.into())),
+            _ = shutdown.changed() => {
+                if let Some(old) = lease.take() {
+                    super::pool::evict(&old);
+                }
+                bail!(describe_error(&ConnectError::Cancelled.into()));
+            }
         };
         events
             .send(TerminalTransportEvent::Started)
@@ -343,7 +395,7 @@ impl SshTerminalTransport {
                 let _ = tokio::time::timeout(SHUTDOWN_TIMEOUT, async {
                     let _ = channel.eof().await;
                     let _ = channel.close().await;
-                    hang_up(handle, GOODBYE).await;
+                    finish_connection(handle, lease).await;
                 })
                 .await;
             }
@@ -355,16 +407,34 @@ impl SshTerminalTransport {
                     })
                     .await;
                 outlive_shell(&leases, &mut io_rx).await;
-                hang_up(handle, GOODBYE).await;
+                finish_connection(handle, lease).await;
             }
             Ending::Lost => {
-                let cause = why_lost(handle).await;
+                if let Some(old) = lease.take() {
+                    super::pool::evict(&old);
+                }
+                let cause = match Arc::try_unwrap(handle) {
+                    Ok(handle) => why_lost(handle).await,
+                    // Still shared with another tab: the cause is not waited for.
+                    Err(_) => None,
+                };
                 let _ = events
                     .send(TerminalTransportEvent::Lost(describe_lost(cause.as_ref())))
                     .await;
             }
         }
         Ok(())
+    }
+}
+
+/// End this tab's use of its connection: a pooled one gives its share back
+/// to the pool, which keeps it for 30 idle minutes; one of the tab's own is
+/// hung up.
+async fn finish_connection(handle: Arc<SshHandle>, lease: Option<super::pool::PoolLease>) {
+    if lease.is_none()
+        && let Ok(handle) = Arc::try_unwrap(handle)
+    {
+        hang_up(handle, GOODBYE).await;
     }
 }
 
