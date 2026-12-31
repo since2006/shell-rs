@@ -4,6 +4,7 @@
 //! host's connection.
 mod describe;
 mod log;
+mod pool;
 #[cfg(test)]
 mod route_tests;
 mod tester;
