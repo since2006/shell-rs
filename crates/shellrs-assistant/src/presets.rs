@@ -17,6 +17,7 @@ pub enum Preset {
     Doubao,
     SiliconFlow,
     OpenRouter,
+    AiApi,
     Ollama,
     LmStudio,
     /// Any other address, typed in.
@@ -25,7 +26,7 @@ pub enum Preset {
 
 impl Preset {
     /// In the order the forms offer them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Anthropic,
         Self::OpenAi,
         Self::DeepSeek,
@@ -35,6 +36,7 @@ impl Preset {
         Self::Doubao,
         Self::SiliconFlow,
         Self::OpenRouter,
+        Self::AiApi,
         Self::Ollama,
         Self::LmStudio,
         Self::Custom,
@@ -54,6 +56,7 @@ impl Preset {
             Self::Doubao => openai("https://ark.cn-beijing.volces.com/api/v3"),
             Self::SiliconFlow => openai("https://api.siliconflow.cn/v1"),
             Self::OpenRouter => openai("https://openrouter.ai/api/v1"),
+            Self::AiApi => openai("https://api.aiapi.network/v1"),
             Self::Ollama => openai("http://localhost:11434/v1"),
             Self::LmStudio => openai("http://localhost:1234/v1"),
             Self::Custom => None,
@@ -94,6 +97,16 @@ impl Preset {
                 Family("z-ai/glm-", Exact),
                 Family("minimax/minimax-m", Major),
                 Family("tencent/hy", Major),
+            ],
+            Self::AiApi => &[
+                Family("gpt-", Major),
+                Family("claude-opus-", Major),
+                Family("claude-sonnet-", Major),
+                Family("claude-haiku-", Major),
+                Family("deepseek-v", Major),
+                Family("qwen", Exact),
+                Family("kimi-k", Exact),
+                Family("glm-", Exact),
             ],
             _ => return None,
         })
@@ -363,6 +376,21 @@ mod tests {
         assert_eq!(
             Preset::SiliconFlow.common_models(&siliconflow).unwrap(),
             ["deepseek-ai/DeepSeek-V4-Pro", "Qwen/Qwen3.6-35B"]
+        );
+        let aiapi = listed(&[
+            "gpt-6.1-terra",
+            "gpt-5.5",
+            "gpt-image-2",
+            "claude-opus-5.6",
+            "claude-opus-4.8",
+            "glm-5.4",
+            "glm-5.2",
+            "text-embedding-3-large",
+            "minimax-music-v2",
+        ]);
+        assert_eq!(
+            Preset::AiApi.common_models(&aiapi).unwrap(),
+            ["gpt-6.1-terra", "claude-opus-5.6", "glm-5.4"]
         );
         // Nothing of the families: nothing, and no error.
         assert_eq!(
