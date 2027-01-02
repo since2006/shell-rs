@@ -106,6 +106,7 @@ pub enum AiPreset {
     Doubao,
     SiliconFlow,
     OpenRouter,
+    AiApi,
     Ollama,
     LmStudio,
     /// Any other address, typed in.
@@ -124,6 +125,7 @@ impl From<core::Preset> for AiPreset {
             core::Preset::Doubao => Self::Doubao,
             core::Preset::SiliconFlow => Self::SiliconFlow,
             core::Preset::OpenRouter => Self::OpenRouter,
+            core::Preset::AiApi => Self::AiApi,
             core::Preset::Ollama => Self::Ollama,
             core::Preset::LmStudio => Self::LmStudio,
             core::Preset::Custom => Self::Custom,
@@ -143,6 +145,7 @@ impl From<AiPreset> for core::Preset {
             AiPreset::Doubao => Self::Doubao,
             AiPreset::SiliconFlow => Self::SiliconFlow,
             AiPreset::OpenRouter => Self::OpenRouter,
+            AiPreset::AiApi => Self::AiApi,
             AiPreset::Ollama => Self::Ollama,
             AiPreset::LmStudio => Self::LmStudio,
             AiPreset::Custom => Self::Custom,
